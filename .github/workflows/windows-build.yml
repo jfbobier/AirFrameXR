@@ -2,9 +2,7 @@
 # artifact, `unsigned`: the input of code signing (SignPath Foundation, see docs/CODE_SIGNING.md). No NVIDIA GPU is needed to build.
 name: windows-build
 on:
-  workflow_dispatch:
-  push:
-    branches: [ci-windows-build]
+  workflow_dispatch:   # manual only for now (Actions tab > windows-build > Run workflow); nothing builds on a push
 
 jobs:
   build:
@@ -18,7 +16,8 @@ jobs:
         run: |
           foreach ($t in 'git --version', 'cargo --version', 'rustc --version', 'cmake --version', 'clang --version', 'nuget help', 'python --version') { cmd /c "$t 2>&1" | Select-Object -First 1 }
           . .\tools\remote\vs.ps1
-          "Visual Studio: $vs (generator $vsCmakeGenerator)"
+          "Visual Studio: $vs (generator $vsCmakeGenerator, toolset $vsToolset, extra cl flags $vsExtraCl)"
+          "MSVC toolsets installed: $((Get-ChildItem "$vs\VC\Tools\MSVC" -Name) -join ', ')"
 
       - name: Build
         shell: pwsh
