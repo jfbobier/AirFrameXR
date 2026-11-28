@@ -1,0 +1,48 @@
+# Experiment: does the release build run on a free GitHub-hosted Windows runner (needed for open-source code signing)?
+# Builds the signable Windows binaries only: vdxr host shim mirrordesktop gui. No NVIDIA GPU or CUDA is needed for these;
+# the neural DLL (CUDA 13.5) and the package step come later if this works. See docs/DEVELOPMENT.md.
+name: windows-build
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci-windows-build]
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      # the build scripts expect Visual Studio 2022 *Community* at its default path; the runner image has another edition
+      - name: Point the Community path at the installed Visual Studio 2022
+        shell: pwsh
+        run: |
+          $base = 'C:\Program Files\Microsoft Visual Studio\2022'
+          Get-ChildItem $base | ForEach-Object { $_.Name }
+          if (-not (Test-Path "$base\Community")) {
+            $ed = Get-ChildItem $base -Directory | Where-Object { Test-Path "$($_.FullName)\MSBuild\Current\Bin\MSBuild.exe" } | Select-Object -First 1
+            if (-not $ed) { throw 'no Visual Studio 2022 with MSBuild on this runner' }
+            New-Item -ItemType Junction -Path "$base\Community" -Target $ed.FullName | Out-Null
+          }
+          foreach ($t in 'git --version', 'cargo --version', 'rustc --version', 'cmake --version', 'clang --version', 'nuget help', 'python --version') {
+            cmd /c "$t 2>&1" | Select-Object -First 1
+          }
+
+      - name: Build
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 vdxr host shim mirrordesktop gui
+
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: |
+          "binaries:" ; Get-ChildItem -Recurse -Include *.exe, *.dll out, src\VDXR\bin -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch '\\(deps|build|incremental)\\' } | Select-Object -First 80 FullName, Length
+          Get-PSDrive C | Select-Object Used, Free
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-logs
+          path: logs/
