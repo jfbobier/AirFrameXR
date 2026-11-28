@@ -8,11 +8,7 @@ on:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, windows-2025]   # the scripts find Visual Studio with vswhere (tools/remote/vs.ps1): whichever the image has
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025   # Visual Studio 2026; the scripts find Visual Studio with vswhere (tools/remote/vs.ps1)
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -41,17 +37,17 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: binaries-${{ matrix.os }}
+          name: unsigned
           path: collect/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: build-logs-${{ matrix.os }}
+          name: build-logs
           path: logs/
 
   neural:
     # the CUDA network (nvenc/rife, docs/NEURAL_RIFE_CUDA.md): nvcc only, no GPU needed
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
