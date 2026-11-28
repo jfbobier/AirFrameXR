@@ -66,8 +66,14 @@ case "$mode" in
     rcmd "if not exist %USERPROFILE%\\$ROOTNAME\\_tmp mkdir %USERPROFILE%\\$ROOTNAME\\_tmp" 2>&1 | filter   # mkdir creates openxr too
     base="$(basename "$script")"
     scp "${SSH_OPTS[@]}" "$script" "$HOST:$ROOTNAME/_tmp/$base" 2>&1 | filter
-    # vs.ps1 (finds Visual Studio) is dot-sourced by the stage scripts from their own folder
-    scp "${SSH_OPTS[@]}" "$(dirname "$script")/vs.ps1" "$HOST:$ROOTNAME/_tmp/vs.ps1" 2>&1 | filter
+    # vs.ps1 (finds Visual Studio) and version.ps1 (version information of the binaries) are dot-sourced by the stage scripts from their own folder
+    for helper in vs.ps1 version.ps1; do
+      scp "${SSH_OPTS[@]}" "$(dirname "$script")/$helper" "$HOST:$ROOTNAME/_tmp/$helper" 2>&1 | filter
+    done
+    # the version itself (VERSION in tools/host/src/vision.rs), fresh with every stage so a bumped version never reaches a binary late
+    sed -n 's/^pub const VERSION: &str = "\(.*\)";.*/\1/p' "$HERE/host/src/vision.rs" | head -1 > "${TMPDIR:-/tmp}/afx_version.$$"
+    scp "${SSH_OPTS[@]}" "${TMPDIR:-/tmp}/afx_version.$$" "$HOST:$ROOTNAME/_tmp/afx_version.txt" 2>&1 | filter
+    rm -f "${TMPDIR:-/tmp}/afx_version.$$"
     rcmd "cd /d %USERPROFILE%\\$ROOTNAME && set AIRFRAMEXR_ROOT=%USERPROFILE%\\$ROOTNAME&& powershell -NoProfile -ExecutionPolicy Bypass -File _tmp\\$base $*" 2>&1 | filter
     ;;
   put)

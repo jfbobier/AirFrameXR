@@ -24,6 +24,7 @@ $start = Get-Date
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
 $v = "$root\src\VDXR"
 . "$PSScriptRoot\vs.ps1"
+. "$PSScriptRoot\version.ps1"
 
 $lockFile = "$root\_tmp\deps.lock.json"
 if (-not (Test-Path $lockFile)) { Write-Host "RESULT: FAILED (no _tmp\deps.lock.json; harness/run.py build vdxr puts it there)"; exit 1 }
@@ -43,6 +44,20 @@ $head = (git -C $v rev-parse HEAD 2>$null)
 $changed = (git -C $v status --porcelain --untracked-files=no 2>$null) -join ' '
 if ($head -ne $hash -or $changed) { Write-Host "RESULT: FAILED (src\VDXR at $head, wanted $hash; changed: $changed)"; exit 1 }
 Write-Host "vdxr: $head ($(if ($Unpatched) { 'stock upstream' } else { 'AirFrameXR fork' }))"
+
+# version information (metadata only): the DLL's resource file gets our product, company and version (vision.rs), upstream's copyright line stays (MIT).
+# The project's own pre-build step would rewrite the version numbers from version.info and (through version.h) change the runtime version
+# apps are told: the file is removed here, for this build; the next run's checkout restores it.
+$rcFile = "$v\virtualdesktop-openxr\resource.rc"
+$latin1 = [Text.Encoding]::GetEncoding(28591)
+$rc = [IO.File]::ReadAllText($rcFile, $latin1)
+$rc = $rc -creplace 'FILEVERSION [\d, ]+', "FILEVERSION $($afx.Commas)" -creplace 'PRODUCTVERSION [\d, ]+', "PRODUCTVERSION $($afx.Commas)"
+$rc = $rc -creplace 'VALUE "FileVersion", "[^"]*"', "VALUE ""CompanyName"", ""$($afx.Company)""`r`n            VALUE ""FileDescription"", ""AirFrameXR OpenXR runtime (fork of VirtualDesktop-OpenXR)""`r`n            VALUE ""FileVersion"", ""$($afx.Numeric)"""
+$rc = $rc -creplace 'VALUE "ProductVersion", "[^"]*"', "VALUE ""ProductVersion"", ""$($afx.Version)"""
+$rc = $rc -creplace 'VALUE "ProductName", "[^"]*"', "VALUE ""ProductName"", ""$($afx.Product)"""
+$rc = $rc -creplace 'VALUE "LegalCopyright", "([^"]*)"', "VALUE ""LegalCopyright"", ""`$1; $($afx.Copyright)"""
+[IO.File]::WriteAllText($rcFile, $rc, $latin1)
+if (Test-Path "$v\version.info") { [IO.File]::Delete("$v\version.info") }
 
 Set-VdxrCompilerWorkaround "$v\virtualdesktop-openxr\virtualdesktop-openxr.vcxproj"
 $env:_CL_ = $vsExtraCl   # /Ob3 /Gw after the project's own options (vs.ps1)

@@ -48,6 +48,15 @@ One known compiler bug: MSVC 14.52 stops with an internal error (C1001, access v
 compile). That file (shim start-up code) is built with `/Os` (`<FavorSizeOrSpeed>Size</FavorSizeOrSpeed>`, `Set-VdxrCompilerWorkaround` in `vs.ps1`); everything else keeps speed optimization.
 The Rust host and ALVR's C++ (cc crate) and the neural DLL's host side (nvcc) are not touched by these flags.
 
+## Version information of the binaries
+
+Every program and DLL we build carries Windows version information: product name and company `AirFrameXR`, file and product version = `VERSION` in
+`tools/host/src/vision.rs` (the one place that owns it), a file description, the copyright line. It is metadata only and is written at build time by
+`tools/remote/version.ps1` (`builder.sh` and `build.ps1` put the version in `_tmp\afx_version.txt` before each stage): C# programs get generated assembly
+attributes, native ones a generated `.rc` (plain numeric constants), `alvr_host.exe` the same from `tools/host/build.rs`, the VDXR fork DLL gets our values in
+its own resource file (upstream's copyright line stays). Code signing needs it, and the CI job `collect` fails if a binary lacks it
+(`.github/workflows/windows-build.yml`). To look: `(Get-Item bin\streamer.exe).VersionInfo | Format-List *`.
+
 ## Telemetry flag (debug vs release builds)
 
 The advanced per-frame telemetry costs CPU on every frame, so it is a compile-time flag. Release builds (what the stock package ships) drop it; the debug (telemetry) build keeps it and,
