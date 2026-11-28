@@ -15,7 +15,7 @@ New-VersionRc "$out\version.rc" 'mirrordesktop.exe' 'AirFrameXR desktop mirror'
 call "$vcvars" >nul
 cd /d "$out"
 rc /nologo /fo version.res version.rc
-cl /nologo /EHsc /MD /O2 /std:c++17 /I"$sdk" /I"$src" "$src\mirrordesktop.cpp" /Fe:mirrordesktop.exe /link version.res "$lib" d3d11.lib dxgi.lib d3dcompiler.lib user32.lib gdi32.lib wtsapi32.lib advapi32.lib
+cl /nologo /EHsc /MD /O2 /Ob3 /Gw /GL /std:c++17 /I"$sdk" /I"$src" "$src\mirrordesktop.cpp" /Fe:mirrordesktop.exe /link /LTCG version.res "$lib" d3d11.lib dxgi.lib d3dcompiler.lib user32.lib gdi32.lib wtsapi32.lib advapi32.lib
 "@ | Set-Content -Encoding ASCII "$out\build.cmd"
 cmd /c "$out\build.cmd" 2>&1 | Out-File -Encoding utf8 "$root\logs\mirrordesktop_build.log"
 Get-Content "$root\logs\mirrordesktop_build.log" | Select-String -Pattern 'error|fatal' | Select-Object -First 10

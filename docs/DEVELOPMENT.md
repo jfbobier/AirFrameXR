@@ -9,7 +9,7 @@ headsets are out of scope; forks that adapt it are welcome.
 |---|---|---|
 | Git | sources, pinned clones of ALVR and VDXR | `winget install --id Git.Git -e` |
 | Rust (rustup, MSVC toolchain) | the host (`alvr_host`) and ALVR's crates | `winget install --id Rustlang.Rustup -e`, then `rustup default stable-x86_64-pc-windows-msvc` |
-| Visual Studio 2026 (any edition; 2022 also works), "Desktop development with C++" plus the component "MSVC v143 build tools (14.44)" (the VDXR and shim project files name the v143 toolset; its compiler is the one this project was benchmarked with, and the v145 compiler of VS 2026, MSVC 14.52, stops with an internal compiler error C1001 on LibOVR's `OVR_CAPIShim.c` when it optimizes for speed: `/O1 /Ot` and `/O2` crash, `/O1`, `/Od` and `/O2 /Os` compile; found 2026-11-29. A full VDXR build with v145 succeeds if only that file is built with `/Os` (`<FavorSizeOrSpeed>Size</FavorSizeOrSpeed>` on its ClCompile item; startup code, not a hot path). Not adopted: the compiler of the frame path changes only after a measurement) | MSVC, Windows SDK, MSBuild (VDXR, OVRShim, the C++ encoder library), Roslyn `csc` (GUIs) | `winget install --id Microsoft.VisualStudio.Community -e --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --add Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64 --includeRecommended"` |
+| Visual Studio 2026 (any edition; 2022 also works), "Desktop development with C++" | MSVC, Windows SDK, MSBuild (VDXR, OVRShim, the C++ encoder library), Roslyn `csc` (GUIs) | `winget install --id Microsoft.VisualStudio.Community -e --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --includeRecommended"` |
 | CMake | the OpenXR loader (from VDXR's OpenXR SDK submodule) | `winget install --id Kitware.CMake -e` |
 | LLVM (clang) | used by ALVR's build | `winget install --id LLVM.LLVM -e` |
 | NuGet CLI | VDXR's NuGet packages | `winget install --id Microsoft.NuGet -e` |
@@ -37,6 +37,16 @@ powershell -ExecutionPolicy Bypass -File build.ps1 host gui     # only some part
 - The benchmark scene (`bench\littlest_tokyo.vab`) is generated, not committed. `build.ps1` takes it from the published release
   (SHA-256 checked); to regenerate it, `tools/bench_scene/build.sh <work dir> build/bench/littlest_tokyo.vab` (a Linux shell
   with g++, cmake and curl: downloads the pinned GLB, Draco and cgltf, checks their hashes, converts).
+
+## C++ compiler and flags
+
+The C++ binaries (VDXR runtime, shim, desktop mirror, probe) are built with Visual Studio 2026's compiler, MSVC 14.52 (toolset v145; the project files name v143, `tools/remote/vs.ps1`
+overrides it). Flags: the projects' `/O2 /GL` with `/LTCG` at link, plus `/Ob3` (most aggressive inlining) and `/Gw` (whole-program global data optimization), added after the project's
+options (`_CL_`, which `cl` applies last; `/O2` would reset `/Ob` to 2 otherwise). Deprecated flags (`/Og`) are not used; no `/arch:AVX2` (the zip runs on any x86-64 PC), no `/fp:fast`.
+Chosen 2026-11-29 from Microsoft's documented options, **without a before/after measurement**: `harness/baseline.py` on the 5090 against a v143 build is still owed.
+One known compiler bug: MSVC 14.52 stops with an internal error (C1001, access violation) when it optimizes LibOVR's `OVR_CAPIShim.c` for speed (`/Ot`, so `/O2`; `/O1`, `/Od` and `/O2 /Os`
+compile). That file (shim start-up code) is built with `/Os` (`<FavorSizeOrSpeed>Size</FavorSizeOrSpeed>`, `Set-VdxrCompilerWorkaround` in `vs.ps1`); everything else keeps speed optimization.
+The Rust host and ALVR's C++ (cc crate) and the neural DLL's host side (nvcc) are not touched by these flags.
 
 ## Version information of the binaries
 

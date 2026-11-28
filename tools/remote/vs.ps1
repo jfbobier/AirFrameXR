@@ -11,3 +11,18 @@ $msbuild = "$vs\MSBuild\Current\Bin\MSBuild.exe"
 $vcvars = "$vs\VC\Auxiliary\Build\vcvars64.bat"
 $csc = "$vs\MSBuild\Current\Bin\Roslyn\csc.exe"
 $vsCmakeGenerator = if ($vsMajor -ge 18) { 'Visual Studio 18 2026' } else { 'Visual Studio 17 2022' }
+
+# The C++ projects name the v143 toolset (VS 2022); they are built with Visual Studio 2026's own (v145) so one toolchain builds everything.
+$vsToolset = if ($vsMajor -ge 18) { 'v145' } else { 'v143' }
+# Optimization beyond the projects' /O2 /GL (+ /LTCG at link): /Ob3 (most aggressive inlining) and /Gw (whole-program global data). Passed through _CL_, which cl
+# applies AFTER the command line (the project's /O2 would reset /Ob to 2 if these came first, via CL). /Og is deprecated and not used.
+$vsExtraCl = '/Ob3 /Gw'
+# MSVC 14.52 (v145) stops with an internal compiler error (C1001) when it optimizes LibOVR's OVR_CAPIShim.c for speed (/Ot, so /O2): found 2026-11-29. The file is
+# startup code: it is built for size (/Os) in the VDXR project; everything else keeps /O2. Call it on the VDXR project file after the checkout is verified clean.
+function Set-VdxrCompilerWorkaround([string]$VcxprojPath) {
+    if ($vsToolset -eq 'v143') { return }
+    $t = [IO.File]::ReadAllText($VcxprojPath)
+    $n = [regex]::Replace($t, '(<ClCompile Include="OVR_CAPIShim.c"[^>]*>)', '$1<FavorSizeOrSpeed>Size</FavorSizeOrSpeed>')
+    if ($n -eq $t) { Write-Host 'WARNING: OVR_CAPIShim.c entry not found in the VDXR project (the v145 compiler workaround was not applied)' }
+    [IO.File]::WriteAllText($VcxprojPath, $n)
+}
