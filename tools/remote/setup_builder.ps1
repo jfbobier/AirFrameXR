@@ -59,8 +59,9 @@ if ($CloneOnly) { if ($fails -eq 0) { Write-Host 'RESULT: OK (clone only)' } els
 # ---- 3. prerequisites of the later stages
 $msbuild = "$vs\MSBuild\Current\Bin\MSBuild.exe"
 Set-Location $v
+Set-VdxrCompilerWorkaround "$v\virtualdesktop-openxr\virtualdesktop-openxr.vcxproj"
 nuget restore VirtualDesktop-OpenXR.sln 2>&1 | Out-File -Encoding utf8 "$root\logs\setup_nuget.log"
-& $msbuild virtualdesktop-openxr\virtualdesktop-openxr.vcxproj /p:Configuration=Release /p:Platform=x64 "/p:SolutionDir=$v\\" /m /v:minimal /nologo 2>&1 |
+& $msbuild virtualdesktop-openxr\virtualdesktop-openxr.vcxproj /p:Configuration=Release /p:Platform=x64 "/p:PlatformToolset=$vsToolset" "/p:SolutionDir=$v\\" /m /v:minimal /nologo 2>&1 |
   Out-File -Encoding utf8 "$root\logs\setup_vdxr.log"
 $vd = "$v\bin\x64\Release\virtualdesktop-openxr.dll"
 Step 'vdxr_build' (Test-Path $vd) 'logs\setup_vdxr.log'

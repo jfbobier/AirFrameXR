@@ -32,8 +32,9 @@ Set-Location $vdxr
 $flavour = if (Test-Path "$root\_tmp\flavour.txt") { (Get-Content "$root\_tmp\flavour.txt" -Raw).Trim() } else { 'debug' }
 $env:CL = if ($flavour -eq 'release') { '/DAIRFRAMEXR_RELEASE' } else { '' }
 Write-Host "flavour: $flavour"
+$env:_CL_ = $vsExtraCl   # /Ob3 /Gw after the project's own options (vs.ps1)
 (Get-Item "$dst\driver.cpp").LastWriteTime = Get-Date   # the flavour is a compile definition: always recompile the driver
-& $msbuild "OVRShim\OVRShim.vcxproj" /p:Configuration=Release /p:Platform=x64 "/p:SolutionDir=$vdxr\\" /m /v:minimal /nologo 2>&1 |
+& $msbuild "OVRShim\OVRShim.vcxproj" /p:Configuration=Release /p:Platform=x64 "/p:PlatformToolset=$vsToolset" "/p:SolutionDir=$vdxr\\" /m /v:minimal /nologo 2>&1 |
   Out-File -Encoding utf8 "$root\logs\ovrshim_build.log"
 Get-Content "$root\logs\ovrshim_build.log" | Select-String -Pattern 'error|warning C4|Build succeeded' | Select-Object -First 25
 $dll = "$vdxr\bin-shim\x64\Release\LibOVRRT64_1.dll"

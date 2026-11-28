@@ -44,9 +44,11 @@ $changed = (git -C $v status --porcelain --untracked-files=no 2>$null) -join ' '
 if ($head -ne $hash -or $changed) { Write-Host "RESULT: FAILED (src\VDXR at $head, wanted $hash; changed: $changed)"; exit 1 }
 Write-Host "vdxr: $head ($(if ($Unpatched) { 'stock upstream' } else { 'AirFrameXR fork' }))"
 
+Set-VdxrCompilerWorkaround "$v\virtualdesktop-openxr\virtualdesktop-openxr.vcxproj"
+$env:_CL_ = $vsExtraCl   # /Ob3 /Gw after the project's own options (vs.ps1)
 $env:CL = ''   # earlier versions passed /DHAS_CUBE_LAYERS this way; the fork defines it in RuntimeConfiguration.h
 Set-Location $v
-& $msbuild virtualdesktop-openxr\virtualdesktop-openxr.vcxproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 "/p:SolutionDir=$v\\" /m /v:minimal /nologo 2>&1 |
+& $msbuild virtualdesktop-openxr\virtualdesktop-openxr.vcxproj /t:Rebuild /p:Configuration=Release /p:Platform=x64 "/p:PlatformToolset=$vsToolset" "/p:SolutionDir=$v\\" /m /v:minimal /nologo 2>&1 |
   Out-File -Encoding utf8 "$root\logs\vdxr_patched_build.log"
 $dll = "$v\bin\x64\Release\virtualdesktop-openxr.dll"
 if ((Test-Path $dll) -and ((Get-Item $dll).LastWriteTime -ge $start)) {
