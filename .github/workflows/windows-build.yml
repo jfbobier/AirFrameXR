@@ -61,7 +61,8 @@ jobs:
         shell: pwsh
         run: |
           $ProgressPreference = 'SilentlyContinue'
-          Invoke-WebRequest -UseBasicParsing 'https://developer.download.nvidia.com/compute/cuda/13.5.0/network_installers/cuda_13.5.0_windows_network.exe' -OutFile cuda.exe
+          Invoke-WebRequest -UseBasicParsing 'https://developer.download.nvidia.com/compute/cuda/13.5.0/network_installers/cuda_13.5.0_windows_x86_64_network.exe' -OutFile cuda.exe
+          if ((Get-FileHash cuda.exe -Algorithm SHA256).Hash.ToLower() -ne 'a03530c404b881bb2b34d23de3fd6a74e819ed9d4fd5633f428c30cf85f012e3') { throw 'CUDA installer SHA-256 differs from the pin' }
           $p = Start-Process .\cuda.exe -ArgumentList '-s', 'nvcc_13.5', 'crt_13.5', 'nvvm_13.5', 'cudart_13.5', 'cccl_13.5' -Wait -PassThru
           "installer exit code $($p.ExitCode)"
           Test-Path 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5\bin\nvcc.exe'
