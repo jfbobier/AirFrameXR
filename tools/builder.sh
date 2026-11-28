@@ -68,7 +68,8 @@ case "$mode" in
     scp "${SSH_OPTS[@]}" "$script" "$HOST:$ROOTNAME/_tmp/$base" 2>&1 | filter
     # vs.ps1 (finds Visual Studio) and version.ps1 (version information of the binaries) are dot-sourced by the stage scripts from their own folder
     for helper in vs.ps1 version.ps1; do
-      scp "${SSH_OPTS[@]}" "$(dirname "$script")/$helper" "$HOST:$ROOTNAME/_tmp/$helper" 2>&1 | filter
+      hsrc="$(dirname "$script")/$helper"; [[ -f "$hsrc" ]] || hsrc="$HERE/remote/$helper"   # a script kept elsewhere (harness/cache) uses the repo's copy
+      scp "${SSH_OPTS[@]}" "$hsrc" "$HOST:$ROOTNAME/_tmp/$helper" 2>&1 | filter
     done
     # the version itself (VERSION in tools/host/src/vision.rs), fresh with every stage so a bumped version never reaches a binary late
     sed -n 's/^pub const VERSION: &str = "\(.*\)";.*/\1/p' "$HERE/host/src/vision.rs" | head -1 > "${TMPDIR:-/tmp}/afx_version.$$"
