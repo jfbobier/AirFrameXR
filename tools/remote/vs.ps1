@@ -4,10 +4,10 @@ $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.e
 $vs = $null
 if (Test-Path $vswhere) {
     $vs = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
-    $vsMajor = [int]((& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property catalog_productLineVersion | Select-Object -First 1) -replace '\D', '0')
+    $vsMajor = [int]((& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion | Select-Object -First 1).Split('.')[0])
 }
-if (-not $vs) { $vs = 'C:\Program Files\Microsoft Visual Studio\2022\Community'; $vsMajor = 2022 }
+if (-not $vs) { $vs = 'C:\Program Files\Microsoft Visual Studio\2022\Community'; $vsMajor = 17 }
 $msbuild = "$vs\MSBuild\Current\Bin\MSBuild.exe"
 $vcvars = "$vs\VC\Auxiliary\Build\vcvars64.bat"
 $csc = "$vs\MSBuild\Current\Bin\Roslyn\csc.exe"
-$vsCmakeGenerator = if ($vsMajor -ge 2026) { 'Visual Studio 18 2026' } else { 'Visual Studio 17 2022' }
+$vsCmakeGenerator = if ($vsMajor -ge 18) { 'Visual Studio 18 2026' } else { 'Visual Studio 17 2022' }
