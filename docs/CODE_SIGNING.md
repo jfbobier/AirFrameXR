@@ -1,7 +1,8 @@
 # Code signing policy
 
-Free code signing is provided by [SignPath.io](https://about.signpath.io/), with a certificate from the
-[SignPath Foundation](https://signpath.org/). *(Applies once the application is accepted; until then the binaries are unsigned.)*
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+
+*(Applies once the application is accepted; until then the releases are unsigned.)*
 
 ## What is signed
 
@@ -23,8 +24,11 @@ The project's own code is MIT-licensed (`LICENSE`); the components and their lic
 | Committers and reviewers | the owner, [jfbobier](https://github.com/jfbobier), and contributors whose pull requests the owner merges |
 | Approver of each signing request | the owner, [jfbobier](https://github.com/jfbobier) |
 
-Every signing request is approved by hand, and only for a build of a tagged release from `main`.
+Every signing request is approved by hand, and only for a build of a tagged release from `main`. Two-factor authentication is
+required on the GitHub and SignPath accounts of every team member.
 
 ## Privacy
 
-AirFrameXR does not collect or send telemetry. See [PRIVACY.md](../PRIVACY.md). The signing service receives only the binaries above.
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person
+installing or operating it. See [PRIVACY.md](../PRIVACY.md): the developer collects no data. The signing service receives only the
+binaries above.

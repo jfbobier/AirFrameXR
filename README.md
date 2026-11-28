@@ -357,6 +357,12 @@ The stream is 100+ Mbit/s of low-latency video: the network matters more than th
   stops matching. A fixed address makes pairing and reconnecting reliable.
 - Nothing else heavy on that access point while you play (downloads, other headsets).
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Which files are signed, who approves a signing request and the privacy statement: [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+(Releases up to 1.5.3 are unsigned.)
+
 ## Install (users)
 Download the release zip, unzip it anywhere and double-click `AirFrameXR.exe` (the launcher, the only file in the folder's root): switch the
 OpenXR runtime to AirFrameXR once (one administrator prompt; the same button switches back), run the **Setup wizard** (pair the headset,
