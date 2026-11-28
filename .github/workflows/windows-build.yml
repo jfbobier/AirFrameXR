@@ -37,7 +37,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: unsigned
+          name: binaries-build
           path: collect/
       - uses: actions/upload-artifact@v4
         if: always()
@@ -68,7 +68,25 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: neural
-          path: |
-            out/neural/
-            logs/
+          name: neural-logs
+          path: logs/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-neural
+          path: out/neural/airframexr_rife.dll   # rife44.afxw is data, not signed
+
+  collect:
+    # one artifact, `unsigned`: every binary we own (the input of code signing), with a list of their SHA-256
+    needs: [build, neural]
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: binaries-*, path: parts, merge-multiple: true }
+      - name: List
+        shell: pwsh
+        run: |
+          Get-ChildItem parts | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Tee-Object parts\SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: parts/
