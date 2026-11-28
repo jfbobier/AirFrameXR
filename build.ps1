@@ -76,7 +76,7 @@ if (-not (Test-Path $vab) -or (Get-FileHash $vab -Algorithm SHA256).Hash.ToLower
     Invoke-WebRequest -UseBasicParsing 'https://github.com/jfbobier/AirFrameXR/releases/download/v0.1.0-alpha/VisionALVR-0.1-alpha.zip' -OutFile $zip
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $z = [IO.Compression.ZipFile]::OpenRead($zip)
-    $e = $z.Entries | Where-Object { $_.FullName -eq 'AirFrameXR/bench/littlest_tokyo.vab' }
+    $e = $z.Entries | Where-Object { $_.FullName -eq 'AirFrameXR/bench/littlest_tokyo.vab' -or $_.FullName -eq 'VisionALVR/bench/littlest_tokyo.vab' }
     if ($e) { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $vab, $true) }
     $z.Dispose()
     if (-not (Test-Path $vab) -or (Get-FileHash $vab -Algorithm SHA256).Hash.ToLower() -ne $vabSha) {
