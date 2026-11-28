@@ -7,7 +7,7 @@ $lib  = "$root\build\oxr-sdk\src\loader\Release\openxr_loader.lib"
 $src  = "$root\tools\mirrordesktop"
 $out  = "$root\out\mirrordesktop"
 New-Item -ItemType Directory -Force $out | Out-Null
-$vcvars = 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat'
+. "$PSScriptRoot\vs.ps1"
 @"
 @echo off
 call "$vcvars" >nul

@@ -23,7 +23,7 @@ $ErrorActionPreference = 'Continue'
 $start = Get-Date
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
 $v = "$root\src\VDXR"
-$msbuild = 'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe'
+. "$PSScriptRoot\vs.ps1"
 
 $lockFile = "$root\_tmp\deps.lock.json"
 if (-not (Test-Path $lockFile)) { Write-Host "RESULT: FAILED (no _tmp\deps.lock.json; harness/run.py build vdxr puts it there)"; exit 1 }

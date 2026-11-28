@@ -4,7 +4,7 @@ $start = Get-Date
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
 $vdxr = "$root\src\VDXR"
 $dst  = "$vdxr\OVRShim"
-$msbuild = 'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe'
+. "$PSScriptRoot\vs.ps1"
 New-Item -ItemType Directory -Force $dst | Out-Null
 # unchanged OVRNull sources
 robocopy "$vdxr\OVRNull" $dst /E /XD bin obj /XF OVRNull.vcxproj OVRNull.vcxproj.user OVRNull.vcxproj.filters /NFL /NDL /NJH /NJS /NP | Out-Null

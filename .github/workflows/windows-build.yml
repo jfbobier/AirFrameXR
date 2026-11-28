@@ -1,6 +1,5 @@
-# Experiment: does the release build run on a free GitHub-hosted Windows runner (needed for open-source code signing)?
-# Builds the signable Windows binaries only: vdxr host shim mirrordesktop gui. No NVIDIA GPU or CUDA is needed for these;
-# the neural DLL (CUDA 13.5) and the package step come later if this works. See docs/DEVELOPMENT.md.
+# Builds the Windows binaries on GitHub-hosted runners (free for public repositories) and collects the ones we own into one
+# artifact, `unsigned`: the input of code signing (SignPath Foundation, see docs/CODE_SIGNING.md). No NVIDIA GPU is needed to build.
 name: windows-build
 on:
   workflow_dispatch:
@@ -9,41 +8,70 @@ on:
 
 jobs:
   build:
-    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]   # the scripts find Visual Studio with vswhere (tools/remote/vs.ps1): whichever the image has
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
-      # the build scripts expect Visual Studio 2022 *Community* at its default path; the runner image has another edition
-      - name: Point the Community path at the installed Visual Studio 2022
+      - name: Toolchain
         shell: pwsh
         run: |
-          Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' | ForEach-Object { $_.FullName }
-          $base = 'C:\Program Files\Microsoft Visual Studio\2022'
-          Get-ChildItem $base | ForEach-Object { $_.Name }
-          if (-not (Test-Path "$base\Community")) {
-            $ed = Get-ChildItem $base -Directory | Where-Object { Test-Path "$($_.FullName)\MSBuild\Current\Bin\MSBuild.exe" } | Select-Object -First 1
-            if (-not $ed) { throw 'no Visual Studio 2022 with MSBuild on this runner' }
-            New-Item -ItemType Junction -Path "$base\Community" -Target $ed.FullName | Out-Null
-          }
-          foreach ($t in 'git --version', 'cargo --version', 'rustc --version', 'cmake --version', 'clang --version', 'nuget help', 'python --version') {
-            cmd /c "$t 2>&1" | Select-Object -First 1
-          }
+          foreach ($t in 'git --version', 'cargo --version', 'rustc --version', 'cmake --version', 'clang --version', 'nuget help', 'python --version') { cmd /c "$t 2>&1" | Select-Object -First 1 }
+          . .\tools\remote\vs.ps1
+          "Visual Studio: $vs (generator $vsCmakeGenerator)"
 
       - name: Build
         shell: pwsh
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 vdxr host shim mirrordesktop gui
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 vdxr host shim mirrordesktop gui probe
 
-      - name: Summary
-        if: always()
+      - name: Collect the binaries we own
         shell: pwsh
         run: |
-          "binaries:" ; Get-ChildItem -Recurse -Include *.exe, *.dll out, src\VDXR\bin -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -notmatch '\\(deps|build|incremental)\\' } | Select-Object -First 80 FullName, Length
-          Get-PSDrive C | Select-Object Used, Free
+          $d = 'collect'; New-Item -ItemType Directory -Force $d | Out-Null
+          $files = @(
+            'out\gui\*.exe', 'out\mirrordesktop\mirrordesktop.exe', 'out\vdxr-shim\*.dll',
+            'src\ALVR-v20.14.1\target\release\alvr_host.exe', 'build\probe\xr_probe.exe')
+          foreach ($f in $files) { Copy-Item $f $d -Force }
+          Get-ChildItem $d | Select-Object Name, Length
+          Get-PSDrive D | Select-Object Used, Free
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.os }}
+          path: collect/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: build-logs
+          name: build-logs-${{ matrix.os }}
           path: logs/
+
+  neural:
+    # the CUDA network (nvenc/rife, docs/NEURAL_RIFE_CUDA.md): nvcc only, no GPU needed
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: CUDA toolkit 13.5 (the five components the recipe lists)
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -UseBasicParsing 'https://developer.download.nvidia.com/compute/cuda/13.5.0/network_installers/cuda_13.5.0_windows_network.exe' -OutFile cuda.exe
+          $p = Start-Process .\cuda.exe -ArgumentList '-s', 'nvcc_13.5', 'crt_13.5', 'nvvm_13.5', 'cudart_13.5', 'cccl_13.5' -Wait -PassThru
+          "installer exit code $($p.ExitCode)"
+          Test-Path 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5\bin\nvcc.exe'
+      - name: Build
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 neural
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural
+          path: |
+            out/neural/
+            logs/

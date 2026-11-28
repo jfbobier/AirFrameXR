@@ -1,5 +1,5 @@
 # One-time setup of a builder (the Windows PC that builds and runs AirFrameXR; see docs/DEVELOPMENT.md). Idempotent:
-#  1. checks the toolchain (git, rustup/cargo, cmake, clang, nuget, Visual Studio 2022 with C++),
+#  1. checks the toolchain (git, rustup/cargo, cmake, clang, nuget, Visual Studio 2022 or newer with C++),
 #  2. clones ALVR v20.14.1 and VDXR (the AirFrameXR fork of VirtualDesktop-OpenXR) at the commits pinned in deps.lock.json
 #     (<root>\_tmp\deps.lock.json) into <Src> (default <root>\src; root = $env:AIRFRAMEXR_ROOT or %USERPROFILE%\openxr) and verifies
 #     them (existing clones are verified, never changed; an existing VDXR clone at another commit is only reported: build vdxr,
@@ -17,12 +17,12 @@ function Step($name, $ok, $detail) { if (-not $ok) { $script:fails++ }; Write-Ho
 New-Item -ItemType Directory -Force $Src, "$root\logs", "$root\out", "$root\build" | Out-Null
 
 # ---- 1. toolchain
-$vs = 'C:\Program Files\Microsoft Visual Studio\2022\Community'
+. "$PSScriptRoot\vs.ps1"
 foreach ($t in @(@('git', 'git --version'), @('cargo', 'cargo --version'), @('cmake', 'cmake --version'), @('clang', 'clang --version'), @('nuget', 'nuget help'))) {
   $v = (cmd /c "$($t[1]) 2>&1" | Select-Object -First 1)
   Step "tool_$($t[0])" ($LASTEXITCODE -eq 0 -or $v) "$v"
 }
-Step 'visual_studio_2022' (Test-Path "$vs\MSBuild\Current\Bin\MSBuild.exe") "$vs (Desktop development with C++)"
+Step 'visual_studio' (Test-Path "$vs\MSBuild\Current\Bin\MSBuild.exe") "$vs (Desktop development with C++)"
 Step 'dotnet_framework_48' (Test-Path 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.Windows.Forms.dll') 'WinForms assemblies (GUIs)'
 
 # ---- 2. pinned sources
@@ -68,7 +68,7 @@ New-Item -ItemType Directory -Force "$root\out\vdxr-null" | Out-Null
 foreach ($f in 'virtualdesktop-openxr.dll', 'virtualdesktop-openxr.json') { Copy-Item "$v\bin\x64\Release\$f" "$root\out\vdxr-null" -Force -ErrorAction SilentlyContinue }
 Step 'vdxr_runtime_manifest' (Test-Path "$root\out\vdxr-null\virtualdesktop-openxr.json") 'out\vdxr-null'
 $bld = "$root\build\oxr-sdk"
-cmake -S "$v\external\OpenXR-SDK-Source" -B $bld -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTS=ON -DBUILD_CONFORMANCE_TESTS=OFF 2>&1 | Out-File -Encoding utf8 "$root\logs\setup_oxr_sdk.log"
+cmake -S "$v\external\OpenXR-SDK-Source" -B $bld -G "$vsCmakeGenerator" -A x64 -DBUILD_TESTS=ON -DBUILD_CONFORMANCE_TESTS=OFF 2>&1 | Out-File -Encoding utf8 "$root\logs\setup_oxr_sdk.log"
 cmake --build $bld --config Release --target openxr_loader hello_xr -j 2>&1 | Out-File -Encoding utf8 -Append "$root\logs\setup_oxr_sdk.log"
 Step 'openxr_loader' (Test-Path "$bld\src\loader\Release\openxr_loader.lib") 'logs\setup_oxr_sdk.log'
 Set-Location $a
