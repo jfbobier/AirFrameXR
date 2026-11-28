@@ -285,6 +285,21 @@ def build(what):
                 print(o[-1500:])
                 return 2
             continue
+        if w == "micdemo":   # the microphone test, an OpenXR app: tools/micdemo/micdemo.cpp compiled on the builder (docs/MIC_DEMO.md); not part of the release bundle
+            lib.b_run("if not exist tools\\micdemo mkdir tools\\micdemo")
+            lib.b_run("if not exist tools\\common mkdir tools\\common")
+            for f in sorted((lib.ROOT / "tools/common").glob("*")):
+                if f.is_file():
+                    lib.b_put(f, f"tools/common/{f.name}")
+            lib.b_put(lib.ROOT / "tools/micdemo/micdemo.cpp", "tools/micdemo/micdemo.cpp")
+            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage21_micdemo.ps1"], cwd=lib.ROOT, capture_output=True)
+            o = r.stdout.decode(errors="replace").replace("\x00", "")
+            ok = "RESULT: OK" in o
+            print(f"build micdemo: {'ok' if ok else 'FAILED'}")
+            if not ok:
+                print(o[-1500:])
+                return 2
+            continue
         if w == "probe":     # the OpenXR test app (+ the benchmark scene renderer it can show, and the scene file)
             lib.b_put(lib.ROOT / "tools/probe/xr_probe.cpp", "_tmp/xr_probe.cpp")
             lib.b_put(lib.ROOT / "tools/probe/xr_tool.h", "_tmp/xr_tool.h")   # the headset tool (XR_PROBE_TOOL=fit|restrict)
