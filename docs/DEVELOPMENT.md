@@ -9,15 +9,14 @@ headsets are out of scope; forks that adapt it are welcome.
 |---|---|---|
 | Git | sources, pinned clones of ALVR and VDXR | `winget install --id Git.Git -e` |
 | Rust (rustup, MSVC toolchain) | the host (`alvr_host`) and ALVR's crates | `winget install --id Rustlang.Rustup -e`, then `rustup default stable-x86_64-pc-windows-msvc` |
-| Visual Studio 2022 Community, "Desktop development with C++" | MSVC, Windows SDK, MSBuild (VDXR, OVRShim, the C++ encoder library), Roslyn `csc` (GUIs) | `winget install --id Microsoft.VisualStudio.2022.Community -e --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --includeRecommended"` |
+| Visual Studio 2026 (any edition; 2022 also works), "Desktop development with C++" | MSVC, Windows SDK, MSBuild (VDXR, OVRShim, the C++ encoder library), Roslyn `csc` (GUIs) | `winget install --id Microsoft.VisualStudio.Community -e --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --includeRecommended"` |
 | CMake | the OpenXR loader (from VDXR's OpenXR SDK submodule) | `winget install --id Kitware.CMake -e` |
 | LLVM (clang) | used by ALVR's build | `winget install --id LLVM.LLVM -e` |
 | NuGet CLI | VDXR's NuGet packages | `winget install --id Microsoft.NuGet -e` |
 | NVIDIA GPU + driver | NVENC (encoding, benchmarks, tests) | from NVIDIA: nvidia.com/drivers or the NVIDIA app (no CUDA toolkit or Video Codec SDK needed: the SDK header is vendored) |
 | .NET Framework 4.8 | the two GUIs | part of Windows 10/11 |
 
-Open a new terminal after installing so `PATH` is updated. The build scripts expect Visual Studio **Community** at its default
-path. Known-good versions (`deps.lock.json`, `toolchain_builder`): Rust 1.99, CMake 4.4, clang 23.1, NuGet 7.9, MSVC 14.44,
+Open a new terminal after installing so `PATH` is updated. The build scripts find the newest Visual Studio with `vswhere` (`tools/remote/vs.ps1`), whatever its edition. Known-good versions (`deps.lock.json`, `toolchain_builder`): Rust 1.99, CMake 4.4, clang 23.1, NuGet 7.9, MSVC 14.44,
 Windows SDK 26100, NVIDIA driver 617.14 (NVENC SDK 12.2). Any NVENC GPU can build and run the tests; `AirFrameXR.exe`
 only checks for an NVIDIA GPU and NVENC API >= 12.2.
 
