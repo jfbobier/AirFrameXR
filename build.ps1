@@ -40,6 +40,9 @@ function Put($from, $to) { New-Item -ItemType Directory -Force (Split-Path $to) 
 
 # ---- the inputs the build scripts read from _tmp (the harness uploads the same files over SSH)
 Put "$repo\deps.lock.json" "$repo\_tmp\deps.lock.json"
+$verLine = Select-String -Path "$repo\tools\host\src\vision.rs" -Pattern 'pub const VERSION: &str = "([^"]+)"' | Select-Object -First 1
+if (-not $verLine) { Write-Host 'FAILED: no VERSION in tools\host\src\vision.rs'; exit 2 }
+Set-Content -Path "$repo\_tmp\afx_version.txt" -Value $verLine.Matches[0].Groups[1].Value -NoNewline   # version information of every binary (tools\remote\version.ps1)
 Put "$repo\tools\patches\loopback-client.patch" "$repo\_tmp\loopback-client.patch"
 Put "$repo\tools\patches\client-stats-log.patch" "$repo\_tmp\client-stats-log.patch"
 Put "$repo\tools\patches\client-caps-log.patch" "$repo\_tmp\client-caps-log.patch"

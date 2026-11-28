@@ -12,6 +12,7 @@ Only binaries **built from this repository's source by the public GitHub Actions
 `mirrordesktop.exe`, `xr_probe.exe`), the streamer `alvr_host.exe`, the OpenXR runtime and shim DLLs
 (`virtualdesktop-openxr.dll`, `LibOVRRT64_1.dll`) and the neural network `airframexr_rife.dll`.
 The list is `.signpath/artifact-configuration.xml`.
+Every one of them carries product name and company `AirFrameXR` and the release version (see "Version information of the binaries" in `docs/DEVELOPMENT.md`); the CI build fails otherwise.
 
 Never signed under this project's certificate: third-party binaries we only redistribute (NVIDIA's runtime DLLs), and the
 OpenComposite DLLs, which come from a separate GPL fork built apart (`third_party/opencomposite/`).

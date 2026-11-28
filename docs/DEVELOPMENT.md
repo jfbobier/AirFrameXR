@@ -9,7 +9,7 @@ headsets are out of scope; forks that adapt it are welcome.
 |---|---|---|
 | Git | sources, pinned clones of ALVR and VDXR | `winget install --id Git.Git -e` |
 | Rust (rustup, MSVC toolchain) | the host (`alvr_host`) and ALVR's crates | `winget install --id Rustlang.Rustup -e`, then `rustup default stable-x86_64-pc-windows-msvc` |
-| Visual Studio 2026 (any edition; 2022 also works), "Desktop development with C++" | MSVC, Windows SDK, MSBuild (VDXR, OVRShim, the C++ encoder library), Roslyn `csc` (GUIs) | `winget install --id Microsoft.VisualStudio.Community -e --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --includeRecommended"` |
+| Visual Studio 2026 (any edition; 2022 also works), "Desktop development with C++" plus the component "MSVC v143 build tools (14.44)" (the VDXR and shim project files name the v143 toolset; its compiler is the one this project was benchmarked with, and the newer v145 compiler stops with an internal error on LibOVR's `OVR_CAPIShim.c`) | MSVC, Windows SDK, MSBuild (VDXR, OVRShim, the C++ encoder library), Roslyn `csc` (GUIs) | `winget install --id Microsoft.VisualStudio.Community -e --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --add Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64 --includeRecommended"` |
 | CMake | the OpenXR loader (from VDXR's OpenXR SDK submodule) | `winget install --id Kitware.CMake -e` |
 | LLVM (clang) | used by ALVR's build | `winget install --id LLVM.LLVM -e` |
 | NuGet CLI | VDXR's NuGet packages | `winget install --id Microsoft.NuGet -e` |
@@ -37,6 +37,15 @@ powershell -ExecutionPolicy Bypass -File build.ps1 host gui     # only some part
 - The benchmark scene (`bench\littlest_tokyo.vab`) is generated, not committed. `build.ps1` takes it from the published release
   (SHA-256 checked); to regenerate it, `tools/bench_scene/build.sh <work dir> build/bench/littlest_tokyo.vab` (a Linux shell
   with g++, cmake and curl: downloads the pinned GLB, Draco and cgltf, checks their hashes, converts).
+
+## Version information of the binaries
+
+Every program and DLL we build carries Windows version information: product name and company `AirFrameXR`, file and product version = `VERSION` in
+`tools/host/src/vision.rs` (the one place that owns it), a file description, the copyright line. It is metadata only and is written at build time by
+`tools/remote/version.ps1` (`builder.sh` and `build.ps1` put the version in `_tmp\afx_version.txt` before each stage): C# programs get generated assembly
+attributes, native ones a generated `.rc` (plain numeric constants), `alvr_host.exe` the same from `tools/host/build.rs`, the VDXR fork DLL gets our values in
+its own resource file (upstream's copyright line stays). Code signing needs it, and the CI job `collect` fails if a binary lacks it
+(`.github/workflows/windows-build.yml`). To look: `(Get-Item bin\streamer.exe).VersionInfo | Format-List *`.
 
 ## Telemetry flag (debug vs release builds)
 

@@ -80,8 +80,29 @@ jobs:
     needs: [build, neural]
     runs-on: windows-2025
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { pattern: binaries-*, path: parts, merge-multiple: true }
+      # version information (code signing needs product name and version in every binary): product and company AirFrameXR, the version of
+      # VERSION in tools/host/src/vision.rs (tools/remote/version.ps1 writes them at build time)
+      - name: Check the version information of every binary
+        shell: pwsh
+        run: |
+          $ver = ([regex]::Match((Get-Content tools\host\src\vision.rs -Raw), 'pub const VERSION: &str = "([^"]+)"')).Groups[1].Value
+          $num = ([regex]::Match($ver, '^\d+(\.\d+){0,3}').Value).Split('.'); while ($num.Count -lt 4) { $num += '0' }; $num = $num -join '.'
+          "expected: product AirFrameXR, company AirFrameXR, product version $ver, file version $num"
+          $bad = 0
+          foreach ($f in Get-ChildItem parts -File | Where-Object { $_.Extension -in '.exe', '.dll' }) {
+            $v = $f.VersionInfo
+            $why = @()
+            if ($v.ProductName -ne 'AirFrameXR') { $why += "ProductName '$($v.ProductName)'" }
+            if ($v.CompanyName -ne 'AirFrameXR') { $why += "CompanyName '$($v.CompanyName)'" }
+            if ($v.ProductVersion -ne $ver) { $why += "ProductVersion '$($v.ProductVersion)'" }
+            if ($v.FileVersion -ne $num) { $why += "FileVersion '$($v.FileVersion)'" }
+            if (-not $v.FileDescription -or $v.FileDescription.Trim() -eq '') { $why += 'no FileDescription' }
+            if ($why) { $bad++; "FAIL $($f.Name): $($why -join ', ')" } else { "ok   $($f.Name): $($v.FileDescription)" }
+          }
+          if ($bad) { throw "$bad binaries without the right version information" }
       - name: List
         shell: pwsh
         run: |

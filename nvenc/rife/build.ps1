@@ -18,6 +18,7 @@ param(
     [string]$Cache = "",
     [string]$Cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5",
     [string]$Vcvars = "",
+    [string]$VersionRc = "",   # a .rc with the version information (tools/remote/version.ps1 writes it): compiled and linked into the DLL
     [switch]$AnyVersion
 )
 $ErrorActionPreference = "Stop"
@@ -84,12 +85,22 @@ $afxw = Join-Path $Out "rife44.afxw"
 & $Python -I (Join-Path $src "export_weights.py") $pkl $afxw
 if ($LASTEXITCODE) { throw "export_weights.py failed" }
 
+# ---- version resource (metadata only) ----
+$verRes = $null
+if ($VersionRc) {
+    $verRes = Join-Path $Cache "obj\version.res"
+    New-Item -ItemType Directory -Force -Path (Split-Path $verRes) | Out-Null
+    cmd /c "call `"$Vcvars`" >nul && rc /nologo /fo `"$verRes`" `"$VersionRc`""
+    if ($LASTEXITCODE -or -not (Test-Path $verRes)) { throw "rc failed on $VersionRc" }
+}
+
 # ---- DLL ----
 $dll = Join-Path $Out "airframexr_rife.dll"
 $obj = Join-Path $Cache "obj"
 New-Item -ItemType Directory -Force -Path $obj | Out-Null
 $nvArgs = @("`"$(Join-Path $src 'airframexr_rife.cu')`"", "-o", "`"$dll`"", "-I", "`"$(Join-Path $cutDir 'include')`"", "-I", "`"$src`"") + $NvccFlags + $Gencode +
         @("-Xlinker", "/IMPLIB:`"$(Join-Path $obj 'airframexr_rife.lib')`"")
+if ($verRes) { $nvArgs += @("-Xlinker", "`"$verRes`"") }
 $cmd = "call `"$Vcvars`" >nul && `"$nvcc`" $($nvArgs -join ' ')"
 Write-Host "nvcc $($nvArgs -join ' ')"
 $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -108,6 +119,7 @@ $m = @(
     "nvcc flags: $($NvccFlags -join ' ') $($Gencode -join ' ')",
     "airframexr_rife.cu sha256 $(Sha (Join-Path $src 'airframexr_rife.cu'))",
     "airframexr_rife.h sha256 $(Sha (Join-Path $src 'airframexr_rife.h'))",
+    "version resource: $(if ($VersionRc) { Sha $VersionRc } else { 'none' })",
     "export_weights.py sha256 $(Sha (Join-Path $src 'export_weights.py'))",
     "airframexr_rife.dll $((Get-Item $dll).Length) bytes sha256 $(Sha $dll)",
     "rife44.afxw $((Get-Item $afxw).Length) bytes sha256 $(Sha $afxw)"

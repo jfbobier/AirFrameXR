@@ -5,6 +5,7 @@ $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROF
 $vdxr = "$root\src\VDXR"
 $dst  = "$vdxr\OVRShim"
 . "$PSScriptRoot\vs.ps1"
+. "$PSScriptRoot\version.ps1"
 New-Item -ItemType Directory -Force $dst | Out-Null
 # unchanged OVRNull sources
 robocopy "$vdxr\OVRNull" $dst /E /XD bin obj /XF OVRNull.vcxproj OVRNull.vcxproj.user OVRNull.vcxproj.filters /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -26,6 +27,9 @@ if (-not $fxVs -or -not $fxPs) { Write-Host 'RESULT: BLOCKED (cannot find the Fx
 $extra = $fxVs.Replace('ReprojectVS.hlsl', 'LayerVS.hlsl') + "`n    " + $fxPs.Replace('ReprojectPS.hlsl', 'LayerPS.hlsl') + "`n    " + $fxPs.Replace('ReprojectPS.hlsl', 'LayerCubePS.hlsl')
 $proj = $proj.Replace($fxPs, $fxPs + "`n    " + $extra)
 $proj = $proj.Replace('$(SolutionDir)\bin\', '$(SolutionDir)\bin-shim\').Replace('<ClInclude Include="driver.h" />', '<ClInclude Include="driver.h" /><ClInclude Include="ipc.h" /><ClInclude Include="ipc_win.h" />')
+# version information (product, company, version from vision.rs): a resource file the project compiles
+New-VersionRc "$dst\version.rc" 'LibOVRRT64_1.dll' 'AirFrameXR OVR runtime shim' -Dll
+$proj = $proj.Replace('</Project>', '<ItemGroup><ResourceCompile Include="version.rc" /></ItemGroup></Project>')
 Set-Content "$dst\OVRShim.vcxproj" $proj -Encoding UTF8
 Set-Location $vdxr
 # flavour (run.py build --release): the release shim drops the per-frame telemetry (AIRFRAMEXR_RELEASE undefines AIRFRAMEXR_TELEMETRY)

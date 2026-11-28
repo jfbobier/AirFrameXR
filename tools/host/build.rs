@@ -10,8 +10,51 @@ fn read_lf(path: &Path, what: &str) -> String {
     fs::read_to_string(path).expect(what).replace("\r\n", "\n")
 }
 
+/// Version information of alvr_host.exe (product, company, version from VERSION in src/vision.rs): a resource file compiled with the Windows SDK's
+/// rc.exe and linked into the program. Metadata only; skipped (with a warning) where rc.exe is not available, e.g. a compile check outside Windows.
+fn embed_version_info(manifest: &Path, out: &Path) {
+    println!("cargo:rerun-if-changed=src/vision.rs");
+    if !cfg!(windows) || env::var("CARGO_CFG_TARGET_OS").map(|t| t != "windows").unwrap_or(true) {
+        return;
+    }
+    let vision = fs::read_to_string(manifest.join("src/vision.rs")).expect("read vision.rs");
+    let version = vision
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("pub const VERSION: &str = \"").and_then(|r| r.split('"').next().map(str::to_owned)))
+        .expect("VERSION in vision.rs");
+    let mut nums: Vec<String> = version.split(|c: char| !c.is_ascii_digit()).take_while(|s| !s.is_empty()).map(str::to_owned).collect();
+    nums.truncate(4);
+    while nums.len() < 4 {
+        nums.push("0".into());
+    }
+    let (commas, dotted) = (nums.join(","), nums.join("."));
+    let rc = format!(
+        "1 VERSIONINFO\n FILEVERSION {commas}\n PRODUCTVERSION {commas}\n FILEFLAGSMASK 0x3fL\n FILEFLAGS 0x0L\n FILEOS 0x40004L\n FILETYPE 1\n FILESUBTYPE 0x0L\n\
+         BEGIN\n BLOCK \"StringFileInfo\"\n BEGIN\n BLOCK \"040904b0\"\n BEGIN\n\
+         VALUE \"CompanyName\", \"AirFrameXR\"\n VALUE \"FileDescription\", \"AirFrameXR streaming host\"\n VALUE \"FileVersion\", \"{dotted}\"\n\
+         VALUE \"InternalName\", \"alvr_host.exe\"\n VALUE \"LegalCopyright\", \"Copyright (c) 2026 AirFrameXR, MIT License\"\n\
+         VALUE \"OriginalFilename\", \"alvr_host.exe\"\n VALUE \"ProductName\", \"AirFrameXR\"\n VALUE \"ProductVersion\", \"{version}\"\n\
+         END\n END\n BLOCK \"VarFileInfo\"\n BEGIN\n VALUE \"Translation\", 0x409, 1200\n END\n END\n"
+    );
+    let rc_path = out.join("version.rc");
+    let res_path = out.join("version.res");
+    fs::write(&rc_path, rc).unwrap();
+    // rc.exe: PATH (a Developer prompt), else the newest Windows SDK
+    let kits = PathBuf::from(env::var("ProgramFiles(x86)").unwrap_or_else(|_| "C:\\Program Files (x86)".into())).join("Windows Kits\\10\\bin");
+    let mut found: Vec<PathBuf> = fs::read_dir(&kits)
+        .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path().join("x64\\rc.exe")).filter(|p| p.exists()).collect())
+        .unwrap_or_default();
+    found.sort();
+    let rc_exe = found.pop().unwrap_or_else(|| PathBuf::from("rc.exe"));
+    match std::process::Command::new(&rc_exe).arg("/nologo").arg("/fo").arg(&res_path).arg(&rc_path).status() {
+        Ok(s) if s.success() => println!("cargo:rustc-link-arg-bins={}", res_path.display()),
+        _ => println!("cargo:warning=rc.exe not usable ({}): alvr_host.exe gets no version information", rc_exe.display()),
+    }
+}
+
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    embed_version_info(&manifest, &PathBuf::from(env::var("OUT_DIR").unwrap()));
     // <openxr>/src/ALVR-v20.14.1/alvr/host_harness -> <openxr>/nvenc
     let nvenc = env::var("NVENC_DIR").map(PathBuf::from).unwrap_or_else(|_| manifest.join("../../../../nvenc"));
     let up = nvenc.join("upstream");
