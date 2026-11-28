@@ -6,7 +6,7 @@ $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROF
 $bdir = "$root\build\stability"
 New-Item -ItemType Directory -Force $bdir | Out-Null
 New-Item -ItemType Directory -Force "$root\logs" | Out-Null
-$vcvars = 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat'
+. "$PSScriptRoot\vs.ps1"
 @"
 @echo off
 call "$vcvars" >nul

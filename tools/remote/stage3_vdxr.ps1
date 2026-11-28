@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Continue'
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
-$msbuild = 'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe'
+. "$PSScriptRoot\vs.ps1"
 Set-Location "$root\src\VDXR"
 Write-Host "=== msbuild virtualdesktop-openxr (Release x64)"
 & $msbuild virtualdesktop-openxr\virtualdesktop-openxr.vcxproj /p:Configuration=Release /p:Platform=x64 "/p:SolutionDir=$root\src\VDXR\\"/m /v:minimal /nologo 2>&1 |

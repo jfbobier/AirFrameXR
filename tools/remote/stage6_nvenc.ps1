@@ -5,7 +5,7 @@ $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROF
 $n = "$root\nvenc"
 $bd = "$root\build\nvenc"
 New-Item -ItemType Directory -Force $bd, "$root\logs", "$root\out\nvenc" | Out-Null
-$vcvars = 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat'
+. "$PSScriptRoot\vs.ps1"
 $u = "$n\upstream"
 $srcs = "$n\nvenc_test.cpp $n\shim\shim.cpp $u\platform\win32\VideoEncoderNVENC.cpp $u\platform\win32\NvEncoder.cpp $u\platform\win32\NvEncoderD3D11.cpp $u\platform\win32\shared\d3drender.cpp $u\ALVR-common\exception.cpp"
 @"
