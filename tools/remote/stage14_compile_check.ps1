@@ -3,7 +3,7 @@
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
 $n = "$root\nvenc"; $u = "$n\upstream"
 $out = (Get-ChildItem "$root\src\ALVR-v20.14.1\target\release\build\alvr_host-*\out\VideoEncoderNVENC_split.cpp" | Sort-Object LastWriteTime | Select-Object -Last 1).DirectoryName
-$vcvars = 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat'
+. "$PSScriptRoot\vs.ps1"
 @"
 @echo off
 call "$vcvars" >nul

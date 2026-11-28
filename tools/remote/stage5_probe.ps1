@@ -13,7 +13,7 @@ $task = 'openxr_probe_tmp'
 New-Item -ItemType Directory -Force $bdir, "$root\logs" | Out-Null
 
 # --- build
-$vcvars = 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat'
+. "$PSScriptRoot\vs.ps1"
 $src = "$root\_tmp\xr_probe.cpp"
 $bld = "$bdir\build.cmd"
 @"
