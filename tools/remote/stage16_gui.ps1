@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Continue'
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
 $src = "$root\_tmp\gui"
 $out = "$root\out\gui"
-$csc = 'C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\Roslyn\csc.exe'
+. "$PSScriptRoot\vs.ps1"
 $fw = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
 New-Item -ItemType Directory -Force $out | Out-Null
 Set-Content -Path "$out\build.log" -Value '' -Encoding UTF8

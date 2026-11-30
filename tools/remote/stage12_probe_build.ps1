@@ -6,7 +6,7 @@ $sdk  = "$root\src\VDXR\external\OpenXR-SDK\include"
 $lib  = "$root\build\oxr-sdk\src\loader\Release\openxr_loader.lib"
 $bdir = "$root\build\probe"
 New-Item -ItemType Directory -Force $bdir | Out-Null
-$vcvars = 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat'
+. "$PSScriptRoot\vs.ps1"
 @"
 @echo off
 call "$vcvars" >nul

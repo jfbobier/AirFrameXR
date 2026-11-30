@@ -66,6 +66,8 @@ case "$mode" in
     rcmd "if not exist %USERPROFILE%\\$ROOTNAME\\_tmp mkdir %USERPROFILE%\\$ROOTNAME\\_tmp" 2>&1 | filter   # mkdir creates openxr too
     base="$(basename "$script")"
     scp "${SSH_OPTS[@]}" "$script" "$HOST:$ROOTNAME/_tmp/$base" 2>&1 | filter
+    # vs.ps1 (finds Visual Studio) is dot-sourced by the stage scripts from their own folder
+    scp "${SSH_OPTS[@]}" "$(dirname "$script")/vs.ps1" "$HOST:$ROOTNAME/_tmp/vs.ps1" 2>&1 | filter
     rcmd "cd /d %USERPROFILE%\\$ROOTNAME && set AIRFRAMEXR_ROOT=%USERPROFILE%\\$ROOTNAME&& powershell -NoProfile -ExecutionPolicy Bypass -File _tmp\\$base $*" 2>&1 | filter
     ;;
   put)
