@@ -64,8 +64,8 @@ analysis (`harness/frames.py`) needs a debug build. A debug package carries `bin
 - ALVR's encoder C++ files are vendored unmodified in `nvenc/upstream/` (checksums: `nvenc/upstream.sha256`).
   `tools/host/build.rs` makes build-time copies with small, asserted text patches (10-bit formats, SDK 12.2 fields, split
   encode, QP map, reconstructed-frame output) and compiles them with `nvenc/hostlib/` into a static library.
-- The only patch to ALVR's sources is `tools/patches/loopback-client.patch` (test only: lets the mock client bind its own
-  loopback address; inactive without its environment variable).
+- ALVR's sources get the patches in `tools/patches/`, applied by `tools/remote/stage9_patch.ps1` in the order it lists (what each does:
+  its header and `docs/UPSTREAM.md`). A new patch goes in that list, in `build.ps1` and in `harness/run.py` (`build`).
 - VDXR is built from our fork at the commit pinned in `deps.lock.json` (`tools/remote/stage15_vdxr.ps1` checks it out in the builder's `src\VDXR` and builds it; `-Unpatched` builds stock upstream at `upstream_hash` for an A/B; what the fork changes: `docs/UPSTREAM.md`). A VDXR change is a commit on the fork's `airframexr` branch, pushed, then its hash in `deps.lock.json`; OVRShim is built from VDXR's OVRNull project
   with the files of `ovrshim/` (`stage11_ovrshim.ps1`).
 - GUIs: compiled with Visual Studio's Roslyn `csc` against the .NET Framework assemblies (`stage16_gui.ps1`), no .NET SDK.
@@ -138,7 +138,7 @@ Scenario `ideal` is the null test (must be CLEAN) and `inject` validates the jud
 | `tools/mock_client/` | headless ALVR client (Rust, ALVR's client_core) used by the harness |
 | `tools/probe/` | `xr_probe`: OpenXR test app (layers, input, pacing) |
 | `tools/bench_scene/` | offline converter of the benchmark scene (glTF + Draco -> `.vab`) |
-| `tools/patches/`, `tools/remote/` | the one ALVR patch (test-only loopback binding), PowerShell build/test stages run on the builder |
+| `tools/patches/`, `tools/remote/` | the ALVR patches (list and order: `tools/remote/stage9_patch.ps1`), PowerShell build/test stages run on the builder |
 | `tools/check_firewall_rules.bat` | prompt-driven firewall check and clean-up for `alvr_host.exe` rules (not shipped in the zip) |
 | `harness/` | test harness (Python, stdlib only): scenarios, checks, builder orchestration, and the GUI / desktop harnesses |
 | `third_party/` | vendored headers (cgltf, stb_image) and licence texts |

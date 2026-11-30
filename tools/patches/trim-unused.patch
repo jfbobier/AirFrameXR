@@ -1,0 +1,416 @@
+diff --git a/alvr/server_core/Cargo.toml b/alvr/server_core/Cargo.toml
+index 554dcb4..4657726 100644
+--- a/alvr/server_core/Cargo.toml
++++ b/alvr/server_core/Cargo.toml
+@@ -13,7 +13,6 @@ crate-type = ["rlib", "cdylib"]
+ trace-performance = ["profiling/profile-with-tracy"]
+ 
+ [dependencies]
+-alvr_adb.workspace = true
+ alvr_audio.workspace = true
+ alvr_common.workspace = true
+ alvr_events.workspace = true
+@@ -30,18 +29,8 @@ chrono = "0.4"
+ fern = "0.7"
+ flume = "0.11"
+ futures = "0.3"
+-headers = "0.3"
+-hyper = { version = "0.14", features = [
+-    "http2",
+-    "server",
+-    "stream",
+-    "runtime",
+-    "tcp",
+-] }
+ mdns-sd = "0.13"
+ profiling = { version = "1", optional = true }
+-reqwest = "0.11" # not used but webserver does not work without it. todo: investigate
+-rosc = "0.10"
+ tokio = { version = "1", features = [
+     "rt-multi-thread",
+     "macros",
+@@ -50,8 +39,6 @@ tokio = { version = "1", features = [
+     "net",
+     "fs",
+ ] }
+-tokio-tungstenite = "0.20"
+ tokio-util = { version = "0.7", features = ["codec"] }
+ serde = "1"
+ serde_json = "1"
+-sysinfo = "0.33"
+diff --git a/alvr/server_core/src/connection.rs b/alvr/server_core/src/connection.rs
+index e9bf722..36f1318 100644
+--- a/alvr/server_core/src/connection.rs
++++ b/alvr/server_core/src/connection.rs
+@@ -7,7 +7,6 @@ use crate::{
+     tracking::{self, TrackingManager},
+     ConnectionContext, ServerCoreEvent, ViewsConfig, FILESYSTEM_LAYOUT, SESSION_MANAGER,
+ };
+-use alvr_adb::{WiredConnection, WiredConnectionStatus};
+ use alvr_common::{
+     con_bail, dbg_connection, debug, error,
+     glam::{Quat, UVec2, Vec2, Vec3},
+@@ -17,7 +16,7 @@ use alvr_common::{
+     warn, AnyhowToCon, ConResult, ConnectionError, ConnectionState, LifecycleState, Pose,
+     BUTTON_INFO, CONTROLLER_PROFILE_INFO, QUEST_CONTROLLER_PROFILE_PATH,
+ };
+-use alvr_events::{AdbEvent, ButtonEvent, EventType};
++use alvr_events::{ButtonEvent, EventType};
+ use alvr_packets::{
+     ClientConnectionResult, ClientControlPacket, ClientListAction, ClientStatistics,
+     NegotiatedStreamingConfig, RealTimeConfig, ReservedClientControlPacket, ServerControlPacket,
+@@ -28,12 +27,12 @@ use alvr_session::{
+     H264Profile, OpenvrConfig, SessionConfig, SocketProtocol,
+ };
+ use alvr_sockets::{
+-    PeerType, ProtoControlSocket, StreamSocketBuilder, CONTROL_PORT, KEEPALIVE_INTERVAL,
+-    KEEPALIVE_TIMEOUT, WIRED_CLIENT_HOSTNAME,
++    PeerType, ProtoControlSocket, StreamSocketBuilder, KEEPALIVE_INTERVAL, KEEPALIVE_TIMEOUT,
++    WIRED_CLIENT_HOSTNAME,
+ };
+ use std::{
+     collections::HashMap,
+-    net::{IpAddr, Ipv4Addr},
++    net::IpAddr,
+     process::Command,
+     sync::{mpsc::RecvTimeoutError, Arc},
+     thread,
+@@ -254,96 +253,7 @@ pub fn handshake_loop(ctx: Arc<ConnectionContext>, lifecycle_state: Arc<RwLock<L
+         }
+     };
+ 
+-    let mut wired_connection = None;
+-
+     while *lifecycle_state.read() != LifecycleState::ShuttingDown {
+-        dbg_connection!("handshake_loop: Try connect to wired device");
+-
+-        let mut wired_client_ips = HashMap::new();
+-        if SESSION_MANAGER
+-            .read()
+-            .client_list()
+-            .iter()
+-            .any(|(hostname, info)| {
+-                info.connection_state == ConnectionState::Disconnected
+-                    && hostname.as_str() == WIRED_CLIENT_HOSTNAME
+-            })
+-        {
+-            // Make sure the wired connection is created once and kept alive
+-            let wired_connection = if let Some(connection) = &wired_connection {
+-                connection
+-            } else {
+-                let connection = match WiredConnection::new(
+-                    FILESYSTEM_LAYOUT.get().unwrap(),
+-                    |downloaded, maybe_total| {
+-                        if let Some(total) = maybe_total {
+-                            alvr_events::send_event(EventType::Adb(AdbEvent {
+-                                download_progress: downloaded as f32 / total as f32,
+-                            }));
+-                        };
+-                    },
+-                ) {
+-                    Ok(connection) => connection,
+-                    Err(e) => {
+-                        error!("{e:?}");
+-                        thread::sleep(RETRY_CONNECT_MIN_INTERVAL);
+-                        continue;
+-                    }
+-                };
+-
+-                wired_connection = Some(connection);
+-
+-                wired_connection.as_ref().unwrap()
+-            };
+-
+-            let stream_port;
+-            let client_type;
+-            let client_autolaunch;
+-            {
+-                let session_manager_lock = SESSION_MANAGER.read();
+-                let connection = &session_manager_lock.settings().connection;
+-                stream_port = connection.stream_port;
+-                client_type = connection.wired_client_type.clone();
+-                client_autolaunch = connection.wired_client_autolaunch;
+-            }
+-
+-            let status = match wired_connection.setup(
+-                CONTROL_PORT,
+-                stream_port,
+-                &client_type,
+-                client_autolaunch,
+-            ) {
+-                Ok(status) => status,
+-                Err(e) => {
+-                    error!("{e:?}");
+-                    thread::sleep(RETRY_CONNECT_MIN_INTERVAL);
+-                    continue;
+-                }
+-            };
+-
+-            #[cfg_attr(not(debug_assertions), expect(unused_variables))]
+-            if let WiredConnectionStatus::NotReady(s) = status {
+-                dbg_connection!("handshake_loop: Wired connection not ready: {s}");
+-                thread::sleep(RETRY_CONNECT_MIN_INTERVAL);
+-                continue;
+-            }
+-
+-            let client_ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+-            wired_client_ips.insert(client_ip, WIRED_CLIENT_HOSTNAME.to_owned());
+-        }
+-
+-        if !wired_client_ips.is_empty()
+-            && try_connect(
+-                Arc::clone(&ctx),
+-                Arc::clone(&lifecycle_state),
+-                wired_client_ips,
+-            )
+-            .is_ok()
+-        {
+-            thread::sleep(RETRY_CONNECT_MIN_INTERVAL);
+-            continue;
+-        }
+-
+         dbg_connection!("handshake_loop: Try connect to manual IPs");
+ 
+         let available_manual_client_ips = {
+diff --git a/alvr/server_core/src/lib.rs b/alvr/server_core/src/lib.rs
+index 0f2c437..98d91c0 100644
+--- a/alvr/server_core/src/lib.rs
++++ b/alvr/server_core/src/lib.rs
+@@ -1,5 +1,4 @@
+ mod bitrate;
+-mod c_api;
+ mod connection;
+ mod hand_gestures;
+ mod haptics;
+@@ -8,9 +7,7 @@ mod logging_backend;
+ mod sockets;
+ mod statistics;
+ mod tracking;
+-mod web_server;
+ 
+-pub use c_api::*;
+ pub use logging_backend::init_logging;
+ pub use tracking::HandType;
+ 
+@@ -38,7 +35,6 @@ use statistics::StatisticsManager;
+ use std::{
+     collections::HashSet,
+     env,
+-    ffi::OsStr,
+     fs::File,
+     io::Write,
+     sync::{
+@@ -49,7 +45,7 @@ use std::{
+     thread::{self, JoinHandle},
+     time::{Duration, Instant},
+ };
+-use tokio::{runtime::Runtime, sync::broadcast};
++use tokio::sync::broadcast;
+ use tracking::TrackingManager;
+ 
+ static FILESYSTEM_LAYOUT: OnceLock<afs::Layout> = OnceLock::new();
+@@ -145,18 +141,6 @@ pub fn create_recording_file(connection_context: &ConnectionContext, settings: &
+     }
+ }
+ 
+-pub fn notify_restart_driver() {
+-    if sysinfo::System::new_all()
+-        .processes_by_name(OsStr::new(&afs::dashboard_fname()))
+-        .next()
+-        .is_some()
+-    {
+-        alvr_events::send_event(EventType::ServerRequestsSelfRestart);
+-    } else {
+-        error!("Cannot restart SteamVR. No dashboard process found on local device.");
+-    }
+-}
+-
+ /// AirFrameXR (tools/patches/headset-view-message.patch): the one JSON line the host wants every connected client to have
+ /// (`{"airframexr":1,"view":{...}}`, docs/PICTURE_EDGES_DESIGN.md section 8), sent as `ServerControlPacket::Reserved` right after the stream starts and
+ /// again whenever it changes. None = nothing to send.
+@@ -184,7 +168,6 @@ pub struct ServerCoreContext {
+     is_restarting: RelaxedAtomic,
+     connection_context: Arc<ConnectionContext>,
+     connection_thread: Arc<RwLock<Option<JoinHandle<()>>>>,
+-    webserver_runtime: Option<Runtime>,
+ }
+ 
+ impl ServerCoreContext {
+@@ -233,12 +216,6 @@ impl ServerCoreContext {
+             haptics_sender: Mutex::new(None),
+         });
+ 
+-        let webserver_runtime = Runtime::new().unwrap();
+-        webserver_runtime.spawn({
+-            let connection_context = Arc::clone(&connection_context);
+-            async move { alvr_common::show_err(web_server::web_server(connection_context).await) }
+-        });
+-
+         (
+             Self {
+                 lifecycle_state: Arc::new(RwLock::new(LifecycleState::StartingUp)),
+@@ -246,7 +223,6 @@ impl ServerCoreContext {
+                 connection_context,
+ 
+                 connection_thread: Arc::new(RwLock::new(None)),
+-                webserver_runtime: Some(webserver_runtime),
+             },
+             events_receiver,
+         )
+@@ -577,10 +553,5 @@ impl Drop for ServerCoreContext {
+         {
+             thread::sleep(Duration::from_millis(100));
+         }
+-
+-        // Dropping the webserver runtime is bugged on linux and will prevent StemVR shutdown
+-        if !cfg!(target_os = "linux") {
+-            self.webserver_runtime.take();
+-        }
+     }
+ }
+diff --git a/alvr/server_core/src/statistics.rs b/alvr/server_core/src/statistics.rs
+index 5e28d64..436144c 100644
+--- a/alvr/server_core/src/statistics.rs
++++ b/alvr/server_core/src/statistics.rs
+@@ -313,10 +313,6 @@ impl StatisticsManager {
+         }
+     }
+ 
+-    pub fn motion_to_photon_latency_average(&self) -> Duration {
+-        self.motion_to_photon_latency_average.get_average()
+-    }
+-
+     pub fn tracker_pose_time_offset(&self) -> Duration {
+         // This is the opposite of the client's StatisticsManager::tracker_prediction_offset().
+         self.steamvr_pipeline_latency
+diff --git a/alvr/server_core/src/tracking/mod.rs b/alvr/server_core/src/tracking/mod.rs
+index c6e7d02..985d3df 100644
+--- a/alvr/server_core/src/tracking/mod.rs
++++ b/alvr/server_core/src/tracking/mod.rs
+@@ -1,11 +1,3 @@
+-mod body;
+-mod face;
+-mod vmc;
+-
+-pub use body::*;
+-pub use face::*;
+-pub use vmc::*;
+-
+ use crate::{
+     connection::STREAMING_RECV_TIMEOUT,
+     hand_gestures::{self, HandGestureManager, HAND_GESTURE_BUTTON_SET},
+@@ -22,8 +14,8 @@ use alvr_common::{
+ use alvr_events::{EventType, TrackingEvent};
+ use alvr_packets::{FaceData, Tracking};
+ use alvr_session::{
+-    settings_schema::Switch, BodyTrackingConfig, HeadsetConfig, PositionRecenteringMode,
+-    RotationRecenteringMode, Settings, VMCConfig,
++    settings_schema::Switch, HeadsetConfig, PositionRecenteringMode, RotationRecenteringMode,
++    Settings,
+ };
+ use alvr_sockets::StreamReceiver;
+ use std::{
+@@ -328,28 +320,6 @@ pub fn tracking_loop(
+                 )
+             });
+ 
+-    let mut face_tracking_sink = initial_settings
+-        .headset
+-        .face_tracking
+-        .into_option()
+-        .and_then(|config| {
+-            FaceTrackingSink::new(config.sink, initial_settings.connection.osc_local_port).ok()
+-        });
+-
+-    let mut body_tracking_sink = initial_settings
+-        .headset
+-        .body_tracking
+-        .into_option()
+-        .and_then(|config| {
+-            BodyTrackingSink::new(config.sink, initial_settings.connection.osc_local_port).ok()
+-        });
+-
+-    let mut vmc_sink = initial_settings
+-        .headset
+-        .vmc
+-        .into_option()
+-        .and_then(|config| VMCSink::new(config).ok());
+-
+     while is_streaming() {
+         let data = match tracking_receiver.recv(STREAMING_RECV_TIMEOUT) {
+             Ok(tracking) => tracking,
+@@ -415,9 +385,6 @@ pub fn tracking_loop(
+             }
+ 
+             tracking_manager_lock.report_face_data(tracking.face_data);
+-            if let Some(sink) = &mut face_tracking_sink {
+-                sink.send_tracking(tracking_manager_lock.get_face_data().clone());
+-            }
+ 
+             if session_manager_lock.settings().extra.logging.log_tracking {
+                 let face_data = tracking_manager_lock.get_face_data().clone();
+@@ -499,64 +466,5 @@ pub fn tracking_loop(
+                 sample_timestamp: tracking.target_timestamp,
+             })
+             .ok();
+-
+-        let publish_vmc = matches!(
+-            SESSION_MANAGER.read().settings().headset.vmc,
+-            Switch::Enabled(VMCConfig { publish: true, .. })
+-        );
+-        if publish_vmc {
+-            let orientation_correction = matches!(
+-                SESSION_MANAGER.read().settings().headset.vmc,
+-                Switch::Enabled(VMCConfig {
+-                    orientation_correction: true,
+-                    ..
+-                })
+-            );
+-
+-            if let Some(sink) = &mut vmc_sink {
+-                let tracking_manager_lock = ctx.tracking_manager.read();
+-                let device_motions = device_motion_keys
+-                    .iter()
+-                    .map(move |id| {
+-                        (
+-                            *id,
+-                            tracking_manager_lock
+-                                .get_device_motion(*id, timestamp)
+-                                .unwrap(),
+-                        )
+-                    })
+-                    .collect::<Vec<(u64, DeviceMotion)>>();
+-
+-                if let Some(skeleton) = tracking.hand_skeletons[0] {
+-                    sink.send_hand_tracking(HandType::Left, &skeleton, orientation_correction);
+-                }
+-                if let Some(skeleton) = tracking.hand_skeletons[1] {
+-                    sink.send_hand_tracking(HandType::Right, &skeleton, orientation_correction);
+-                }
+-                sink.send_tracking(&device_motions, orientation_correction);
+-            }
+-        }
+-
+-        let track_body = matches!(
+-            SESSION_MANAGER.read().settings().headset.body_tracking,
+-            Switch::Enabled(BodyTrackingConfig { tracked: true, .. })
+-        );
+-        if track_body {
+-            if let Some(sink) = &mut body_tracking_sink {
+-                let tracking_manager_lock = ctx.tracking_manager.read();
+-                let device_motions = device_motion_keys
+-                    .iter()
+-                    .map(move |id| {
+-                        (
+-                            *id,
+-                            tracking_manager_lock
+-                                .get_device_motion(*id, timestamp)
+-                                .unwrap(),
+-                        )
+-                    })
+-                    .collect::<Vec<_>>();
+-                sink.send_tracking(&device_motions);
+-            }
+-        }
+     }
+ }

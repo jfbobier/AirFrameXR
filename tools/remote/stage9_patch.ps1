@@ -4,13 +4,15 @@
 #   client-caps-log.patch   server_core logs the capabilities the headset advertised at the handshake (host: client_capabilities event)
 #   audio-trace.patch       alvr_audio: a trace hook in the capture callback (host telemetry.rs, debug flavour)
 #   client-reserved-message.patch  client_core queues the host's Reserved text as an event (the lab's mock headset only)
-#   no-steamvr-restart.patch  server_core no longer sends Restarting / tries to restart SteamVR when the negotiated stream differs from the cached openvr_config (applied last)
+#   no-steamvr-restart.patch  server_core no longer sends Restarting / tries to restart SteamVR when the negotiated stream differs from the cached openvr_config (applied after the others)
+#   trim-unused.patch       server_core without what only ALVR's dashboard and SteamVR driver used: the web server (0.0.0.0:8082), the built-in adb (wired) mode, the C API,
+#                           the face/body/VMC OSC exporters, the SteamVR restart call, and their crates (applied last, after no-steamvr-restart.patch)
 #   headset-view-message.patch  server_core sends the host's one JSON line to our client as ServerControlPacket::Reserved (1.4: the box, the sharpening)
 $ErrorActionPreference = 'Continue'
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
 Set-Location "$root\src\ALVR-v20.14.1"
 $ok = $true
-foreach ($name in 'loopback-client.patch', 'client-stats-log.patch', 'client-caps-log.patch', 'audio-trace.patch', 'audio-process-loopback.patch', 'client-audio-device.patch', 'headset-view-message.patch', 'client-reserved-message.patch', 'client-reserved-message-capi.patch', 'no-steamvr-restart.patch') {
+foreach ($name in 'loopback-client.patch', 'client-stats-log.patch', 'client-caps-log.patch', 'audio-trace.patch', 'audio-process-loopback.patch', 'client-audio-device.patch', 'headset-view-message.patch', 'client-reserved-message.patch', 'client-reserved-message-capi.patch', 'no-steamvr-restart.patch', 'trim-unused.patch') {
     $patch = "$root\_tmp\$name"
     if (-not (Test-Path $patch)) { Write-Host "patch: $name missing in _tmp"; $ok = $false; continue }
     git apply --reverse --check $patch 2>$null

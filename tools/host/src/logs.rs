@@ -407,11 +407,13 @@ impl log::Log for AlvrLogger {
     fn flush(&self) {}
 }
 
-/// The two stock ALVR lines logged at ERROR at the first connection attempt of every streamer start (3 of 3 sessions of 2026-11-13, no SteamVR running,
-/// the headset connects about a second later): ALVR tries to restart SteamVR, which this host does not use, and drops its first handshake socket
-/// (os error 10053, the system's own text is localised). Expected, so INFO. Only these two lines, not a filter on ALVR's errors.
+/// The stock ALVR line logged at ERROR at the first connection attempt of every streamer start (3 of 3 sessions of 2026-11-13, no SteamVR running,
+/// the headset connects about a second later): the headset drops its first handshake socket (os error 10053, the system's own text is localised).
+/// Expected, so INFO. Only this line, not a filter on ALVR's errors. Its cause was ALVR's Restarting packet, which no-steamvr-restart.patch removes
+/// (1.5.4): drop this filter once a headset start shows the line is gone. The "Cannot restart SteamVR" line it also matched is gone with the function
+/// that logged it (trim-unused.patch).
 fn expected_alvr_error(msg: &str) -> bool {
-    msg.starts_with("Cannot restart SteamVR. No dashboard process found") || (msg.starts_with("Handshake error") && msg.contains("(os error 10053)"))
+    msg.starts_with("Handshake error") && msg.contains("(os error 10053)")
 }
 
 fn write_alvr(kind: &str, msg: &str) {
@@ -737,8 +739,8 @@ pub mod client_stats {
         use super::*;
 
         #[test]
-        fn expected_alvr_errors_are_only_the_two_connection_start_lines() {
-            assert!(expected_alvr_error("Cannot restart SteamVR. No dashboard process found on local device."));
+        fn expected_alvr_errors_are_only_the_dropped_first_socket() {
+            assert!(!expected_alvr_error("Cannot restart SteamVR. No dashboard process found on local device."));
             assert!(expected_alvr_error("Handshake error for : Une connexion établie a été abandonnée par un logiciel de votre ordinateur hôte. (os error 10053)"));
             assert!(expected_alvr_error("Handshake error for 192.168.1.14: An established connection was aborted by the software in your host machine. (os error 10053)"));
             // other handshake failures, other errors stay errors
