@@ -1,6 +1,6 @@
 # Plan: a neural network input that does not grow with the stream's sharpness
 
-Status: **plan, nothing built** (written 2026-11-30 for 2026-12-01). Owner decisions marked **[owner]**; everything else is a proposal.
+Status: **measured 2026-11-30 on the RTX 5090 (section 8); rule (B) to be built 2026-12-01 [owner]**. Plan written 2026-11-30. Owner decisions marked **[owner]**; everything else is a proposal.
 Rules that apply (CLAUDE.md): the engine (`nvenc/`, `tools/host/`, `ovrshim/`) is touched only after asking; targeted change; a manual setting only with a measurement
 that justifies it; no auto mode (the owner declined an automatic neural-to-edge fallback on 2026-11-30).
 
@@ -112,3 +112,99 @@ stream / (2 x game fps) ratio recovering toward 1.0. If the ratio does not move,
 `1.53.zip` and `logs1.41.zip` (kt, 2026-11-30); the Enshrouded logs of the same day; `docs/NEURAL_RIFE_CUDA.md`; `nvenc/hostlib/framegen.cpp` (`neuralSynth`, `neuralPass`,
 `Init`); `nvenc/hostlib/neural.h`; `tools/gui/PipelineModel.cs` (the presets and `AvpBoxAtFov1`); `tools/gui/FovPanel.cs` (the three presets: Performance = 3/4 of the
 default sharpness, Balanced = the default density, recommended, Sharp = the default resolution's pixels over the user's FOV).
+
+## 8. Results (2026-11-30 evening, RTX 5090, branch `release-1.5.4`)
+
+**[owner, 2026-11-30]** Build rule (B) below on 2026-12-01 ("the only possible explanation for the issues of these users"); the engine change is approved
+for that. Open: a rule for other GPUs (8.5).
+
+### 8.1 M1: the rule, (B) = the reference density in network pixels
+
+The reference is the owner's network: 960 x 1184 per eye over his box 0.92 / 0.58 / 0.90 / 0.77 at Balanced (stream 1920 x 2368 from the golden 3648 x 3200,
+streamer log of 2026-11-30), that is **640 x 709 network pixels per tangent unit**. Half the default Balanced density (0.5 x 3648 / 2.8127 = 648.5 and
+0.5 x 3200 / 2.2429 = 713.4) is the same within the stream's 32-pixel rounding. Rule (B), per eye:
+
+    scale = min(0.5, max(648.5 x (outer + inner) / eye width, 713.4 x (upper + lower) / eye height))
+
+Unlike rule (A) of section 2 (half the Balanced stream of the user's own golden), (B) also holds the network when the golden resolution is raised. It never
+goes above today's 0.5, and the larger of the two axes keeps both at or above the reference density. Network per eye today and with (B) (before the
+network's 32-pixel padding; `PipelineModel.StreamDensity.Eye` and `NeuralFields::Init` rounding):
+
+| Case (box outer / inner / up / down) | Preset | Stream | Network today | Network (B) |
+|---|---|---|---|---|
+| owner 0.92 / 0.58 / 0.90 / 0.77 | Balanced | 1920 x 2368 | 960 x 1184 | **960 x 1184 (unchanged)** |
+| owner | Sharp | 3424 x 3200 | 1712 x 1600 | 960 x 1184 |
+| kt 1.20 / 0.80 / 0.70 / 1.00 | Sharp | 3648 x 3200 | 1824 x 1600 (2.92 Mpx) | 1280 x 1205 (1.56 Mpx) |
+| "AVP optimized performance" 0.97 / 0.71 / 0.69 / 0.63 | Sharp | 3648 x 3008 | 1824 x 1504 | 1075 x 936 |
+| owner box, golden 4096 x 3584 | Sharp | 3424 x 3584 | 1712 x 1792 | 960 x 1184 |
+| stock FoV 1 (Vision Pro box) | Balanced | 3648 x 3200 | 1824 x 1600 | 1800 x 1590 (cost follows the FOV) |
+
+### 8.2 M3: cost (lab, `vision-alvr-154` on the 5090)
+
+Scenarios `harness/scenarios/e2e_nsize_*` (light probe load; the emulated display ran at 90 Hz, the game at 45) and `e2e_nsizeL_*` (the Littlest Tokyo scene
+drawn `XR_PROBE_SCENE_PASSES` times as a game's GPU load, host and emulated display at 100 Hz, frame generation rate half, game 50); the network size through
+`AIRFRAMEXR_FG_NEURAL_SCALE`; summary `harness/nsize_summary.py`. These are measurement scenarios: their bookkeeping checks (app exit, display rate, startup
+duplicates) fail and are not the point.
+
+Light load, network GPU time per run (both eyes in one batch):
+
+| Stream per eye | Scale | Network per eye | Mpx per eye | ms | Encode p50 / p95 (ms) | GPU busy |
+|---|---|---|---|---|---|---|
+| 1920 x 2368 | 0.377 | 724 x 893 | 0.65 | 1.13 | 3.26 / 5.77 | 25 % |
+| 3648 x 3200 | 0.25 | 912 x 800 | 0.73 | 1.27 | 4.83 / 9.18 | 30 % |
+| 1920 x 2368 (owner) | 0.5 | 960 x 1184 | 1.14 | 1.77 | 3.40 / 7.01 | 29 % |
+| 3648 x 3200 | 0.311 | 1135 x 995 | 1.13 | 1.82 | 4.64 / 8.64 | 34 % |
+| 3648 x 3200 | 0.377 | 1375 x 1206 | 1.66 | 2.78 | 4.85 / 11.20 | 37 % |
+| 3648 x 3200 | 0.444 | 1620 x 1421 | 2.30 | 3.92 | 4.80 / 12.48 | 42 % |
+| 3648 x 3200 (kt) | 0.5 | 1824 x 1600 | 2.92 | 4.89 | 4.82 / 13.52 | 47 % |
+
+Game load at 100 Hz (16 passes: 72 % busy at kt's size, like his 72 to 85 %; 32 passes: saturated):
+
+| Load | Stream per eye | Network per eye | ms | Game fps | Stream fps | Encode p95 | GPU busy |
+|---|---|---|---|---|---|---|---|
+| 16 | 1920 x 2368 (owner) | 960 x 1184 | 1.77 | 50.0 | 98.9 | 7.71 | 38 % |
+| 16 | 3648 x 3200 | 1824 x 1600 (0.5) | 4.92 | 50.0 | 98.9 | 14.09 | 72 % |
+| 16 | 3648 x 3200 | 1375 x 1206 (0.377) | 2.81 | 50.0 | 98.9 | 11.82 | 62 % |
+| 16 | 3648 x 3200 | 1135 x 995 (0.311) | 1.83 | 50.0 | 98.9 | 10.45 | 57 % |
+| 32 | 3648 x 3200 | 1824 x 1600 (0.5) | 4.96 | **47.9** | 97.2 | 15.07 | 98 % |
+| 32 | 3648 x 3200 | 1375 x 1206 (0.377) | 2.83 | **50.1** | 99.0 | 12.68 | 91 % |
+| 32 | 3648 x 3200 | 1135 x 995 (0.311) | 1.83 | 50.0 | 98.9 | 11.35 | 87 % |
+| 32 | 1920 x 2368 (owner) | 960 x 1184 | 1.78 | 50.0 | 98.9 | 7.63 | 50 % |
+
+### 8.3 M2: quality (`harness/fg_judge.py`, 5090)
+
+60 cases each (3 starts, gaps 20 / 33.3 ms, scene / head / both / walk 0.5, 1, 2 m/s), `--views` = the box (`harness/fixtures/views_box_owner.json`, `views_box_kt.json`: fov_tan per eye, the right eye mirrored),
+`--env AIRFRAMEXR_FG_JUDGE_NEURAL=1+AIRFRAMEXR_FG_NEURAL_SCALE=<s>`; PSNR on the boundary band, neural minus edge, mean and standard error:
+
+| Stream and box | Scale | Network px per tangent (h, v) | Neural - edge (dB) | Network ms |
+|---|---|---|---|---|
+| owner 1920 x 2368, owner box | 0.5 | 640, 709 | **+1.09 +- 0.19** (44/60) | 1.77 |
+| kt 3648 x 3200, kt box | 0.25 | 456, 471 | +0.09 +- 0.17 (a tie) | 1.27 |
+| kt | 0.311 | 568, 585 | +0.70 +- 0.17 | 1.82 |
+| kt | 0.377 (B) | 688, 709 | **+0.99 +- 0.20** (42/60) | 2.60 |
+| kt | 0.444 | 810, 836 | +1.31 +- 0.20 | 3.64 |
+| kt | 0.5 (today) | 912, 941 | +1.55 +- 0.21 (49/60) | 4.44 |
+
+### 8.4 Reading
+
+- The network's run time is proportional to its pixels: about 1.66 ms per Mpx per eye on the 5090 (two eyes in one batch); the stream's own size barely
+  matters to it (+0.05 ms at the same network pixels). kt's field medians (4.2 to 5.6 ms at 2.92 Mpx) match the lab's 4.9.
+- The network delays the encoder's tail on the same GPU, not its median: at the same stream, encode p95 13.5 -> 8.6 ms as the network shrinks, p50 flat
+  (the open question of section 5).
+- Quality follows network pixels per degree, with no plateau up to kt's density; neural equals edge near 460 px per tangent.
+- At kt's size, (B) gives the owner's quality (+0.99 against +1.09 dB, within the error) for 42 % less network time, 10 % less GPU busy and 2.3 ms less encode
+  p95; on a saturated GPU the game keeps its 50 fps (47.9 at 0.5). It is 0.56 dB below kt's quality today: more than section 4's 0.3 dB, but the owner's
+  criterion is the reference quality, not the surplus a Sharp user buys with GPU time.
+- Not reproduced: the lab at kt's size and load held 98.9 of 100 fps even at 0.5; kt's 77 to 91 fps include his tracking drop-outs (section 1). What the lab
+  reproduces is the mechanism at the GPU's limit: the network takes the game's frames.
+
+### 8.5 Next (2026-12-01)
+
+1. Build (B): the GUI model computes the scale when it compiles the session and writes `video.frame_gen_neural_scale` in `airframexr.json`; the host reads it
+   into `neuralScale` (`framegen.cpp:446` keeps the environment variable as the lab override); a `harness/pipeline_model_check.py` case for the table of 8.1.
+2. Lab: `e2e_fg_neural`, the sweep at the rule's scales, the judge; then a headset test.
+3. **[owner idea, 2026-11-30]** A rule for other GPUs, with the RTX 3080 Ti as the reference "bad for VR" GPU (it still copes with a Quest's smaller stream):
+   the same sweep on the 3080 Ti (`e2e_nsize*`, root `VisionALVR_trim154`) gives its ms per Mpx against the 5090's, for a broader scaling law. To design from
+   that measurement; below about 460 px per tangent the network is no better than edge, so a GPU that cannot afford the reference density gets edge (the
+   wizard's scene test), not a smaller network.
+
