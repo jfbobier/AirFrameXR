@@ -4,7 +4,7 @@ Builds AirFrameXR on Windows from this checkout (see docs/DEVELOPMENT.md for the
     powershell -ExecutionPolicy Bypass -File build.ps1                 # everything for the release zip
     powershell -ExecutionPolicy Bypass -File build.ps1 host gui        # only some parts (setup runs first if needed)
 
-Add `debug` to keep the debug traces (default flavour: release). Targets, in build order: vdxr host shim mirrordesktop gui package (default: all five), plus client probe (test tools for the harness).
+Add `debug` to keep the debug traces (default flavour: release). Targets, in build order: vdxr host shim mirrordesktop gui package (default: all six), plus client, probe (the OpenXR test app) and neural (the CUDA network, needs the CUDA toolkit 13.5).
 The first run clones ALVR v20.14.1 and VDXR (our fork of VirtualDesktop-OpenXR) at the commits in deps.lock.json into src\ and builds their
 prerequisites (tools\remote\setup_builder.ps1, idempotent). Output: out\dist\AirFrameXR\ and out\dist\AirFrameXR-<version>.zip.
 Logs: logs\build_<step>.txt. Nothing outside this folder is changed (no registry, no OpenXR runtime registration).
@@ -18,7 +18,7 @@ $all = @('vdxr', 'host', 'shim', 'mirrordesktop', 'gui', 'package')
 $flavour = if ($Targets -contains 'debug') { 'debug' } else { 'release' }
 $Targets = @($Targets | Where-Object { $_ -ne 'debug' -and $_ -ne 'release' })
 if (-not $Targets -or $Targets.Count -eq 0) { $Targets = $all }
-$known = $all + @('client', 'probe')
+$known = $all + @('client', 'probe', 'neural')
 foreach ($t in $Targets) { if ($known -notcontains $t) { Write-Host "unknown target '$t' (known: $($known -join ', '))"; exit 3 } }
 New-Item -ItemType Directory -Force "$repo\_tmp", "$repo\logs", "$repo\bench" | Out-Null
 Set-Content -Path "$repo\_tmp\flavour.txt" -Value $flavour -NoNewline
@@ -67,6 +67,8 @@ Put "$repo\THIRD_PARTY_NOTICES.md" "$repo\_tmp\install\THIRD_PARTY_NOTICES.md"
 Put "$repo\LICENSE" "$repo\_tmp\install\LICENSE.txt"
 Get-ChildItem "$repo\third_party\licenses\*.txt" | ForEach-Object { Put $_.FullName "$repo\_tmp\install\licenses\$($_.Name)" }
 Put "$repo\tools\probe\xr_probe.cpp" "$repo\_tmp\xr_probe.cpp"
+Put "$repo\tools\probe\xr_tool.h" "$repo\_tmp\xr_tool.h"
+Put "$repo\tools\probe\xr_modsim.cpp" "$repo\_tmp\xr_modsim.cpp"
 
 # ---- the benchmark scene: converted in Linux by tools\bench_scene\build.sh, else taken from the published release (verified)
 $vab = "$repo\bench\littlest_tokyo.vab"
@@ -78,7 +80,7 @@ if (-not (Test-Path $vab) -or (Get-FileHash $vab -Algorithm SHA256).Hash.ToLower
     Invoke-WebRequest -UseBasicParsing 'https://github.com/jfbobier/AirFrameXR/releases/download/v0.1.0-alpha/VisionALVR-0.1-alpha.zip' -OutFile $zip
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $z = [IO.Compression.ZipFile]::OpenRead($zip)
-    $e = $z.Entries | Where-Object { $_.FullName -eq 'AirFrameXR/bench/littlest_tokyo.vab' }
+    $e = $z.Entries | Where-Object { $_.FullName -eq 'AirFrameXR/bench/littlest_tokyo.vab' -or $_.FullName -eq 'VisionALVR/bench/littlest_tokyo.vab' }
     if ($e) { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $vab, $true) }
     $z.Dispose()
     if (-not (Test-Path $vab) -or (Get-FileHash $vab -Algorithm SHA256).Hash.ToLower() -ne $vabSha) {
@@ -99,6 +101,7 @@ if ($Targets -contains 'host')    { Stage 'host'    'stage8_host.ps1'        'Fi
 if ($Targets -contains 'client')  { Stage 'client'  'stage7_mockclient.ps1'  'Finished' }
 if ($Targets -contains 'shim')    { Stage 'shim'    'stage11_ovrshim.ps1'    'RESULT: OK' }
 if ($Targets -contains 'mirrordesktop') { Stage 'mirrordesktop' 'stage20_mirrordesktop.ps1' 'RESULT: OK' }
+if ($Targets -contains 'neural')  { Stage 'neural'  'stage25_neural.ps1'      'RESULT: OK' }   # needs the CUDA toolkit 13.5 (docs/NEURAL_RIFE_CUDA.md)
 if ($Targets -contains 'probe')   { Stage 'probe'   'stage12_probe_build.ps1' 'RESULT: OK' }
 if ($Targets -contains 'gui')     { Stage 'gui'     'stage16_gui.ps1'        'RESULT: OK' }
 if ($Targets -contains 'package') { Stage 'package' 'stage13_package.ps1'    'RESULT: OK' }
