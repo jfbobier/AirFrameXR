@@ -259,6 +259,18 @@ Only inbound UDP 5000 is known to be open on the WSL machine. ALVR's stream port
 server also opens a TCP control connection to the client on the hardcoded port 9943, which the laptop firewall blocked. A real
 WSL-client chain needs one open inbound TCP port plus a small patch making the control port configurable (like `loopback-client.patch`).
 
+## An A/B between two builds: one test app, one picture (2026-11-30)
+Two builds compared in the lab must run the **same** test app (`xr_probe`, built from one source for both) and show the **same** picture. The
+v1.4.1 against v1.5.3 comparison (2026-11-30, the 3080 Ti, an interleaving runner kept outside the repo) first read as "1.5.3 is 8 % slower with frame generation off": the v1.4.1 worktree's
+probe was older, it placed the Tokyo scene before the streamer's height calibration moved the head by 1.5 m, and the camera looked at flat sky: a
+cheap picture to render and to encode (70 against 220 Mbps). With one probe source in both worktrees the two builds were equal. Before trusting an
+fps, bitrate or latency gap between builds: check that the encoded bitrate is of the same order, and decode a frame of each run
+(`ffmpeg -i client.hevc -vf select=eq(n\,2000) -frames:v 1 f.png`, the scenario without `no_stream_dump`) and look at it. A laptop GPU that power-caps
+(`gpu.csv`, event reason `0x4`) turns the cost of the picture into fps: compare runs by their SM clock, power and the share of capped samples too (from `gpu.csv`).
+`xr_probe` knobs for such comparisons: `XR_PROBE_SCENE_PASSES=n` draws the scene n times (GPU work that follows the render size, as a game's does:
+the FOV profile cells), `XR_PROBE_REPLACE_EVERY_S=s` places the scene again every s seconds (a height calibration after the first placement cannot
+leave it 1.5 m off).
+
 ## GPU power state matters for timing
 With a light synthetic load the laptop GPU drops to P8 (NVENC clock 555 MHz vs 1560 MHz), making encodes ~3x slower. Live scenarios therefore
 pass `host.gpu_keepalive: 90` (a background GPU load standing in for the compositor/game). `gpu_sample: true` records `nvidia-smi`

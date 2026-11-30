@@ -547,7 +547,11 @@ int main(int argc, char** argv) {
             bool recenterNow = false;
             if (sceneOn && sceneAtHead) {
                 const bool f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+                // XR_PROBE_REPLACE_EVERY_S=<s>: placed again every s seconds (lab: the streamer's height calibration moves the head's y by 1.5 m a few seconds in; a scene placed
+                // before it ends up 1.5 m off, the camera in the ceiling: a cheap, easy-to-encode picture in one build and the facade in another, 2026-11-30)
+                static const double replaceEveryMs = getenv("XR_PROBE_REPLACE_EVERY_S") ? atof(getenv("XR_PROBE_REPLACE_EVERY_S")) * 1000.0 : 0.0;
                 if (!recenteredOnce && qpcMs() - placedAt >= 1000.0) { recenteredOnce = true; recenterNow = true; }
+                else if (replaceEveryMs > 0 && qpcMs() - placedAt >= replaceEveryMs) recenterNow = true;
                 else if (f8 && !f8Was) recenterNow = true;
                 f8Was = f8;
             }
@@ -619,7 +623,12 @@ int main(int argc, char** argv) {
                             const float tan4[4] = { -tanf(xf.angleLeft), tanf(xf.angleRight), tanf(xf.angleUp), -tanf(xf.angleDown) };
                             const XMMATRIX vp = XMMatrixInverse(nullptr, pose) * Projection(tan4, 0.05f, 100.f);
                             D3D11_VIEWPORT v{ 0, 0, (float)td.Width, (float)td.Height, 0, 1 };
-                            DrawSceneEye(scene, ctx, sceneFrame, v, vp, placeNow);
+                            // XR_PROBE_SCENE_PASSES=n: the scene drawn n times (depth cleared between): GPU work that follows the render size, as a game's does
+                            static const int scenePasses = getenv("XR_PROBE_SCENE_PASSES") ? std::max(1, atoi(getenv("XR_PROBE_SCENE_PASSES"))) : 1;
+                            for (int pass = 0; pass < scenePasses; pass++) {
+                                if (pass) ctx->ClearDepthStencilView(sceneDsv[i], D3D11_CLEAR_DEPTH, 1, 0);
+                                DrawSceneEye(scene, ctx, sceneFrame, v, vp, placeNow);
+                            }
                             ID3D11RenderTargetView* none = nullptr;
                             ctx->OMSetRenderTargets(1, &none, nullptr);
                         }
