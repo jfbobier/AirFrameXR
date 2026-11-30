@@ -1,0 +1,114 @@
+# Plan: a neural network input that does not grow with the stream's sharpness
+
+Status: **plan, nothing built** (written 2026-11-30 for 2026-12-01). Owner decisions marked **[owner]**; everything else is a proposal.
+Rules that apply (CLAUDE.md): the engine (`nvenc/`, `tools/host/`, `ovrshim/`) is touched only after asking; targeted change; a manual setting only with a measurement
+that justifies it; no auto mode (the owner declined an automatic neural-to-edge fallback on 2026-11-30).
+
+## 1. Why this plan
+
+A tester ("kt") reports that 1.4.1 is faster than 1.5.3 at the same parameters. His logs (`1.53.zip`, `logs1.41.zip`, SWGR on an RTX 5090, Vision Pro,
+2026-11-30) were read on 2026-11-30. What they show:
+
+| | 1.4.1 | 1.5.3 |
+|---|---|---|
+| FG synthesis | edge | **neural** (the default since 1.4.2) |
+| Bitrate setting | 500 Mbps | 300 Mbps |
+| Picture preset | **Sharp** | Sharp |
+| Game fps (median) | 47.8 to 49.8 | 48.7 to 49.8 (the same) |
+| Streamed fps (median) | 99.7 / 99.9 | 77 to 91 |
+| Headset: new frames shown per second | about 99 | 76 to 92 (the headset's own count, independent of host accounting) |
+| Encode p50 for the same encoded frame | 7.0 to 7.2 ms | 8.5 to 11.6 ms |
+| GPU busy | 57 to 61 % | 72 to 85 % |
+| Neural run (GPU) | none | 4.2 to 5.6 ms median, mean growing to 7.7 ms in a long run, spikes to 16 to 18 ms |
+
+Not accounting: the host counts submits and sent frames the same way in both builds, the shim reports no resubmits to inflate them, the game's own fps is equal.
+Two effects are mixed in 1.5.3: the neural run's cost (the stream is 1.84 times the game rate in the cleanest run, 2.0 in 1.4.1) and **tracking drop-outs**
+(repeated "tracking dark for 100 ms", up to 21.6 % and 47 % of boundaries skipped in two runs, which cause the deepest dips; 1.4.1 had 7.4 % in one run, so it is not
+build-specific). Settings that differ besides synthesis: bitrate, and debug logging (on for most 1.5.3 runs). The three could not be separated from these logs.
+
+## 2. The idea
+
+kt chooses the **Sharp** picture preset: all the precision the narrower field of view saves is reinvested in clarity (the stream keeps the golden 3648 x 3200 pixels
+over his smaller FOV box). That is a good use of the stream. It should not also make the **motion estimate** more expensive: the neural network only computes motion
+and blend fields, and the output is composed at full resolution from the two real frames (`framegen.cpp`, `neuralSynth`), so the network's size sets the *precision
+of the motion*, not the sharpness of the picture.
+
+Today the network's input is `eye size x 0.5` (`neuralScale`, `AIRFRAMEXR_FG_NEURAL_SCALE`, default 0.5), so a sharper stream means a bigger network input and a longer
+run. **Proposal: size the network from the field of view at the Balanced density, not from the stream.** Sharp (or supersampling) then costs the network nothing.
+
+Rule, per eye:
+
+    net size = 0.5 x (the stream the Balanced preset would give for this FOV box)       [the reference: "half frame, my FOV, middle precision"]
+    capped at  0.5 x (the real stream size)                                              [Performance: 3/4 density is already below Balanced]
+
+with the Balanced stream = `golden x (box sum of the FOV) / (box sum of the Vision Pro at FoV 1)` per axis (`PipelineModel.cs`, `AvpBoxAtFov1` = 1.7909 / 1.02175 /
+1.2211 / 1.02175, so sums 2.8127 wide and 2.2429 high; rounded as the GUI rounds it).
+
+This keeps the motion precision **per degree of view** at the reference's (what the owner tests with), and makes the cost independent of the sharpness choice.
+The cost still grows with the FOV (a wider FOV needs more pixels for the same precision per degree): that is the honest trade, not a bug.
+
+### What it would change for kt (computed from the numbers above; verify in step M1)
+
+| kt's FOV box (outer / inner / up / down) | stream today (Sharp) | network today (x 0.5) | network by the rule | ratio |
+|---|---|---|---|---|
+| profile `kt` 1.20 / 0.80 / 0.70 / 1.00 (box 2.00 x 1.70) | 3648 x 3200 | 1824 x 1600 = 2.92 Mpx | about 1297 x 1213 = 1.57 Mpx (scale about 0.37) | 1.9 |
+| profile "AVP optimized performance" 0.97 / 0.71 / 0.69 / 0.63 (box 1.68 x 1.32) | 3648 x 3008 | 1824 x 1504 = 2.74 Mpx | about 1090 x 942 = 1.03 Mpx (scale about 0.31) | 2.7 |
+
+The run time is roughly proportional to the network's pixels (5090: 1.2 to 1.8 ms at 0.7 Mpx in the lab, 4.2 to 5.6 ms at 2.9 Mpx in kt's logs). Estimate, not a
+measurement: kt's neural run would drop from about 5 ms to about 2.5 ms, the 0.97 profile's to about 2 ms. The owner's reference net size has to be computed the same
+way (his session, his FOV): the earlier Enshrouded logs showed a 3072 x 3136 stream for the 0.76 / 0.59 / 0.57 / 0.80 profile, which is not what the Balanced formula gives for that
+box, so his preset and box must be checked first (M1).
+
+### Quality: what to expect, and the risk
+
+- Sharpness is kept (full-resolution composition from one sample of each real frame). What can degrade is the motion: at a fast edge, a coarser flow gives ghosting.
+- Hypothesis in favour: RIFE works in network pixels, so a **smaller** network input makes the same motion a smaller displacement in pixels, which is easier for the
+  network. A network that is too small loses fine motion, a network that is too big sees large pixel motions. Both to be measured, not assumed.
+- Constant cost and constant quality per degree cannot both hold for every FOV: the rule fixes quality per degree and lets the cost follow the FOV. If a very wide FOV
+  makes the network too slow, the lever is the Performance preset, a manual choice, not an automatic fallback.
+
+## 3. Where it would live (proposal)
+
+The host should stay a plain executor, and a fact lives in one place:
+
+- **The GUI model computes the network scale** (it already knows golden, FOV box, preset and rounding, `PipelineModel.cs`) and writes **one number** with the other
+  compiled settings (a `video.frame_gen_neural_scale`-style key in `airframexr.json`, or the compiled session).
+- **The host reads it** where it reads `AIRFRAMEXR_FG_NEURAL_SCALE` today (`framegen.cpp:446`, `NeuralFields::Init(eyeW, eyeH, scale, ...)`). The environment variable stays
+  as the lab override. Engine change: a few lines, **ask first**.
+- No new user setting and no mode: the rule is the default; the Advanced switch for synthesis (neural / edge) stays the only manual choice.
+- The network pads to multiples of its stride, so sizes are discrete; the same rounding applies to the rule.
+
+## 4. Measurement plan (no code before M1 to M3)
+
+| # | What | How | Needs |
+|---|---|---|---|
+| M1 | The exact network sizes today and by the rule, for kt's boxes, the owner's, and stock, in each preset | `harness/pipeline_model_check.py` / the GUI model, a table | WSL only |
+| M2 | Motion quality against network size at kt's size | the FG judge (`harness/fg_judge.py`, docs/FRAME_GENERATION_JUDGE.md): scale 0.5, the rule's scale, and one step below, on the Tokyo scene and the walk scenario; the dB against ground truth | lab (3080 Ti or 5090) |
+| M3 | Run time and pipeline cost at those sizes on the 5090 | the env var `AIRFRAMEXR_FG_NEURAL_SCALE` already allows it with **no code change**: a lab scenario at kt's stream size, neural ms (`stats.neuralMs`), stream fps / (2 x game fps), GPU busy, encode p50 | 5090 |
+| M4 | The field comparison, matched | ask kt: 1.5.3 with edge, 500 Mbps, debug off, the same `kt` profile, then neural with the same settings; send both `config\` folders (`airframexr.json`, `session.json`). If the tracking gaps persist with edge, they are the network or headset, not the streamer | kt |
+
+Decision rule: build it only if M2 shows no visible quality loss at the rule's scale (judge within about 0.3 dB of scale 0.5 at the reference box) and M3 shows the
+stream / (2 x game fps) ratio recovering toward 1.0. If the ratio does not move, the network size was not the main cost (the encode path and GPU contention would be next).
+
+## 5. Related, already decided or open
+
+- **[owner, 2026-11-30]** A log-based warning (no debug logs): the streamed rate divided by twice the game rate (0.92 in kt's cleanest 1.5.3 run, 1.0 in 1.4.1), the
+  neural run time as a share of the game's frame period, GPU busy, and NVENC (encode p50 near the frame period). A red line after the game, like the VR guard. Not
+  built. This plan and the warning are independent; the warning also covers users who stay on 1.5.x defaults.
+- **[owner, 2026-11-30]** No automatic neural-to-edge fallback ("not worth doing"). Not reopened here.
+- The 1.5.4 branch (`release-1.5.4`) does not contain this; it is the baseline this plan would build on.
+- Open: why the encode of the same encoded frame is 1.5 to 4 ms longer in 1.5.3 even at 40 % of the data rate (contention with the network on the GPU is the leading
+  guess; M3 shows it if the encode time falls with the network's size).
+
+## 6. Order for tomorrow
+
+1. M1 (no machine needed), then ask the owner for kt's reference (his preset and box) so the rule's "reference" is the one he tests with.
+2. M3 on the 5090 with the environment variable (no code), M2 on the lab judge in parallel.
+3. Send kt the M4 request.
+4. If the decision rule passes: ask to change the engine (the scale read in `framegen.cpp`, the GUI model writing the number), build on `release-1.5.4`, lab, then a headset test.
+
+## 7. Sources
+
+`1.53.zip` and `logs1.41.zip` (kt, 2026-11-30); the Enshrouded logs of the same day; `docs/NEURAL_RIFE_CUDA.md`; `nvenc/hostlib/framegen.cpp` (`neuralSynth`, `neuralPass`,
+`Init`); `nvenc/hostlib/neural.h`; `tools/gui/PipelineModel.cs` (the presets and `AvpBoxAtFov1`); `tools/gui/FovPanel.cs` (the three presets: Performance = 3/4 of the
+default sharpness, Balanced = the default density, recommended, Sharp = the default resolution's pixels over the user's FOV).
