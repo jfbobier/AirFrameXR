@@ -71,7 +71,7 @@ print("before:", pc, orig.get(pc))
 # the tools on the builder
 lib.b_put(ROOT / "harness/probes/audio_level.cs", "runs/audio/audio_level.cs")
 lib.b_put(ROOT / "harness/probes/proc_loopback.cs", "runs/audio/proc_loopback.cs")
-csc = "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\MSBuild\\Current\\Bin\\Roslyn\\csc.exe"
+csc = lib.vs_install() + "\\MSBuild\\Current\\Bin\\Roslyn\\csc.exe"
 rc, out = lib.b_run(f'"{csc}" /nologo /platform:x64 /out:runs\\audio\\audio_level.exe runs\\audio\\audio_level.cs')
 assert "error" not in out.lower(), out
 rc, out = lib.b_run(f'"{csc}" /nologo /platform:x64 /out:runs\\audio\\proc_loopback.exe runs\\audio\\proc_loopback.cs')

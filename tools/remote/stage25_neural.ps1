@@ -1,5 +1,5 @@
 # The neural frame generation network (docs/NEURAL_RIFE_CUDA.md): airframexr_rife.dll + rife44.afxw into out\neural, built by nvenc\rife\build.ps1
-# from its pinned inputs (cached in external\rife-build). Needs the CUDA toolkit 13.5 and Visual Studio 2022 on the builder, and Python 3 (standard
+# from its pinned inputs (cached in external\rife-build). Needs the CUDA toolkit 13.5 and Visual Studio (2022 or newer) on the builder, and Python 3 (standard
 # library only). The package ships both files in bin\neural.
 $ErrorActionPreference = 'Continue'
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }

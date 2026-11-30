@@ -368,7 +368,7 @@ starter Quest and Pico profiles are not verified yet), a manual configuration or
 
 ## Build from source (contributors)
 AirFrameXR builds **on Windows only** (MSVC, the Windows SDK and NVENC; cross-compiling from Linux is not supported). With the
-prerequisites installed ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): Git, Rust, CMake, LLVM, NuGet, Visual Studio 2022 with C++,
+prerequisites installed ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): Git, Rust, CMake, LLVM, NuGet, Visual Studio 2026 with C++,
 all available through `winget`, plus an NVIDIA driver):
 ```powershell
 git clone https://github.com/jfbobier/AirFrameXR.git

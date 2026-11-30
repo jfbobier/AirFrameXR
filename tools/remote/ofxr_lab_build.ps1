@@ -8,6 +8,10 @@ $ErrorActionPreference = 'Continue'   # native tools (git, cmake) write progress
 $R = 'C:\_ofxr'
 Set-Location $R
 $log = "$R\build.log"
+# the generator of the newest Visual Studio (this script runs from C:\_ofxr, without the repo's vs.ps1)
+$vsw = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vsLine = if (Test-Path $vsw) { & $vsw -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property catalog_productLineVersion } else { '2022' }
+$vsGen = if ([int]($vsLine -replace '\D', '0') -ge 2026) { 'Visual Studio 18 2026' } else { 'Visual Studio 17 2022' }
 function Step($m) { "$(Get-Date -Format HH:mm:ss) $m" | Tee-Object -FilePath $log -Append }
 Step 'start'
 if (-not (Test-Path "$R\src\CMakeLists.txt")) { Expand-Archive -Path "$R\ofxr-382065f.zip" -DestinationPath "$R\src" -Force }
@@ -24,7 +28,7 @@ if (-not (Test-Path "$FFX_ROOT/sdk/bin/ffx_sdk/ffx_opticalflow_x64.lib")) {
   }
   if ($head -ne 'c6efa6bf7f2027b3ec94f28578bb5965eabb9e55') { Step "FFX head $head does not match the pin"; exit 2 }
   Step 'ffx configure'
-  cmake -S "$FFX_ROOT/sdk" -B build-fidelityfx -G "Visual Studio 17 2022" -A x64 -DFFX_ALL=OFF -DFFX_OF=ON -DFFX_API_BACKEND=DX12_X64 -DFFX_BUILD_AS_DLL=OFF *>> $log
+  cmake -S "$FFX_ROOT/sdk" -B build-fidelityfx -G $vsGen -A x64 -DFFX_ALL=OFF -DFFX_OF=ON -DFFX_API_BACKEND=DX12_X64 -DFFX_BUILD_AS_DLL=OFF *>> $log
   Step 'ffx build'
   cmake --build build-fidelityfx --config Release --parallel *>> $log
   foreach ($lib in 'ffx_backend_dx12_x64.lib', 'ffx_opticalflow_x64.lib') { if (-not (Test-Path "$FFX_ROOT/sdk/bin/ffx_sdk/$lib")) { Step "FFX did not produce $lib"; exit 3 } }
@@ -45,7 +49,7 @@ $hash = (Get-FileHash external/openvr/openvr.h -Algorithm SHA256).Hash
 if ($hash -ne '94E5545370159C85F87CD6E15DD3739F7C919FC7A6E869F5E4ED463533A07ED0') { Step "openvr.h hash $hash does not match"; exit 5 }
 $fxc = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\fxc.exe' | Sort-Object FullName -Descending | Select-Object -First 1
 Step "fxc $($fxc.FullName); layer configure"
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DXRFG_FXC_EXECUTABLE="$($fxc.FullName)" -DXRFG_BUILD_TESTS=OFF -DXRFG_BUILD_STANDALONE=OFF *>> $log
+cmake -S . -B build -G $vsGen -A x64 -DXRFG_FXC_EXECUTABLE="$($fxc.FullName)" -DXRFG_BUILD_TESTS=OFF -DXRFG_BUILD_STANDALONE=OFF *>> $log
 Step 'layer build'
 cmake --build build --config Release --parallel *>> $log
 $dll = 'build/Release/XR_APILAYER_XRFrameBridge_diagnostic.dll'   # without the standalone target there is no build/Release/ofxr staging folder

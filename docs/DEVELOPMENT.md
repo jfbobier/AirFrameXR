@@ -16,8 +16,7 @@ headsets are out of scope; forks that adapt it are welcome.
 | NVIDIA GPU + driver | NVENC (encoding, benchmarks, tests) | from NVIDIA: nvidia.com/drivers or the NVIDIA app (no CUDA toolkit or Video Codec SDK needed: the SDK header is vendored) |
 | .NET Framework 4.8 | the two GUIs | part of Windows 10/11 |
 
-Open a new terminal after installing so `PATH` is updated. The build scripts expect Visual Studio **Community** at its default
-path. Known-good versions (`deps.lock.json`, `toolchain_builder`): Rust 1.99, CMake 4.4, clang 23.1, NuGet 7.9, MSVC 14.44,
+Open a new terminal after installing so `PATH` is updated. The build scripts find the newest Visual Studio with `vswhere` (`tools/remote/vs.ps1`), whatever its edition. A builder may have an older `cmake` ahead of the winget one on its PATH (the 3080 Ti: Strawberry Perl's 3.29): Visual Studio 2026's generator needs CMake 4.2 or newer, and `vs.ps1` puts a new enough one in front. Known-good versions (`deps.lock.json`, `toolchain_builder`): Rust 1.99, CMake 4.4, clang 23.1, NuGet 7.9, MSVC 14.44,
 Windows SDK 26100, NVIDIA driver 617.14 (NVENC SDK 12.2). Any NVENC GPU can build and run the tests; `AirFrameXR.exe`
 only checks for an NVIDIA GPU and NVENC API >= 12.2.
 

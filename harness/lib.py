@@ -49,6 +49,19 @@ def sh(cmd, timeout=600, check=False, text=True):
     return p
 
 
+_VS = []
+
+
+def vs_install():
+    """The builder's newest Visual Studio with the C++ tools (vswhere, the way tools/remote/vs.ps1 finds it): its install folder, for the harness scripts that
+    call csc / vcvars64 themselves. Asked once per run."""
+    if not _VS:
+        rc, out = b_run('"C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath')
+        lines = [l.strip() for l in out.splitlines() if l.strip() and ":\\" in l]
+        _VS.append(lines[-1] if lines else "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community")
+    return _VS[0]
+
+
 def b_run(cmd, timeout=600):
     """Run a cmd.exe command in ~/openxr on the builder."""
     for i in range(6):
