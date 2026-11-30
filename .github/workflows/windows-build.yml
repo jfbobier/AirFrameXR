@@ -1,0 +1,112 @@
+# Builds the Windows binaries on GitHub-hosted runners (free for public repositories) and collects the ones we own into one
+# artifact, `unsigned`: the input of code signing (SignPath Foundation, see docs/CODE_SIGNING.md). No NVIDIA GPU is needed to build.
+name: windows-build
+on:
+  workflow_dispatch:   # manual only for now (Actions tab > windows-build > Run workflow); nothing builds on a push
+
+jobs:
+  build:
+    runs-on: windows-2025   # Visual Studio 2026; the scripts find Visual Studio with vswhere (tools/remote/vs.ps1)
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        shell: pwsh
+        run: |
+          foreach ($t in 'git --version', 'cargo --version', 'rustc --version', 'cmake --version', 'clang --version', 'nuget help', 'python --version') { cmd /c "$t 2>&1" | Select-Object -First 1 }
+          . .\tools\remote\vs.ps1
+          "Visual Studio: $vs (generator $vsCmakeGenerator, toolset $vsToolset, extra cl flags $vsExtraCl)"
+          "MSVC toolsets installed: $((Get-ChildItem "$vs\VC\Tools\MSVC" -Name) -join ', ')"
+
+      - name: Build
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 vdxr host shim mirrordesktop gui probe
+
+      - name: Collect the binaries we own
+        shell: pwsh
+        run: |
+          $d = 'collect'; New-Item -ItemType Directory -Force $d | Out-Null
+          $files = @(
+            'out\gui\*.exe', 'out\mirrordesktop\mirrordesktop.exe', 'out\vdxr-shim\*.dll',
+            'src\ALVR-v20.14.1\target\release\alvr_host.exe', 'build\probe\xr_probe.exe')
+          foreach ($f in $files) { Copy-Item $f $d -Force }
+          Get-ChildItem $d | Select-Object Name, Length
+          Get-PSDrive D | Select-Object Used, Free
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-build
+          path: collect/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-logs
+          path: logs/
+
+  neural:
+    # the CUDA network (nvenc/rife, docs/NEURAL_RIFE_CUDA.md): nvcc only, no GPU needed
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: CUDA toolkit 13.5 (the five components the recipe lists)
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -UseBasicParsing 'https://developer.download.nvidia.com/compute/cuda/13.5.0/network_installers/cuda_13.5.0_windows_x86_64_network.exe' -OutFile cuda.exe
+          if ((Get-FileHash cuda.exe -Algorithm SHA256).Hash.ToLower() -ne 'a03530c404b881bb2b34d23de3fd6a74e819ed9d4fd5633f428c30cf85f012e3') { throw 'CUDA installer SHA-256 differs from the pin' }
+          $p = Start-Process .\cuda.exe -ArgumentList '-s', 'nvcc_13.5', 'crt_13.5', 'nvvm_13.5', 'cudart_13.5', 'cccl_13.5' -Wait -PassThru
+          "installer exit code $($p.ExitCode)"
+          Test-Path 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5\bin\nvcc.exe'
+      - name: Build
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 neural
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-logs
+          path: logs/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-neural
+          path: out/neural/airframexr_rife.dll   # rife44.afxw is data, not signed
+
+  collect:
+    # one artifact, `unsigned`: every binary we own (the input of code signing), with a list of their SHA-256
+    needs: [build, neural]
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: binaries-*, path: parts, merge-multiple: true }
+      # version information (code signing needs product name and version in every binary): product and company AirFrameXR, the version of
+      # VERSION in tools/host/src/vision.rs (tools/remote/version.ps1 writes them at build time)
+      - name: Check the version information of every binary
+        shell: pwsh
+        run: |
+          $ver = ([regex]::Match((Get-Content tools\host\src\vision.rs -Raw), 'pub const VERSION: &str = "([^"]+)"')).Groups[1].Value
+          $num = ([regex]::Match($ver, '^\d+(\.\d+){0,3}').Value).Split('.'); while ($num.Count -lt 4) { $num += '0' }; $num = $num -join '.'
+          "expected: product AirFrameXR, company AirFrameXR, product version $ver, file version $num"
+          $bad = 0
+          foreach ($f in Get-ChildItem parts -File | Where-Object { $_.Extension -in '.exe', '.dll' }) {
+            $v = $f.VersionInfo
+            $why = @()
+            if ($v.ProductName -ne 'AirFrameXR') { $why += "ProductName '$($v.ProductName)'" }
+            if ($v.CompanyName -ne 'AirFrameXR') { $why += "CompanyName '$($v.CompanyName)'" }
+            if ($v.ProductVersion -ne $ver) { $why += "ProductVersion '$($v.ProductVersion)'" }
+            if ($v.FileVersion -ne $num) { $why += "FileVersion '$($v.FileVersion)'" }
+            if (-not $v.FileDescription -or $v.FileDescription.Trim() -eq '') { $why += 'no FileDescription' }
+            if ($why) { $bad++; "FAIL $($f.Name): $($why -join ', ')" } else { "ok   $($f.Name): $($v.FileDescription)" }
+          }
+          if ($bad) { throw "$bad binaries without the right version information" }
+      - name: List
+        shell: pwsh
+        run: |
+          Get-ChildItem parts | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Tee-Object parts\SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: parts/
