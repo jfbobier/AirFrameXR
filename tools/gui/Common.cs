@@ -434,8 +434,6 @@ namespace AirFrameXR
             catch { }
         }
 
-        public static bool UiEnabled(int lvl) => ui != null && lvl <= UiLevel;
-
         /// A line of the UI log: `level` is "ERROR", "WARN", "INFO", "VERB" or "DEBUG".
         public static void Ui(string level, string msg)
         {
@@ -2019,15 +2017,6 @@ namespace AirFrameXR
         }
 
         public static Icon AppIcon() { try { return Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { return null; } }
-
-        public static Control Header(string subtitle)
-        {
-            var p = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new Padding(12, 10, 12, 4), BackColor = Color.White };
-            var logo = Resource("logo_640.png");
-            if (logo != null) p.Controls.Add(new PictureBox { Image = logo, SizeMode = PictureBoxSizeMode.Zoom, Width = 360, Height = 172, Margin = new Padding(0) });
-            p.Controls.Add(new Label { Text = $"{subtitle}   ·   version {Version.Text}", AutoSize = true, Font = Body, ForeColor = Color.DimGray });
-            return p;
-        }
 
         /// A short header (small logo and the window's name with the version) for windows that must fit a laptop screen.
         public static Control CompactHeader(string subtitle)

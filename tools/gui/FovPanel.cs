@@ -234,7 +234,6 @@ namespace AirFrameXR
             loading = true; performanceRb.Checked = mode == "performance"; balancedRb.Checked = mode == "balanced"; sharpRb.Checked = mode == "sharp"; loading = false;
             FovLabels();
         }
-        public string DensityText => densityLine.Text + " " + sliderLine.Text;
 
         string DensityMode => performanceRb.Checked ? "performance" : balancedRb.Checked ? "balanced" : sharpRb.Checked ? "sharp" : "bitrate";
 

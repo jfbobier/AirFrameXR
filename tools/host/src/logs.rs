@@ -137,11 +137,6 @@ pub fn level() -> Level {
     logsink::global().map(|s| s.level()).unwrap_or(Level::Info)
 }
 
-/// Is a line of this level written? (one atomic read: test before formatting a detail line)
-pub fn enabled(l: Level) -> bool {
-    logsink::global().map_or(false, |s| s.enabled(l))
-}
-
 /// Waits until the queued lines are on disk (exit, panic).
 pub fn flush() {
     if let Some(s) = logsink::global() {
@@ -592,11 +587,6 @@ pub mod client_stats {
         }
     }
 
-    /// Does the figure come from the headset's own counts?
-    pub fn ticks_reported() -> bool {
-        TICKS_ANCHOR.lock().unwrap().is_some()
-    }
-    static LAST_SUMMARY: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None);
 
     impl Agg {
         fn add(&mut self, x: &Sample) {
@@ -664,15 +654,10 @@ pub mod client_stats {
 
     pub fn summary(s: &alvr_events::StatisticsSummary) {
         *PACKETS_LOST_TOTAL.lock().unwrap() = s.packets_lost_total;
-        *LAST_SUMMARY.lock().unwrap() = serde_json::to_value(s).ok();
     }
 
     pub fn packets_lost_total() -> usize {
         *PACKETS_LOST_TOTAL.lock().unwrap()
-    }
-
-    pub fn last_summary() -> Option<Value> {
-        LAST_SUMMARY.lock().unwrap().clone()
     }
 
     /// Averages of window `w` since its last take (milliseconds, fps, Mbps), then resets it. None if no client statistics arrived.

@@ -144,9 +144,6 @@ impl Stamp {
         let n = |a: usize, z: usize| t.get(a..z)?.parse::<u16>().ok();
         Some(Stamp { y: n(0, 4)?, mo: n(5, 7)? as u8, d: n(8, 10)? as u8, h: n(11, 13)? as u8, mi: n(14, 16)? as u8, s: n(17, 19)? as u8, ms: n(20, 23)? })
     }
-    pub fn date(&self) -> (u16, u8, u8) {
-        (self.y, self.mo, self.d)
-    }
     /// "yyyy-mm-dd hh:mm:ss.mmm"
     pub fn full(&self) -> String {
         format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}", self.y, self.mo, self.d, self.h, self.mi, self.s, self.ms)

@@ -79,11 +79,6 @@ pub fn take_adjust_ns() -> i64 {
     ADJUST_NS.swap(0, Ordering::Relaxed)
 }
 
-/// (total slide so far in ms, number of corrections) for the logs
-pub fn stats() -> (f64, u64) {
-    STATE.lock().as_ref().map(|s| (s.total_ms, s.corrections)).unwrap_or((0.0, 0))
-}
-
 /// The statistic of one window of waits (ms, sorted in place): the 90th percentile of the frames that did not stand behind another,
 /// None when they are fewer than a third of the window (nothing to steer on).
 fn estimate(waits_ms: &mut [f64], period_ms: f64) -> Option<f64> {

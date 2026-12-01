@@ -74,7 +74,7 @@ static const char* stateName(XrSessionState s) {
 }
 
 int main(int argc, char** argv) {
-    // XR_PROBE_FAKE_NVPRESENT=1 (lab, e2e_vr_guard): load a harmless copy of version.dll named NvPresent64.dll before the session, so the streamer's
+    // XR_PROBE_FAKE_NVPRESENT=1 (lab, e2e_vrg_smooth_motion): load a harmless copy of version.dll named NvPresent64.dll before the session, so the streamer's
     // VR guard (which looks for NVIDIA Smooth Motion's module in the game's process) can be checked on a GPU without Smooth Motion
     if (getenv("XR_PROBE_FAKE_NVPRESENT")) {
         char tmp[MAX_PATH] = {}, sys[MAX_PATH] = {};

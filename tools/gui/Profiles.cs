@@ -141,13 +141,6 @@ namespace AirFrameXR
             return all;
         }
 
-        /// The profile with a measured field of view whose name fields match the headset's name (the saved one: "Apple Vision Pro", or ALVR's "Apple Headset"); null when none has.
-        public static HmdProfile WithFovFor(string headsetName)
-        {
-            if (string.IsNullOrEmpty(headsetName)) return null;
-            return LoadAll().FirstOrDefault(p => p.HasFov && p.NameContains.Any(n => headsetName.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0));
-        }
-
         /// The profile's measured field of view becomes the default the games are told (video.fov_override on with the profile's tangents, never above the
         /// headset's own when they are known, the profile's render quality, the record of the headset they were made for): what the Advanced window's button does,
         /// done by the wizard when it applies a profile that has one (docs/AVP_FOV.md: the 99 % rectangle since 1.2.0). False: no field of view in the profile or it failed.
