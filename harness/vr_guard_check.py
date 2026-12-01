@@ -51,9 +51,17 @@ def cases():
     # one stage at a time on the clean record (90 Hz: a 11.1 ms period)
     add("game_fg_off", variant(clean, level="off", rendered_fps=60.0, streamed_fps=60.0), "game", "video.frame_gen=True")
     add("game_fg_half_to_third", variant(clean, rendered_fps=33.0, streamed_fps=66.0), "game", "video.frame_gen_rate=third")
-    add("encoder_balanced", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "video.stream_density=performance")
-    add("encoder_sharp", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "video.stream_density=balanced", density="sharp")
-    add("encoder_quest", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "", kind="quest")
+    slow_encoder = dict(level="off", rendered_fps=89.0, streamed_fps=80.0)   # the game at the rate without frame generation, the stream short of it
+    # the encoder is a cause only when the stream does not hold the rate (the lab's clean 100 Hz run: p95 14 ms, the stream at 98.6 %)
+    add("encoder_full_stream_quiet", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "")
+    add("encoder_balanced", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "video.stream_density=performance")
+    add("encoder_sharp", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "video.stream_density=balanced", density="sharp")
+    # a lighter stream as one action the window applies (2026-12-01): a Quest or a typed size gets that size 0.85 per side, down to 32 (1920 x 2368 -> 1632 x 1984);
+    # a Vision Pro already at Performance gets a lower bitrate (its stream size follows the bitrate); advice only without the session's bitrate
+    add("encoder_quest", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "session.stream_eye=1632x1984", kind="quest")
+    add("encoder_typed_size", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "session.stream_eye=1632x1984", manual="true")
+    add("encoder_performance", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "session.bitrate_mbps=240", density="performance", bitrate=300)
+    add("encoder_performance_bitrate_unknown", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "", density="performance")
     # the network part over its limit: the bitrate is the lever (set in Mbps: a smaller stream or a lower refresh rate sends about as much), lowered so the part
     # would land near 15 ms (25 ms: x0.6, 300 -> 180; 35 ms: x0.43, 300 -> 120); without a known constant bitrate, advice only
     add("network_warning", variant(clean, net__network_ms=25.0, net__packets_lost=120), "latency", "session.bitrate_mbps=180", bitrate=300)
@@ -62,9 +70,11 @@ def cases():
     add("network_unusable_samples", variant(clean, net__network_ms=25.0, net__latency_outliers=900, net__latency_samples=3000), "")
     add("headset_decoder", variant(clean, net__decode_ms=12.0), "latency", "video.stream_density=performance")
     add("headset_decoder_quest_normal", variant(clean, net__decode_ms=14.0), "", kind="quest")   # 12-15 ms is a Quest's usual decode (Virtual Desktop users)
-    add("headset_repeats_full_stream", variant(clean, headset_repeated_typ=0.2), "headset", "video.stream_density=performance")
+    add("headset_repeats_full_stream", variant(clean, headset_repeated_typ=0.2), "headset", "session.bitrate_mbps=240", bitrate=300)
     add("tracking", variant(clean, skipped=0.2), "tracking", alert="yes")
-    add("encoder_then_network", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, net__network_ms=25.0), "encoder,latency", "video.stream_density=performance")
+    # the frames tracking took away are not frame generation's or the encoder's: the lab's e2e_vrg_tracking record (x2, 12.6 % skipped, the stream at 78.5 of 90)
+    add("tracking_explains_the_stream", variant(clean, skipped=0.126, streamed_fps=78.5, pipeline__nvenc__encode_p95_ms=14.2), "tracking", alert="yes")
+    add("encoder_then_network", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder, net__network_ms=25.0), "encoder,latency", "video.stream_density=performance")
     # latency (2026-12-01, owner: alert above 75 ms, its parts encode / network / decode with their own limits): spikes alone, a high total with the
     # streamer's parts normal, the encode part over 10 ms as the display wait (a note) or as a slow encoder (a lighter stream)
     add("latency_spikes", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=90.0), "latency", "session.bitrate_mbps=240", bitrate=300)
@@ -72,26 +82,20 @@ def cases():
     add("latency_high", variant(clean, net__latency_ms=95.0, net__latency_p95_ms=98.0), "latency")
     add("latency_74ms_quiet", variant(clean, net__latency_ms=74.0, net__latency_p95_ms=80.0), "")
     add("network_15ms_steady_quiet", variant(clean, net__network_ms=15.0), "")   # a high bitrate on a healthy link: no alert below 20 ms without spikes
-    add("encode_part_wait", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0), "latency")
-    add("encode_part_slow_encoder", variant(clean, net__encode_ms=12.0, pipeline__nvenc__encode_p50_ms=9.0), "latency", "video.stream_density=performance")
-    # the Wi-Fi link's load (2026-12-01): the stream's bitrate over the rate the link carried its frames at = the network time over the frame interval (ALVR's
-    # throughput is a frame's bits over its network time); a warning above 0.9, an alert above 1; the bitrate proposed at 0.8 of the link's rate (300 Mbps at a
-    # load of 0.933 -> 250, at 1.067 -> 220). Its own chain: never the consequence of a slow stage above, the cause of the headset's symptoms below
-    link = dict(net__bitrate_mbps=280.0, net__throughput_mbps=300.0, net__network_ms=10.3)
-    add("link_warning", variant(clean, **link), "network", "session.bitrate_mbps=250", bitrate=300)
-    add("link_warning_bitrate_unknown", variant(clean, **link), "network", "")
-    add("link_alert", variant(clean, net__bitrate_mbps=320.0, net__throughput_mbps=300.0, net__network_ms=11.8), "network", "session.bitrate_mbps=220", alert="yes", bitrate=300)
-    add("link_unusable_samples", variant(clean, **link, net__latency_outliers=900, net__latency_samples=3000), "")
-    add("encoder_and_link", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **link), "encoder,network", "video.stream_density=performance,session.bitrate_mbps=250", bitrate=300)
-    add("link_then_headset", variant(clean, **link, headset_repeated_typ=0.2), "network,headset*", "session.bitrate_mbps=250,video.stream_density=performance", bitrate=300)
-    add("link_and_latency_network_once", variant(clean, net__bitrate_mbps=280.0, net__throughput_mbps=300.0, net__network_ms=22.0), "network,latency", "session.bitrate_mbps=250", bitrate=300)
+    # an encode part that is mostly the wait for the display slot is not a finding of its own (no setting changes it; the lab's clean runs read 23 ms with NVENC
+    # at 7.8), only a line of the report when something else is over
+    add("encode_part_wait_quiet", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0), "")
+    add("encode_part_wait_total_over", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0, net__latency_ms=80.0, net__latency_p95_ms=84.0), "latency")
+    # the encode part is the encoder's own finding only when NVENC's median is above 10 ms (12 ms with NVENC at 9: the rest is the wait, quiet)
+    add("encode_part_slow_encoder", variant(clean, net__encode_ms=12.5, pipeline__nvenc__encode_p50_ms=11.0), "latency", "video.stream_density=performance")
+    add("encode_part_mostly_encoder_quiet", variant(clean, net__encode_ms=12.0, pipeline__nvenc__encode_p50_ms=9.0), "")
     # stutter in the heavy parts (2026-12-01): the worst tenth of the 10-second windows above 10 % repeats while the typical one is fine, over 10 windows or more;
     # the game when its own slowest tenth is below its target (the clean record: x2 at 90 Hz, a 45 fps target), else the stream
     add("stutter_stream", variant(clean, windows=20, headset_repeated_p90=0.25, headset_repeated_typ=0.03, rendered_fps_low=44.0), "stutter", "session.bitrate_mbps=240", bitrate=300)
     add("stutter_game", variant(clean, windows=20, headset_repeated_p90=0.25, headset_repeated_typ=0.03, rendered_fps_low=35.0), "stutter", "video.frame_gen_rate=third")
     add("stutter_few_windows_quiet", variant(clean, headset_repeated_p90=0.25, rendered_fps_low=44.0), "")
-    add("stutter_typical_high_is_headset", variant(clean, windows=20, headset_repeated_p90=0.3, headset_repeated_typ=0.2, rendered_fps_low=44.0), "headset", "video.stream_density=performance")
-    add("stutter_after_link", variant(clean, **link, windows=20, headset_repeated_p90=0.25, headset_repeated_typ=0.03, rendered_fps_low=44.0), "network,stutter*", "session.bitrate_mbps=250,session.bitrate_mbps=240", bitrate=300)
+    add("stutter_typical_high_is_headset", variant(clean, windows=20, headset_repeated_p90=0.3, headset_repeated_typ=0.2, rendered_fps_low=44.0), "headset", "")
+    add("stutter_after_encoder", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder, windows=20, headset_repeated_p90=0.25, headset_repeated_typ=0.03, rendered_fps_low=89.0), "encoder,stutter*", "video.stream_density=performance,session.bitrate_mbps=240", bitrate=300)
     # the owner's field sessions (Vision Pro, 100 Hz, 2026-11-20..22, private/logs config/games records): the healthy ones must stay silent
     add("field_gow_x3_clean", load("field_gow_x3_clean.json"), "")
     add("field_loneecho2_clean", load("field_loneecho2_clean.json"), "")
@@ -133,7 +137,7 @@ def main():
             fails.append(f"{c['name']}: ids [{g.get('ids')}] keys [{g.get('keys')}] alert {g.get('alert')}, expected [{c['want_ids']}] [{c['want_keys']}] {c['want_alert']}")
     if "--shots" in sys.argv:   # the report window, rendered by uitest.exe (Ui.ScreenshotWhenShown)
         for name in ("real_3080ti_neural", "field_deadspace_latency", "field_hellraiser_x15_tracking", "network_warning", "network_alert", "smooth_motion_only",
-                     "link_alert", "field_silas_latency", "field_swgr_game_spikes"):
+                     "encoder_quest", "field_silas_latency", "field_swgr_game_spikes"):
             lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --vr-guard-report runs\\{rid}\\cases.json --case {name} --screenshot runs\\{rid}\\report_{name}.png")
             lib.b_get(f"runs/{rid}/report_{name}.png", loc / f"report_{name}.png")
             print(f"  report window {name}: {loc / f'report_{name}.png'}" + ("" if (loc / f"report_{name}.png").exists() else " (missing)"))

@@ -959,6 +959,18 @@ namespace AirFrameXR
             return new[] { w, h };
         }
 
+        /// A per-eye size the user typed (the Settings window; the VR guard's lighter stream applies the same): the density reference, the fit, both resolution keys and
+        /// ALVR's negotiated cache, as the wizard's panel does (until 1.3.4 the Settings window wrote the two resolution keys only: the FOV card kept showing the old size
+        /// and the fit tick wrote the old reference back into the session, a user's report of 2026-11-05). A size that differs from the expected one is the user's: it is
+        /// kept (the size no longer follows the bitrate; the foveation is still computed for it) and it is the declared resolution of the game's render choice. The
+        /// caller saves the settings and the session.
+        public static int[] SaveTypedEye(Dictionary<string, object> session, AppSettings settings, int w, int h)
+        {
+            var was = StreamEyeExpected(session);
+            if (was != null && (was[0] != w || was[1] != h)) { settings.StreamSizeManual = true; settings.RenderReferenceEye = new[] { w, h }; }
+            return SaveEyeChoice(session, settings, w, h);
+        }
+
         /// the session's transcoding size as the Settings panel writes it (Absolute), null when not Absolute
         public static int[] SessionEye(Dictionary<string, object> session)
         {

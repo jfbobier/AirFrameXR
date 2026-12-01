@@ -1,0 +1,106 @@
+{
+  "description": "VR GUARD verdict (harness/vr_guard_e2e.py): a clean run at 100 Hz with frame generation x2 (edge; the game able to hold its 50 fps) must stay silent. The game renders 3500 frames and exits while the host still runs (the host records a game_run only for a game that ends by itself).",
+  "topology": {
+    "host": "builder",
+    "client": "builder",
+    "client_bind_ip": "127.0.0.2",
+    "host_launch": "interactive"
+  },
+  "session_overrides": {
+    "session_settings.video.foveated_encoding.enabled": false,
+    "openvr_config.enable_foveated_encoding": false,
+    "openvr_config.eye_resolution_width": 1760,
+    "openvr_config.eye_resolution_height": 1600,
+    "openvr_config.target_eye_resolution_width": 1760,
+    "openvr_config.target_eye_resolution_height": 1600,
+    "session_settings.connection.client_recv_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.connection.server_send_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.video.transcoding_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1760,
+        "height": {
+          "set": true,
+          "content": 1600
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.emulated_headset_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1760,
+        "height": {
+          "set": true,
+          "content": 1600
+        }
+      },
+      "variant": "Absolute"
+    }
+  },
+  "host": {
+    "shim": true,
+    "fps": 100,
+    "seconds": 120,
+    "connect_timeout": 45,
+    "gpu_keepalive": 90,
+    "exit_after_frames": 1000000,
+    "frame_gen": "on",
+    "frame_gen_rate": "half",
+    "env": {
+      "AIRFRAMEXR_FG_SYNTH": "edge"
+    }
+  },
+  "client": {
+    "seconds": 125,
+    "connect_timeout": 45,
+    "yaw_amp": 0.5,
+    "yaw_hz": 0.25,
+    "display_sim": true,
+    "display_hz": 100,
+    "poll_ms": 5.0,
+    "queue_max": 2,
+    "motion": "yaw",
+    "net_ms": 1.5,
+    "net_sd_ms": 0.5,
+    "decode_ms": 5,
+    "decode_sd_ms": 1.0,
+    "draw_ms": 3.0,
+    "draw_sd_ms": 1.0
+  },
+  "client_env": {
+    "RUST_LOG": "warn"
+  },
+  "app": {
+    "frames": 3500,
+    "timeout_s": 115,
+    "env": {
+      "XR_PROBE_CPU_MS": "1",
+      "XR_PROBE_LOAD": "fps:62:66"
+    }
+  },
+  "gpu_sample": true,
+  "timeout_s": 300,
+  "checks": {
+    "host_min_frames": 300,
+    "game_run": {
+      "max_latency_ms": 100000,
+      "max_latency_outliers": 1000000
+    },
+    "max_duplicate_timestamps": 100000
+  },
+  "vr_guard_expect": [
+    {
+      "ids": "",
+      "ctx": {
+        "synthesis": "edge"
+      }
+    }
+  ]
+}

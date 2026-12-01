@@ -18,7 +18,7 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   C++ binaries on the Visual Studio 2026 compiler (v145) with version information; the CI workflow from `main`; since 2026-12-01 the neural network's
   scale computed at every start (`video.frame_gen_neural_scale`, owner's settings 0.5, docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8: **built** + lab **tested-pass**
   on the 3080 Ti, headset not yet); the VR guard's detector after every game (`tools/gui/VrGuard.cs`, docs/PLAN_VR_GUARD.md steps 2 and 4: the clickable footer, the report with
-  Apply, a notification for severe findings; 2026-12-01 also the Wi-Fi link's load and stutter in the heavy parts, the bitrate as the network's action:
+  Apply, a notification for severe findings; 2026-12-01 also stutter in the heavy parts, an Apply on every streamer action (the bitrate for the network, a computed typed size on a Quest; the link-load rule tried and removed), lab scenarios `e2e_vrg_*` (`harness/vr_guard_e2e.py`):
   **built** + selftest **tested-pass**, 45 cases incl. the owner's 7 field sessions, the report rendered; not in a real session yet); the Black Box retired
   (2026-12-01, owner: dead code once the VR guard runs after every game; one zip; the telemetry build stays for the lab). **built** + **tested-pass** in the
   lab on the RTX 3080 Ti (`e2e_openxr_probe`, `e2e_openxr_input`, `e2e_daemon_reconnect`, port 8082 closed, version information of 13 binaries);

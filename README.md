@@ -182,7 +182,7 @@ and what to change. A **warning** is dark orange; an **alert** is red, and also 
 Clicking the line opens the report: the cause first, then what it caused, and what to change in two columns: **the streamer** (each action with an **Apply**
 button: frame generation on, x3, the edge synthesis, a lighter stream, a lower bitrate) and what is **outside it** (your Wi-Fi, the headset, the NVIDIA App).
 
-It checks the game against the rate it needs, frame generation, the encoder, the Wi-Fi link, the headset's display and decoder, the latency and its parts, and
+It checks the game against the rate it needs, frame generation, the encoder, the network, the headset's display and decoder, the latency and its parts, and
 the tracking, from what every session already records: no extra logging, no second program, no administrator rights. The thresholds are provisional, set on the
 author's own sessions; how it decides: [docs/PLAN_VR_GUARD.md](docs/PLAN_VR_GUARD.md). **Not yet tried in a real session**: it is checked against recorded
 sessions in the lab. The **Game statistics** window (`performance.exe`) keeps the numbers of each game's recent sessions.

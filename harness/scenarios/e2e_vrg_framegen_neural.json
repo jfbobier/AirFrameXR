@@ -1,0 +1,108 @@
+{
+  "description": "VR GUARD verdict (harness/vr_guard_e2e.py): the neural network at the owner's stream size (as e2e_nsize_owner_050, the run behind the RTX 3080 Ti fixture: the game holds its rate, frame generation does not): on the RTX 3080 Ti frame generation is the cause and edge the action; on the RTX 5090 no frame generation or encoder finding. The game renders 3150 frames and exits while the host still runs.",
+  "topology": {
+    "host": "builder",
+    "client": "builder",
+    "client_bind_ip": "127.0.0.2",
+    "host_launch": "interactive"
+  },
+  "session_overrides": {
+    "openvr_config.eye_resolution_width": 1920,
+    "openvr_config.eye_resolution_height": 2368,
+    "openvr_config.target_eye_resolution_width": 1920,
+    "openvr_config.target_eye_resolution_height": 2368,
+    "session_settings.connection.client_recv_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.connection.server_send_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.video.transcoding_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1920,
+        "height": {
+          "set": true,
+          "content": 2368
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.emulated_headset_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1920,
+        "height": {
+          "set": true,
+          "content": 2368
+        }
+      },
+      "variant": "Absolute"
+    }
+  },
+  "host": {
+    "shim": true,
+    "fps": 100,
+    "seconds": 120,
+    "connect_timeout": 45,
+    "gpu_keepalive": 90,
+    "exit_after_frames": 1000000,
+    "running_start_ms": 2.0,
+    "frame_gen": "on",
+    "env": {
+      "AIRFRAMEXR_FG_SYNTH": "neural",
+      "AIRFRAMEXR_FG_NEURAL_SCALE": "0.5"
+    },
+    "frame_gen_rate": "half"
+  },
+  "client": {
+    "seconds": 125,
+    "connect_timeout": 45,
+    "yaw_amp": 0.5,
+    "yaw_hz": 0.25,
+    "display_sim": true,
+    "poll_ms": 5,
+    "queue_max": 2,
+    "motion": "yaw"
+  },
+  "client_env": {
+    "RUST_LOG": "warn"
+  },
+  "app": {
+    "frames": 3150,
+    "timeout_s": 115,
+    "env": {
+      "XR_PROBE_CPU_MS": "1",
+      "XR_PROBE_GPU_COPIES": "0",
+      "XR_PROBE_LOAD": "fps:62:66"
+    }
+  },
+  "gpu_sample": true,
+  "timeout_s": 300,
+  "checks": {
+    "host_min_frames": 300,
+    "game_run": {
+      "max_latency_ms": 100000,
+      "max_latency_outliers": 1000000
+    },
+    "max_duplicate_timestamps": 100000
+  },
+  "vr_guard_expect": [
+    {
+      "gpu": "3080 Ti",
+      "cause": "framegen",
+      "keys": [
+        "video.frame_gen_synthesis=edge"
+      ]
+    },
+    {
+      "gpu": "5090",
+      "exclude": [
+        "framegen",
+        "encoder"
+      ]
+    }
+  ]
+}

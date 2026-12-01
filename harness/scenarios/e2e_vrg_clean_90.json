@@ -1,5 +1,5 @@
 {
-  "description": "VR GUARD: the streamer's one check per game for settings outside AirFrameXR that break VR. NVIDIA Smooth Motion (the RTX 50 driver's frame generation) is NvPresent64.dll in the game's process; this GPU has none, so the probe loads a harmless copy of version.dll under that name before its session (XR_PROBE_FAKE_NVPRESENT=1). The shim must find it at session creation, the host must report it in the game_ended event (vr_guard: smooth_motion), the stream must run as usual.",
+  "description": "VR GUARD verdict (harness/vr_guard_e2e.py): a clean run at 90 Hz (the game at the rate, a healthy headset: network 1.5 ms, decode 5 ms) must stay silent. The game renders 6300 frames and exits while the host still runs (the host records a game_run only for a game that ends by itself).",
   "topology": {
     "host": "builder",
     "client": "builder",
@@ -47,34 +47,49 @@
   "host": {
     "shim": true,
     "fps": 90,
-    "seconds": 40,
+    "seconds": 120,
     "connect_timeout": 45,
     "gpu_keepalive": 90,
-    "exit_after_frames": 600
+    "exit_after_frames": 1000000
   },
   "client": {
-    "seconds": 36,
+    "seconds": 125,
     "connect_timeout": 45,
     "yaw_amp": 0.5,
-    "yaw_hz": 0.25
+    "yaw_hz": 0.25,
+    "display_sim": true,
+    "display_hz": 90,
+    "poll_ms": 5.0,
+    "queue_max": 2,
+    "motion": "yaw",
+    "net_ms": 1.5,
+    "net_sd_ms": 0.5,
+    "decode_ms": 5,
+    "decode_sd_ms": 1.0,
+    "draw_ms": 3.0,
+    "draw_sd_ms": 1.0
   },
   "client_env": {
     "RUST_LOG": "warn"
   },
   "app": {
-    "frames": 600,
-    "timeout_s": 40,
-    "env": {
-      "XR_PROBE_FAKE_NVPRESENT": "1"
-    }
+    "frames": 6300,
+    "timeout_s": 115,
+    "env": {}
   },
-  "timeout_s": 120,
+  "gpu_sample": true,
+  "timeout_s": 300,
   "checks": {
-    "host_min_frames": 250,
-    "client_min_frames": 200,
-    "vr_guard": [
-      "smooth_motion"
-    ],
-    "max_duplicate_timestamps": 400
-  }
+    "host_min_frames": 300,
+    "game_run": {
+      "max_latency_ms": 100000,
+      "max_latency_outliers": 1000000
+    },
+    "max_duplicate_timestamps": 100000
+  },
+  "vr_guard_expect": [
+    {
+      "ids": ""
+    }
+  ]
 }

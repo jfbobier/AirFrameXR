@@ -234,12 +234,6 @@ namespace AirFrameXR
             int w = (int)eyeW.Value / 32 * 32, h = (int)eyeH.Value; // ALVR aligns widths to 32
             var tooBig = Nvenc.CheckEye(w, h);
             if (tooBig != null) { MessageBox.Show(this, tooBig, Text); return false; }
-            // the density reference, the fit, both resolution keys and ALVR's negotiated cache, as the wizard's panel does (until 1.3.4 this window wrote the two resolution keys only:
-            // the FOV card kept showing the old size and the fit tick wrote the old reference back into the session, a user's report of 2026-11-05)
-            {   // a size the user typed is theirs: it is kept (the size no longer follows the bitrate; the foveation is still computed for it) and it is the declared resolution of the game's render choice
-                var was = PipelineModel.StreamEyeExpected(s);
-                if (was != null && (was[0] != w || was[1] != h)) { settings.StreamSizeManual = true; settings.RenderReferenceEye = new[] { w, h }; }
-            }
             var hsNow = Session.Headset(s); var ipTyped = headsetIp.Text.Trim();
             if (hsNow != null && ipTyped.Length > 0 && ipTyped != hsNow.Item3)
             {
@@ -248,7 +242,7 @@ namespace AirFrameXR
                 settings.HeadsetIp = ipTyped;
                 Log.Write("INFO", $"headset address typed: {ipTyped}");
             }
-            PipelineModel.SaveEyeChoice(s, settings, w, h);
+            PipelineModel.SaveTypedEye(s, settings, w, h);
             var rate = double.Parse((string)fps.SelectedItem, CultureInfo.InvariantCulture);
             Json.Set(s, V + "preferred_fps", rate);
             Json.Set(s, "openvr_config.refresh_rate", (int)rate);

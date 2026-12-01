@@ -37,7 +37,6 @@ namespace AirFrameXR
         }
     }
 
-    /// a profile with a measured window, as the shipped Vision Pro one has (profiles\apple-vision-pro.profile.json), for the Advanced window's button
     /// The launcher's FOV card on its own, with a pretend headset box and the harness's own profile file (ui_matrix cases and the self-tests).
     class FovPanelTestForm : DpiForm
     {
@@ -51,11 +50,6 @@ namespace AirFrameXR
             Controls.Add(Panel);
             Ui.ScreenshotWhenShown(this, 1200);
         }
-    }
-
-    static class UiTestProfiles
-    {
-        public static HmdProfile WithMeasuredFov() => HmdProfiles.Parse("{\"id\":\"apple-vision-pro-test\",\"display_name\":\"Apple Vision Pro (ALVR visionOS client)\",\"match\":{\"name_contains\":[\"Apple\"]},\"stream\":{\"eye_resolution\":[3552,3200]},\"network\":{\"default\":\"a\",\"variants\":[{\"id\":\"a\",\"label\":\"a\",\"bitrate_mbps\":300}]},\"fov\":{\"visible_deg\":{\"outer\":40.3,\"inner\":40.0,\"upper\":39.0,\"lower\":34.4},\"margin_deg\":3,\"render_quality\":0.5,\"client_fov_scale\":0.8,\"note\":\"test\"}}", "test")[0];
     }
 
     static class UiTest
@@ -478,7 +472,7 @@ namespace AirFrameXR
                     string Cs(string k, string def) => cx != null && cx.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : def;
                     var ctx = new VrGuardRules.Context { Synthesis = Cs("synthesis", "neural"), StreamDensity = Cs("density", "balanced"),
                         Kind = Cs("kind", "vision") == "quest" ? HeadsetKind.Quest : HeadsetKind.VisionPro, SmoothMotion = Cs("smooth", "false") == "true",
-                        BitrateMbps = double.Parse(Cs("bitrate", "NaN"), CultureInfo.InvariantCulture) };
+                        BitrateMbps = double.Parse(Cs("bitrate", "NaN"), CultureInfo.InvariantCulture), StreamSizeManual = Cs("kind", "vision") == "quest" || Cs("manual", "false") == "true" };
                     var found = VrGuardRules.Diagnose(run, ctx);
                     var f = new VrGuardForm("VR guard: Gears5.exe, 24.0 min, 30 Nov 21:28", found, (k, v) => "Saved: it takes effect at the next streamer start.");
                     Ui.ScreenshotWhenShown(f, 700);
@@ -501,7 +495,7 @@ namespace AirFrameXR
                     string Cs(string k, string def) => cx != null && cx.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : def;
                     var ctx = new VrGuardRules.Context { Synthesis = Cs("synthesis", "neural"), StreamDensity = Cs("density", "balanced"),
                         Kind = Cs("kind", "vision") == "quest" ? HeadsetKind.Quest : HeadsetKind.VisionPro, SmoothMotion = Cs("smooth", "false") == "True" || Cs("smooth", "false") == "true",
-                        BitrateMbps = double.Parse(Cs("bitrate", "NaN"), CultureInfo.InvariantCulture) };
+                        BitrateMbps = double.Parse(Cs("bitrate", "NaN"), CultureInfo.InvariantCulture), StreamSizeManual = Cs("kind", "vision") == "quest" || Cs("manual", "false") == "true" };
                     var found = VrGuardRules.Diagnose(run, ctx);
                     var ids = string.Join(",", found.Select(f => f.Id + (f.Consequence ? "*" : "")));
                     var keys = string.Join(",", found.Where(f => f.SettingKey != null).Select(f => f.SettingKey + "=" + Convert.ToString(f.SettingValue, CultureInfo.InvariantCulture)));

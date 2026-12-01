@@ -1013,7 +1013,8 @@ namespace AirFrameXR
         // finding in the log. A clean run clears the footer. The clickable window with the apply buttons is the plan's step 4.
         void VrGuardRun(Dictionary<string, object> d)
         {
-            var ctx = new VrGuardRules.Context { Synthesis = settings.FrameGenSynthesis, StreamDensity = PipelineModel.StreamDensity.Mode(settings), Kind = settings.Kind, SmoothMotion = lastSmoothMotion };
+            var ctx = new VrGuardRules.Context { Synthesis = settings.FrameGenSynthesis, StreamDensity = PipelineModel.StreamDensity.Mode(settings), Kind = settings.Kind, SmoothMotion = lastSmoothMotion,
+                StreamSizeManual = settings.Kind != HeadsetKind.VisionPro || settings.StreamSizeManual };
             try   // the constant bitrate a bitrate action starts from (the golden master, as the Settings panel shows it)
             {
                 var s = Session.Load();
@@ -1084,6 +1085,15 @@ namespace AirFrameXR
                 Session.Save(s);
                 PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);
                 return $"Saved: {mbps} Mbps from the next streamer start.";
+            }
+            if (key == VrGuardRules.StreamEyeKey && value is string wh && wh.Split('x') is string[] p && p.Length == 2 && int.TryParse(p[0], out int w) && int.TryParse(p[1], out int h))
+            {
+                var s = Session.Load();   // as the Settings panel saves a typed size
+                PipelineModel.SaveTypedEye(s, settings, w, h);
+                Session.Save(s);
+                settings.Save();
+                PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);
+                return $"Saved: {w} x {h} per eye from the next streamer start.";
             }
             Json.Set(settings.Root, key, value);
             settings.Save();
