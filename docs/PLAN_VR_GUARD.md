@@ -59,13 +59,17 @@ median on a 10 ms grid) and its parts are in every run's record. Benchmarks:
 
 | | The owner's healthy field sessions (24, Vision Pro, 100 Hz, 200-280 Mbps, 2026-11-20..22) | Problem sessions | The web (anecdotal: Virtual Desktop users, mostly Quest; one standards target) | Rule (provisional) |
 |---|---|---|---|---|
-| total, median | 57-67 ms | Silas 85, GoW at 55 fps 93, Dead Space 107; ALVR on a Vision Pro "108 ms is huge" (a forum) | 40-50 ms "smooth", about 70 common, 75-100 "driving me crazy", under 100 "OK" | high above 7.5 periods (75 ms at 100 Hz): a `latency` finding with its breakdown; the rest (game and queues) named when it is most of it |
-| p95 minus median | 0-10 ms | SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester's Wi-Fi saturation about +90 | | spikes above 1.5 periods: a `network` finding (bursts, most often the Wi-Fi) unless a stage above explains them |
-| network part | 5.9-8.2 ms | Hellraiser (1.4.1) 10.1 | 1-4 ms on a good link, 7 called "high"; the Wi-Fi Alliance's target for the link alone: p75 < 5, p95 < 10, p99.9 < 50 ms | above 1 period |
-| decode part | 3.9-7.0 ms | the Enshrouded tester 11+ ms | 12-15 ms usual on a Quest (HEVC / AV1) | above 1 period on a Vision Pro, 1.5 on a Quest (no field data from our Quest client) |
-| ALVR's "encode" part | 2.8-7.4 ms | Dead Space 13.4 with NVENC's own p95 at 2.95 | 3-7 ms | not the encoder: it also holds the frame's wait for its display slot; the encoder stage uses NVENC's own p95, the latency breakdown shows the wait |
+| total, median | 57-67 ms | Silas 85, GoW at 55 fps 93, Dead Space 107; ALVR on a Vision Pro "108 ms is huge" (a forum) | 40-50 ms "smooth", about 70 common, 75-100 "driving me crazy", under 100 "OK" | **above 75 ms** (owner's alert, 2026-12-01; in ms, not periods: what is felt does not scale with the display rate) |
+| p95 minus median | 0-10 ms | SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester's Wi-Fi saturation about +90 | | spikes above 15 ms: the network part (bursts, most often the Wi-Fi) |
+| network part | 5.9-8.2 ms | Hellraiser (1.4.1) 10.1 | 1-4 ms on a good link, 7 called "high"; the Wi-Fi Alliance's target for the link alone: p75 < 5, p95 < 10, p99.9 < 50 ms | above 10 ms |
+| decode part | 3.9-7.0 ms | the Enshrouded tester 11+ ms | 12-15 ms usual on a Quest (HEVC / AV1) | above 10 ms on a Vision Pro, 15 on a Quest (no field data from our Quest client) |
+| ALVR's "encode" part | 2.8-7.4 ms | Dead Space 13.4 with NVENC's own p95 at 2.95 | 3-7 ms | **above 10 ms** (owner); it is the encoder plus the frame's wait for its display slot: a slow encoder gets the lighter stream, a wait gets a note (no setting changes it) |
 
-Tracking drop-outs and Smooth Motion are their own chains: reported in their own right, never as a consequence of a stage above.
+**Two groups** (2026-12-01): **throughput** (can the pipeline keep the rate: the game's target, frame generation, the encoder's p95 against the period, the
+headset repeating while the stream is full; the first stage past its threshold the cause, the later ones its consequences) and **latency** (how long a
+frame takes: one finding when the total or one of its parts is over its limit, with a line per part in the report; its action follows the part that is
+over: the network, then the decode, then the encoder). Latency, tracking drop-outs and Smooth Motion are reported in their own right, never as a
+consequence of a throughput stage.
 
 ## 4. Advice
 

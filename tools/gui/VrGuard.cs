@@ -25,13 +25,6 @@ namespace AirFrameXR
         public const double StreamBelowRate = 0.95;
         /// the encoder: encode p95 above this many display periods (the Enshrouded tester: about 11 ms at a 10 ms period; 3080 Ti with neural: 20-35 ms)
         public const double EncodeP95Periods = 1.0;
-        /// the network: its median time above this many display periods (owner's starting point: 10 ms)
-        public const double NetworkMedianPeriods = 1.0;
-        /// the headset's decoder: its median time above this many display periods. Vision Pro: the owner's healthy sessions 3.9-7.0 ms at a 10 ms period, the
-        /// Enshrouded tester at its limit 11+ ms. A Quest decodes slower as a matter of course (12-15 ms with HEVC / AV1 is reported as usual by Virtual Desktop
-        /// users), so it gets more room; no field data from our Quest client yet (provisional)
-        public const double DecodeMedianPeriods = 1.0;
-        public const double DecodeMedianPeriodsQuest = 1.5;
         /// the headset repeating more than this share of its display periods in a typical window while the stream is full
         public const double HeadsetRepeatedTyp = 0.10;
         /// boundaries skipped for want of a tracking sample (owner's sessions 0.5-0.9 %, kt 21-47 %)
@@ -40,19 +33,29 @@ namespace AirFrameXR
         /// rate, tracking drop-outs above `SevereTrackingSkipped`, Smooth Motion; a game below its own target is never severe (the game's choice)
         public const double SevereStreamShare = 0.80;
         public const double SevereTrackingSkipped = 0.10;
-        /// latency (ALVR's total, from the head pose the headset sent to the picture it shows; a median on a 10 ms grid): high above this many display periods.
-        /// The owner's healthy field sessions (Vision Pro, 100 Hz, 2026-11-20..22): 57-67 ms (5.7-6.7 periods); Silas 85, GoW at 55 fps 93, Dead Space 107
-        public const double LatencyMedianPeriods = 7.5;
-        /// latency spikes: p95 more than this many periods above the median (healthy: 0-10 ms; SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded
-        /// tester's Wi-Fi saturation about +90)
-        public const double LatencySpikePeriods = 1.5;
+        // Latency (ALVR's total, from the head pose the headset sent to the picture it shows, a median on a 10 ms grid, and its parts), in ms: what a user feels
+        // does not scale with the display rate. Benchmarks in docs/PLAN_VR_GUARD.md section 3 (the owner's 24 field sessions, the web).
+        /// the total: owner 57-67 ms healthy; 75-100 ms is where users start to complain (owner's alert, 2026-12-01)
+        public const double LatencyMs = 75;
+        /// the encode part (ALVR's: the encoder plus the frame's wait for its display slot): owner 2.8-7.4 ms; "below 10 ms" (owner)
+        public const double EncodeMs = 10;
+        /// the network part: owner 5.9-8.2 ms at 200-280 Mbps; 1-4 ms on a good link (the web)
+        public const double NetworkMs = 10;
+        /// spikes: p95 more than this above the median (owner 0-10 ms; SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester about +90)
+        public const double LatencySpikeMs = 15;
+        /// the headset's decode: Vision Pro, owner 3.9-7.0 ms, the Enshrouded tester at its limit 11+; a Quest decodes slower as a matter of course (12-15 ms with
+        /// HEVC / AV1 is usual for Virtual Desktop users; no field data from our Quest client yet)
+        public const double DecodeMs = 10;
+        public const double DecodeMsQuest = 15;
 
         public class Finding
         {
             /// "game", "framegen", "encoder", "network", "headset", "tracking", "smooth_motion"
             public string Id;
-            /// what happened, one sentence with the session's numbers
+            /// what happened, one sentence with the session's numbers (the footer's text too)
             public string Text;
+            /// the report's detail lines under the sentence (the latency's parts); empty for most findings
+            public List<string> Details = new List<string>();
             /// the streamer's action, one sentence; null when the streamer can do nothing about it
             public string Streamer;
             /// the setting the action writes (airframexr.json key and value); null = advice only
@@ -104,7 +107,7 @@ namespace AirFrameXR
             double div = level == "third" ? 3 : level == "half" ? 2 : level == "two_thirds" ? 1.5 : 1;   // two_thirds (x1.5): a record of 1.4 and earlier
             bool fg = div > 1;
             double game = Num(run, "rendered_fps"), stream = Num(run, "streamed_fps"), target = hz / div;
-            var pipeline = Obj(run, "pipeline"); var nvenc = Obj(pipeline, "nvenc"); var net = Obj(run, "net");
+            var pipeline = Obj(run, "pipeline"); var nvenc = Obj(pipeline, "nvenc");
             bool cause = false;   // Smooth Motion is reported but does not explain a stage below: the first stage past its threshold is the cause
             bool streamSevere = !double.IsNaN(stream) && stream < SevereStreamShare * hz;
             // only the streamer-side stages take their severity from the stream rate (a slow game is its own choice; latency is never severe)
@@ -138,48 +141,52 @@ namespace AirFrameXR
                 f.Streamer = LighterStream(ctx, f);
                 Add(f);
             }
-            // 4. the network
-            double netMs = Num(net, "network_ms"), outl = Num(net, "latency_outliers"), samples = Num(net, "latency_samples"), lost = Num(net, "packets_lost");
-            double lat = Num(net, "latency_ms"), latP95 = Num(net, "latency_p95_ms");
-            bool latOk = !double.IsNaN(lat) && !double.IsNaN(latP95) && !Latency.Absurd(lat, outl, samples) && !Latency.Absurd(latP95);
-            bool slowNet = !double.IsNaN(netMs) && !Latency.Absurd(netMs, outl, samples) && netMs > NetworkMedianPeriods * period;
-            bool spikes = latOk && latP95 - lat > LatencySpikePeriods * period;
-            if (slowNet || spikes)
-            {
-                var f = new Finding { Id = "network", Text = (slowNet ? $"The network was too slow for the bitrate: {F(netMs)} ms per frame on the network (median) for a {F(period)} ms frame"
-                    : $"The latency jumped: p95 {F(latP95, "0")} ms against a median of {F(lat, "0")} ms (normally within one period): frames arrived in bursts, most often the Wi-Fi")
-                    + (lost > 0 ? $", {F(lost, "0")} packets lost." : ".") };
-                f.Streamer = "Lower the bitrate in Settings; a 5 or 6 GHz Wi-Fi channel and a router closer to the play space help too.";
-                Add(f);
-            }
-            // 5. the headset: its decoder, or its display repeating while the stream was full
-            double dec = Num(net, "decode_ms"), rep = Num(run, "headset_repeated_typ");
-            double decLimit = (ctx.Kind == HeadsetKind.VisionPro ? DecodeMedianPeriods : DecodeMedianPeriodsQuest) * period;
-            if (!double.IsNaN(dec) && !Latency.Absurd(dec, outl, samples) && dec > decLimit)
-            {
-                var f = new Finding { Id = "headset", Text = $"The headset's decoder was near its limit: {F(dec)} ms per frame (median) for a {F(period)} ms frame." };
-                f.Streamer = "Lower the bitrate in Settings, or " + Lower(LighterStream(ctx, f));
-                Add(f);
-            }
-            else if (!double.IsNaN(rep) && rep > HeadsetRepeatedTyp && !double.IsNaN(stream) && stream >= StreamBelowRate * hz)
+            // 4. the headset's display: it repeated periods although the stream was full (frames late or uneven on their way)
+            var net = Obj(run, "net");
+            double outl = Num(net, "latency_outliers"), samples = Num(net, "latency_samples"), lost = Num(net, "packets_lost");
+            double rep = Num(run, "headset_repeated_typ");
+            if (!double.IsNaN(rep) && rep > HeadsetRepeatedTyp && !double.IsNaN(stream) && stream >= StreamBelowRate * hz)
             {
                 var f = new Finding { Id = "headset", Text = $"The headset repeated {F(rep * 100)} % of its display periods although the stream was full ({F(stream)} fps): frames arrived too late or unevenly." };
                 f.Streamer = "Lower the bitrate in Settings, or " + Lower(LighterStream(ctx, f));
                 Add(f);
             }
-            // 6. the latency as a whole (ALVR's total), with its parts: the streamer's (encode, which also holds the wait for the frame's display slot; the network;
-            // the headset's decode) and the rest, the game's own time and the queues around it
-            if (latOk && lat > LatencyMedianPeriods * period)
+            // 5. latency, its own finding (never the consequence of a stage above, it does not explain them either): the total and its parts against their limits
+            // (the encode part, ALVR's, holds the encoder and the frame's wait for its display slot; the network; the headset's decode; the rest is the game's own
+            // time and the queues around it). The action follows the part that is over: the network, then the decode, then the encoder; a wait for the display
+            // and the game's own time are notes.
+            double lat = Num(net, "latency_ms"), latP95 = Num(net, "latency_p95_ms"), enc = Num(net, "encode_ms"), netMs = Num(net, "network_ms"), dec = Num(net, "decode_ms");
+            bool Ok(double v) => !double.IsNaN(v) && !Latency.Absurd(v, outl, samples);
+            bool latOk = Ok(lat) && Ok(latP95);
+            double decLimit = ctx.Kind == HeadsetKind.VisionPro ? DecodeMs : DecodeMsQuest;
+            bool totalOver = latOk && lat > LatencyMs, encOver = Ok(enc) && enc > EncodeMs, netOver = Ok(netMs) && netMs > NetworkMs,
+                 spikes = latOk && latP95 - lat > LatencySpikeMs, decOver = Ok(dec) && dec > decLimit;
+            if (totalOver || encOver || netOver || spikes || decOver)
             {
-                double enc = Num(net, "encode_ms");
-                double parts = (double.IsNaN(enc) ? 0 : enc) + (double.IsNaN(netMs) ? 0 : netMs) + (double.IsNaN(dec) ? 0 : dec), rest = Math.Max(0, lat - parts);
-                var f = new Finding { Id = "latency", Text = $"The latency was high: {F(lat, "0")} ms from a head motion to the picture (median, p95 {F(latP95, "0")}; usually up to about {F(6.7 * period, "0")}). " +
-                    $"The streamer's part was {F(parts, "0")} ms (encode {F(enc)}" + (!double.IsNaN(encP50) && !double.IsNaN(enc) && enc - encP50 > period ? $", of which {F(enc - encP50)} waiting for the display" : "") +
-                    $", network {F(netMs)}, headset decode {F(dec)}); the rest, {F(rest, "0")} ms, is the game's own time and the queues around it." };
-                if (rest >= 0.5 * lat) f.Note = "Most of it is the game: a higher game frame rate (lighter game settings) shortens it.";
-                Add(f);
+                double wait = Ok(enc) && !double.IsNaN(encP50) ? Math.Max(0, enc - encP50) : double.NaN;
+                double parts = (Ok(enc) ? enc : 0) + (Ok(netMs) ? netMs : 0) + (Ok(dec) ? dec : 0), rest = latOk ? Math.Max(0, lat - parts) : double.NaN;
+                string Part(string name, double v, bool over, double limit, string more = null) =>
+                    !Ok(v) ? $"{name}: not measured" : $"{name}: {F(v)} ms" + (over ? $", above its {F(limit, "0")} ms" : "") + (more != null ? $" ({more})" : "");
+                var over = new List<string>();
+                if (encOver) over.Add("encode"); if (netOver || spikes) over.Add("network"); if (decOver) over.Add("headset decode");
+                var f = new Finding { Id = "latency" };
+                f.Text = totalOver ? $"Latency: {F(lat, "0")} ms from a head motion to the picture (median, p95 {F(latP95, "0")}), above the {F(LatencyMs, "0")} ms where it is felt."
+                    : $"Latency: the {string.Join(" and ", over)} part{(over.Count > 1 ? "s were" : " was")} above {(over.Count > 1 ? "their limits" : "its limit")}" +
+                      (latOk ? $" (total {F(lat, "0")} ms, p95 {F(latP95, "0")})." : ".");
+                f.Details.Add(Part("encode", enc, encOver, EncodeMs, encOver && wait > encP50 ? $"the encoder itself {F(encP50)}, the rest waiting for the display" : null));
+                f.Details.Add(Part("network", netMs, netOver, NetworkMs, spikes ? $"with spikes: p95 {F(latP95 - lat, "0")} ms above the median, bursts, most often the Wi-Fi" : null));
+                f.Details.Add(Part("headset decode", dec, decOver, decLimit));
+                if (latOk) f.Details.Add($"the game and its queues: {F(rest, "0")} ms");
+                var notes = new List<string>();
+                if (netOver || spikes) f.Streamer = "Lower the bitrate in Settings; a 5 or 6 GHz Wi-Fi channel and a router closer to the play space help too.";
+                else if (decOver) f.Streamer = "Lower the bitrate in Settings, or " + Lower(LighterStream(ctx, f));
+                else if (encOver && !(wait > encP50)) f.Streamer = LighterStream(ctx, f);
+                if (encOver && wait > encP50) notes.Add("The encode part's extra time is the frame waiting for its display slot (the streamer's pacing), not the encoder: no setting changes it.");
+                if (totalOver && rest >= 0.5 * lat) notes.Add("Most of the latency is the game: a higher game frame rate (lighter game settings) shortens it.");
+                if (notes.Count > 0) f.Note = string.Join(" ", notes);
+                found.Add(f);
             }
-            // 7. the tracking: its own chain (the headset's poses to the PC), never the consequence of a stage above
+            // 6. the tracking: its own chain (the headset's poses to the PC), never the consequence of a stage above
             double skipped = Num(run, "skipped");
             if (!double.IsNaN(skipped) && skipped > TrackingSkipped)
             {
@@ -243,6 +250,12 @@ namespace AirFrameXR
             foreach (var f in found)
             {
                 p.Controls.Add(Ui.Line(first ? f.Text : (f.Consequence ? "Also, as a consequence: " : "Also: ") + VrGuardRules.Lower(f.Text), first ? Ui.Bold : Ui.Body));
+                foreach (var dl in f.Details)
+                {
+                    var l = Ui.Line("\u2022 " + dl);
+                    l.Margin = new Padding(18, 0, 3, 0);
+                    p.Controls.Add(l);
+                }
                 first = false;
             }
             // what to change: for each finding that is not a consequence (a consequence goes away with its cause)

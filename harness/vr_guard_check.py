@@ -53,24 +53,28 @@ def cases():
     add("encoder_balanced", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "video.stream_density=performance")
     add("encoder_sharp", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "video.stream_density=balanced", density="sharp")
     add("encoder_quest", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "", kind="quest")
-    add("network", variant(clean, net__network_ms=25.0, net__packets_lost=120), "network")
+    add("network", variant(clean, net__network_ms=25.0, net__packets_lost=120), "latency")
     add("network_unusable_samples", variant(clean, net__network_ms=25.0, net__latency_outliers=900, net__latency_samples=3000), "")
-    add("headset_decoder", variant(clean, net__decode_ms=12.0), "headset", "video.stream_density=performance")
+    add("headset_decoder", variant(clean, net__decode_ms=12.0), "latency", "video.stream_density=performance")
     add("headset_decoder_quest_normal", variant(clean, net__decode_ms=14.0), "", kind="quest")   # 12-15 ms is a Quest's usual decode (Virtual Desktop users)
     add("headset_repeats_full_stream", variant(clean, headset_repeated_typ=0.2), "headset", "video.stream_density=performance")
     add("tracking", variant(clean, skipped=0.2), "tracking", severe="yes")
-    add("encoder_then_network", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, net__network_ms=25.0), "encoder,network*", "video.stream_density=performance")
-    # latency (2026-12-01): spikes alone, a high total with the streamer's parts normal
-    add("latency_spikes", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=90.0), "network")
+    add("encoder_then_network", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, net__network_ms=25.0), "encoder,latency", "video.stream_density=performance")
+    # latency (2026-12-01, owner: alert above 75 ms, its parts encode / network / decode with their own limits): spikes alone, a high total with the
+    # streamer's parts normal, the encode part over 10 ms as the display wait (a note) or as a slow encoder (a lighter stream)
+    add("latency_spikes", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=90.0), "latency")
     add("latency_high", variant(clean, net__latency_ms=95.0, net__latency_p95_ms=98.0), "latency")
+    add("latency_74ms_quiet", variant(clean, net__latency_ms=74.0, net__latency_p95_ms=80.0), "")
+    add("encode_part_wait", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0), "latency")
+    add("encode_part_slow_encoder", variant(clean, net__encode_ms=12.0, pipeline__nvenc__encode_p50_ms=9.0), "latency", "video.stream_density=performance")
     # the owner's field sessions (Vision Pro, 100 Hz, 2026-11-20..22, private/logs config/games records): the healthy ones must stay silent
     add("field_gow_x3_clean", load("field_gow_x3_clean.json"), "")
     add("field_loneecho2_clean", load("field_loneecho2_clean.json"), "")
     add("field_deadspace_latency", load("field_deadspace_latency.json"), "latency")
     add("field_silas_latency", load("field_silas_latency.json"), "latency")
-    add("field_swgr_game_spikes", load("field_swgr_game_spikes.json"), "game,network*", "video.frame_gen=True")
-    add("field_hellraiser_x15_tracking", load("field_hellraiser_x15_tracking.json"), "game,network*,tracking", severe="yes")
-    add("field_gow_off_slow", load("field_gow_off_slow.json"), "game,latency*", "video.frame_gen=True")
+    add("field_swgr_game_spikes", load("field_swgr_game_spikes.json"), "game,latency", "video.frame_gen=True")
+    add("field_hellraiser_x15_tracking", load("field_hellraiser_x15_tracking.json"), "game,latency,tracking", severe="yes")
+    add("field_gow_off_slow", load("field_gow_off_slow.json"), "game,latency", "video.frame_gen=True")
     return c
 
 
@@ -103,7 +107,7 @@ def main():
         if not ok:
             fails.append(f"{c['name']}: ids [{g.get('ids')}] keys [{g.get('keys')}] severe {g.get('severe')}, expected [{c['want_ids']}] [{c['want_keys']}] {c['want_severe']}")
     if "--shots" in sys.argv:   # the report window, rendered by uitest.exe (Ui.ScreenshotWhenShown)
-        for name in ("real_3080ti_neural", "smooth_motion_only", "game_fg_off", "tracking", "field_deadspace_latency", "field_hellraiser_x15_tracking"):
+        for name in ("real_3080ti_neural", "field_deadspace_latency", "field_hellraiser_x15_tracking", "network", "encode_part_slow_encoder"):
             lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --vr-guard-report runs\\{rid}\\cases.json --case {name} --screenshot runs\\{rid}\\report_{name}.png")
             lib.b_get(f"runs/{rid}/report_{name}.png", loc / f"report_{name}.png")
             print(f"  report window {name}: {loc / f'report_{name}.png'}" + ("" if (loc / f"report_{name}.png").exists() else " (missing)"))
