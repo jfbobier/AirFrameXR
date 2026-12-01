@@ -1,0 +1,105 @@
+{
+ "display_hz": 99.8552099455789,
+ "gpu": {
+  "driver": "621.24",
+  "name": "NVIDIA GeForce RTX 5090"
+ },
+ "headset": "Apple Headset",
+ "headset_repeated_p90": 0.4769539078156312,
+ "headset_repeated_typ": 0.46511627906976744,
+ "host_repeats_typ": 0.0,
+ "level": "off",
+ "net": {
+  "bitrate_mbps": 122.8,
+  "decode_ms": 3.94,
+  "displayed_fps": 56.08,
+  "encode_ms": 7.9,
+  "latency_ms": 93.28,
+  "latency_outliers": 0,
+  "latency_p95_ms": 96.91,
+  "latency_samples": 3364,
+  "network_ms": 6.08,
+  "packets_lost": 0,
+  "throughput_mbps": 362.6,
+  "windows": 6
+ },
+ "pipeline": {
+  "compose_ms": 5.31,
+  "declared_fov": [
+   0.921500027179718,
+   0.57750004529953,
+   0.8999999761581421,
+   0.7699999809265137,
+   0.57750004529953,
+   0.921500027179718,
+   0.8999999761581421,
+   0.7699999809265137
+  ],
+  "encoded": [
+   3264,
+   1824
+  ],
+  "fov_scale": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "foveated": true,
+  "foveation": {
+   "center_shift": [
+    0.533,
+    -0.127
+   ],
+   "center_size": [
+    0.603,
+    0.548
+   ],
+   "edge_ratio": [
+    1.606,
+    2.058
+   ]
+  },
+  "frame_gen": {
+   "flow_ms": 1.61,
+   "flow_size": [
+    1920,
+    1184
+   ],
+   "on": true,
+   "rate": "half",
+   "synth_ms": 0.06
+  },
+  "game_render": [
+   1920,
+   2368
+  ],
+  "nvenc": {
+   "conditions_met": 1,
+   "encode_p50_ms": 2.89,
+   "encode_p95_ms": 3.11,
+   "engines": 3,
+   "expected_strips": 3,
+   "ffr_ms": 0.0,
+   "preset": 3,
+   "slices_seen": 3.0,
+   "split_mode": 3,
+   "windows": 30
+  },
+  "render_quality": 0.0,
+  "stream_eye": [
+   1920,
+   2368
+  ]
+ },
+ "rendered_fps": 54.854515640105696,
+ "rendered_fps_low": 52.39990044018917,
+ "seconds": 60.1409011,
+ "skipped": 0.0,
+ "start": 1795254520,
+ "streamed_fps": 54.53859087588563,
+ "updated": 1795254580,
+ "windows": 6,
+ "exe": "GoWEDay-Steam.exe",
+ "_source": "owner's field session, Vision Pro at 100 Hz (private/logs/1.4.1-gears-eday-2026-11-21, config/games/GoWEDay-Steam.json); the run's log path removed"
+}

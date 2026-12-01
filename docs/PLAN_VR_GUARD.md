@@ -54,6 +54,19 @@ P = the display period (10 ms at 100 Hz, 11.1 at 90, 13.9 at 72). Thresholds are
 
 (`host_repeats` in the record is frame generation's repeats, not the shim's duplicate submits: it does not serve category 9.)
 
+**Latency (owner 2026-12-01: "data we have that points towards clear symptoms").** ALVR's total (the head pose the headset sent to the picture it shows, a
+median on a 10 ms grid) and its parts are in every run's record. Benchmarks:
+
+| | The owner's healthy field sessions (24, Vision Pro, 100 Hz, 200-280 Mbps, 2026-11-20..22) | Problem sessions | The web (anecdotal: Virtual Desktop users, mostly Quest; one standards target) | Rule (provisional) |
+|---|---|---|---|---|
+| total, median | 57-67 ms | Silas 85, GoW at 55 fps 93, Dead Space 107; ALVR on a Vision Pro "108 ms is huge" (a forum) | 40-50 ms "smooth", about 70 common, 75-100 "driving me crazy", under 100 "OK" | high above 7.5 periods (75 ms at 100 Hz): a `latency` finding with its breakdown; the rest (game and queues) named when it is most of it |
+| p95 minus median | 0-10 ms | SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester's Wi-Fi saturation about +90 | | spikes above 1.5 periods: a `network` finding (bursts, most often the Wi-Fi) unless a stage above explains them |
+| network part | 5.9-8.2 ms | Hellraiser (1.4.1) 10.1 | 1-4 ms on a good link, 7 called "high"; the Wi-Fi Alliance's target for the link alone: p75 < 5, p95 < 10, p99.9 < 50 ms | above 1 period |
+| decode part | 3.9-7.0 ms | the Enshrouded tester 11+ ms | 12-15 ms usual on a Quest (HEVC / AV1) | above 1 period on a Vision Pro, 1.5 on a Quest (no field data from our Quest client) |
+| ALVR's "encode" part | 2.8-7.4 ms | Dead Space 13.4 with NVENC's own p95 at 2.95 | 3-7 ms | not the encoder: it also holds the frame's wait for its display slot; the encoder stage uses NVENC's own p95, the latency breakdown shows the wait |
+
+Tracking drop-outs and Smooth Motion are their own chains: reported in their own right, never as a consequence of a stage above.
+
 ## 4. Advice
 
 | # | The streamer (clickable) | The game (only where specific) |

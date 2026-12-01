@@ -17,9 +17,11 @@ import lib, uibuild
 FIX = lib.ROOT / "harness" / "fixtures" / "vr_guard"
 
 
-def load(name, seconds=600):
+def load(name, seconds=None):
+    """a fixture; `seconds` overrides the run's length (the lab's 40 s runs are below the guard's minimum)"""
     d = json.load(open(FIX / name))
-    d["seconds"] = seconds
+    if seconds is not None:
+        d["seconds"] = seconds
     return d
 
 
@@ -35,7 +37,7 @@ def variant(base, **changes):
 
 
 def cases():
-    neural, clean = load("run_3080ti_neural.json"), load("run_5090_clean.json")
+    neural, clean = load("run_3080ti_neural.json", 600), load("run_5090_clean.json", 600)
     c = []
     def add(name, run, want_ids, want_keys="", severe="no", **ctx):
         c.append({"name": name, "run": run, "ctx": ctx, "want_ids": want_ids, "want_keys": want_keys, "want_severe": severe})
@@ -53,10 +55,22 @@ def cases():
     add("encoder_quest", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "", kind="quest")
     add("network", variant(clean, net__network_ms=25.0, net__packets_lost=120), "network")
     add("network_unusable_samples", variant(clean, net__network_ms=25.0, net__latency_outliers=900, net__latency_samples=3000), "")
-    add("headset_decoder", variant(clean, net__decode_ms=10.0), "headset", "video.stream_density=performance")
+    add("headset_decoder", variant(clean, net__decode_ms=12.0), "headset", "video.stream_density=performance")
+    add("headset_decoder_quest_normal", variant(clean, net__decode_ms=14.0), "", kind="quest")   # 12-15 ms is a Quest's usual decode (Virtual Desktop users)
     add("headset_repeats_full_stream", variant(clean, headset_repeated_typ=0.2), "headset", "video.stream_density=performance")
     add("tracking", variant(clean, skipped=0.2), "tracking", severe="yes")
     add("encoder_then_network", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, net__network_ms=25.0), "encoder,network*", "video.stream_density=performance")
+    # latency (2026-12-01): spikes alone, a high total with the streamer's parts normal
+    add("latency_spikes", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=90.0), "network")
+    add("latency_high", variant(clean, net__latency_ms=95.0, net__latency_p95_ms=98.0), "latency")
+    # the owner's field sessions (Vision Pro, 100 Hz, 2026-11-20..22, private/logs config/games records): the healthy ones must stay silent
+    add("field_gow_x3_clean", load("field_gow_x3_clean.json"), "")
+    add("field_loneecho2_clean", load("field_loneecho2_clean.json"), "")
+    add("field_deadspace_latency", load("field_deadspace_latency.json"), "latency")
+    add("field_silas_latency", load("field_silas_latency.json"), "latency")
+    add("field_swgr_game_spikes", load("field_swgr_game_spikes.json"), "game,network*", "video.frame_gen=True")
+    add("field_hellraiser_x15_tracking", load("field_hellraiser_x15_tracking.json"), "game,network*,tracking", severe="yes")
+    add("field_gow_off_slow", load("field_gow_off_slow.json"), "game,latency*", "video.frame_gen=True")
     return c
 
 
@@ -89,7 +103,7 @@ def main():
         if not ok:
             fails.append(f"{c['name']}: ids [{g.get('ids')}] keys [{g.get('keys')}] severe {g.get('severe')}, expected [{c['want_ids']}] [{c['want_keys']}] {c['want_severe']}")
     if "--shots" in sys.argv:   # the report window, rendered by uitest.exe (Ui.ScreenshotWhenShown)
-        for name in ("real_3080ti_neural", "smooth_motion_only", "game_fg_off", "tracking"):
+        for name in ("real_3080ti_neural", "smooth_motion_only", "game_fg_off", "tracking", "field_deadspace_latency", "field_hellraiser_x15_tracking"):
             lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --vr-guard-report runs\\{rid}\\cases.json --case {name} --screenshot runs\\{rid}\\report_{name}.png")
             lib.b_get(f"runs/{rid}/report_{name}.png", loc / f"report_{name}.png")
             print(f"  report window {name}: {loc / f'report_{name}.png'}" + ("" if (loc / f"report_{name}.png").exists() else " (missing)"))

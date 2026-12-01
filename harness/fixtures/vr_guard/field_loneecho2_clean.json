@@ -1,0 +1,102 @@
+{
+ "display_hz": 100.0,
+ "gpu": {
+  "driver": "621.24",
+  "name": "NVIDIA GeForce RTX 5090"
+ },
+ "headset": "Apple Headset",
+ "headset_repeated_p90": 0.01606425702811245,
+ "headset_repeated_typ": 0.01002004008016032,
+ "host_repeats_typ": 0.0,
+ "level": "off",
+ "net": {
+  "bitrate_mbps": 220.8,
+  "decode_ms": 5.49,
+  "displayed_fps": 92.46,
+  "encode_ms": 3.86,
+  "latency_ms": 66.05,
+  "latency_outliers": 0,
+  "latency_p95_ms": 66.24,
+  "latency_samples": 78104,
+  "network_ms": 6.85,
+  "packets_lost": 0,
+  "throughput_mbps": 319.4,
+  "windows": 85
+ },
+ "pipeline": {
+  "compose_ms": 8.02,
+  "declared_fov": [
+   0.921500027179718,
+   0.57750004529953,
+   0.8999999761581421,
+   0.7699999809265137,
+   0.57750004529953,
+   0.921500027179718,
+   0.8999999761581421,
+   0.7699999809265137
+  ],
+  "encoded": [
+   3264,
+   1824
+  ],
+  "fov_scale": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "foveated": true,
+  "foveation": {
+   "center_shift": [
+    0.533,
+    -0.127
+   ],
+   "center_size": [
+    0.603,
+    0.548
+   ],
+   "edge_ratio": [
+    1.606,
+    2.058
+   ]
+  },
+  "frame_gen": {
+   "flow_ms": null,
+   "flow_size": null,
+   "on": false,
+   "rate": "half",
+   "synth_ms": null
+  },
+  "game_render": [
+   1920,
+   2368
+  ],
+  "nvenc": {
+   "conditions_met": 1,
+   "encode_p50_ms": 2.44,
+   "encode_p95_ms": 2.51,
+   "engines": 3,
+   "expected_strips": 3,
+   "ffr_ms": 0.0,
+   "preset": 3,
+   "slices_seen": 3.0,
+   "split_mode": 3,
+   "windows": 422
+  },
+  "render_quality": 0.0,
+  "stream_eye": [
+   1920,
+   2368
+  ]
+ },
+ "rendered_fps": 99.4980817462113,
+ "rendered_fps_low": 99.1997619205714,
+ "seconds": 853.5641945,
+ "skipped": 0.0,
+ "start": 1795206601,
+ "streamed_fps": 99.22628027949688,
+ "updated": 1795207454,
+ "windows": 84,
+ "exe": "loneecho2.exe",
+ "_source": "owner's field session, Vision Pro at 100 Hz (private/logs/1.4.1-gears-eday-2026-11-21, config/games/loneecho2.json); the run's log path removed"
+}

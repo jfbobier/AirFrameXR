@@ -1,0 +1,105 @@
+{
+ "display_hz": 100.0,
+ "gpu": {
+  "driver": "621.24",
+  "name": "NVIDIA GeForce RTX 5090"
+ },
+ "headset": "Apple Headset",
+ "headset_repeated_p90": 0.012084592145015106,
+ "headset_repeated_typ": 0.007992007992007992,
+ "host_repeats_typ": 0.0,
+ "level": "third",
+ "net": {
+  "bitrate_mbps": 274.9,
+  "decode_ms": 6.16,
+  "displayed_fps": 98.82,
+  "encode_ms": 5.69,
+  "latency_ms": 66.98,
+  "latency_outliers": 0,
+  "latency_p95_ms": 67.12,
+  "latency_samples": 311164,
+  "network_ms": 8.0,
+  "packets_lost": 0,
+  "throughput_mbps": 339.0,
+  "windows": 315
+ },
+ "pipeline": {
+  "compose_ms": 17.52,
+  "declared_fov": [
+   0.921500027179718,
+   0.57750004529953,
+   0.8999999761581421,
+   0.7699999809265137,
+   0.57750004529953,
+   0.921500027179718,
+   0.8999999761581421,
+   0.7699999809265137
+  ],
+  "encoded": [
+   3264,
+   1824
+  ],
+  "fov_scale": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "foveated": true,
+  "foveation": {
+   "center_shift": [
+    0.533,
+    -0.127
+   ],
+   "center_size": [
+    0.603,
+    0.548
+   ],
+   "edge_ratio": [
+    1.606,
+    2.058
+   ]
+  },
+  "frame_gen": {
+   "flow_ms": 1.5,
+   "flow_size": [
+    1920,
+    1184
+   ],
+   "on": true,
+   "rate": "third",
+   "synth_ms": 0.1
+  },
+  "game_render": [
+   1920,
+   2368
+  ],
+  "nvenc": {
+   "conditions_met": 1,
+   "encode_p50_ms": 5.68,
+   "encode_p95_ms": 8.16,
+   "engines": 3,
+   "expected_strips": 3,
+   "ffr_ms": 0.0,
+   "preset": 3,
+   "slices_seen": 3.0,
+   "split_mode": 3,
+   "windows": 1571
+  },
+  "render_quality": 0.0,
+  "stream_eye": [
+   1920,
+   2368
+  ]
+ },
+ "rendered_fps": 32.96101703943535,
+ "rendered_fps_low": 32.99415343601114,
+ "seconds": 3158.549382,
+ "skipped": 0.004387370526099887,
+ "start": 1795368707,
+ "streamed_fps": 99.47224564241434,
+ "updated": 1795371865,
+ "windows": 315,
+ "exe": "GoWEDay-Steam.exe",
+ "_source": "owner's field session, Vision Pro at 100 Hz (private/logs/1.4.2-hellraiser-15x-2026-11-22, config/games/GoWEDay-Steam.json); the run's log path removed"
+}
