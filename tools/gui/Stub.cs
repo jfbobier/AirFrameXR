@@ -8,12 +8,7 @@ using System.Windows.Forms;
 
 static class Stub
 {
-#if BLACKBOX
-    // blackbox_perf.exe in the package root (the bundle): starts blackbox\bin\launcher.exe, the Black Box's own two-card launcher
-    const string Rel = @"blackbox\bin\launcher.exe", Title = "AirFrameXR Black Box", Self = "blackbox_perf.exe", Folder = "blackbox";
-#else
     const string Rel = @"bin\launcher.exe", Title = "AirFrameXR", Self = "AirFrameXR.exe", Folder = "bin";
-#endif
     [STAThread]
     static int Main(string[] args)
     {

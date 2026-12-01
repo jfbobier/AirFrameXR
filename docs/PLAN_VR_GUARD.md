@@ -120,7 +120,7 @@ tool, with the telemetry build. **If measurement M1 shows the aggregates cost no
 the guard needs, the analysis runs after every game, and no user has to be talked into running another session. Proposal, decided by M1.
 
 **The gaps** (section 3), all cheap aggregates, none per frame; all in the engine (ask first):
-- GPU and NVENC load as a window average and p95 (NVML sampled about once a second, also without frame generation), instead of one instant sample per 10 s;
+- GPU and NVENC load as a window average and p95 (NVML sampled about once a second, also without frame generation), instead of one instant sample per 10 s (what NVML and the Windows counters cost, measured for the Black Box: the appendix);
 - network and decode time p95 per window (the client statistics already reach the host; only their medians are kept);
 - paging: the change of the system's hard page faults over the window;
 - category 9: a second bit in the VR guard channel the shim already has (`shim.vrGuard`), "repeat pattern seen while the compatibility mode was off".
@@ -164,3 +164,42 @@ in the headset itself (we own the clients; the host's message channel to our app
    calibration, the apply buttons (step 4).
 3. The gaps (engine, ask): what categories 2-4, 6 and 9 still need.
 4. The UI (section 7).
+
+## Appendix: what the probe's sources cost (measured for the Black Box, 2026-10-30)
+
+Kept from the retired Black Box's plan (`docs/permanent_record/TELEMETRY_PLAN.md`) for the gaps of section 5. "The probe" was the Black Box's separate sampling
+process (`perfcore.dll`), removed in 1.5.4.
+
+### What the sources cost (3080 Ti laptop, driver 617.42, idle desktop)
+
+| Source | Result |
+|---|---|
+| NVML utilization, clocks, power, temperature, memory, P-state, encoder / decoder util | 0.1-0.6 us per call |
+| NVML clock-event reasons | 2.4 us |
+| NVML encoder stats | 6.9 us (reads 0 sessions, 0 fps with no encoder running: not yet seen under load) |
+| **NVML PCIe throughput** | **about 30 ms per call** (it measures over a window): own thread, never in the tick |
+| **NVML stalls** | any call can block 0.4-1.3 s now and then (seen about once per 15-60 s, whichever call was running): the probe lives on its own thread |
+| NVML fan speed, process utilization | not supported / error on this card (process utilization err 6-7) |
+| Windows CPU, RAM, faults, NIC | about 2 ms per tick |
+| `GPU Engine` counters | 362 instances in total, 90 ms for one full read; **about 0.25 ms per instance** (75 instances = 19 ms): filter by process id |
+| Probe process CPU | 1 Hz with 75 engine instances 3.0 % of one core; 5 Hz 11.7 %; 5 Hz without PCIe the same (PCIe is not the cost); engine counters are the cost |
+
+Not usable: a `Thread.Sleep(10)` jitter probe in the probe process (15.6 ms timer granularity without `timeBeginPeriod`, p50 5.6 ms late).
+
+### What the probe does to the stream
+
+Lab scenario `e2e_openxr_probe` (1800 frames at 90 Hz, mock client on the same laptop), probe started on the builder as a separate process during
+the run (`Win32_Process.Create`: a process started over ssh dies with the session, the first attempt at this test measured nothing).
+3 runs per condition, counterbalanced order OFF L0 L1 L1 L0 OFF OFF L1 L0 (medians of the 3 runs):
+
+| Condition | client p95 | client p99 | client max | late frames | host vsync p99 | intake p99 |
+|---|---:|---:|---:|---:|---:|---:|
+| OFF | 12.58 ms | 21.94 | 23.16 | 2.85 % | 11.38 | 25.03 |
+| L0: 1 Hz, no engine counters | 12.63 | 21.63 | 24.19 | 2.70 % | 11.42 | 24.45 |
+| L1: 5 Hz, 75 engine instances, CSV flushed every tick | 12.83 | 22.20 | 27.30 | 3.30 % | 11.44 | 24.95 |
+
+Reading (practical effect threshold from the plan: p99 +5 % or late frames +0.5 point):
+- **L0 is invisible** next to the run-to-run noise (OFF alone spans p99 21.8-22.0, late 2.3-3.0 %).
+- **L1 is below the threshold on p99 (+1.2 %) and late frames (+0.45 point), but p95 (+0.25 ms) and max (+4 ms: 27.3, 24.0 and 27.8 against 23.1-23.7) are consistently higher in all three runs.** On this laptop, with the mock client on the same CPU, 19 ms engine-counter bursts every 200 ms are the likely cause (untested: not isolated from the per-tick flush).
+- Consequence for the design: the engine counters read at 1-2 Hz and only for the named processes, the other counters may run at 5 Hz; a batched raw-PDH query (one `PdhCollectQueryData` for all instances) is the only optimisation worth trying, and only if the 1 Hz engine cost shows up.
+- Not measured: the telemetry build against the release build on the same scenario (the engine's own per-frame CSVs cost), the 5090, a real headset.

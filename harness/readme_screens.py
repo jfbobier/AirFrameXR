@@ -11,8 +11,6 @@ SHOTS = {   # harness case -> README image (the size the picture is taken at is 
     "launcher-ready": "ui_launcher", "streamer-clean": "ui_streamer", "performance": "ui_performance", "wizard-page3": "ui_wizard",
     "suggestions": "ui_suggestions", "firewall-rules": "ui_firewall",
     "fov-manager": "ui_fov_manager",   # the profile manager: the one picture of the field of view tool (made-up profiles)
-    "rec-recording": "ui_blackbox_recorder",                              # the Black Box (docs/BENCH_UI.md)
-    "analyze-problem-tall": ("ui_blackbox_analyzer", "2560x1440@100"),    # as tall as the screen allows: the resource table and the charts together
 }
 sizes = {}
 for case, v in SHOTS.items():

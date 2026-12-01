@@ -64,13 +64,10 @@ if (Test-Path $suffixFile) { $version += (Get-Content $suffixFile -Raw).Trim() }
 $flavour = if (Test-Path "$root\_tmp\flavour.txt") { (Get-Content "$root\_tmp\flavour.txt" -Raw).Trim() } else { 'debug' }
 Set-Content -Path "$pkg\bin\flavour.txt" -Value $flavour -NoNewline
 if ($flavour -ne 'release') { $version += '-debug' }
-# the Black Box package (docs/TELEMETRY_PLAN.md): the debug (telemetry) package is a complete install that also carries the two Black Box programs, the recorder (the stock streamer sources + tools/gui/BenchRecorder.cs,
-# under its own name next to the normal streamer.exe) and the analyzer; the stock (release) package has none of it and never gets one of these files (moved out if an earlier debug package left it)
-$benchFiles = @('blackbox_recorder.exe', 'blackbox_recorder.exe.config', 'blackbox_analyzer.exe', 'blackbox_analyzer.exe.config', 'perfcore.dll', 'perfreport.exe')
-if ($flavour -ne 'release') {
-    foreach ($f in $benchFiles) { if (Test-Path "$root\out\bench\$f") { Copy-Item "$root\out\bench\$f" "$pkg\bin" -Force } }
-} else {
-    foreach ($f in $benchFiles + @('bench.exe', 'bench.exe.config', 'perfanalyze.exe', 'perfanalyze.exe.config')) { if (Test-Path "$pkg\bin\$f") { Move-Item "$pkg\bin\$f" "$root\_tmp\stale_$f" -Force } }
+# the Black Box (a recorder and an analyzer in the debug package, 1.3 to 1.5.3) is retired in 1.5.4: a package folder an older build left them in has them moved out, in both
+# flavours (the bundle copies the folder whole)
+foreach ($f in 'blackbox_recorder.exe', 'blackbox_recorder.exe.config', 'blackbox_analyzer.exe', 'blackbox_analyzer.exe.config', 'perfcore.dll', 'perfreport.exe', 'bench.exe', 'bench.exe.config', 'perfanalyze.exe', 'perfanalyze.exe.config') {
+    if (Test-Path "$pkg\bin\$f") { Move-Item "$pkg\bin\$f" "$root\_tmp\stale_$f" -Force }
 }
 $persFile = "$root\_tmp\install\airframexr.personal.json"
 $persShip = @()
@@ -92,7 +89,6 @@ $ship = @('AirFrameXR.exe', 'bin\alvr_host.exe', 'bin\streamer.exe', 'bin\config
           'bin\LibOVRRT64_1.dll', 'bin\virtualdesktop-openxr.dll', 'bin\virtualdesktop-openxr.json', 'bin\neural\airframexr_rife.dll', 'bin\neural\rife44.afxw',
           'opencomposite\bin\vrclient.dll', 'opencomposite\bin\vrclient_x64.dll', 'opencomposite\SOURCE.txt',
           'config\session.default.json', 'bench\littlest_tokyo.vab', 'bench\sakura_breeze.mp3', 'bench\xr_probe.exe', 'bench\fovgrid.exe', 'bench\fovgrid.bat', 'docs\README.txt', 'docs\THIRD_PARTY_NOTICES.md', 'docs\LICENSE.txt')
-if ($flavour -ne 'release') { $ship += ($benchFiles | Where-Object { Test-Path "$pkg\bin\$_" } | ForEach-Object { "bin\$_" }) }
 $ship += $persShip
 $ship += $persFiles
 $ship += Get-ChildItem "$pkg\profiles" -File -Filter *.json | ForEach-Object { "profiles\$($_.Name)" }

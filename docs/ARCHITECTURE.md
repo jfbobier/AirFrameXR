@@ -227,18 +227,17 @@ What follows from it:
 - **Upgrade**: an install without `session.base.json` gets one from its `session.json`, with the stream size put back to the resolution the user chose (`stream_reference_eye`) instead of the fit size the old code had written.
 - **Lab and harness** start the host on a `session.json` they write themselves; the compile step belongs to the launcher, so those runs are unaffected. `harness/session_compile_check.py` tests the compile (fit, no-fit, hand edit, pairing both ways, migration, idempotence, the neural scale of the owner's settings, of Sharp and of a Quest).
 
-## Telemetry and the Black Box
+## Telemetry
 
 **Two builds of the same code, and the split is the performance guarantee.** The *stock* build (what people stream with) is compiled without the per-frame telemetry: the host without the
-cargo feature `telemetry`, the shim with `AIRFRAMEXR_RELEASE`, and the GUIs without any of the Black Box code (the streamer window carries four empty partial methods that the compiler removes).
-Nothing in the frame path writes a per-frame record, so the telemetry costs the stock streamer nothing. The *telemetry* build keeps all of it.
+cargo feature `telemetry` and the shim with `AIRFRAMEXR_RELEASE`. Nothing in the frame path writes a per-frame record, so the telemetry costs the stock streamer nothing. The *telemetry*
+build keeps all of it; it is the lab's and the harness's flavour (`harness/run.py build` without `--release`), the one `harness/frames.py` and debugging a judder use, and a support tool
+(a debug package says so in its zip name and its windows). What the stock build records is per game and per 10-second window (the host's `game_run` record), and the VR guard
+(`tools/gui/VrGuard.cs`, [PLAN_VR_GUARD.md](PLAN_VR_GUARD.md)) reads only that, after every game.
 
-Until 1.3 the telemetry build was a developer tool: the lab, `harness/frames.py` and debugging a judder used it. **Since 1.3 it ships, as the Black Box suite**
-([TELEMETRY_PLAN.md](TELEMETRY_PLAN.md), [BENCH_UI.md](BENCH_UI.md)): a complete second install, nested in the bundle as `blackbox\` (started by `blackbox_perf.exe` in the folder's root; `bench\` keeps only the small benches), made only of the telemetry build plus two programs of its own,
-the **Black Box Recorder** (`blackbox_recorder.exe`: the streamer window with a recording panel; it copies the normal streamer's settings at start and never writes to them) and the
-**Black Box Analyzer** (`blackbox_analyzer.exe`: reads a recording, says where the time went; separate, run afterwards). `perfcore.dll` holds the shared probe (NVML and Windows counters, one thread per
-source, an unavailable reading is blank and never 0) and the report. The engine is not edited for any of this: the recorder joins the engine's existing per-frame files by timestamp.
-A user who never opens the Black Box never has the telemetry on; one who does opens a separate install, so the two cannot affect each other's numbers.
+From 1.3 to 1.5.3 the telemetry build also shipped to users as the **Black Box**, a second install with a recorder (the streamer window with a recording panel) and an analyzer.
+**Retired in 1.5.4** (owner, 2026-12-01: it had become dead code once the VR guard diagnoses every session from the stock build's own record); its plan and UI spec are archived
+in `docs/permanent_record/` (TELEMETRY_PLAN.md, BENCH_UI.md), its measured probe costs are kept in [PLAN_VR_GUARD.md](PLAN_VR_GUARD.md) (appendix).
 
 What the telemetry build writes (the engine's own files): `host_events.jsonl` (`encoder_stats` every 2 s with a `pipeline` block: slots filled/empty, superseded, overruns, send_late,
 encode envelope, shim running-start envelope and late releases, GPU class), `host_frames.csv` per frame (boundary, arrival,
@@ -274,4 +273,4 @@ host code / ALVR's log crate ──► Sink::log ──► bounded queue ──�
 - Tested on the 3080 Ti builder (debug/telemetry flavour): the host's lines through the writer, `log_level`, run logs, `[alvr]` lines in the unified log with the raw stream only in the debug folder, the shim's lines through the ring buffer in the IPC block (`ipc.h` v37), `mirrordesktop`'s per-run log file; scenarios `e2e_installed_layout`, `e2e_log_level_info`, `e2e_log_level_verbose`, `e2e_mirror`; `log_timeline_check` on a run log; `ui_matrix` (one case, 64 renders) with its UI log. One run of `e2e_log_level_info` failed because the host never started (builder shared with another session); it passed when repeated.
 - Built, **not tested**: the shim's fallback when no host is alive (direct append), a game crash with lines still in the ring, the UI log's window/DPI/exception capture in the real windows (the matrix only exercises the per-case lines), the export zip with run logs, the release flavour, the full suite.
 - **Not through the writer:** the GUIs' `AirFrameXR.log` lines go through their own in-process writer thread (batched appends, no host needed); they are not routed through the host.
-- **Not done:** one-line-per-minute summaries at `info` (gap/tick histogram, decoder queue, encode time), the header line at start and on roll-over, the redacted "export for sharing", `tools/log_summary.py`; the Black Box analyzer still reads nothing from the run logs.
+- **Not done:** one-line-per-minute summaries at `info` (gap/tick histogram, decoder queue, encode time), the header line at start and on roll-over, the redacted "export for sharing", `tools/log_summary.py`.

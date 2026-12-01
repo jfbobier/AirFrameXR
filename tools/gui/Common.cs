@@ -967,8 +967,7 @@ namespace AirFrameXR
             return Json.Load(Paths.SessionBase);
         }
 
-        /// The stream's per-eye size everywhere the Settings panel writes it (both resolution keys, Absolute, and ALVR's negotiated cache). Here, not in PipelineModel, so a program
-        /// that has Common.cs without the pipeline model (the Black Box analyzer) still builds.
+        /// The stream's per-eye size everywhere the Settings panel writes it (both resolution keys, Absolute, and ALVR's negotiated cache).
         public static void SetStreamEye(Dictionary<string, object> session, int w, int h)
         {
             foreach (var k in new[] { "session_settings.video.transcoding_view_resolution", "session_settings.video.emulated_headset_view_resolution" })

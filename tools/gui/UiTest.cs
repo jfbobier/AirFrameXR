@@ -60,51 +60,6 @@ namespace AirFrameXR
 
     static class UiTest
     {
-        // harness/recorder_check.py: the recorder's pieces that need no headset: the engine files are cut to the recording, the hotkeys register (F8 registered, F12 polled), the
-        // recorder's own settings survive, the analyzer's recording folder test
-        static int RecorderSelfTest(string outDir)
-        {
-            var lines = new List<string>();
-            Action<bool, string> check = (ok, what) => lines.Add("CHECK " + (ok ? "PASS " : "FAIL ") + what);
-            var tmp = Path.Combine(Path.GetTempPath(), "recorder_selftest_" + Guid.NewGuid().ToString("N").Substring(0, 6));
-            var dbg = Path.Combine(tmp, "debug"); var rec = Path.Combine(tmp, "rec");
-            Directory.CreateDirectory(dbg); Directory.CreateDirectory(rec);
-            var hf = new List<string> { "frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms,t_send,hold_ms,bytes,idr" };
-            for (int i = 0; i < 6000; i++) { double t = 1000.0 + i / 90.0; hf.Add(i + ",0,0," + t.ToString("F6", CultureInfo.InvariantCulture) + "," + t.ToString("F6", CultureInfo.InvariantCulture) + "," + t.ToString("F6", CultureInfo.InvariantCulture) + ",3.000," + t.ToString("F6", CultureInfo.InvariantCulture) + ",1.000,100,0"); }
-            File.WriteAllLines(Path.Combine(dbg, "host_frames.csv"), hf);
-            File.WriteAllLines(Path.Combine(dbg, "client_graph.csv"), new[] { "t_recv,total_ms", "1010.000000,50", "1020.000000,51", "1090.000000,52" });
-            File.WriteAllText(Path.Combine(dbg, "notes.txt"), "not copied");
-            File.WriteAllText(Path.Combine(rec, "session.json"), "{\n  \"started_qpc_s\": 1010.000000,\n  \"ended_qpc_s\": 1030.000000,\n  \"complete\": true\n}\n");
-            long frames = RuntimeForm.BenchCopyEngineFiles(dbg, rec);
-            check(frames > 1700 && frames < 1900, "the copy keeps the frames inside the recording (20 s at 90 Hz +- the 0.5 s margins): " + frames);
-            check(File.ReadAllLines(Path.Combine(rec, "host_frames.csv"))[0].StartsWith("frame,ts_ns"), "the header is kept");
-            var cg = File.ReadAllLines(Path.Combine(rec, "client_graph.csv"));
-            check(cg.Length == 3, "client_graph.csv is cut to the window: " + (cg.Length - 1) + " rows");
-            check(!File.Exists(Path.Combine(rec, "notes.txt")), "files that are not per-frame records are not copied");
-            using (var h = new BenchHotkey())
-            {
-                bool f8 = h.Set(8, false); int err = h.LastError;
-                if (!f8 && err == 1459) lines.Add("CHECK SKIP hotkey registration: this session has no interactive desktop (win32 error 1459, ERROR_REQUIRES_INTERACTIVE_WINDOWSTATION); not tested here");
-                else
-                {
-                    check(f8, "F8 registers as a global hotkey (win32 error " + h.LastError + ")");
-                    check(h.Set(8, true), "Ctrl+F8 registers (win32 error " + h.LastError + ")");
-                    check(h.Set(7, false), "F7 registers (win32 error " + h.LastError + ")");
-                }
-                check(h.Set(12, false), "F12 is accepted (polled: a reserved key cannot be registered)");
-            }
-            { // the runtime switch: when the Black Box is not the active runtime there is nothing to put back, and the remembered state is cleared (no elevation needed)
-                var o2 = BenchRecorder.Own(); global::AirFrameXR.Json.Set(o2, "runtime_switched", true); global::AirFrameXR.Json.Set(o2, "runtime_before", "C:\\x\\other.json"); BenchRecorder.SaveOwn(o2);
-                bool before = BenchRuntime.Switched; bool ok = BenchRuntime.PutBack();
-                check(!OpenXr.IsOurs() && before && ok && !BenchRuntime.Switched && BenchRuntime.Before.Length == 0, "put back with nothing to undo clears the remembered runtime without asking Windows for anything");
-            }
-            var own = BenchRecorder.Own(); global::AirFrameXR.Json.Set(own, "scene", "selftest"); BenchRecorder.SaveOwn(own);
-            check(global::AirFrameXR.Json.Str(BenchRecorder.Own(), "scene", "") == "selftest", "the recorder's own settings file round-trips (config\\bench.json)");
-            try { Directory.Delete(tmp, true); } catch { }
-            File.WriteAllLines(Path.Combine(outDir, "recorder.txt"), lines);
-            return lines.Any(l => l.StartsWith("CHECK FAIL")) ? 1 : 0;
-        }
-
         class Case { public string Name; public Func<Form> Make; public Action<Form> Prepare; }
         static readonly List<string> Json = new List<string>();
 
@@ -136,19 +91,6 @@ namespace AirFrameXR
             yield return new Case { Name = "fov-panel-fit", Make = () => new FovPanelTestForm(avpBox, true, new[] { 3552, 3200 }, true, FovManagerForm.DemoStore()) };
             yield return new Case { Name = "fov-panel-sharper", Make = () => new FovPanelTestForm(new[] { 1.4327, 0.8174, 0.9280, 0.7766 }, true, new[] { 3648, 3200 }, false, FovManagerForm.DemoStore()), Prepare = f => ((FovPanelTestForm)f).Panel.DensityForTest("sharp") };   // docs/FOV_CONTRACT_PLAN.md phase 0: the sliders at H 0.80 / V 0.76   // the stream fit on, the fold open: the quality row and the preview
             yield return new Case { Name = "fov-panel-empty", Make = () => new FovPanelTestForm(avpBox, false, new[] { 3552, 3200 }, false, Path.Combine(Path.GetTempPath(), "airframexr_fovpanel_empty_" + Guid.NewGuid().ToString("N") + ".json")) };
-            yield return new Case { Name = "rec-idle", Make = () => { BenchRecorder.Enabled = true; try { return new RuntimeForm(null); } finally { BenchRecorder.Enabled = false; } }, Prepare = f => { ((RuntimeForm)f).ApplyDemoState(false); ((RuntimeForm)f).BenchDemoState("idle"); } };
-            yield return new Case { Name = "rec-full-waiting", Make = () => { BenchRecorder.Enabled = true; try { return new RuntimeForm(null); } finally { BenchRecorder.Enabled = false; } }, Prepare = f => { ((RuntimeForm)f).ApplyDemoState(false); ((RuntimeForm)f).BenchDemoState("full-waiting"); } };
-            yield return new Case { Name = "rec-recording", Make = () => { BenchRecorder.Enabled = true; try { return new RuntimeForm(null); } finally { BenchRecorder.Enabled = false; } }, Prepare = f => { ((RuntimeForm)f).ApplyDemoState(false); ((RuntimeForm)f).BenchDemoState("recording"); } };
-            yield return new Case { Name = "rec-saved", Make = () => { BenchRecorder.Enabled = true; try { return new RuntimeForm(null); } finally { BenchRecorder.Enabled = false; } }, Prepare = f => { ((RuntimeForm)f).ApplyDemoState(false); ((RuntimeForm)f).BenchDemoState("saved"); } };
-            yield return new Case { Name = "rec-key-taken", Make = () => { BenchRecorder.Enabled = true; try { return new RuntimeForm(null); } finally { BenchRecorder.Enabled = false; } }, Prepare = f => { ((RuntimeForm)f).ApplyDemoState(false); ((RuntimeForm)f).BenchDemoState("key-taken"); } };
-            yield return new Case { Name = "analyze-empty", Make = () => new AnalyzeForm(), Prepare = f => ((AnalyzeForm)f).ApplyDemoState("empty") };
-            yield return new Case { Name = "analyze-unanalyzed", Make = () => new AnalyzeForm(), Prepare = f => ((AnalyzeForm)f).ApplyDemoState("unanalyzed") };
-            yield return new Case { Name = "analyze-busy", Make = () => new AnalyzeForm(), Prepare = f => ((AnalyzeForm)f).ApplyDemoState("busy") };
-            yield return new Case { Name = "analyze-smooth", Make = () => new AnalyzeForm(), Prepare = f => ((AnalyzeForm)f).ApplyDemoState("smooth") };
-            yield return new Case { Name = "analyze-problem", Make = () => new AnalyzeForm(), Prepare = f => ((AnalyzeForm)f).ApplyDemoState("problem") };
-            yield return new Case { Name = "analyze-insufficient", Make = () => new AnalyzeForm(), Prepare = f => ((AnalyzeForm)f).ApplyDemoState("insufficient") };
-            yield return new Case { Name = "analyze-problem-tall", Make = () => new AnalyzeForm(), Prepare = f => { ((AnalyzeForm)f).ApplyDemoState("problem"); f.Height = Ui.WorkArea(f).Height - 40; } };   // the README picture: the window as tall as the screen allows, so the table and the charts show together
-            yield return new Case { Name = "analyze-long", Make = () => new AnalyzeForm(), Prepare = f => ((AnalyzeForm)f).ApplyDemoState("long") };
             yield return new Case { Name = "calibrate-intro", Make = () => new CalibrateForm(Path.Combine(Path.GetTempPath(), "airframexr_calibrate_demo_" + Guid.NewGuid().ToString("N"))) };   // the fit's first page (keys and the Xbox controller)
             yield return new Case { Name = "calibrate-restrict-intro", Make = () => new CalibrateForm(Path.Combine(Path.GetTempPath(), "airframexr_calibrate_demo_" + Guid.NewGuid().ToString("N")), true) };
             yield return new Case { Name = "calibrate-result", Make = () => new CalibrateForm(Path.Combine(Path.GetTempPath(), "airframexr_calibrate_demo_" + Guid.NewGuid().ToString("N"))), Prepare = f => ((CalibrateForm)f).ApplyDemoResult() };   // the README picture: the rays, the window, the rectangle
@@ -362,7 +304,6 @@ namespace AirFrameXR
             Directory.CreateDirectory(outDir);
             var only = Arg("--only");
             if (args.Contains("--advice-selftest")) return AdviceSelfTest(outDir);
-            if (args.Contains("--recorder-selftest")) return RecorderSelfTest(outDir);
             if (args.Contains("--center-selftest")) return CenterSelfTest(outDir);
             var rmCases = Arg("--ratemap-selftest");   // harness/ratemap_check.py: the C# rate-map foveation (PipelineModel.RateMapFoveation) against the Python oracle
             if (rmCases != null)

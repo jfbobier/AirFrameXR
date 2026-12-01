@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 namespace AirFrameXR
 {
-    public partial class RuntimeForm : DpiForm
+    public class RuntimeForm : DpiForm
     {
         readonly AppSettings settings = new AppSettings();
         readonly HostProcess host = new HostProcess();
@@ -45,13 +45,6 @@ namespace AirFrameXR
         // display controls: (label, min, max, default, settings getter/setter), values x100 on the track bars
         class Knob { public string Name; public TrackBar Bar; public Label Value; public double Def; public Func<double> Get; public Action<double> Set; }
         readonly List<Knob> knobs = new List<Knob>();
-        // hooks of the Bench package (docs/BENCH_UI.md): partial methods without an implementation are removed by the compiler, so the stock streamer carries nothing of it
-        partial void BenchBuild(TableLayoutPanel body);
-        partial void BenchHostEvent(string name, Dictionary<string, object> d);
-        partial void BenchClosing();
-        partial void BenchHeader(ref Control hdr);
-        static partial void BenchRuntimeCheck(ref bool handled);
-        static partial void BenchPrepare();
         readonly CheckBox debug = new CheckBox { Text = "Debug logging", AutoSize = true, Font = Ui.Body };
         readonly ToggleSwitch frameGen = new ToggleSwitch { Margin = new Padding(3, 6, 10, 3), AccessibleName = "Frame generation" };
         readonly ToggleSwitch mirror = new ToggleSwitch { Margin = new Padding(3, 6, 10, 3), AccessibleName = "Mirror the Windows desktop between sessions" };
@@ -245,7 +238,6 @@ namespace AirFrameXR
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             dbgRow.Margin = new Padding(0);
             bottom.Controls.Add(dbgRow, 0, 0);
-            BenchBuild(body);   // the Bench package's recording panel (tools/gui/BenchRecorder.cs); not compiled into the stock streamer: the call vanishes
             body.Controls.Add(bottom);
             var exportRow = Row();
             exportRow.Controls.Add(exportStatus); exportRow.Controls.Add(exportLink);
@@ -261,7 +253,6 @@ namespace AirFrameXR
             scroller.Controls.Add(body);
             Controls.Add(scroller);
             var hdr = Ui.CompactHeader("");   // the version only (2026-11-10)
-            BenchHeader(ref hdr);   // the Black Box recorder swaps in its own header; not compiled into the stock streamer: the call vanishes
             // the header and the menu button on its right (a table: no overlap, the width counts both)
             var hdrRow = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, BackColor = Color.White, Margin = new Padding(0) };
             hdrRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); hdrRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -346,7 +337,7 @@ namespace AirFrameXR
                 if (autoFind) { var t = new Timer { Interval = 3000 }; t.Tick += (a, b) => { t.Stop(); FindHeadset(true); }; t.Start(); }
             };
             Ui.ScreenshotWhenShown(this, 12000);
-            FormClosing += (s, e) => { BenchClosing(); closing = true; MirrorSync(); footer.Text = "Stopping the streamer..."; Refresh(); host.Stop(); audio.Stop(); { var m = PowerPlan.Restore(); if (m != null) Log.Write("INFO", m); } Log.Write("INFO", "streamer.exe closed"); };
+            FormClosing += (s, e) => { closing = true; MirrorSync(); footer.Text = "Stopping the streamer..."; Refresh(); host.Stop(); audio.Stop(); { var m = PowerPlan.Restore(); if (m != null) Log.Write("INFO", m); } Log.Write("INFO", "streamer.exe closed"); };
         }
 
         // The Advanced settings window is a separate process: it writes config\airframexr.json, and this timer hands the switches that act live to the running streamer
@@ -780,7 +771,6 @@ namespace AirFrameXR
 
         internal void HostEvent(string name, Dictionary<string, object> d)
         {
-            BenchHostEvent(name, d);
             switch (name)
             {
                 case "setup_error":
@@ -1149,7 +1139,6 @@ namespace AirFrameXR
         static void Main()
         {
             Log.Component = "gui";
-            BenchPrepare();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             using (new System.Threading.Mutex(true, "AirFrameXR_Runtime_Window", out bool first))
@@ -1170,8 +1159,7 @@ namespace AirFrameXR
                     return;
                 }
                 var testing = Ui.ScreenshotPath() != null || Environment.GetCommandLineArgs().Contains("--test");   // --test: no prompts (harness)
-                bool bbHandled = false; BenchRuntimeCheck(ref bbHandled);   // the Black Box recorder asks about the runtime in its own words (tools/gui/BenchRecorder.cs); vanishes in the stock streamer
-                if (!bbHandled && !OpenXr.IsOurs() && !testing)
+                if (!OpenXr.IsOurs() && !testing)
                 {
                     var cur = OpenXr.ActiveRuntime();
                     var q = MessageBox.Show($"AirFrameXR is not the Windows OpenXR runtime (currently: {(cur.Length > 0 ? cur : "none")}).\n\n" +

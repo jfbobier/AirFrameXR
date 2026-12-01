@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""A sanitized field-timing fixture from a Black Box recording, for the replay tests (owner, 2026-11-27: "sanitize the derived timing
-fixture to the public repo").
+"""A sanitized field-timing fixture from a telemetry (debug) session's per-frame files, for the replay tests (owner, 2026-11-27: "sanitize the derived timing
+fixture to the public repo"). The first one came from a Black Box recording (retired in 1.5.4); any debug build's session folder has the same files.
 
-    python3 harness/blackbox_fixture.py <recording>/logs/debug/<stamp> <label>    # writes harness/fixtures/field/<label>/
+    python3 harness/field_fixture.py <install>/logs/debug/<stamp> <label>    # writes harness/fixtures/field/<label>/
 
 What it keeps, as integers relative to the session's first head sample: the headset's sample timestamps and when each arrived at the PC
 (head_timing.csv.gz), each displayed frame's waits in the headset (client_waits.csv.gz), the phase lock's evaluations and the experiment's
@@ -72,7 +72,7 @@ def main():
                           "display_hz": d.get("display_hz"), "frame_generation": d.get("level"), "rendered_fps": round(d.get("rendered_fps", 0), 1)})
             start = None
     meta = {
-        "schema": 1, "made_by": "harness/blackbox_fixture.py", "headset": "Apple Vision Pro" if any(e.get("event") == "client_connected" and "Apple" in str((e.get("data") or {}).get("name")) for e in events) else "other",
+        "schema": 1, "made_by": "harness/field_fixture.py", "headset": "Apple Vision Pro" if any(e.get("event") == "client_connected" and "Apple" in str((e.get("data") or {}).get("name")) for e in events) else "other",
         "duration_s": round((float(heads[-1]["t"]) - t0), 1), "head_samples": len(heads), "client_frames": len(clients), "games": games,
         "columns": {"head_timing": "arrival_us: when the sample reached the PC (the PC's clock), headset_ts_us: its timestamp (the headset's clock); both from the first sample",
                     "client_waits": "per displayed frame: the PC's receive time and the frame's headset timestamp, then ALVR's decode, decoder queue (the wait for the render tick) and vsync queue, us",

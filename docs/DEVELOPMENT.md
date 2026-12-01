@@ -59,8 +59,8 @@ its own resource file (upstream's copyright line stays). Code signing needs it, 
 
 ## Telemetry flag (debug vs release builds)
 
-The advanced per-frame telemetry costs CPU on every frame, so it is a compile-time flag. Release builds (what the stock package ships) drop it; the debug (telemetry) build keeps it and,
-since 1.3, ships as the Black Box suite in its own install (`blackbox\` of the bundle, started by `blackbox_perf.exe`, `python3 harness/bundle.py`; see ARCHITECTURE.md, "Telemetry and the Black Box"):
+The advanced per-frame telemetry costs CPU on every frame, so it is a compile-time flag. Release builds (what the stock package ships) drop it; the debug (telemetry) build keeps it: the
+lab's and the harness's flavour, and a support tool (from 1.3 to 1.5.3 it also shipped as the Black Box, retired in 1.5.4; see ARCHITECTURE.md, "Telemetry"):
 
 | | debug (default) | release |
 |---|---|---|
@@ -75,7 +75,7 @@ counters that are a single add per frame and the periodic stats lines stay in bo
 --no-default-features` compile the release flavour (`EXTRA_DEFS="/D AIRFRAMEXR_RELEASE" bash tools/wsl/check_cpp.sh`); `tools/wsl/check_hlsl.sh`
 compiles the shim's shaders with the Windows SDK's fxc through WSL interop and `tools/wsl/check_vdxr.sh [checkout]` checks the fork's VDXR
 sources (syntax only, NuGet packages stubbed). The follow-the-frames
-analysis (`harness/frames.py`) needs a debug build. A debug package carries `bin\flavour.txt`, its zip name ends in `-debug` and the windows show "(debug build)" after the version. The debug package also carries the Black Box programs (`blackbox_recorder.exe`, `blackbox_analyzer.exe`, `perfcore.dll`, `perfreport.exe`); the release package never does, and the package test must keep checking that (the host and shim of a release package contain no telemetry file name).
+analysis (`harness/frames.py`) needs a debug build. A debug package carries `bin\flavour.txt`, its zip name ends in `-debug` and the windows show "(debug build)" after the version. The release package must stay free of telemetry, and the package test keeps checking that (the host and shim of a release package contain no telemetry file name). The Black Box programs of 1.3 to 1.5.3 (`blackbox_recorder.exe`, `blackbox_analyzer.exe`, `perfcore.dll`, `perfreport.exe`) are moved out of a package folder an older build left them in, and the bundle refuses a zip that would carry one.
 
 ## How the build fits together
 - `alvr_host` is a member of ALVR's own Rust workspace (`tools/remote/stage8_host.ps1` copies `tools/host` to
@@ -96,7 +96,7 @@ analysis (`harness/frames.py`) needs a debug build. A debug package carries `bin
 
 A release zip is built in the release flavour.
 
-0. **Since 1.5.1 a release is two zips** (`python3 harness/bundle.py`: the release build and package, the personal package, the debug build and package; the zips are fetched to `build/bundle/`): `AirFrameXR-<version>-streamer.zip` (the stock release package alone) and `AirFrameXR-<version>-blackbox.zip` (the Black Box alone: `blackbox_perf.exe` and `blackbox\\`; unzip it into the streamer's folder or anywhere). Publish both; never the personal one, `AirFrameXR-<version>-streamer-personal.zip`, which is the owner's own and **streamer only** (no Black Box inside). The steps below are what the bundle runs for its release part.
+0. **A release is one public zip** (`python3 harness/bundle.py`: the release build and package, the personal package, then a debug build of the host and shim so the builder is left as the lab expects; the zips are fetched to `build/bundle/`): `AirFrameXR-<version>-streamer.zip`, the stock release package. Publish it; never the personal one, `AirFrameXR-<version>-streamer-personal.zip`, which is the owner's own. (1.5.1 to 1.5.3 also published `AirFrameXR-<version>-blackbox.zip`, the Black Box, retired in 1.5.4.) The steps below are what the bundle runs.
 1. `python3 harness/run.py build nvenc vdxr client host shim probe gui package --release` (`build` alone is client + host only), then
    `AIRFRAMEXR_PERSONAL=1 python3 harness/run.py build package --release` for the personal zip.
 2. Check the zip before publishing: `bin\flavour.txt` says release, no personal settings in the generic zip (no headset address in
