@@ -1,6 +1,6 @@
 # Plan: a neural network input that does not grow with the stream's sharpness
 
-Status: **measured 2026-11-30 on the RTX 5090 (section 8); rule (B) to be built 2026-12-01 [owner]**. Plan written 2026-11-30. Owner decisions marked **[owner]**; everything else is a proposal.
+Status: **measured 2026-11-30 on the RTX 5090 (section 8); rule (B) BUILT 2026-12-01 on `release-1.5.4`, lab-tested on the RTX 3080 Ti, headset test pending [owner]**. Plan written 2026-11-30. Owner decisions marked **[owner]**; everything else is a proposal.
 Rules that apply (CLAUDE.md): the engine (`nvenc/`, `tools/host/`, `ovrshim/`) is touched only after asking; targeted change; a manual setting only with a measurement
 that justifies it; no auto mode (the owner declined an automatic neural-to-edge fallback on 2026-11-30).
 

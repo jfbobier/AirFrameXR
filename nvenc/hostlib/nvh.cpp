@@ -761,7 +761,7 @@ double nvh_encode_shared(void* hh, void* i, uint32_t slot, uint32_t frame_no, ui
 }
 
 // ---- frame generation (framegen.cpp) -------------------------------------------------------------------------------------------
-int nvh_fg_enable(void* hh, int on, double flow_scale, int perf_level, int grid, int synth, char* err, int errlen) {
+int nvh_fg_enable(void* hh, int on, double flow_scale, int perf_level, int grid, int synth, double neural_scale, char* err, int errlen) {
     auto* n = (Nvh*)hh; if (!n) return 0;
     n->fgFfr.reset(); n->fgFfrTex = nullptr; n->fg.reset(); n->fgLast = false; n->fgMaskSerial = -1;
     if (!on) return 1;
@@ -769,6 +769,9 @@ int nvh_fg_enable(void* hh, int on, double flow_scale, int perf_level, int grid,
     FrameGenConfig c;
     c.flowScale = (float)flow_scale; c.perfLevel = perf_level; c.grid = grid;
     if (synth == 4) c.neural = 1;   // neural (the default): the edge synthesis's output pass composing from RIFE 4.4's fields
+    // the network's input scale computed by the launcher's session compile (video.frame_gen_neural_scale, docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8); <= 0 = framegen.h's
+    // 0.5. The lab's env AIRFRAMEXR_FG_NEURAL_SCALE still overrides it (FrameGen::Init)
+    if (neural_scale > 0) c.neuralScale = (float)neural_scale;
     // edge synthesis tuning (lab knobs, env only)
     if (const char* v = getenv("AIRFRAMEXR_FG_MOTION_LIMIT")) c.motionLimit = (float)atof(v);
     if (const char* v = getenv("AIRFRAMEXR_FG_COST_SCALE")) c.costScale = (float)atof(v);

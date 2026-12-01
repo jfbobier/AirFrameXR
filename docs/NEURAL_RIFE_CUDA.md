@@ -53,7 +53,7 @@ Pitfalls met: CUDA 13's CCCL refuses MSVC's traditional preprocessor (`/Zc:prepr
 
 RIFE 4.4 = vs-rife's `IFNet(scale 1, ensemble off)`: four blocks at 1/8, 1/4, 1/2 and 1 of the input size, each refining the fields of the one
 before. Inputs: both frames, float RGB 0..1 (clamped), and t. Outputs: flow (4 channels: x y from the output time to frame 0, then to frame 1,
-in network pixels) and mask (the logit of frame 0's weight). The streamer feeds it the eye at half resolution, padded to multiples of 32.
+in network pixels) and mask (the logit of frame 0's weight). The streamer feeds it the eye at the network's scale (half at most, `video.frame_gen_neural_scale` since 1.5.4, docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8), padded to multiples of 32.
 
 Per block (scale s, channels c; `airframexr_rife.cu`):
 

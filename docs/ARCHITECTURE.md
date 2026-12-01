@@ -152,7 +152,7 @@ real frame (ideas studied in VectorXR, re-implemented).
 
 | Step | Where | What |
 |---|---|---|
-| prep | D3D11 compute pass | both frames of the pair at half the eye's resolution (padded to multiples of 32), the older one in the newer camera, as planar floats into structured buffers registered with CUDA |
+| prep | D3D11 compute pass | both frames of the pair at the network's scale of the eye (half at most, `video.frame_gen_neural_scale` since 1.5.4; padded to multiples of 32), the older one in the newer camera, as planar floats into structured buffers registered with CUDA |
 | map | CUDA driver API (`nvcuda.dll`, no toolkit), the D3D11 adapter's primary context, one stream | `cuGraphicsMapResources` orders the network after the D3D11 work |
 | network | `bin\neural\airframexr_rife.dll` (our CUDA + CUTLASS, loaded by name, interface number checked), weights `rife44.afxw` | RIFE 4.4: per block a pack kernel (the warp computed only where the downscale reads), 10 implicit-GEMM convolutions, the last one, an upscale-and-add into the fields (flow to each frame, blend mask) |
 | unmap | CUDA | orders the D3D11 output pass after the network |
@@ -223,9 +223,9 @@ What follows from it:
   process found" and the headset connected about a second later. `tools/patches/no-steamvr-restart.patch` removes those two calls (the cache is still stored); a connection with a changed stream now goes straight on. The host already rebuilds
   its encoder for the negotiated stream, and a running game keeps the sizes it started with, as before. Dropping `openvr_config` from the engine altogether (a direct hand-over of the negotiated stream, no ALVR cache) was considered and
   not done: it means a larger ALVR patch (v20 is not maintained any more) and changes in the host, the compile step and the harness scenarios.
-- **Two derived values live outside `session.json`**, in `airframexr.json`, because the engine reads them from there: the render quality (`video.fov_render_quality`, from the "Spend the savings" percentage and the compiled size; 0 with a Vision Pro preset) and, for a Vision Pro with a preset and a restriction, the box the host sends to the app (`video.client_box`).
+- **Derived values live outside `session.json`**, in `airframexr.json`, because the engine reads them from there: the render quality (`video.fov_render_quality`, from the "Spend the savings" percentage and the compiled size; 0 with a Vision Pro preset), for a Vision Pro with a preset and a restriction the box the host sends to the app (`video.client_box`), and since 1.5.4 the neural network's input scale (`video.frame_gen_neural_scale`, `PipelineModel.StreamDensity.NeuralScale`: the network held at a reference density per tangent, half the default Balanced density, over the box the stream was sized for, at most 0.5; a headset without a box, a Quest, keeps 0.5; the compile's log line and the host's "frame generation ON" line give the network's size; docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8).
 - **Upgrade**: an install without `session.base.json` gets one from its `session.json`, with the stream size put back to the resolution the user chose (`stream_reference_eye`) instead of the fit size the old code had written.
-- **Lab and harness** start the host on a `session.json` they write themselves; the compile step belongs to the launcher, so those runs are unaffected. `harness/session_compile_check.py` tests the compile (fit, no-fit, hand edit, pairing both ways, migration, idempotence).
+- **Lab and harness** start the host on a `session.json` they write themselves; the compile step belongs to the launcher, so those runs are unaffected. `harness/session_compile_check.py` tests the compile (fit, no-fit, hand edit, pairing both ways, migration, idempotence, the neural scale of the owner's settings, of Sharp and of a Quest).
 
 ## Telemetry and the Black Box
 

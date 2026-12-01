@@ -11,6 +11,10 @@ lays out one config\\ folder per case next to a copy of it, runs --session-compi
   pairing_kept       a headset paired in a window after that (master newer than live): the live file's old pairing does not overwrite it
   migrate            no master yet (an older install): created from session.json with the size the user chose (stream_reference_eye) put back, not the fit
   idempotent         a second compile changes nothing in the master
+  neural_owner       1.5.4 (docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8): the owner's settings (Vision Pro, the tradeoff restriction 0.9215 / 0.5775 / 0.90 / 0.77, Balanced, golden
+                     3648 x 3200) compile the 1920 x 2368 stream of his field log and the neural network scale exactly 0.5 (video.frame_gen_neural_scale in airframexr.json)
+  neural_sharp       kt's box at Sharp: the scale is StreamDensity.NeuralScale of the compiled eye over the box (harness/neural_scale_check.py's oracle)
+  neural_quest       a Meta Quest 3 (no box, its resolution set directly): 0.5
 
     python3 harness/session_compile_check.py
 """
@@ -67,8 +71,20 @@ def fit_eye(ref, rf, dec):
     return [align32(ref[0] * (dec[0] + dec[1]) / (rf[0] + rf[1])), align32(ref[1] * (dec[2] + dec[3]) / (rf[2] + rf[3]))]
 
 
-def case(name, base, st, live=None, live_newer=True, views=DECLARED, no_base=False):
-    return dict(name=name, base=base, st=st, live=live, live_newer=live_newer, views=views, no_base=no_base)
+def case(name, base, st, live=None, live_newer=True, views=DECLARED, no_base=False, profile=False):
+    return dict(name=name, base=base, st=st, live=live, live_newer=live_newer, views=views, no_base=no_base, profile=profile)
+
+
+AVP1 = [1.7909, 1.02175, 1.2211, 1.02175]   # StreamDensity.AvpBoxAtFov1: what the Vision Pro declares at FoV 1
+
+
+def vp_settings(box, density=None, profile=None):
+    v = {"stream_reference_eye": [3648.0, 3200.0], "fov_override": True, "fov_outer": box[0], "fov_inner": box[1], "fov_upper": box[2], "fov_lower": box[3], "fov_render_quality": 0}
+    if density:
+        v["stream_density"] = density
+    if profile:
+        v["fov_profile"] = profile
+    return {"headset": {"name": "Apple Vision Pro"}, "video": v}
 
 
 def main():
@@ -83,6 +99,10 @@ def main():
     # an older install: its session.json holds the fit size (3168 x 2496), the settings remember the size the user chose
     cases.append(case("migrate", None, settings(False, True), live=golden(3168, 2496), no_base=True))
     cases.append(case("idempotent", golden(3552, 3200), settings(True)))
+    cases.append(case("neural_owner", golden(3648, 3200), vp_settings([0.9215, 0.5775, 0.90, 0.77], profile="std-apple-vision-pro-tradeoff"), views=AVP1, profile=True))
+    cases.append(case("neural_sharp", golden(3648, 3200), vp_settings([1.20, 0.80, 0.70, 1.00], density="sharp"), views=AVP1, profile=True))
+    quest = {"headset": {"name": "Meta Quest 3"}, "video": {"stream_reference_eye": [2064.0, 2208.0], "stream_size_manual": True}}
+    cases.append(case("neural_quest", golden(2064, 2208), quest, views=[1.3764, 0.8391, 0.9657, 1.4281], profile=True))
     rid = f"sc_{time.strftime('%H%M%S')}"
     errs = uibuild.build(rid)
     if errs:
@@ -103,6 +123,9 @@ def main():
         files = [f for f in files if (d / "config" / f).exists()]
         lib.b_run(f"if exist runs\\{rid}\\{c['name']} rmdir /s /q runs\\{rid}\\{c['name']}")
         lib.b_run(f"mkdir runs\\{rid}\\{c['name']}\\config runs\\{rid}\\{c['name']}\\bin")
+        if c["profile"]:   # the Vision Pro's profile (its rate map and recommended eye): the compile sizes the stream and the network from it
+            lib.b_run(f"mkdir runs\\{rid}\\{c['name']}\\profiles")
+            lib.b_put(lib.ROOT / "profiles" / "apple-vision-pro.profile.json", f"runs/{rid}/{c['name']}/profiles/apple-vision-pro.profile.json")
         for f in ("airframexr.json", "airframexr_views.json"):
             lib.b_put(d / "config" / f, f"runs/{rid}/{c['name']}/config/{f}")
         # the order of the copies is the order of the modification times: the one that must be newer goes last
@@ -115,7 +138,7 @@ def main():
         n = c["name"]; d = loc / n
         rel = f"runs\\{rid}\\{n}"
         lib.b_run(f"{rel}\\bin\\uitest.exe --session-compile-selftest --out {rel}")
-        for f in ("session.json", "session.base.json"):
+        for f in ("session.json", "session.base.json", "airframexr.json"):
             lib.b_get(f"runs/{rid}/{n}/config/{f}", d / ("out_" + f))
         if n == "idempotent":
             before = (d / "out_session.base.json").read_bytes()
@@ -144,6 +167,19 @@ def main():
             if getp(base, "client_connections.hs-b.connection_state") != "Disconnected": fails.append((n, "the state was not reset"))
         elif n == "pairing_kept":
             if list(base.get("client_connections", {})) != ["hs-a"] or list(out.get("client_connections", {})) != ["hs-a"]: fails.append((n, "the older live pairing overwrote the master"))
+        elif n.startswith("neural_"):
+            import neural_scale_check as nsc
+            ns = getp(json.loads((d / "out_airframexr.json").read_text()), "video.frame_gen_neural_scale")
+            if n == "neural_owner":
+                if eye(out) != [1920, 2368]: fails.append((n, f"session.json eye {eye(out)}, not the owner's 1920 x 2368"))
+                if ns != 0.5: fails.append((n, f"neural scale {ns}, not exactly 0.5 for the owner's settings"))
+            elif n == "neural_sharp":
+                box = [cfg["fov_outer"], cfg["fov_inner"], cfg["fov_upper"], cfg["fov_lower"]]
+                want = nsc.oracle(eye(out), [min(box[k], AVP1[k]) for k in range(4)], [3648, 3200])
+                if ns is None or abs(ns - want) > 1e-9: fails.append((n, f"neural scale {ns} != {want} for {eye(out)} over {box}"))
+            elif n == "neural_quest":
+                if ns != 0.5: fails.append((n, f"neural scale {ns} on a Quest, not 0.5"))
+            print(f"  {n:16s} neural scale {ns}")
         elif n == "migrate":
             if eye(base) != [3552, 3200]: fails.append((n, f"the master has {eye(base)}, not the chosen 3552 x 3200"))
             if eye(out) != [3552, 3200]: fails.append((n, f"session.json has {eye(out)}"))

@@ -15,7 +15,9 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 - **1.5.4 (2026-11-30, branch `release-1.5.4`, notes `docs/releases/v1.5.4.md`):** no SteamVR restart at the first connection; ALVR's unused services
   removed (`tools/patches/trim-unused.patch`: no web server on port 8082, no built-in adb mode, no face/body/VMC exporters; 287 -> 148 crates);
-  C++ binaries on the Visual Studio 2026 compiler (v145) with version information; the CI workflow from `main`. **built** + **tested-pass** in the
+  C++ binaries on the Visual Studio 2026 compiler (v145) with version information; the CI workflow from `main`; since 2026-12-01 the neural network's
+  scale computed at every start (`video.frame_gen_neural_scale`, owner's settings 0.5, docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8: **built** + lab **tested-pass**
+  on the 3080 Ti, headset not yet). **built** + **tested-pass** in the
   lab on the RTX 3080 Ti (`e2e_openxr_probe`, `e2e_openxr_input`, `e2e_daemon_reconnect`, port 8082 closed, version information of 13 binaries);
   **tested-pass on a headset** (owner, RTX 5090 + Vision Pro, release bundle, 2026-11-30: no regression seen, one-attempt first connection, no
   ERROR line; logs `private/logs/1.5.4-headset-2026-11-30/`); not run: the full suite, a Quest over ADBForwarder.

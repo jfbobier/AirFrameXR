@@ -100,6 +100,8 @@ struct Args {
     /// network is not there), 1 = edge, the edge-aware synthesis from the optical flow (the user's fallback) (`video.frame_gen_synthesis`,
     /// `--frame-gen-synthesis`, env AIRFRAMEXR_FG_SYNTH)
     fg_synth: i32,
+    /// the neural network's input scale (`video.frame_gen_neural_scale`, computed by the launcher's session compile); None = the generator's 0.5
+    fg_neural_scale: Option<f64>,
     /// scripted controller input for unattended runs (harness): (seconds after game start, hand, click mask, trigger)
     auto_input: Vec<(f64, usize, u32, f32)>,
     qp_map: Option<bool>,
@@ -210,6 +212,7 @@ fn parse_args() -> Result<Args, String> {
         fov_quality_explicit: false,
         fg_grid: 4,
         fg_synth: 4,
+        fg_neural_scale: None,
         auto_input: vec![],
         qp_map: None,
         encode_mask: None,
@@ -579,6 +582,9 @@ fn apply_settings(a: &mut Args, st: &vision::Settings) {
     a.client_sharpen = st.client_sharpen.unwrap_or(true);
     if let Some(v) = st.frame_gen_synthesis.as_deref().and_then(|v| parse_fg_synth(v).ok()) {
         a.fg_synth = v;
+    }
+    if a.fg_neural_scale.is_none() {
+        a.fg_neural_scale = st.frame_gen_neural_scale.map(|v| v.clamp(0.1, 1.0));
     }
     if a.idle_rgb.is_none() {
         a.idle_rgb = st.idle_rgb;
@@ -1053,7 +1059,7 @@ mod nvh {
         pub fn nvh_ipc_publish_input(ipc: *mut c_void, side: i32, clicks: u32, touches: u32, trigger: f32, squeeze: f32, sx: f32, sy: f32);
         pub fn nvh_ipc_poll_haptic(ipc: *mut c_void, side: i32, seq: *mut u32, freq: *mut f32, amp: *mut f32);
         pub fn nvh_ipc_wait_frame(ipc: *mut c_void, timeout_ms: i32, counter: *mut u64, slot: *mut u32, ts: *mut u64, submit_time_s: *mut f64, render_q8: *mut f32, has_projection: *mut i32, display_s: *mut f64, release_s: *mut f64) -> i32;
-        pub fn nvh_fg_enable(nvh: *mut c_void, on: i32, flow_scale: f64, perf_level: i32, grid: i32, synth: i32, err: *mut c_char, errlen: i32) -> i32;
+        pub fn nvh_fg_enable(nvh: *mut c_void, on: i32, flow_scale: f64, perf_level: i32, grid: i32, synth: i32, neural_scale: f64, err: *mut c_char, errlen: i32) -> i32;
         pub fn nvh_fg_ingest(nvh: *mut c_void, ipc: *mut c_void, slot: u32, q_render8: *const f32, frame_s: f64, err: *mut c_char, errlen: i32) -> i32;
         pub fn nvh_fg_reset(nvh: *mut c_void);
         pub fn nvh_fg_encode(nvh: *mut c_void, ipc: *mut c_void, mode: i32, t: f64, age: i32, q_out4: *const f32, frame_no: u32, ts_ns: u64, force_idr: i32, err: *mut c_char, errlen: i32) -> f64;
@@ -1772,13 +1778,28 @@ fn pipeline_facts(views: Option<&([f32; 8], [f32; 6])>, args: &Args, ipc: *mut s
 }
 
 /// Every frame-generation choice, logged whenever one changes (the night's tests are read back from these lines).
+/// The neural network's input scale and where it came from (docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8): the lab's env AIRFRAMEXR_FG_NEURAL_SCALE (it wins in
+/// framegen.cpp), the launcher's session compile (`video.frame_gen_neural_scale`), or the generator's own 0.5. For the logs; the generator clamps it to 0.1..1.
+fn neural_scale_source(args: &Args) -> (f64, &'static str) {
+    if let Some(v) = std::env::var("AIRFRAMEXR_FG_NEURAL_SCALE").ok().and_then(|v| v.trim().parse::<f64>().ok()) {
+        return (v, "AIRFRAMEXR_FG_NEURAL_SCALE");
+    }
+    match args.fg_neural_scale {
+        Some(s) => (s, "computed by the launcher"),
+        None => (0.5, "the default"),
+    }
+}
+
 fn log_fg_config(origin: Instant, args: &Args, fg_active: bool, why: &str) {
     let rate = args.fg_rate.unwrap_or(FgRate::Half).name();
     let cap = args.fg_cap_fps.unwrap_or(0.0);
-    logs::general("INFO", &format!("frame generation config ({why}): generation {}, rate {rate}, game fps lock {}",
+    // the synthesis, and for neural the network scale decided for this session (logged even when generation starts off, so a log always tells it)
+    let (scale, from) = neural_scale_source(args);
+    let synth = if args.fg_synth == 4 { format!(", synthesis neural, network scale {scale:.3} ({from})") } else { ", synthesis edge".to_string() };
+    logs::general("INFO", &format!("frame generation config ({why}): generation {}, rate {rate}, game fps lock {}{synth}",
         if fg_active { "ON" } else { "off" }, if cap > 0.0 { format!("{cap:.0}") } else { "none".into() }));
     event(origin, "frame_gen_config", json!({ "why": why, "on": fg_active, "rate": rate,
-        "cap_fps": cap, "flow_scale": FG_FLOW_SCALE, "perf": FG_PERF, "synthesis": args.fg_synth }));
+        "cap_fps": cap, "flow_scale": FG_FLOW_SCALE, "perf": FG_PERF, "synthesis": args.fg_synth, "neural_scale": scale, "neural_scale_from": from }));
 }
 
 /// What a run collects besides the display periods: the headset's 10-second client windows (network, latency), packets lost, and the game's
@@ -1895,7 +1916,7 @@ fn set_frame_gen_live(origin: Instant, p: &pipeline::Pipeline, args: &Args, want
         *fg_active = enable_frame_gen(origin, g.handle, args);
     } else {
         let mut err = [0 as std::ffi::c_char; 256];
-        unsafe { nvh::nvh_fg_enable(g.handle, 0, FG_FLOW_SCALE, FG_PERF, args.fg_grid, args.fg_synth, err.as_mut_ptr(), 256) };
+        unsafe { nvh::nvh_fg_enable(g.handle, 0, FG_FLOW_SCALE, FG_PERF, args.fg_grid, args.fg_synth, args.fg_neural_scale.unwrap_or(0.0), err.as_mut_ptr(), 256) };
         *fg_active = false;
         logs::general("INFO", &format!("frame generation OFF ({why}): full-rate pacing"));
         event(origin, "frame_gen", json!({ "requested": false, "on": false, "why": why }));
@@ -1910,13 +1931,18 @@ fn set_frame_gen_live(origin: Instant, p: &pipeline::Pipeline, args: &Args, want
 /// GPU or driver has no optical-flow engine, in which case the stream runs as without the feature.
 fn enable_frame_gen(origin: Instant, handle: *mut std::ffi::c_void, args: &Args) -> bool {
     let mut err = [0 as std::ffi::c_char; 256];
-    let ok = unsafe { nvh::nvh_fg_enable(handle, 1, FG_FLOW_SCALE, FG_PERF, args.fg_grid, args.fg_synth, err.as_mut_ptr(), 256) } != 0;
+    let ok = unsafe { nvh::nvh_fg_enable(handle, 1, FG_FLOW_SCALE, FG_PERF, args.fg_grid, args.fg_synth, args.fg_neural_scale.unwrap_or(0.0), err.as_mut_ptr(), 256) } != 0;
     let mut buf = [0 as std::ffi::c_char; 4096];
     unsafe { nvh::nvh_fg_stats(handle, buf.as_mut_ptr(), 4096) };
     let stats = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().to_string();
     if ok {
         let sv = serde_json::from_str::<serde_json::Value>(&stats).ok();
-        logs::general("INFO", &format!("frame generation ON: rate {}, flow scale {:.2}, perf {}, grid {}, synthesis {}; {}", args.fg_rate.unwrap_or(FgRate::Half).name(), FG_FLOW_SCALE, FG_PERF, args.fg_grid,
+        // the network's size and where its scale came from (docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8): the launcher's compile, the lab's env, or the generator's 0.5
+        let net = sv.as_ref().filter(|v| v["neural"]["on"].as_i64() == Some(1)).map(|v| {
+            let (scale, from) = neural_scale_source(args);
+            format!(", network {}x{} per eye (scale {scale:.3}, {from})", v["neural"]["size"][0], v["neural"]["size"][1])
+        }).unwrap_or_default();
+        logs::general("INFO", &format!("frame generation ON: rate {}, flow scale {:.2}, perf {}, grid {}, synthesis {}{net}; {}", args.fg_rate.unwrap_or(FgRate::Half).name(), FG_FLOW_SCALE, FG_PERF, args.fg_grid,
             match args.fg_synth { 4 => "neural", _ => "edge" },
             sv.as_ref().and_then(|v| v["info"].as_str()).unwrap_or_default()));
         // the neural fields (synthesis "neural", the default): running, or the reason they are not (the edge synthesis then draws every output);

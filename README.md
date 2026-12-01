@@ -238,7 +238,7 @@ the same code built with the telemetry on, so a diagnosis never changes the numb
   between at fixed moments, the ones the network places right ([why only these](docs/FRAME_GENERATION.md#rates-150-x2-and-x3)). **Since 1.4.2 the frames in between are neural:**
   [RIFE](https://github.com/hzwer/Practical-RIFE) 4.4, run by our own CUDA engine (`bin\neural`: CUTLASS convolutions and a few kernels of our own, hard-coded
   for this network, built from pinned sources by one script), computes for each pair of game frames where every part of the picture moved and how to blend
-  the two frames, at half the eye's resolution; the streamer then draws the picture at full resolution from one sample of each game frame, keeps still content
+  the two frames, at up to half the eye's resolution; the streamer then draws the picture at full resolution from one sample of each game frame, keeps still content
   exact, and each generated frame gets the motion of its own moment. It needs an RTX 30 series or newer, and enough GPU for the stream's size: a mid-range GPU at
   a Vision Pro-sized stream may not hold the rate with it, so the setup wizard measures it and picks edge when it cannot ([1.5.0 notes](docs/releases/v1.5.0.md)). The fallback, chosen in Advanced video and performance
   settings (*Generated-frame synthesis*: **neural** or **edge**) and used by itself on older GPUs, is 1.4.1's synthesis: in-scene motion from the GPU's optical-flow

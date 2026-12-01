@@ -1,0 +1,109 @@
+{
+  "description": "NEURAL NETWORK SCALE FROM THE SETTINGS (1.5.4, docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8): the Quest 3 stream of e2e_nsizeQ_cal02 with no scale in the settings and no env: the generator's 0.5; the host log's 'frame generation ON' line must name the network size and where the scale came from. Measurement scenario: the bookkeeping checks fail by design.",
+  "topology": {
+    "host": "builder",
+    "client": "builder",
+    "client_bind_ip": "127.0.0.2",
+    "host_launch": "interactive"
+  },
+  "session_overrides": {
+    "openvr_config.eye_resolution_width": 2064,
+    "openvr_config.eye_resolution_height": 2208,
+    "openvr_config.target_eye_resolution_width": 2064,
+    "openvr_config.target_eye_resolution_height": 2208,
+    "session_settings.connection.client_recv_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.connection.server_send_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.video.transcoding_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 2064,
+        "height": {
+          "set": true,
+          "content": 2208
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.emulated_headset_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 2064,
+        "height": {
+          "set": true,
+          "content": 2208
+        }
+      },
+      "variant": "Absolute"
+    }
+  },
+  "host": {
+    "shim": true,
+    "fps": 90,
+    "seconds": 70,
+    "connect_timeout": 45,
+    "gpu_keepalive": 90,
+    "exit_after_frames": 100000,
+    "running_start_ms": 2.0,
+    "frame_gen": "on",
+    "env": {
+      "AIRFRAMEXR_FG_SYNTH": "neural"
+    },
+    "frame_gen_rate": "half"
+  },
+  "client": {
+    "seconds": 75,
+    "connect_timeout": 45,
+    "yaw_amp": 0.5,
+    "yaw_hz": 0.25,
+    "display_sim": true,
+    "poll_ms": 5,
+    "queue_max": 2,
+    "motion": "yaw",
+    "display_hz": 90
+  },
+  "client_env": {
+    "RUST_LOG": "warn"
+  },
+  "app": {
+    "frames": 100000,
+    "timeout_s": 85,
+    "env": {
+      "XR_PROBE_SCENE": "bench\\littlest_tokyo.vab",
+      "XR_PROBE_SCENE_PASSES": "2",
+      "XR_PROBE_REPLACE_EVERY_S": "3"
+    }
+  },
+  "gpu_sample": true,
+  "timeout_s": 220,
+  "checks": {
+    "host_min_frames": 600,
+    "client_min_frames": 600,
+    "game_run": {
+      "max_latency_ms": 200,
+      "max_latency_outliers": 0
+    },
+    "max_duplicate_timestamps": 10,
+    "fg": {
+      "frame": [
+        4128,
+        2208
+      ],
+      "synth_share": [
+        0.4,
+        0.6
+      ],
+      "min_stream_fps_frac": 0.95,
+      "synth_ms_per_mpx": [
+        0.005,
+        0.1
+      ],
+      "neural": true
+    }
+  }
+}

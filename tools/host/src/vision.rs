@@ -57,6 +57,9 @@ pub struct Settings {
     pub frame_gen_rate: Option<String>,
     /// the game fps lock: minimum spacing of the game's releases in every mode (0 = none)
     pub frame_gen_cap_fps: Option<f64>,
+    /// the neural network's input scale, a fraction of the eye (docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8, rule B): written by the launcher's session compile from the
+    /// box and the stream size at every streamer start; absent = the generator's own 0.5. The lab's env AIRFRAMEXR_FG_NEURAL_SCALE overrides it (framegen.cpp).
+    pub frame_gen_neural_scale: Option<f64>,
     /// the field of view the game is told, set from the streamer (Advanced picture and FOV settings): override on/off and, per edge, the tangents the game gets
     /// (outer = the side away from the nose, inner, upper, lower; never more than the headset's own, see `fov_scale_from`). Off: the headset's, untouched.
     pub fov_override: Option<bool>,
@@ -137,6 +140,7 @@ pub fn load_settings(path: &Path) -> Settings {
         frame_gen_synthesis: video["frame_gen_synthesis"].as_str().map(str::to_string),
         frame_gen_rate: video["frame_gen_rate"].as_str().map(str::to_string),
         frame_gen_cap_fps: video["frame_gen_cap_fps"].as_f64(),
+        frame_gen_neural_scale: video["frame_gen_neural_scale"].as_f64().filter(|v| v.is_finite() && *v > 0.0),
         fov_override: video["fov_override"].as_bool(),
         fov_outer: video["fov_outer"].as_f64(),
         fov_inner: video["fov_inner"].as_f64(),

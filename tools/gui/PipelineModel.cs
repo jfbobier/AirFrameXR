@@ -545,6 +545,23 @@ namespace AirFrameXR
             /// the 1.3.11 client's slider range (FovScale.swift fovScaleRange)
             public const double SliderMin = 0.6, SliderMax = 1.4;
 
+            /// The neural frame generation network's input scale, a fraction of the eye (docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8, rule B; owner 2026-11-30 and 12-01). The
+            /// network computes only motion and blend fields (the picture is composed at full resolution), so its size sets the precision of the motion, not the sharpness, and its
+            /// GPU time grows with its pixels. It is held at a reference density in network pixels per tangent unit, half the default Balanced density (the profile's recommended
+            /// eye over the Vision Pro box at FoV 1: 648.5 x 713.4 for 3648 x 3200): the owner's settings (960 x 1184 over 0.92 / 0.58 / 0.90 / 0.77) land on the cap, and Sharp,
+            /// supersampling or a raised golden resolution no longer make the network, and its cost, grow. Never above `NeuralCap` (the network as before 1.5.4); the larger of the
+            /// two axes keeps both at or above the reference. The engine reads it from airframexr.json (`NeuralScaleKey`); the lab's env AIRFRAMEXR_FG_NEURAL_SCALE overrides it.
+            public const string NeuralScaleKey = "video.frame_gen_neural_scale";
+            public const double NeuralCap = 0.5;
+            public static double NeuralScale(int[] eye, double[] box, int[] reference)
+            {
+                if (eye == null || box == null || reference == null || box.Length < 4 || reference.Length < 2 || eye[0] <= 0 || eye[1] <= 0) return NeuralCap;
+                double kx = NeuralCap * reference[0] / (AvpBoxAtFov1[0] + AvpBoxAtFov1[1]), ky = NeuralCap * reference[1] / (AvpBoxAtFov1[2] + AvpBoxAtFov1[3]);
+                double s = Math.Max(kx * (box[0] + box[1]) / eye[0], ky * (box[2] + box[3]) / eye[1]);
+                if (double.IsNaN(s) || double.IsInfinity(s)) return NeuralCap;
+                return Math.Max(0.1, Math.Min(NeuralCap, Math.Ceiling(s * 1000 - 1e-9) / 1000));   // rounded up to 0.001: never below the reference density
+            }
+
             /// the per-eye stream size of a mode from the golden resolution over `view` (the box the headset declares); null for "bitrate" (ChooseEye sizes it)
             public static int[] Eye(string mode, int[] golden, double[] view, RateMap rm)
             {
@@ -973,8 +990,9 @@ namespace AirFrameXR
     /// session.json is not a setting file: it is compiled at every streamer start from the golden master (config\session.base.json, the only session file the windows edit), the
     /// settings (config\airframexr.json) and the headset's declared box. The user's resolution, the restriction, the fit, the bitrate and the foveation are parameters; the stream
     /// size and the foveation geometry are results. A hand-edit of session.json is lost at the next start on purpose. ALVR's own pairing is the one thing taken back from the
-    /// running session (a headset ALVR trusted while the streamer ran). The engine's render quality (video.fov_render_quality) is the one derived value the engine reads from
-    /// airframexr.json, so it is written there.
+    /// running session (a headset ALVR trusted while the streamer ran). The engine reads its derived values from airframexr.json, so they are
+    /// written there: the render quality (video.fov_render_quality), the box the headset app declares (video.client_box), the encode mask, and since 1.5.4 the neural
+    /// network's input scale (video.frame_gen_neural_scale, StreamDensity.NeuralScale).
     public static class SessionCompiler
     {
         static Dictionary<string, object> Clone(Dictionary<string, object> d) => Json.Parse(Json.Serialize(d));
@@ -1000,7 +1018,23 @@ namespace AirFrameXR
             // the mask over the box the stream was sized for: the Vision Pro's compiled view, another headset's declared box
             var maskView = scratch.Kind == HeadsetKind.VisionPro ? (PipelineModel.PictureEdgesFoveation.Last?.View ?? declared) : declared;
             var enc = PipelineModel.MaskEncoding.Apply(scratch, s, maskView);
-            log = $"session compiled: {now[0]} x {now[1]} per eye from the golden {chosen[0]} x {chosen[1]}" + (fov != null ? "; " + fov : "") + "; " + enc;
+            // the neural network's input scale (StreamDensity.NeuralScale): over the box the stream was sized for, against the profile's recommended eye (not the user's golden
+            // resolution, so a raised one does not raise the network); a headset without a box (a Quest: its resolution is set directly) keeps the cap
+            double ns = PipelineModel.StreamDensity.NeuralCap;
+            string nsFrom = "a fraction of the resolution, no box";
+            if (scratch.Kind == HeadsetKind.VisionPro)
+            {
+                var nbox = PipelineModel.PictureEdgesFoveation.Last?.View ?? declared;
+                var rmN = PipelineModel.RateMapFoveation.Load(PipelineModel.PictureEdgesFoveation.ProfilePath);
+                if (nbox != null && rmN?.RecommendedEye != null)
+                {
+                    ns = PipelineModel.StreamDensity.NeuralScale(now, nbox, rmN.RecommendedEye);
+                    nsFrom = "the reference density over the box";
+                }
+            }
+            Json.Set(scratch.Root, PipelineModel.StreamDensity.NeuralScaleKey, ns);
+            var nsText = $"neural network scale {ns.ToString("0.000", CultureInfo.InvariantCulture)} ({Math.Round(now[0] * ns)} x {Math.Round(now[1] * ns)} per eye, {nsFrom})";
+            log = $"session compiled: {now[0]} x {now[1]} per eye from the golden {chosen[0]} x {chosen[1]}" + (fov != null ? "; " + fov : "") + "; " + enc + "; " + nsText;
             return s;
         }
 
@@ -1035,6 +1069,10 @@ namespace AirFrameXR
                 // 1.4-foundation: the mask the encoder takes (F3), derived like the box
                 var em = Json.Get(scratch.Root, PipelineModel.MaskEncoding.Key); var emReal = Json.Get(real.Root, PipelineModel.MaskEncoding.Key);
                 if (S(em) != S(emReal)) { if (em != null) Json.Set(real.Root, PipelineModel.MaskEncoding.Key, em); else Json.Remove(real.Root, PipelineModel.MaskEncoding.Key); changed = true; }
+                // 1.5.4: the neural network's input scale (StreamDensity.NeuralScale), derived like the render quality
+                var nsk = PipelineModel.StreamDensity.NeuralScaleKey;
+                var ns = Json.Get(scratch.Root, nsk);
+                if (ns != null && Math.Abs(Json.Num(real.Root, nsk, -1) - Json.Num(scratch.Root, nsk, -1)) > 1e-9) { Json.Set(real.Root, nsk, ns); changed = true; }
                 if (changed) real.Save();
                 return log ?? "session compiled (no stream size known yet)";
             }

@@ -523,6 +523,23 @@ namespace AirFrameXR
                 File.WriteAllLines(Path.Combine(outDir, "mask_choice.txt"), lines);
                 return 0;
             }
+            var nsCases = Arg("--neural-scale-selftest");   // harness/neural_scale_check.py: StreamDensity.NeuralScale (docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8) case by case
+            if (nsCases != null)
+            {
+                var lines = new List<string>();
+                var root = global::AirFrameXR.Json.Parse(File.ReadAllText(nsCases));
+                var cases = root.TryGetValue("cases", out var co) ? co as object[] ?? new object[0] : new object[0];
+                double[] Arr(Dictionary<string, object> d, string k) { return d.TryGetValue(k, out var v) && v is object[] a ? a.Select(x => Convert.ToDouble(x, CultureInfo.InvariantCulture)).ToArray() : null; }
+                int[] IArr(Dictionary<string, object> d, string k) { var a = Arr(d, k); return a == null ? null : a.Select(x => (int)x).ToArray(); }
+                foreach (var o in cases)
+                {
+                    if (!(o is Dictionary<string, object> c)) continue;
+                    var s = PipelineModel.StreamDensity.NeuralScale(IArr(c, "eye"), Arr(c, "box"), IArr(c, "reference"));
+                    lines.Add($"{c["name"]}|scale={s.ToString("0.000", CultureInfo.InvariantCulture)}");
+                }
+                File.WriteAllLines(Path.Combine(outDir, "neural_scale.txt"), lines);
+                return 0;
+            }
             var pmCases = Arg("--pipeline-model-selftest");   // harness/pipeline_model_check.py: the C# pipeline model against the Python oracle, case by case
             if (pmCases != null)
             {
