@@ -38,8 +38,9 @@ namespace AirFrameXR
         public const double AlertTrackingSkipped = 0.10;
         // Latency (ALVR's total, from the head pose the headset sent to the picture it shows, a median on a 10 ms grid, and its parts), in ms: what a user feels
         // does not scale with the display rate. Benchmarks in docs/PLAN_VR_GUARD.md section 3 (the owner's 24 field sessions, the web).
-        /// the total: owner 57-67 ms healthy; 75-100 ms is where users start to complain (owner's alert, 2026-12-01)
-        public const double LatencyMs = 75;
+        /// the total: owner 57-67 ms healthy; 75-100 ms is where users start to complain. Raised from 75 to 85 (owner, 2026-12-01 evening: Mortal Shell 2 read 77 with
+        /// the encode part at 4.6 and the network at 7 ms, all of it the game's own time: a warning there should not trip on a healthy stream)
+        public const double LatencyMs = 85;
         /// the encode part (ALVR's: the encoder plus the frame's wait for its display slot): owner 2.8-7.4 ms; "below 10 ms" (owner)
         public const double EncodeMs = 10;
         /// the network part (ALVR's: a whole frame's time across the link, so it grows with the bitrate): owner 5.9-8.2 ms at 200-280 Mbps; 1-4 ms on a good link at
@@ -187,7 +188,10 @@ namespace AirFrameXR
             double p90 = Num(run, "headset_repeated_p90"), wins = Num(run, "windows"), low = Num(run, "rendered_fps_low");
             if (p90 > StutterP90 && !(rep > HeadsetRepeatedTyp) && wins >= StutterMinWindows)
             {
-                bool gameLow = low < GameBelowTarget * target;
+                // the game's own dips explain the repeats when they are about as large as the game's shortfall against its target (Mortal Shell 2, owner 2026-12-01:
+                // slowest tenth 92.1 fps at a 100 fps target = 7.9 % of the periods repeated by the game alone, 13.6 % read, encode 4.6 ms, network 7 ms: the game)
+                double shortfall = !double.IsNaN(low) && target > 0 ? Math.Max(0, 1 - low / target) : 0;
+                bool gameLow = low < GameBelowTarget * target || p90 - shortfall < StutterP90;
                 var f = new Finding { Id = "stutter", Text = $"The picture stuttered in the heavy parts: in the worst tenth of the session the headset repeated {F(p90 * 100)} % of its " +
                     $"display periods (typically {F(rep * 100)} %), " + (gameLow ? $"while {exe} fell to {F(low)} fps there, below the {F(target, "0")} fps it needs."
                     : double.IsNaN(low) ? "while the game's rate is not known." : $"while {exe} held {F(low)} fps even in its slowest parts: the stream fell behind.") };

@@ -81,11 +81,14 @@ def cases():
     add("latency_spikes_alert", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=130.0), "latency", "", alert="yes")
     add("latency_high", variant(clean, net__latency_ms=95.0, net__latency_p95_ms=98.0), "latency")
     add("latency_74ms_quiet", variant(clean, net__latency_ms=74.0, net__latency_p95_ms=80.0), "")
+    add("latency_77ms_quiet", variant(clean, net__latency_ms=77.0, net__latency_p95_ms=85.0), "")   # owner 2026-12-01 (Mortal Shell 2): 85 is the limit
+    # Mortal Shell 2 (owner, 2026-12-01): 100 Hz, no frame generation, game 95.7 fps, slowest tenth 92.1, 13.6 % repeats worst: the game, no Wi-Fi advice
+    add("stutter_game_explains_repeats", variant(clean, level="off", windows=20, headset_repeated_p90=0.136, headset_repeated_typ=0.025, rendered_fps_low=92.1, rendered_fps=95.7, streamed_fps=95.4, display_hz=100), "stutter", "video.frame_gen=True")
     add("network_15ms_steady_quiet", variant(clean, net__network_ms=15.0), "")   # a high bitrate on a healthy link: no alert below 20 ms without spikes
     # an encode part that is mostly the wait for the display slot is not a finding of its own (no setting changes it; the lab's clean runs read 23 ms with NVENC
     # at 7.8), only a line of the report when something else is over
     add("encode_part_wait_quiet", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0), "")
-    add("encode_part_wait_total_over", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0, net__latency_ms=80.0, net__latency_p95_ms=84.0), "latency")
+    add("encode_part_wait_total_over", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0, net__latency_ms=90.0, net__latency_p95_ms=94.0), "latency")
     # the encode part is the encoder's own finding only when NVENC's median is above 10 ms (12 ms with NVENC at 9: the rest is the wait, quiet)
     add("encode_part_slow_encoder", variant(clean, net__encode_ms=12.5, pipeline__nvenc__encode_p50_ms=11.0), "latency", "video.stream_density=performance")
     add("encode_part_mostly_encoder_quiet", variant(clean, net__encode_ms=12.0, pipeline__nvenc__encode_p50_ms=9.0), "")
@@ -100,7 +103,7 @@ def cases():
     add("field_gow_x3_clean", load("field_gow_x3_clean.json"), "")
     add("field_loneecho2_clean", load("field_loneecho2_clean.json"), "")
     add("field_deadspace_latency", load("field_deadspace_latency.json"), "latency")
-    add("field_silas_latency", load("field_silas_latency.json"), "stutter,latency", "session.bitrate_mbps=240", bitrate=300)   # 30.7 % repeats in its worst tenth, the game at 96.8 fps there
+    add("field_silas_latency", load("field_silas_latency.json"), "stutter", "session.bitrate_mbps=240", bitrate=300)   # 85 ms total is at the limit now; 30.7 % repeats in its worst tenth, the game at 96.8 fps there
     add("field_swgr_game_spikes", load("field_swgr_game_spikes.json"), "game,stutter*,latency", "video.frame_gen=True,video.frame_gen=True")
     add("field_hellraiser_x15_tracking", load("field_hellraiser_x15_tracking.json"), "game,latency,tracking", "", alert="yes")
     add("field_gow_off_slow", load("field_gow_off_slow.json"), "game,latency", "video.frame_gen=True")
