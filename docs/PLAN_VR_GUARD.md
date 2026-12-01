@@ -46,8 +46,8 @@ P = the display period (10 ms at 100 Hz, 11.1 at 90, 13.9 at 72). Thresholds are
 | 2 | **GPU**: game + frame generation + composition | game below its target with the GPU busy; with FG, stream < 0.95 x rate x game | busy > ~90 % (5090 saturated: game 47.9 of 50 at 98 %; 3080 Ti neural: stream 0.66 of target) | game and stream fps | GPU busy as a window average and p95, also without FG |
 | 3 | **CPU**: a CPU-bound game | game below its target while the GPU is not busy | busy < ~70 % and game < target | game fps | the same GPU average (the heuristic); optionally the game process's CPU |
 | 4 | **Memory**: VRAM, RAM | VRAM nearly full (eviction stutters); RAM short (paging) | VRAM > ~95 % used; hard page faults per s above a floor | VRAM used and RAM free (memory line) | paging |
-| 5 | **Network** (Wi-Fi): bitrate above the link | network time peaks, packet loss, frame gaps of 2+ periods at a rhythm | network p95 > ~P (Enshrouded: p95 100-113 ms, hitches every 0.68 s only above ~520 Mbps actual) | network median, total latency p95, outliers, packets lost; gap histogram (log) | network p95 |
-| 6 | **Headset**: its decoder and display | decode time vs P; repeated periods while the stream is full; frames dropped by its queue | decode p95 > P (Enshrouded: 11+ ms on the Vision Pro) | decode median; repeated periods (record); queue drops (log) | decode p95 |
+| 5 | **Network** (Wi-Fi): bitrate above the link | the link's load (the stream's bitrate over the rate the link carried its frames at); network time peaks, packet loss, frame gaps of 2+ periods at a rhythm | **load above 0.9 a warning, above 1 an alert** (built 2026-12-01, below); network p95 > ~P (Enshrouded: p95 100-113 ms, hitches every 0.68 s only above ~520 Mbps actual) | bitrate and throughput medians, network median, total latency p95, outliers, packets lost; gap histogram (log) | network p95 |
+| 6 | **Headset**: its decoder and display | decode time vs P; repeated periods while the stream is full; stutter in the heavy parts (the worst tenth of the windows); frames dropped by its queue | decode p95 > P (Enshrouded: 11+ ms on the Vision Pro); **stutter: the worst tenth above 10 % repeats, the typical window at most 10 %, 10 windows or more** (built 2026-12-01, below) | decode median; repeated periods, typical and p90 of the windows (record); queue drops (log) | decode p95 |
 | 7 | **Tracking drop-outs** | boundaries skipped for want of a tracking sample | > a few % (owner 0.5-0.9 %; kt 21-47 %) | yes (record, `game ended`) | none |
 | 8 | **Software that breaks VR** | NVIDIA Smooth Motion in the game's process | present | yes (today's VR guard) | none |
 | 9 | **A game that submits each picture several times** (needs the compatibility mode) | the shim's repeat pattern (1-2 repeats per real picture, 40-70 % of submits, two 40-submit windows) while `video.drop_duplicate_frames` is off: the game is paced per submit | pattern confirmed with the mode off | **no**: the shim counts it but logs it at `debug` only and does not send it to the host | a second VR guard bit (shim -> host), section 5 |
@@ -65,17 +65,35 @@ median on a 10 ms grid) and its parts are in every run's record. Benchmarks:
 | decode part | 3.9-7.0 ms | the Enshrouded tester 11+ ms | 12-15 ms usual on a Quest (HEVC / AV1) | above 10 ms on a Vision Pro, 15 on a Quest (no field data from our Quest client) |
 | ALVR's "encode" part | 2.8-7.4 ms | Dead Space 13.4 with NVENC's own p95 at 2.95 | 3-7 ms | **above 10 ms** (owner); it is the encoder plus the frame's wait for its display slot: a slow encoder gets the lighter stream, a wait gets a note (no setting changes it) |
 
-**Two levels** (owner 2026-12-01: not the alert all the time): a **warning** (the footer, dark orange) and an **alert** (the footer, red, and a Windows
-notification when the streamer window is not in view): a streamer-side throughput stage with the stream below 80 % of the display rate, tracking drop-outs
-above 10 %, Smooth Motion, the network part above 30 ms or spikes above 30 ms. Everything else is a warning.
+**Two more symptoms from the records (owner 2026-12-01: "the 2 recommended candidates", and no engine change for them), built the same day:**
 
-**What the streamer can do, apart from what is the user's** (owner 2026-12-01): the report's left column is the streamer (for the network: a lighter stream
-sharpness, Apply on a Vision Pro; a lower bitrate; a lower refresh rate, set in the headset app); the right column, each with its own heading, is what is
-outside it: the user's Wi-Fi (a 5 or 6 GHz channel 80 MHz wide or more, the router in or near the play space, nothing else downloading, the PC on a cable),
-the headset (tracking), the NVIDIA App (Smooth Motion), the game (only where the advice is specific).
+- **The Wi-Fi link's load**: the stream's bitrate over ALVR's throughput, both medians of the run's windows. ALVR's throughput is a frame's bits over its
+  network time and its bitrate the frame's bits over the frame interval, so the load is the network time over the frame interval: not a second measurement
+  of the link, but the network part read against the rate instead of in ms. Above 1 a frame takes longer to cross than the next one takes to come, and frames
+  queue. The owner's field sessions: 0.34-0.81 (GoW x3 at 275 Mbps the highest). A warning above 0.9, an alert above 1. The action: the bitrate lowered to 0.8
+  of the rate the link carried (Apply). The link is its own chain: a slow stage above sends fewer frames, so it never causes a loaded link, but it explains the
+  headset's symptoms below it.
+- **Stutter in the heavy parts**: the headset repeating more than 10 % of its periods in the worst tenth of the run's 10-second windows while the typical
+  window is at most 10 % (above that the headset finding speaks), over 10 windows or more (a 40-second lab run of 4 windows reads 14.8 % on noise). The owner's
+  healthy sessions: 1.2-5.8 %; Silas 30.7 (the game at 96.8 fps even in its slowest tenth: the stream), SWGR 13.0 (the game at 86.9 there: the game), Mortal
+  Shell 49.9. The game when its own slowest tenth is below its target (frame generation on or x3, as for the game), else the stream (the bitrate a fifth
+  lower, and the Wi-Fi). A warning.
+
+**Two levels** (owner 2026-12-01: not the alert all the time): a **warning** (the footer, dark orange) and an **alert** (the footer, red, and a Windows
+notification when the streamer window is not in view): a streamer-side throughput stage with the stream below 80 % of the display rate, the link's load
+above 1, tracking drop-outs above 10 %, Smooth Motion, the network part above 30 ms or spikes above 30 ms. Everything else is a warning.
+
+**What the streamer can do, apart from what is the user's** (owner 2026-12-01): the report's left column is the streamer; the right column, each with its own
+heading, is what is outside it: the user's Wi-Fi (a 5 or 6 GHz channel 80 MHz wide or more, the router in or near the play space, nothing else downloading,
+the PC on a cable), the headset (tracking), the NVIDIA App (Smooth Motion), the game (only where the advice is specific). For the network the streamer's lever
+is **the bitrate** (Apply writes the session's constant Mbps and the stream size that follows it, as the Settings panel does; the value is computed: 0.8 of
+the link's rate for a loaded link, the network part brought near 15 ms when it is over 20, a fifth lower for spikes or stutter). The bitrate is set in Mbps,
+so a smaller stream or a lower refresh rate sends about as much (a lower rate sends the same Mbps in bigger frames): the first version of this advice
+(2026-12-01) offered them for the network and was corrected the same day. A lighter stream stays the advice for the encoder and the headset's decode.
 
 **Two groups** (2026-12-01): **throughput** (can the pipeline keep the rate: the game's target, frame generation, the encoder's p95 against the period, the
-headset repeating while the stream is full; the first stage past its threshold the cause, the later ones its consequences) and **latency** (how long a
+link's load (its own chain, never a consequence), the headset repeating while the stream is full, stutter in the heavy parts; the first stage past its
+threshold the cause, the later ones its consequences) and **latency** (how long a
 frame takes: one finding when the total or one of its parts is over its limit, with a line per part in the report; its action follows the part that is
 over: the network, then the decode, then the encoder). Latency, tracking drop-outs and Smooth Motion are reported in their own right, never as a
 consequence of a throughput stage.
@@ -88,7 +106,7 @@ consequence of a throughput stage.
 | 2 | synthesis edge (`video.frame_gen_synthesis`); x2 instead of x3 (`video.frame_gen_rate`); a lighter stream sharpness | lower resolution or quality preset, an upscaler |
 | 3 | frame generation on, or x3 (the display filled from 33-50 game fps) | CPU-heavy settings: view distance, crowds, physics |
 | 4 | | VRAM: texture quality; RAM: close other programs |
-| 5 | a lower bitrate (the session's constant Mbps) | (the network: 5 / 6 GHz, closer to the router: text) |
+| 5 | a lower bitrate (the session's constant Mbps, a computed value, Apply; built) | (the network: 5 / 6 GHz, closer to the router: text) |
 | 6 | a lower bitrate or stream size | |
 | 7 | (headset and network side: text) | |
 | 8 | (turn off Smooth Motion in the NVIDIA app: text) | |
@@ -122,12 +140,12 @@ the guard needs, the analysis runs after every game, and no user has to be talke
 window is not in view; no pop-up dialogs (a modal window after a game steals the focus from the next game or the mirror, and the user is in the headset).
 Built (`tools/gui/VrGuard.cs` `VrGuardForm`, `tools/gui/AirFrameXR.cs` `VrGuardRun` / `GuardOpen` / `GuardApply` / `GuardNotify`): the footer says the cause
 and its action, "Click for details"; the report window (non-modal, sized from its content) gives the cause, its consequences, the streamer's actions with an
-Apply button each (frame generation on and x3 through the window's own controls, live; the synthesis and the stream sharpness saved for the next start, the
-window says so), the game's advice in a second column only when it is specific (none yet: it needs the GPU's load to tell a GPU-bound game from a CPU-bound
+Apply button each (frame generation on and x3 through the window's own controls, live; the synthesis, the stream sharpness and the bitrate saved for the
+next start, the window says so), the game's advice in a second column only when it is specific (none yet: it needs the GPU's load to tell a GPU-bound game from a CPU-bound
 one), and one line for what is neither (the NVIDIA App, the Wi-Fi and the headset, the game's own limit). Severe = a streamer-side cause with the stream
 below 80 % of the display rate, tracking drop-outs above 10 %, Smooth Motion; one notification per run (a tray balloon, a toast on Windows 10 and 11),
-clicking it opens the report. Checked: `vr_guard_check.py` 16 cases (findings, actions, severity) and the report window rendered by `uitest.exe` for four
-of them. Not yet: a real session (the footer's click, Apply, the notification), the window at 150-200 % display scale.
+clicking it opens the report. Checked: `vr_guard_check.py` 45 cases (findings, actions, severity: the two lab records, one-stage variants, the owner's 7 field
+sessions; 2026-12-01 on the RTX 3080 Ti) and the report window rendered by `uitest.exe` for nine of them. Not yet: a real session (the footer's click, Apply, the notification), the window at 150-200 % display scale.
 
 The candidates before the decision, kept for the record: Candidates: the footer line (today) made clickable when it shows a finding, opening one window with the diagnosis and the two columns (apply
 buttons); a Windows notification only for the worst findings (the user is in the headset during the game, so everything is after the fact); later, a line

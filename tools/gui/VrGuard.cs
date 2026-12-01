@@ -53,10 +53,28 @@ namespace AirFrameXR
         /// HEVC / AV1 is usual for Virtual Desktop users; no field data from our Quest client yet)
         public const double DecodeMs = 10;
         public const double DecodeMsQuest = 15;
+        /// the network part the guard's bitrate aims at when the part is over its limit (a frame's network time scales with its bits)
+        public const double NetworkTargetMs = 15;
+        /// the Wi-Fi link's load: the stream's bitrate over the rate the link carried its frames at. ALVR's throughput is a frame's bits over its network time and
+        /// its bitrate the bits over the frame interval, so the load is the network time over the frame interval, not a second measurement: above 1 a frame takes
+        /// longer to cross than the next one takes to come, and frames queue. The owner's field sessions 0.34-0.81 (GoW x3 at 275 Mbps the highest); a warning
+        /// above 0.9, an alert above 1 (2026-12-01). The lever is the bitrate: it is set in Mbps, so a smaller stream or a lower refresh rate sends about as much.
+        public const double LinkLoadWarn = 0.90, LinkLoadAlert = 1.0;
+        /// the bitrate the guard proposes for a loaded link: this share of the rate the link carried (a frame then crosses in 80 % of the frame interval)
+        public const double LinkLoadTarget = 0.80;
+        /// stutter in the heavy parts: the headset repeating more than this share of its display periods in the worst tenth of the run's 10-second windows while
+        /// the typical window is fine (owner's healthy sessions 1.2-5.8 %; Silas 30.7, SWGR 13.0, Mortal Shell 49.9), over at least `StutterMinWindows` windows
+        /// (a lab run of 4 windows reads 14.8 % on noise)
+        public const double StutterP90 = 0.10;
+        public const int StutterMinWindows = 10;
+        /// the pseudo-key of a bitrate action (the session's constant Mbps, written by the streamer window with the stream size that follows it)
+        public const string BitrateKey = "session.bitrate_mbps";
+        const string WifiAdvice = "A 5 or 6 GHz channel, 80 MHz wide or more; the router in or near the play space; nothing else downloading on it; the PC on a cable to the router.";
+        const string GameNote = "Nothing in the streamer makes the game faster: lowering the game's own settings gives it more frames.";
 
         public class Finding
         {
-            /// "game", "framegen", "encoder", "network", "headset", "tracking", "smooth_motion"
+            /// "smooth_motion", "game", "framegen", "encoder", "network" (the Wi-Fi link's load), "headset", "stutter", "latency", "tracking"
             public string Id;
             /// what happened, one sentence with the session's numbers (the footer's text too)
             public string Text;
@@ -86,6 +104,8 @@ namespace AirFrameXR
             public string StreamDensity = "balanced";
             public HeadsetKind Kind = HeadsetKind.VisionPro;
             public bool SmoothMotion;
+            /// the session's constant bitrate in Mbps (NaN: unknown, or not a constant bitrate): a bitrate action proposes a number from it
+            public double BitrateMbps = double.NaN;
         }
 
         static readonly CultureInfo Ic = CultureInfo.InvariantCulture;
@@ -125,10 +145,9 @@ namespace AirFrameXR
             {
                 var f = new Finding { Id = "game", Text = $"{exe} ran at {F(game)} fps on average, below the {F(target, "0")} fps it needs " +
                     (fg ? $"for frame generation {Ui.FgName(level)} at {F(hz, "0")} Hz." : $"to fill the headset's {F(hz, "0")} Hz.") };
-                if (!fg) { f.Streamer = "Turn frame generation on (x2): the headset gets the full rate from half the game's frames."; f.SettingKey = "video.frame_gen"; f.SettingValue = true; }
-                else if (div == 2 && game >= GameBelowTarget * hz / 3) { f.Streamer = "Use frame generation x3: the game then needs only a third of the display rate."; f.SettingKey = "video.frame_gen_rate"; f.SettingValue = "third"; }
+                GameAction(f, fg, div, game, hz);
                 // the game's own advice only once the guard can tell a GPU-bound game from a CPU-bound one (the GPU's load, docs/PLAN_VR_GUARD.md section 5): one line
-                f.Note = "Nothing in the streamer makes the game faster: lowering the game's own settings gives it more frames.";
+                f.Note = GameNote;
                 Add(f);
             }
             // 2. frame generation: the game holds its target, the stream does not
@@ -148,9 +167,28 @@ namespace AirFrameXR
                 f.Streamer = LighterStream(ctx, f);
                 Add(f);
             }
-            // 4. the headset's display: it repeated periods although the stream was full (frames late or uneven on their way)
+            // 4. the Wi-Fi link: the stream's bitrate against the rate the link carried its frames at (the load: the network time over the frame interval, see
+            // `LinkLoadWarn`). Its own chain: a slow stage above sends fewer frames, so it never causes a loaded link, but the link explains the headset's symptoms
+            // below. Not judged on unusable latency samples (the network time is one of them).
             var net = Obj(run, "net");
-            double outl = Num(net, "latency_outliers"), samples = Num(net, "latency_samples"), lost = Num(net, "packets_lost");
+            double outl = Num(net, "latency_outliers"), samples = Num(net, "latency_samples");
+            bool Ok(double v) => !double.IsNaN(v) && !Latency.Absurd(v, outl, samples);
+            double br = Num(net, "bitrate_mbps"), thr = Num(net, "throughput_mbps"), netMs = Num(net, "network_ms");
+            double load = br > 0 && thr > 0 && Ok(netMs) ? br / thr : double.NaN;
+            bool linkFound = load > LinkLoadWarn;
+            if (linkFound)
+            {
+                var f = new Finding { Id = "network", Text = $"The Wi-Fi link was {(load > LinkLoadAlert ? "saturated" : "near its capacity")}: the stream sent {F(br, "0")} Mbps and the link " +
+                    $"carried its frames at about {F(thr, "0")} Mbps, so a frame took {F(netMs)} ms to cross" + (stream > 0 ? $" with a new one every {F(1000 / stream)} ms." : ".") };
+                f.Streamer = LowerBitrate(ctx, f, LinkLoadTarget / load);
+                f.OutsideTitle = "Your Wi-Fi";
+                f.Outside = WifiAdvice;
+                f.Note = "The bitrate is what fills the link: it is set in Mbps, so a smaller stream or a lower refresh rate sends about as much.";
+                f.Alert = load > LinkLoadAlert;
+                found.Add(f);
+                cause = true;
+            }
+            // 5. the headset's display: it repeated periods although the stream was full (frames late or uneven on their way)
             double rep = Num(run, "headset_repeated_typ");
             if (!double.IsNaN(rep) && rep > HeadsetRepeatedTyp && !double.IsNaN(stream) && stream >= StreamBelowRate * hz)
             {
@@ -158,12 +196,24 @@ namespace AirFrameXR
                 f.Streamer = "Lower the bitrate in Settings, or " + Lower(LighterStream(ctx, f));
                 Add(f);
             }
-            // 5. latency, its own finding (never the consequence of a stage above, it does not explain them either): the total and its parts against their limits
+            // 6. stutter in the heavy parts: the typical window is fine, the worst tenth of the run's 10-second windows is not (judged over enough windows). The game
+            // when its own slowest tenth fell below its target, else the stream (the link, the encoder or the decoder: a lower bitrate eases all three). A warning.
+            double p90 = Num(run, "headset_repeated_p90"), wins = Num(run, "windows"), low = Num(run, "rendered_fps_low");
+            if (p90 > StutterP90 && !(rep > HeadsetRepeatedTyp) && wins >= StutterMinWindows)
+            {
+                bool gameLow = low < GameBelowTarget * target;
+                var f = new Finding { Id = "stutter", Text = $"The picture stuttered in the heavy parts: in the worst tenth of the session the headset repeated {F(p90 * 100)} % of its " +
+                    $"display periods (typically {F(rep * 100)} %), " + (gameLow ? $"while {exe} fell to {F(low)} fps there, below the {F(target, "0")} fps it needs."
+                    : double.IsNaN(low) ? "while the game's rate is not known." : $"while {exe} held {F(low)} fps even in its slowest parts: the stream fell behind.") };
+                if (gameLow) { GameAction(f, fg, div, low, hz); f.Note = GameNote; }
+                else { f.Streamer = LowerBitrate(ctx, f, 0.8); f.OutsideTitle = "Your Wi-Fi"; f.Outside = WifiAdvice; }
+                Add(f);
+            }
+            // 7. latency, its own finding (never the consequence of a stage above, it does not explain them either): the total and its parts against their limits
             // (the encode part, ALVR's, holds the encoder and the frame's wait for its display slot; the network; the headset's decode; the rest is the game's own
             // time and the queues around it). The action follows the part that is over: the network, then the decode, then the encoder; a wait for the display
             // and the game's own time are notes.
-            double lat = Num(net, "latency_ms"), latP95 = Num(net, "latency_p95_ms"), enc = Num(net, "encode_ms"), netMs = Num(net, "network_ms"), dec = Num(net, "decode_ms");
-            bool Ok(double v) => !double.IsNaN(v) && !Latency.Absurd(v, outl, samples);
+            double lat = Num(net, "latency_ms"), latP95 = Num(net, "latency_p95_ms"), enc = Num(net, "encode_ms"), dec = Num(net, "decode_ms");
             bool latOk = Ok(lat) && Ok(latP95);
             double decLimit = ctx.Kind == HeadsetKind.VisionPro ? DecodeMs : DecodeMsQuest;
             double spike = latOk ? latP95 - lat : double.NaN;
@@ -191,10 +241,14 @@ namespace AirFrameXR
                 var notes = new List<string>();
                 if (netOver || spikes)
                 {
-                    // what the streamer can do (less to send) apart from what is the user's own network
-                    f.Streamer = LighterStream(ctx, f) + " A lower bitrate (Settings) or a lower refresh rate (set in the headset app) also sends less.";
-                    f.OutsideTitle = "Your Wi-Fi";
-                    f.Outside = "A 5 or 6 GHz channel, 80 MHz wide or more; the router in or near the play space; nothing else downloading on it; the PC on a cable to the router.";
+                    // what the streamer can do apart from what is the user's own network. The streamer's lever is the bitrate (a frame's network time scales with its
+                    // bits; the bitrate is set in Mbps, so a smaller stream or a lower refresh rate sends about as much). A loaded link above already says both: not twice
+                    if (!linkFound)
+                    {
+                        f.Streamer = LowerBitrate(ctx, f, netOver ? Math.Min(0.8, NetworkTargetMs / netMs) : 0.8);
+                        f.OutsideTitle = "Your Wi-Fi";
+                        f.Outside = WifiAdvice;
+                    }
                     f.Alert = netAlert;
                 }
                 else if (decOver) f.Streamer = "Lower the bitrate in Settings, or " + Lower(LighterStream(ctx, f));
@@ -204,7 +258,7 @@ namespace AirFrameXR
                 if (notes.Count > 0) f.Note = string.Join(" ", notes);
                 found.Add(f);
             }
-            // 6. the tracking: its own chain (the headset's poses to the PC), never the consequence of a stage above
+            // 8. the tracking: its own chain (the headset's poses to the PC), never the consequence of a stage above
             double skipped = Num(run, "skipped");
             if (!double.IsNaN(skipped) && skipped > TrackingSkipped)
             {
@@ -217,7 +271,8 @@ namespace AirFrameXR
             return found;
         }
 
-        /// the lighter stream sharpness for the headset kind (a Vision Pro preset one step down, or a smaller resolution); sets the finding's setting when it has one
+        /// the lighter stream sharpness for the headset kind (a Vision Pro preset one step down, or a smaller resolution); sets the finding's setting when it has one.
+        /// A smaller stream encodes and decodes faster; it does not send less (the bitrate is set in Mbps)
         static string LighterStream(Context ctx, Finding f)
         {
             if (ctx.Kind == HeadsetKind.VisionPro)
@@ -226,10 +281,27 @@ namespace AirFrameXR
                 if (next != null)
                 {
                     if (f != null) { f.SettingKey = "video.stream_density"; f.SettingValue = next; }
-                    return $"Use the {char.ToUpperInvariant(next[0]) + next.Substring(1)} stream sharpness: a smaller stream to encode, send and decode.";
+                    return $"Use the {char.ToUpperInvariant(next[0]) + next.Substring(1)} stream sharpness: a smaller stream to encode and decode.";
                 }
             }
             return "Lower the stream's resolution in Settings.";
+        }
+
+        /// the bitrate lowered by `factor` (down to a multiple of 10 Mbps, at least 10) when the session's constant bitrate is known; sets the finding's setting
+        static string LowerBitrate(Context ctx, Finding f, double factor)
+        {
+            double cur = ctx.BitrateMbps;
+            int to = double.IsNaN(cur) ? 0 : Math.Max(10, (int)(Math.Floor(cur * factor / 10) * 10));
+            if (double.IsNaN(cur) || to >= cur) return "Lower the bitrate in Settings.";
+            if (f != null) { f.SettingKey = BitrateKey; f.SettingValue = to; }
+            return $"Lower the bitrate from {F(cur, "0")} to {to} Mbps.";
+        }
+
+        /// the game below its target: frame generation on (x2), or x3 from x2 when the game holds a third of the display rate
+        static void GameAction(Finding f, bool fg, double div, double fps, double hz)
+        {
+            if (!fg) { f.Streamer = "Turn frame generation on (x2): the headset gets the full rate from half the game's frames."; f.SettingKey = "video.frame_gen"; f.SettingValue = true; }
+            else if (div == 2 && fps >= GameBelowTarget * hz / 3) { f.Streamer = "Use frame generation x3: the game then needs only a third of the display rate."; f.SettingKey = "video.frame_gen_rate"; f.SettingValue = "third"; }
         }
 
         public static bool AnyAlert(List<Finding> found) => found != null && found.Any(f => f.Alert);

@@ -1024,6 +1024,12 @@ namespace AirFrameXR
         void VrGuardRun(Dictionary<string, object> d)
         {
             var ctx = new VrGuardRules.Context { Synthesis = settings.FrameGenSynthesis, StreamDensity = PipelineModel.StreamDensity.Mode(settings), Kind = settings.Kind, SmoothMotion = lastSmoothMotion };
+            try   // the constant bitrate a bitrate action starts from (the golden master, as the Settings panel shows it)
+            {
+                var s = Session.Load();
+                if (Json.Str(s, "session_settings.video.bitrate.mode.variant", "ConstantMbps") == "ConstantMbps") ctx.BitrateMbps = Json.Num(s, "session_settings.video.bitrate.mode.ConstantMbps", double.NaN);
+            }
+            catch (Exception e) { Log.Write("WARN", "VR guard: the bitrate setting: " + e.Message); }
             List<VrGuardRules.Finding> found;
             try { found = VrGuardRules.Diagnose(d, ctx); }
             catch (Exception e) { Log.Write("WARN", "VR guard: " + e.Message); return; }
@@ -1079,6 +1085,16 @@ namespace AirFrameXR
             Log.Write("INFO", $"VR guard: apply {key} = {Convert.ToString(value, CultureInfo.InvariantCulture)}");
             if (key == "video.frame_gen" && value is bool on) { frameGen.Checked = on; return on ? "Applied: frame generation is on." : "Applied: frame generation is off."; }
             if (key == "video.frame_gen_rate" && value is string r && Array.IndexOf(FgRates, r) >= 0 && fgRate.Enabled) { fgRate.Value = Array.IndexOf(FgRates, r); return $"Applied: frame generation {Ui.FgName(r)}."; }
+            if (key == VrGuardRules.BitrateKey && value is int mbps)
+            {
+                // as the Settings panel saves it: the golden master's constant bitrate, then the stream size that follows the bitrate (a Vision Pro, Automatic size)
+                var s = Session.Load();
+                Json.Set(s, "session_settings.video.bitrate.mode.variant", "ConstantMbps");
+                Json.Set(s, "session_settings.video.bitrate.mode.ConstantMbps", mbps);
+                Session.Save(s);
+                PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);
+                return $"Saved: {mbps} Mbps from the next streamer start.";
+            }
             Json.Set(settings.Root, key, value);
             settings.Save();
             return "Saved: it takes effect at the next streamer start.";

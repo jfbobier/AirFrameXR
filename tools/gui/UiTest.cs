@@ -536,7 +536,8 @@ namespace AirFrameXR
                     var cx = c.TryGetValue("ctx", out var xo) ? xo as Dictionary<string, object> : new Dictionary<string, object>();
                     string Cs(string k, string def) => cx != null && cx.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : def;
                     var ctx = new VrGuardRules.Context { Synthesis = Cs("synthesis", "neural"), StreamDensity = Cs("density", "balanced"),
-                        Kind = Cs("kind", "vision") == "quest" ? HeadsetKind.Quest : HeadsetKind.VisionPro, SmoothMotion = Cs("smooth", "false") == "true" };
+                        Kind = Cs("kind", "vision") == "quest" ? HeadsetKind.Quest : HeadsetKind.VisionPro, SmoothMotion = Cs("smooth", "false") == "true",
+                        BitrateMbps = double.Parse(Cs("bitrate", "NaN"), CultureInfo.InvariantCulture) };
                     var found = VrGuardRules.Diagnose(run, ctx);
                     var f = new VrGuardForm("VR guard: Gears5.exe, 24.0 min, 30 Nov 21:28", found, (k, v) => "Saved: it takes effect at the next streamer start.");
                     Ui.ScreenshotWhenShown(f, 700);
@@ -558,7 +559,8 @@ namespace AirFrameXR
                     var cx = c.TryGetValue("ctx", out var xo) ? xo as Dictionary<string, object> : new Dictionary<string, object>();
                     string Cs(string k, string def) => cx != null && cx.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : def;
                     var ctx = new VrGuardRules.Context { Synthesis = Cs("synthesis", "neural"), StreamDensity = Cs("density", "balanced"),
-                        Kind = Cs("kind", "vision") == "quest" ? HeadsetKind.Quest : HeadsetKind.VisionPro, SmoothMotion = Cs("smooth", "false") == "True" || Cs("smooth", "false") == "true" };
+                        Kind = Cs("kind", "vision") == "quest" ? HeadsetKind.Quest : HeadsetKind.VisionPro, SmoothMotion = Cs("smooth", "false") == "True" || Cs("smooth", "false") == "true",
+                        BitrateMbps = double.Parse(Cs("bitrate", "NaN"), CultureInfo.InvariantCulture) };
                     var found = VrGuardRules.Diagnose(run, ctx);
                     var ids = string.Join(",", found.Select(f => f.Id + (f.Consequence ? "*" : "")));
                     var keys = string.Join(",", found.Where(f => f.SettingKey != null).Select(f => f.SettingKey + "=" + Convert.ToString(f.SettingValue, CultureInfo.InvariantCulture)));
