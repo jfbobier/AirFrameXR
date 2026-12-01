@@ -1,0 +1,105 @@
+# Plan: the VR guard, from one check to a diagnosis after every session
+
+Status: **plan, nothing built** (2026-12-01). Owner decisions marked **[owner]**; everything else is a proposal.
+Rules that apply (CLAUDE.md): the engine (`ovrshim/`, `nvenc/`, `tools/host/`) is touched only after asking; no logging change unless it is really needed
+(logging costs performance) and measured; no setting or mode without a measurement; a manual toggle over an auto mode; the UI stays minimal.
+
+## 1. Today
+
+- **The VR guard** is one check: the shim's `VrGuardCheck` finds NVIDIA Smooth Motion in the game's process (IPC `shim.vrGuard`, bit 1), the host names it in
+  the `game_ended` event (`vr_guard_findings`), the streamer window shows a red footer line after the game (`tools/gui/AirFrameXR.cs` `VrGuard`).
+- **What a normal session records** (release build, `info`), without debug logging:
+  - the per-run record (`config\games.json`, `games_record_run`): game fps and its slowest tenth, stream fps, the headset's repeated display periods (typical
+    and p90 of the 10-second windows), frame generation's repeats, boundaries skipped for want of a tracking sample, the pipeline facts (stream and encoded
+    size, foveation, frame generation and its synthesis, encode p50 / p95 from the 2-second windows), the GPU's name and driver, and the network summary
+    (`net_summary_of`: median bitrate and throughput, mean displayed fps, latency median and p95, medians of the headset's encode, network and decode times,
+    latency outliers, packets lost);
+  - the run's log, every 10 s: `encoder: X Mbps ... encode p50 / p95`, `headset ticks: ... % without a new frame, N frames dropped by its queue`, and with
+    frame generation on `frame generation perf: app / stream fps, gpu [...]` (one NVML sample: GPU, memory, NVENC, NVDEC utilisation, clocks, power,
+    temperature, P-state, VRAM used, throttle reasons); every minute `client frame gaps` (a histogram in display periods); every ~30 s `memory: ... RAM free,
+    VRAM used`; the `game ended` line.
+- **Logging levels** (docs/ARCHITECTURE.md "Logging"): `error`, `warn`, `info` (default), `verbose` (periodic detail lines), `debug` (the debug session folder:
+  CSVs, raw streams). Per-frame traces exist only in the telemetry build. The cost of `verbose` and `debug` in the release build is not measured.
+
+## 2. Architecture [owner, 2026-12-01]
+
+1. **After every session, detect** from what the session recorded (section 3): symptoms against thresholds, relative to the display period.
+2. **Diagnose and advise**: what is wrong, in two columns: **the streamer** (each line clickable: yes applies the change) and **the game** (advice, not
+   clickable). A game column only where the advice depends on the diagnosis (CPU-bound: CPU-heavy settings; GPU-bound game: resolution, quality preset,
+   upscaler; VRAM full: textures); otherwise one line ("nothing the streamer can do: this game runs at X fps on its own").
+3. **Nudge after the fact**, minimal UI (section 7).
+
+**Attribution: the first stage that fails is the cause.** A bottleneck shows downstream as other symptoms (an overloaded encoder makes the headset repeat
+frames; a saturated GPU stretches the encoder's tail). The analysis walks the pipeline in order: the game (CPU, GPU, memory) -> frame generation -> the
+encoder -> the network -> the headset's decoder and display; the first stage past its threshold is reported as the cause, the later ones as its consequences.
+
+## 3. Categories, symptoms, data
+
+P = the display period (10 ms at 100 Hz, 11.1 at 90, 13.9 at 72). Thresholds are **provisional**: to calibrate on the owner's sessions (normal), the testers'
+(kt 2026-11-30, the Enshrouded tester 2026-11-20) and lab runs that trigger each category on purpose (section 6). The owner's starting points: encode above
+10 ms, network above 10 ms; forums to triangulate symptom -> cause.
+
+| # | Category (what is maxed) | Symptom | Provisional threshold | Recorded today? | Gap |
+|---|---|---|---|---|---|
+| 1 | **Encoder** (NVENC): stream too big for the rate | encode p95 vs P; NVENC busy | p95 > P (Enshrouded: ~11 ms at P = 10, NVENC 65-74 %) | encode p50 / p95 in the record; NVENC in the FG line only | NVENC load without FG |
+| 2 | **GPU**: game + frame generation + composition | game below its target with the GPU busy; with FG, stream < 0.95 x rate x game | busy > ~90 % (5090 saturated: game 47.9 of 50 at 98 %; 3080 Ti neural: stream 0.66 of target) | game and stream fps | GPU busy as a window average and p95, also without FG |
+| 3 | **CPU**: a CPU-bound game | game below its target while the GPU is not busy | busy < ~70 % and game < target | game fps | the same GPU average (the heuristic); optionally the game process's CPU |
+| 4 | **Memory**: VRAM, RAM | VRAM nearly full (eviction stutters); RAM short (paging) | VRAM > ~95 % used; hard page faults per s above a floor | VRAM used and RAM free (memory line) | paging |
+| 5 | **Network** (Wi-Fi): bitrate above the link | network time peaks, packet loss, frame gaps of 2+ periods at a rhythm | network p95 > ~P (Enshrouded: p95 100-113 ms, hitches every 0.68 s only above ~520 Mbps actual) | network median, total latency p95, outliers, packets lost; gap histogram (log) | network p95 |
+| 6 | **Headset**: its decoder and display | decode time vs P; repeated periods while the stream is full; frames dropped by its queue | decode p95 > P (Enshrouded: 11+ ms on the Vision Pro) | decode median; repeated periods (record); queue drops (log) | decode p95 |
+| 7 | **Tracking drop-outs** | boundaries skipped for want of a tracking sample | > a few % (owner 0.5-0.9 %; kt 21-47 %) | yes (record, `game ended`) | none |
+| 8 | **Software that breaks VR** | NVIDIA Smooth Motion in the game's process | present | yes (today's VR guard) | none |
+| 9 | **A game that submits each picture several times** (needs the compatibility mode) | the shim's repeat pattern (1-2 repeats per real picture, 40-70 % of submits, two 40-submit windows) while `video.drop_duplicate_frames` is off: the game is paced per submit | pattern confirmed with the mode off | **no**: the shim counts it but logs it at `debug` only and does not send it to the host | a second VR guard bit (shim -> host), section 5 |
+
+(`host_repeats` in the record is frame generation's repeats, not the shim's duplicate submits: it does not serve category 9.)
+
+## 4. Advice
+
+| # | The streamer (clickable) | The game (only where specific) |
+|---|---|---|
+| 1 | a lighter stream sharpness (`video.stream_density` balanced / performance); foveation on (not FullSplit); 90 Hz instead of 100 is set in the headset app (text, not clickable) | |
+| 2 | synthesis edge (`video.frame_gen_synthesis`); x2 instead of x3 (`video.frame_gen_rate`); a lighter stream sharpness | lower resolution or quality preset, an upscaler |
+| 3 | frame generation on, or x3 (the display filled from 33-50 game fps) | CPU-heavy settings: view distance, crowds, physics |
+| 4 | | VRAM: texture quality; RAM: close other programs |
+| 5 | a lower bitrate (the session's constant Mbps) | (the network: 5 / 6 GHz, closer to the router: text) |
+| 6 | a lower bitrate or stream size | |
+| 7 | (headset and network side: text) | |
+| 8 | (turn off Smooth Motion in the NVIDIA app: text) | |
+| 9 | turn on "Maximum OpenXR compatibility mode" (`video.drop_duplicate_frames`): offered only when the pattern was seen in that session (owner 2026-11-23: no compatibility mode without facts) | |
+
+## 5. Logging: levels and the gaps
+
+**Levels.** The engine's scale stays as it is (one filter, the lab relies on it). **What the user sees: at most one switch with two states, Normal and VR
+guard** (VR guard = `verbose` plus the guard's aggregates below); `debug` (CSVs, raw streams) leaves the user's choice and stays a developer and support
+tool, with the telemetry build. **If measurement M1 shows the aggregates cost nothing measurable, there is no switch at all**: every session records what
+the guard needs, the analysis runs after every game, and no user has to be talked into running another session. Proposal, decided by M1.
+
+**The gaps** (section 3), all cheap aggregates, none per frame; all in the engine (ask first):
+- GPU and NVENC load as a window average and p95 (NVML sampled about once a second, also without frame generation), instead of one instant sample per 10 s;
+- network and decode time p95 per window (the client statistics already reach the host; only their medians are kept);
+- paging: the change of the system's hard page faults over the window;
+- category 9: a second bit in the VR guard channel the shim already has (`shim.vrGuard`), "repeat pattern seen while the compatibility mode was off".
+
+## 6. Measurements
+
+- **M1, the cost of the guard's data** (RTX 5090, then the 3080 Ti): `e2e_baseline` and `e2e_nsizeL_sharp_050` at `info`, at `verbose`, and with the
+  aggregates; stream fps, pacing p99, host CPU, encode p95. Decides one or two states (section 5).
+- **M2, thresholds**: the distributions of each symptom in the owner's clean sessions (normal) against the testers' and against lab runs that trigger each
+  category: encoder (a FullSplit 4K stream at 100 Hz), GPU (`e2e_nsizeL_sat_*`, `XR_PROBE_SCENE_PASSES`), CPU (`XR_PROBE_CPU_MS` above the period), network and
+  headset (the mock headset's `net_ms` / `decode_ms` emulation, as in `pace_probe_100`), compatibility (`e2e_modsim_*` duplicates), VRAM (to find).
+- **M3, the verdicts**: on each of those runs the detector names its category first; on the owner's clean sessions it names nothing.
+
+## 7. The UI (step 3, open)
+
+To decide. Candidates: the footer line (today) made clickable when it shows a finding, opening one window with the diagnosis and the two columns (apply
+buttons); a Windows notification only for the worst findings (the user is in the headset during the game, so everything is after the fact); later, a line
+in the headset itself (we own the clients; the host's message channel to our app exists, `headset-view-message.patch`). If M1 needs an opt-in, the nudge is
+"turn on the VR guard for your next session" with one sentence on why.
+
+## 8. Order
+
+1. M1 (the 5090).
+2. The detector on the data recorded today, in the GUI (host records, GUI decides, as the launcher's "Recommended" tick from `games.json`): categories 1, 2
+   (with FG), 5-8 and their advice, calibrated by M2.
+3. The gaps (engine, ask): what categories 2-4, 6 and 9 still need.
+4. The UI (section 7).
