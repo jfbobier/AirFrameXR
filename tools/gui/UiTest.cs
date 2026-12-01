@@ -523,6 +523,28 @@ namespace AirFrameXR
                 File.WriteAllLines(Path.Combine(outDir, "mask_choice.txt"), lines);
                 return 0;
             }
+            var vgCases = Arg("--vr-guard-selftest");   // harness/vr_guard_check.py: VrGuardRules.Diagnose on run records (docs/PLAN_VR_GUARD.md), case by case
+            if (vgCases != null)
+            {
+                var lines = new List<string>();
+                var root = global::AirFrameXR.Json.Parse(File.ReadAllText(vgCases));
+                var cases = root.TryGetValue("cases", out var co) ? co as object[] ?? new object[0] : new object[0];
+                foreach (var o in cases)
+                {
+                    if (!(o is Dictionary<string, object> c)) continue;
+                    var run = c.TryGetValue("run", out var ro) ? ro as Dictionary<string, object> : null;
+                    var cx = c.TryGetValue("ctx", out var xo) ? xo as Dictionary<string, object> : new Dictionary<string, object>();
+                    string Cs(string k, string def) => cx != null && cx.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : def;
+                    var ctx = new VrGuardRules.Context { Synthesis = Cs("synthesis", "neural"), StreamDensity = Cs("density", "balanced"),
+                        Kind = Cs("kind", "vision") == "quest" ? HeadsetKind.Quest : HeadsetKind.VisionPro, SmoothMotion = Cs("smooth", "false") == "True" || Cs("smooth", "false") == "true" };
+                    var found = VrGuardRules.Diagnose(run, ctx);
+                    var ids = string.Join(",", found.Select(f => f.Id + (f.Consequence ? "*" : "")));
+                    var keys = string.Join(",", found.Where(f => f.SettingKey != null).Select(f => f.SettingKey + "=" + Convert.ToString(f.SettingValue, CultureInfo.InvariantCulture)));
+                    lines.Add($"{c["name"]}|ids={ids}|keys={keys}|summary={VrGuardRules.Summary(found) ?? ""}");
+                }
+                File.WriteAllLines(Path.Combine(outDir, "vr_guard.txt"), lines);
+                return 0;
+            }
             var nsCases = Arg("--neural-scale-selftest");   // harness/neural_scale_check.py: StreamDensity.NeuralScale (docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8) case by case
             if (nsCases != null)
             {

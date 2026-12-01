@@ -1,0 +1,101 @@
+{
+ "display_hz": 90.0000009,
+ "exe": "xr_probe.exe",
+ "headset": "Windows PC",
+ "headset_repeated_p90": 0.14814814814814814,
+ "headset_repeated_typ": 0.05357142857142857,
+ "host_repeats_typ": 0.0,
+ "level": "half",
+ "net": {
+  "bitrate_mbps": 1.5,
+  "decode_ms": 2.27,
+  "displayed_fps": 90.05,
+  "encode_ms": 3.57,
+  "latency_ms": 31.15,
+  "latency_outliers": 0,
+  "latency_p95_ms": 34.59,
+  "latency_samples": 3311,
+  "network_ms": 0.04,
+  "packets_lost": 0,
+  "throughput_mbps": 395.3,
+  "windows": 4
+ },
+ "pipeline": {
+  "compose_ms": 0.59,
+  "declared_fov": [
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593
+  ],
+  "encoded": [
+   2304,
+   1248
+  ],
+  "fov_scale": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "foveated": true,
+  "foveation": {
+   "center_shift": [
+    0.4,
+    0.1
+   ],
+   "center_size": [
+    0.45,
+    0.4
+   ],
+   "edge_ratio": [
+    4.0,
+    5.0
+   ]
+  },
+  "frame_gen": {
+   "flow_ms": 1.33,
+   "flow_size": [
+    1920,
+    1184
+   ],
+   "on": true,
+   "rate": "half",
+   "synth_ms": 0.1
+  },
+  "game_render": [
+   1920,
+   2368
+  ],
+  "nvenc": {
+   "conditions_met": 1,
+   "encode_p50_ms": 3.58,
+   "encode_p95_ms": 6.56,
+   "engines": 3,
+   "expected_strips": 3,
+   "ffr_ms": 0.0,
+   "preset": 3,
+   "slices_seen": 3.0,
+   "split_mode": 3,
+   "windows": 18
+  },
+  "render_quality": 0.0,
+  "stream_eye": [
+   1920,
+   2368
+  ]
+ },
+ "recorded": true,
+ "rendered_fps": 45.28978749787644,
+ "rendered_fps_low": 31.88238530094508,
+ "seconds": 39.7440593,
+ "skipped": 0.0,
+ "streamed_fps": 90.55441400269851,
+ "updated": 1796072884,
+ "windows": 4,
+ "_source": "harness/results/20261130T210637Z_e2e_nsize_owner_038 (game_run event; host NVIDIA GeForce RTX 5090)"
+}

@@ -1,0 +1,101 @@
+{
+ "display_hz": 90.0000009,
+ "exe": "xr_probe.exe",
+ "headset": "Windows PC",
+ "headset_repeated_p90": 0.3572679509632224,
+ "headset_repeated_typ": 0.35020661157024796,
+ "host_repeats_typ": 0.028037383177570093,
+ "level": "half",
+ "net": {
+  "bitrate_mbps": 1.2,
+  "decode_ms": 2.32,
+  "displayed_fps": 64.88,
+  "encode_ms": 6.07,
+  "latency_ms": 38.77,
+  "latency_outliers": 0,
+  "latency_p95_ms": 39.16,
+  "latency_samples": 2310,
+  "network_ms": 0.15,
+  "packets_lost": 0,
+  "throughput_mbps": 133.9,
+  "windows": 4
+ },
+ "pipeline": {
+  "compose_ms": 6.33,
+  "declared_fov": [
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593,
+   1.5574077367782593
+  ],
+  "encoded": [
+   2304,
+   1248
+  ],
+  "fov_scale": [
+   1.0,
+   1.0,
+   1.0,
+   1.0
+  ],
+  "foveated": true,
+  "foveation": {
+   "center_shift": [
+    0.4,
+    0.1
+   ],
+   "center_size": [
+    0.45,
+    0.4
+   ],
+   "edge_ratio": [
+    4.0,
+    5.0
+   ]
+  },
+  "frame_gen": {
+   "flow_ms": 3.03,
+   "flow_size": [
+    1920,
+    1184
+   ],
+   "on": true,
+   "rate": "half",
+   "synth_ms": 0.67
+  },
+  "game_render": [
+   1920,
+   2368
+  ],
+  "nvenc": {
+   "conditions_met": 1,
+   "encode_p50_ms": 5.97,
+   "encode_p95_ms": 32.32,
+   "engines": 1,
+   "expected_strips": 1,
+   "ffr_ms": 0.0,
+   "preset": 3,
+   "slices_seen": 1.0,
+   "split_mode": 3,
+   "windows": 18
+  },
+  "render_quality": 0.0,
+  "stream_eye": [
+   1920,
+   2368
+  ]
+ },
+ "recorded": true,
+ "rendered_fps": 45.130962112110765,
+ "rendered_fps_low": 26.28450974986911,
+ "seconds": 39.8617693,
+ "skipped": 0.0003977724741447892,
+ "streamed_fps": 64.64840987376844,
+ "updated": 1796115484,
+ "windows": 4,
+ "_source": "harness/results/20261201T085629Z_e2e_nsize_owner_050 (game_run event; host NVIDIA GeForce RTX 3080 Ti Laptop GPU)"
+}

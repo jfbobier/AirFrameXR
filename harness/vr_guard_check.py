@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""The VR guard's stage 1 (tools/gui/VrGuard.cs VrGuardRules.Diagnose, docs/PLAN_VR_GUARD.md): run records -> findings in pipeline order, the first
+stage past its threshold the cause, later ones its consequences (marked *), with the setting each streamer action would write.
+
+Two real records from the lab (harness/fixtures/vr_guard/, the host's game_run events): the RTX 3080 Ti with the neural network at the owner's stream size
+(64.6 of 90 fps streamed: frame generation the cause, the encoder's 32 ms p95 its consequence) and the RTX 5090 at the same size (nothing to report); then
+variants of the clean record that each push one stage past its threshold. The runs' length is raised past the guard's minimum (lab runs last 40 s).
+Builds uitest.exe on the builder (harness/uibuild.py) and runs its --vr-guard-selftest.
+
+    python3 harness/vr_guard_check.py
+"""
+import copy, json, sys, tempfile, time
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+import lib, uibuild
+
+FIX = lib.ROOT / "harness" / "fixtures" / "vr_guard"
+
+
+def load(name, seconds=600):
+    d = json.load(open(FIX / name))
+    d["seconds"] = seconds
+    return d
+
+
+def variant(base, **changes):
+    d = copy.deepcopy(base)
+    for path, v in changes.items():
+        node = d
+        keys = path.split("__")
+        for k in keys[:-1]:
+            node = node.setdefault(k, {})
+        node[keys[-1]] = v
+    return d
+
+
+def cases():
+    neural, clean = load("run_3080ti_neural.json"), load("run_5090_clean.json")
+    c = []
+    def add(name, run, want_ids, want_keys="", **ctx):
+        c.append({"name": name, "run": run, "ctx": ctx, "want_ids": want_ids, "want_keys": want_keys})
+    # the real records
+    add("real_3080ti_neural", neural, "framegen,encoder*", "video.frame_gen_synthesis=edge,video.stream_density=performance")
+    add("real_3080ti_edge_setting", neural, "framegen,encoder*", "video.stream_density=performance,video.stream_density=performance", synthesis="edge")
+    add("real_5090_clean", clean, "")
+    add("short_run", variant(clean, seconds=40, streamed_fps=50.0), "")
+    add("smooth_motion_only", clean, "smooth_motion", smooth="true")
+    # one stage at a time on the clean record (90 Hz: a 11.1 ms period)
+    add("game_fg_off", variant(clean, level="off", rendered_fps=60.0, streamed_fps=60.0), "game", "video.frame_gen=True")
+    add("game_fg_half_to_third", variant(clean, rendered_fps=33.0, streamed_fps=66.0), "game", "video.frame_gen_rate=third")
+    add("encoder_balanced", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "video.stream_density=performance")
+    add("encoder_sharp", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "video.stream_density=balanced", density="sharp")
+    add("encoder_quest", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "", kind="quest")
+    add("network", variant(clean, net__network_ms=25.0, net__packets_lost=120), "network")
+    add("network_unusable_samples", variant(clean, net__network_ms=25.0, net__latency_outliers=900, net__latency_samples=3000), "")
+    add("headset_decoder", variant(clean, net__decode_ms=10.0), "headset", "video.stream_density=performance")
+    add("headset_repeats_full_stream", variant(clean, headset_repeated_typ=0.2), "headset", "video.stream_density=performance")
+    add("tracking", variant(clean, skipped=0.2), "tracking")
+    add("encoder_then_network", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, net__network_ms=25.0), "encoder,network*", "video.stream_density=performance")
+    return c
+
+
+def main():
+    cs = cases()
+    rid = f"vg_{time.strftime('%H%M%S')}"
+    errs = uibuild.build(rid)
+    if errs:
+        print("uitest.exe does not build:\n" + "\n".join(errs[:10]))
+        return 2
+    loc = Path(tempfile.mkdtemp(prefix="vg_"))
+    (loc / "cases.json").write_text(json.dumps({"cases": [{k: v for k, v in c.items() if not k.startswith("want")} for c in cs]}))
+    lib.b_put(loc / "cases.json", f"runs/{rid}/cases.json")
+    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --vr-guard-selftest runs\\{rid}\\cases.json --out runs\\{rid}")
+    lib.b_get(f"runs/{rid}/vr_guard.txt", loc / "vr_guard.txt")
+    got = {}
+    if (loc / "vr_guard.txt").exists():
+        for line in (loc / "vr_guard.txt").read_text(errors="replace").splitlines():
+            f = line.split("|")
+            got[f[0]] = dict(x.split("=", 1) for x in f[1:])
+    fails = []
+    for c in cs:
+        g = got.get(c["name"])
+        if g is None:
+            fails.append(f"{c['name']}: no line from uitest"); continue
+        ok = g.get("ids") == c["want_ids"] and g.get("keys") == c["want_keys"]
+        print(f"  {'ok  ' if ok else 'FAIL'} {c['name']:28} ids [{g.get('ids')}] keys [{g.get('keys')}]")
+        if g.get("summary"):
+            print(f"       {g['summary'][:200]}")
+        if not ok:
+            fails.append(f"{c['name']}: ids [{g.get('ids')}] keys [{g.get('keys')}], expected [{c['want_ids']}] [{c['want_keys']}]")
+    print(f"RESULT: {'PASS' if not fails else 'FAIL'} ({len(cs)} cases)" + "".join("\n  " + f for f in fails))
+    return 0 if not fails else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,6 +1,7 @@
 # Plan: the VR guard, from one check to a diagnosis after every session
 
-Status: **plan, nothing built** (2026-12-01). Owner decisions marked **[owner]**; everything else is a proposal.
+Status: **step 2 built 2026-12-01** (the detector on today's data, `tools/gui/VrGuard.cs`, the footer; checked by `harness/vr_guard_check.py`, not yet in a real
+session); the rest is plan. Owner decisions marked **[owner]**; everything else is a proposal.
 Rules that apply (CLAUDE.md): the engine (`ovrshim/`, `nvenc/`, `tools/host/`) is touched only after asking; no logging change unless it is really needed
 (logging costs performance) and measured; no setting or mode without a measurement; a manual toggle over an auto mode; the UI stays minimal.
 
@@ -100,6 +101,11 @@ in the headset itself (we own the clients; the host's message channel to our app
 
 1. M1 (the 5090).
 2. The detector on the data recorded today, in the GUI (host records, GUI decides, as the launcher's "Recommended" tick from `games.json`): categories 1, 2
-   (with FG), 5-8 and their advice, calibrated by M2.
+   (with FG), 5-8 and their advice, calibrated by M2. **Built 2026-12-01:** `tools/gui/VrGuard.cs` (`VrGuardRules.Diagnose` on the host's `game_run` record:
+   the game below its target, frame generation, the encoder, the network, the headset's decoder or repeats, the tracking, Smooth Motion; the first stage past
+   its threshold the cause, later ones its consequences; provisional thresholds as named constants; each finding with a streamer action and the setting it
+   would write); the streamer window shows the cause and its action in the footer (red) and logs every finding; `harness/vr_guard_check.py` (16 cases: two
+   real lab records, the RTX 3080 Ti with neural and the RTX 5090 clean, and one-stage variants) passes on the 3080 Ti. Not yet: a real session, M2's
+   calibration, the apply buttons (step 4).
 3. The gaps (engine, ask): what categories 2-4, 6 and 9 still need.
 4. The UI (section 7).

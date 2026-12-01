@@ -875,6 +875,7 @@ namespace AirFrameXR
                         tLatency.Set(latBad ? "n/a" : F(D(net, "latency_ms"), "0") + " ms", latBad ? "not measured" : $"p95 {F(D(net, "latency_p95_ms"), "0")}, streamer {F(D(net, "encode_ms") + D(net, "network_ms") + D(net, "decode_ms"), "0")}", null, latBad ? Latency.Why : Latency.Meaning + "  This run: " + Latency.Split(D(net, "latency_ms"), D(net, "encode_ms"), D(net, "network_ms"), D(net, "decode_ms")));
                         tLoss.Set(F(D(net, "packets_lost"), "0"), "packets lost", D(net, "packets_lost") > 0 ? Color.Firebrick : (Color?)null);
                         SubLine();
+                        VrGuardRun(d);
                         stats.Text = $"Host repeats {F(D(d, "host_repeats_typ") * 100, "0.0")} %, skipped {F(D(d, "skipped") * 100, "0.0")} %." + (rec == null ? "" : $"  Next time: {(ri >= 0 ? names[ri] : rec.Value.level)}.");
                     }
                     break;
@@ -1002,6 +1003,7 @@ namespace AirFrameXR
             var list = d != null && d.TryGetValue("vr_guard", out var v) ? v as System.Collections.IEnumerable : null;
             var found = new List<string>();
             if (list != null) foreach (var o in list) found.Add(Convert.ToString(o));
+            lastSmoothMotion = found.Contains("smooth_motion");   // the run's record (game_run, next) is judged with it (VrGuardRun)
             if (!found.Contains("smooth_motion"))
             {
                 if (vrGuardShown) { vrGuardShown = false; footer.Text = ""; footer.ForeColor = Color.DimGray; footer.Font = new Font(footer.Font, FontStyle.Regular); }   // a clean game clears the last one's warning
@@ -1013,7 +1015,29 @@ namespace AirFrameXR
             vrGuardShown = true;
             Log.Write("WARN", "VR guard: NVIDIA Smooth Motion was active in " + exe);
         }
-        bool vrGuardShown;
+        bool vrGuardShown, lastSmoothMotion;
+
+        // VR guard, stage 1 (docs/PLAN_VR_GUARD.md, tools/gui/VrGuard.cs): the run's record judged stage by stage; the cause and its action in the footer, every
+        // finding in the log. A clean run clears the footer. The clickable window with the apply buttons is the plan's step 4.
+        void VrGuardRun(Dictionary<string, object> d)
+        {
+            var ctx = new VrGuardRules.Context { Synthesis = settings.FrameGenSynthesis, StreamDensity = PipelineModel.StreamDensity.Mode(settings), Kind = settings.Kind, SmoothMotion = lastSmoothMotion };
+            List<VrGuardRules.Finding> found;
+            try { found = VrGuardRules.Diagnose(d, ctx); }
+            catch (Exception e) { Log.Write("WARN", "VR guard: " + e.Message); return; }
+            foreach (var f in found)
+                Log.Write("WARN", $"VR guard ({f.Id}{(f.Consequence ? ", a consequence" : "")}): {f.Text}" + (f.Streamer != null ? " Streamer: " + f.Streamer : "") + (f.Game != null ? " Game: " + f.Game : ""));
+            var line = VrGuardRules.Summary(found);
+            if (line == null)
+            {
+                if (vrGuardShown) { vrGuardShown = false; footer.Text = ""; footer.ForeColor = Color.DimGray; footer.Font = new Font(footer.Font, FontStyle.Regular); }
+                return;
+            }
+            footer.Text = line;
+            footer.ForeColor = Color.Firebrick;
+            footer.Font = new Font(footer.Font, FontStyle.Bold);
+            vrGuardShown = true;
+        }
 
         public void DemoDebugOn() { debug.Checked = true; settings.Debug = false; settings.Save(); exportStatus.Text = "Saved to C:\\Users\\someone\\Documents\\AirFrameXR-logs-20261020-1200.zip"; exportStatus.ForeColor = Color.SeaGreen; exportStatus.Visible = exportLink.Visible = true; }
 
