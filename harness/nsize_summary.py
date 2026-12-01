@@ -19,9 +19,10 @@ for d in sorted(glob.glob(os.path.join(root, '*_e2e_nsize*'))):
     except Exception:
         pass
     app, strm = fg.get('app_fps_p50') or 0, fg.get('stream_fps_p50') or 0
-    rows.append((os.path.basename(d).split('_e2e_nsize')[1].lstrip('_'), os.path.basename(d)[:16], nr.get('size'), nr.get('gpu_ms_avg'), nr.get('runs'), nr.get('failures'),
+    rig = str(a.get('rig') or '').replace('NVIDIA GeForce ', '').replace(' Laptop GPU', ' L')
+    rows.append((os.path.basename(d).split('_e2e_nsize')[1].lstrip('_'), rig[:12], nr.get('size'), nr.get('gpu_ms_avg'), nr.get('runs'), nr.get('failures'),
                  app, strm, fg.get('stream_fps_min'), round(strm / (2 * app), 3) if app else None, round(enc.get('p50', 0), 2), round(enc.get('p95', 0), 2),
                  round(st.median(busy), 0) if busy else None, r.get('status')))
-print(f"{'case':10} {'run':16} {'net/eye':>10} {'nn ms':>6} {'runs':>5} {'fail':>4} {'app':>5} {'strm':>5} {'min':>5} {'ratio':>5} {'enc50':>6} {'enc95':>6} {'gpu%':>4} status")
+print(f"{'case':16} {'gpu':12} {'net/eye':>10} {'nn ms':>6} {'runs':>5} {'fail':>4} {'app':>5} {'strm':>5} {'min':>5} {'ratio':>5} {'enc50':>6} {'enc95':>6} {'gpu%':>4} status")
 for c in rows:
-    print(f"{c[0]:10} {c[1]:16} {str(c[2]):>10} {c[3] or 0:6.2f} {c[4] or 0:5} {c[5] or 0:4} {c[6]:5.1f} {c[7]:5.1f} {c[8] or 0:5.1f} {c[9] or 0:5.3f} {c[10]:6.2f} {c[11]:6.2f} {c[12] or 0:4.0f} {c[13]}")
+    print(f"{c[0]:16} {c[1]:12} {str(c[2]):>10} {c[3] or 0:6.2f} {c[4] or 0:5} {c[5] or 0:4} {c[6]:5.1f} {c[7]:5.1f} {c[8] or 0:5.1f} {c[9] or 0:5.3f} {c[10]:6.2f} {c[11]:6.2f} {c[12] or 0:4.0f} {c[13]}")

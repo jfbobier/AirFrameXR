@@ -191,7 +191,8 @@ Game load at 100 Hz (16 passes: 72 % busy at kt's size, like his 72 to 85 %; 32 
   matters to it (+0.05 ms at the same network pixels). kt's field medians (4.2 to 5.6 ms at 2.92 Mpx) match the lab's 4.9.
 - The network delays the encoder's tail on the same GPU, not its median: at the same stream, encode p95 13.5 -> 8.6 ms as the network shrinks, p50 flat
   (the open question of section 5).
-- Quality follows network pixels per degree, with no plateau up to kt's density; neural equals edge near 460 px per tangent.
+- At kt's stream, quality follows network pixels per degree, with no plateau up to kt's density; neural ties edge at scale 0.25 there. (Corrected 2026-12-01,
+  8.6: across streams the floor follows the network's fraction of the stream, not an absolute density.)
 - At kt's size, (B) gives the owner's quality (+0.99 against +1.09 dB, within the error) for 42 % less network time, 10 % less GPU busy and 2.3 ms less encode
   p95; on a saturated GPU the game keeps its 50 fps (47.9 at 0.5). It is 0.56 dB below kt's quality today: more than section 4's 0.3 dB, but the owner's
   criterion is the reference quality, not the surplus a Sharp user buys with GPU time.
@@ -205,6 +206,53 @@ Game load at 100 Hz (16 passes: 72 % busy at kt's size, like his 72 to 85 %; 32 
 2. Lab: `e2e_fg_neural`, the sweep at the rule's scales, the judge; then a headset test.
 3. **[owner idea, 2026-11-30]** A rule for other GPUs, with the RTX 3080 Ti as the reference "bad for VR" GPU (it still copes with a Quest's smaller stream):
    the same sweep on the 3080 Ti (`e2e_nsize*`, root `VisionALVR_trim154`) gives its ms per Mpx against the 5090's, for a broader scaling law. To design from
-   that measurement; below about 460 px per tangent the network is no better than edge, so a GPU that cannot afford the reference density gets edge (the
-   wizard's scene test), not a smaller network.
+   that measurement. Done 2026-12-01: 8.6.
+
+### 8.6 The RTX 3080 Ti and 2K streams (2026-12-01)
+
+**[owner, 2026-12-01]** The design: (1) the wizard chooses neural or edge (its scene test); (2) the network factor is computed to keep a fixed quality advantage
+over edge (rule B: the owner's trade-off, which a recent GPU absorbs); no smaller networks, since the advantage falls fast below the reference: either it holds,
+or it is edge, no regret; (3) after a session the VR guard measures the cost and warns with a recommendation (wizard at setup, guard for users who change
+their settings later). On a Meta Quest the FOV / PPD settings (Vision Pro only) are off: the factor is a fraction of the resolution. Vision Pro users may also
+aim at about 2K on an older GPU.
+
+3080 Ti Laptop (root `VisionALVR_trim154`, on AC power), Quest 3 stream 2064 x 2208 at 90 Hz, game 45 (x2), `e2e_nsizeQ_*` (Littlest Tokyo x 2 passes: the game
+holds 45 at 84 % busy; 1 pass = a light game):
+
+| Synthesis, scale | Network per eye (Mpx) | ms per run | Stream fps (of 90) | Ratio | Encode p95 | Power-capped |
+|---|---|---|---|---|---|---|
+| edge | none (motion search 3.46 ms) | | **90.0** | 1.00 | 12.4 | 2 % |
+| neural 0.5 | 1024 x 1104 (1.13) | 12.63 | 59.5 | 0.66 | 34.9 | 73 % (98 W) |
+| neural 0.4 | 819 x 883 (0.72) | 9.45 | 70.7 | 0.79 | 27.9 | 72 % |
+| neural 0.3 | 614 x 662 (0.41) | 6.39 | 74.4 | 0.83 | 25.1 | 63 % |
+| neural 0.25 | 512 x 552 (0.28) | 4.84 | 74.8 | 0.83 | 22.7 | 33 % |
+| neural 0.2 | 410 x 442 (0.18) | 3.50 | 80.9 | 0.90 | 20.3 | 22 % |
+| neural 0.5, light game | 1024 x 1104 | 10.88 | 62.6 | 0.70 | 29.3 | |
+| neural 0.3, light game | 614 x 662 | 6.54 | 74.0 | 0.82 | 24.9 | |
+
+At the owner's stream (light load, the 5090's e2e_nsize scenarios): 14.06 ms at 960 x 1184 (stream 64 of 90) and 9.33 ms at 724 x 893 (73.8), against 1.77 and
+1.13 ms on the 5090. The laptop is not a scaled-down 5090: about 8 times slower at the same size with a fixed part (about 3 ms a run), its network time grows
+with the game's load (12.6 -> 22.2 ms from 2 to 8 passes: one power budget shared by the game and the network), and the encoder's tail stretches past the
+period. Edge, with a motion search as long as the network at 0.2, holds 90: the neural cost there is not only GPU time.
+
+Quality at 2K (judge, 60 cases, gaps 22.2 / 33.3 ms; boxes `harness/fixtures/views_box_quest3.json` = the Quest 3's declared 54 / 40 / 44 / 55 degrees and
+`views_box_avp_fov1.json` = the Vision Pro box at FoV 1), neural minus edge on the boundary band:
+
+| Stream and box | 0.5 | about 0.3 | 0.2 to 0.25 |
+|---|---|---|---|
+| Quest 3 2064 x 2208 (network 466 x 461 px per tangent at 0.5) | **+1.76 +- 0.31** | +0.74 (0.3) | -0.30 (0.2, a tie) |
+| Vision Pro 2048 x 1792 over the FoV 1 box (364 x 399 px per tangent at 0.5) | **+1.84 +- 0.33** | +1.07 (0.35) | +0.31 (0.25, a tie) |
+| kt 3648 x 3200 (8.3) | +1.55 | +0.70 (0.311) | +0.09 (0.25, a tie) |
+| owner 1920 x 2368 (8.3) | +1.09 | | |
+
+Reading:
+- At 2K, the network at 0.5 gives a larger advantage over edge than the owner's (+1.8 against +1.1) for a network no bigger than his (the Quest's is 1.14 Mpx,
+  the owner's size; the Vision Pro 2K's 0.92): rule B's cap at 0.5 is right for small streams.
+- The advantage falls fast below about 0.3 of the stream on all three streams and ties edge at 0.2 to 0.25: the floor follows the network's fraction of the
+  stream, not an absolute density (the Quest at 0.5 is 466 px per tangent and wins by 1.76 dB). Rule B's density matched the owner's advantage on kt's 4K by
+  measurement, not by a law.
+- On the 3080 Ti no network size that keeps an advantage holds the stream, even with a light game at a Quest's 2K: edge. The user's "it works on a Quest" was
+  not reproduced with neural in the lab (lighter games, 72 Hz or edge are possible explanations).
+- A cost law is measured on two GPUs only, the RTX 5090 (proportional, 1.66 ms per Mpx per eye, stable under load) and the 3080 Ti Laptop (above); other GPUs
+  are not measured. The wizard's scene test measures the user's own GPU; the VR guard checks the result after every session.
 
