@@ -65,6 +65,7 @@ def cases():
     add("latency_spikes", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=90.0), "latency")
     add("latency_high", variant(clean, net__latency_ms=95.0, net__latency_p95_ms=98.0), "latency")
     add("latency_74ms_quiet", variant(clean, net__latency_ms=74.0, net__latency_p95_ms=80.0), "")
+    add("network_15ms_steady_quiet", variant(clean, net__network_ms=15.0), "")   # a high bitrate on a healthy link: no alert below 20 ms without spikes
     add("encode_part_wait", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0), "latency")
     add("encode_part_slow_encoder", variant(clean, net__encode_ms=12.0, pipeline__nvenc__encode_p50_ms=9.0), "latency", "video.stream_density=performance")
     # the owner's field sessions (Vision Pro, 100 Hz, 2026-11-20..22, private/logs config/games records): the healthy ones must stay silent

@@ -61,7 +61,7 @@ median on a 10 ms grid) and its parts are in every run's record. Benchmarks:
 |---|---|---|---|---|
 | total, median | 57-67 ms | Silas 85, GoW at 55 fps 93, Dead Space 107; ALVR on a Vision Pro "108 ms is huge" (a forum) | 40-50 ms "smooth", about 70 common, 75-100 "driving me crazy", under 100 "OK" | **above 75 ms** (owner's alert, 2026-12-01; in ms, not periods: what is felt does not scale with the display rate) |
 | p95 minus median | 0-10 ms | SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester's Wi-Fi saturation about +90 | | spikes above 15 ms: the network part (bursts, most often the Wi-Fi) |
-| network part | 5.9-8.2 ms | Hellraiser (1.4.1) 10.1 | 1-4 ms on a good link, 7 called "high"; the Wi-Fi Alliance's target for the link alone: p75 < 5, p95 < 10, p99.9 < 50 ms | above 10 ms |
+| network part | 5.9-8.2 ms | Hellraiser (1.4.1) 10.1 | 1-4 ms on a good link, 7 called "high"; the Wi-Fi Alliance's target for the link alone: p75 < 5, p95 < 10, p99.9 < 50 ms | **above 20 ms** (owner 2026-12-01; the part grows with the bitrate, 10 would fire above about 320 Mbps on a healthy link; not measured between 10 and 20) |
 | decode part | 3.9-7.0 ms | the Enshrouded tester 11+ ms | 12-15 ms usual on a Quest (HEVC / AV1) | above 10 ms on a Vision Pro, 15 on a Quest (no field data from our Quest client) |
 | ALVR's "encode" part | 2.8-7.4 ms | Dead Space 13.4 with NVENC's own p95 at 2.95 | 3-7 ms | **above 10 ms** (owner); it is the encoder plus the frame's wait for its display slot: a slow encoder gets the lighter stream, a wait gets a note (no setting changes it) |
 

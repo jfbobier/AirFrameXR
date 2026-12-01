@@ -39,8 +39,10 @@ namespace AirFrameXR
         public const double LatencyMs = 75;
         /// the encode part (ALVR's: the encoder plus the frame's wait for its display slot): owner 2.8-7.4 ms; "below 10 ms" (owner)
         public const double EncodeMs = 10;
-        /// the network part: owner 5.9-8.2 ms at 200-280 Mbps; 1-4 ms on a good link (the web)
-        public const double NetworkMs = 10;
+        /// the network part (ALVR's: a whole frame's time across the link, so it grows with the bitrate): owner 5.9-8.2 ms at 200-280 Mbps; 1-4 ms on a good link at
+        /// lower bitrates (the web). 20 ms (owner, 2026-12-01, not measured in between: only Hellraiser 10.1 with other problems): two display periods at 100 Hz,
+        /// a frame cannot leave fast enough; 10 would fire above about 320 Mbps on a healthy link. Wi-Fi saturation shows as spikes (`LatencySpikeMs`) first.
+        public const double NetworkMs = 20;
         /// spikes: p95 more than this above the median (owner 0-10 ms; SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester about +90)
         public const double LatencySpikeMs = 15;
         /// the headset's decode: Vision Pro, owner 3.9-7.0 ms, the Enshrouded tester at its limit 11+; a Quest decodes slower as a matter of course (12-15 ms with
