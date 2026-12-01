@@ -1,8 +1,9 @@
 // VR guard, stage 1 (docs/PLAN_VR_GUARD.md): after every game, the run's record (the host's game_run event, the same record as config\games.json) is
 // checked stage by stage along the frame pipeline: the game, frame generation, the encoder, the network, the headset, the tracking. The first stage past its
 // threshold is the cause; a later stage past its own is reported as its consequence. Each finding says what happened with the session's own numbers and
-// what to change: a streamer action (a setting it would write, applied by the window's button; null = advice only) and, only where the diagnosis makes it
-// specific, a game advice. Pure: no window, no file; the streamer window shows the result, uitest --vr-guard-selftest checks it.
+// what to change: a streamer action (a setting it would write, applied by the window's button; null = advice only) and what is outside the streamer (the
+// user's Wi-Fi, the headset, the NVIDIA App; the game only where the diagnosis makes it specific). Two levels: a warning (the footer) and an alert (the footer
+// and a notification). Pure: no window, no file; the streamer window shows the result, uitest --vr-guard-selftest checks it.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -29,10 +30,12 @@ namespace AirFrameXR
         public const double HeadsetRepeatedTyp = 0.10;
         /// boundaries skipped for want of a tracking sample (owner's sessions 0.5-0.9 %, kt 21-47 %)
         public const double TrackingSkipped = 0.05;
-        /// severe (also a Windows notification when the streamer window is not in view): a streamer-side cause with the stream below this share of the display
-        /// rate, tracking drop-outs above `SevereTrackingSkipped`, Smooth Motion; a game below its own target is never severe (the game's choice)
-        public const double SevereStreamShare = 0.80;
-        public const double SevereTrackingSkipped = 0.10;
+        // Two levels (owner 2026-12-01: not the alert all the time): a warning (the footer, dark orange) and an alert (the footer, red, and a Windows notification
+        // when the streamer window is not in view). Alerts: a streamer-side cause with the stream below `AlertStreamShare` of the display rate, tracking drop-outs
+        // above `AlertTrackingSkipped`, Smooth Motion, the network part above `NetworkAlertMs` or spikes above `SpikeAlertMs`. Everything else is a warning (a
+        // game below its own target is the game's choice; a high total latency is felt but not broken).
+        public const double AlertStreamShare = 0.80;
+        public const double AlertTrackingSkipped = 0.10;
         // Latency (ALVR's total, from the head pose the headset sent to the picture it shows, a median on a 10 ms grid, and its parts), in ms: what a user feels
         // does not scale with the display rate. Benchmarks in docs/PLAN_VR_GUARD.md section 3 (the owner's 24 field sessions, the web).
         /// the total: owner 57-67 ms healthy; 75-100 ms is where users start to complain (owner's alert, 2026-12-01)
@@ -40,11 +43,12 @@ namespace AirFrameXR
         /// the encode part (ALVR's: the encoder plus the frame's wait for its display slot): owner 2.8-7.4 ms; "below 10 ms" (owner)
         public const double EncodeMs = 10;
         /// the network part (ALVR's: a whole frame's time across the link, so it grows with the bitrate): owner 5.9-8.2 ms at 200-280 Mbps; 1-4 ms on a good link at
-        /// lower bitrates (the web). 20 ms (owner, 2026-12-01, not measured in between: only Hellraiser 10.1 with other problems): two display periods at 100 Hz,
-        /// a frame cannot leave fast enough; 10 would fire above about 320 Mbps on a healthy link. Wi-Fi saturation shows as spikes (`LatencySpikeMs`) first.
-        public const double NetworkMs = 20;
-        /// spikes: p95 more than this above the median (owner 0-10 ms; SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester about +90)
-        public const double LatencySpikeMs = 15;
+        /// lower bitrates (the web). A warning above 20 ms, an alert above 30 (owner, 2026-12-01: the network is where the streamer has the least control, some users
+        /// simply have a bad Wi-Fi; not measured between 10 and 20 ms, only Hellraiser 10.1 with other problems). Wi-Fi saturation shows as spikes first.
+        public const double NetworkWarnMs = 20, NetworkAlertMs = 30;
+        /// spikes: p95 more than this above the median, a warning / an alert (owner 0-10 ms; SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester
+        /// about +90)
+        public const double SpikeWarnMs = 15, SpikeAlertMs = 30;
         /// the headset's decode: Vision Pro, owner 3.9-7.0 ms, the Enshrouded tester at its limit 11+; a Quest decodes slower as a matter of course (12-15 ms with
         /// HEVC / AV1 is usual for Virtual Desktop users; no field data from our Quest client yet)
         public const double DecodeMs = 10;
@@ -63,15 +67,16 @@ namespace AirFrameXR
             /// the setting the action writes (airframexr.json key and value); null = advice only
             public string SettingKey;
             public object SettingValue;
-            /// game advice, only where the diagnosis makes it specific (a column of the report); null otherwise
-            public string Game;
-            /// what to do that is neither a streamer setting nor a specific game setting (the NVIDIA App, the Wi-Fi, the headset, the game's own limit when the
-            /// guard cannot tell what in the game): one line of the report, no column; null otherwise
+            /// what to do outside the streamer, and where (the report's second column, with `OutsideTitle` as its heading): the user's Wi-Fi, the headset, the
+            /// NVIDIA App, the game (only where the diagnosis makes it specific); null otherwise
+            public string Outside, OutsideTitle;
+            /// a fact worth knowing that asks for no action (a wait for the display, the game's share of the latency, the game's own limit when the guard cannot
+            /// tell what in the game): one line of the report; null otherwise
             public string Note;
             /// a later stage's symptom explained by an earlier finding of the same run
             public bool Consequence;
-            /// worth a notification (`SevereStreamShare`, `SevereTrackingSkipped`, Smooth Motion)
-            public bool Severe;
+            /// an alert (red, and a notification) rather than a warning (see the levels above)
+            public bool Alert;
         }
 
         /// What the guard needs from the settings besides the record: the synthesis, the stream sharpness and the headset kind (the advice depends on them).
@@ -101,7 +106,7 @@ namespace AirFrameXR
             string exe = Str(run, "exe");
             if (ctx.SmoothMotion)
                 found.Add(new Finding { Id = "smooth_motion", Text = $"NVIDIA frame generation (Smooth Motion) was active in {exe}: it breaks VR mods (stutter, one eye lagging).",
-                    Streamer = null, Note = $"Turn it off: NVIDIA App > Graphics > {exe} > Smooth Motion.", Severe = true });
+                    Streamer = null, OutsideTitle = "The NVIDIA App", Outside = $"Turn it off: Graphics > {exe} > Smooth Motion.", Alert = true });
             double secs = Num(run, "seconds"), hz = Num(run, "display_hz");
             if (double.IsNaN(secs) || secs < MinSeconds || double.IsNaN(hz) || hz <= 0) return found;
             double period = 1000.0 / hz;
@@ -111,9 +116,9 @@ namespace AirFrameXR
             double game = Num(run, "rendered_fps"), stream = Num(run, "streamed_fps"), target = hz / div;
             var pipeline = Obj(run, "pipeline"); var nvenc = Obj(pipeline, "nvenc");
             bool cause = false;   // Smooth Motion is reported but does not explain a stage below: the first stage past its threshold is the cause
-            bool streamSevere = !double.IsNaN(stream) && stream < SevereStreamShare * hz;
-            // only the streamer-side stages take their severity from the stream rate (a slow game is its own choice; latency is never severe)
-            void Add(Finding f) { f.Consequence = cause; if (f.Id == "framegen" || f.Id == "encoder" || f.Id == "network" || f.Id == "headset") f.Severe = streamSevere; found.Add(f); cause = true; }
+            bool streamAlert = !double.IsNaN(stream) && stream < AlertStreamShare * hz;
+            // only the streamer-side throughput stages take their level from the stream rate (a slow game is its own choice)
+            void Add(Finding f) { f.Consequence = cause; if (f.Id == "framegen" || f.Id == "encoder" || f.Id == "headset") f.Alert = streamAlert; found.Add(f); cause = true; }
 
             // 1. the game (GPU or CPU; which of the two needs the GPU's load, a gap of the plan's section 5)
             if (!double.IsNaN(game) && game < GameBelowTarget * target)
@@ -161,8 +166,10 @@ namespace AirFrameXR
             bool Ok(double v) => !double.IsNaN(v) && !Latency.Absurd(v, outl, samples);
             bool latOk = Ok(lat) && Ok(latP95);
             double decLimit = ctx.Kind == HeadsetKind.VisionPro ? DecodeMs : DecodeMsQuest;
-            bool totalOver = latOk && lat > LatencyMs, encOver = Ok(enc) && enc > EncodeMs, netOver = Ok(netMs) && netMs > NetworkMs,
-                 spikes = latOk && latP95 - lat > LatencySpikeMs, decOver = Ok(dec) && dec > decLimit;
+            double spike = latOk ? latP95 - lat : double.NaN;
+            bool totalOver = latOk && lat > LatencyMs, encOver = Ok(enc) && enc > EncodeMs, netOver = Ok(netMs) && netMs > NetworkWarnMs,
+                 spikes = latOk && spike > SpikeWarnMs, decOver = Ok(dec) && dec > decLimit;
+            bool netAlert = (Ok(netMs) && netMs > NetworkAlertMs) || (latOk && spike > SpikeAlertMs);
             if (totalOver || encOver || netOver || spikes || decOver)
             {
                 double wait = Ok(enc) && !double.IsNaN(encP50) ? Math.Max(0, enc - encP50) : double.NaN;
@@ -176,11 +183,20 @@ namespace AirFrameXR
                     : $"Latency: the {string.Join(" and ", over)} part{(over.Count > 1 ? "s were" : " was")} above {(over.Count > 1 ? "their limits" : "its limit")}" +
                       (latOk ? $" (total {F(lat, "0")} ms, p95 {F(latP95, "0")})." : ".");
                 f.Details.Add(Part("encode", enc, encOver, EncodeMs, encOver && wait > encP50 ? $"the encoder itself {F(encP50)}, the rest waiting for the display" : null));
-                f.Details.Add(Part("network", netMs, netOver, NetworkMs, spikes ? $"with spikes: p95 {F(latP95 - lat, "0")} ms above the median, bursts, most often the Wi-Fi" : null));
+                f.Details.Add(!Ok(netMs) ? "network: not measured" : $"network: {F(netMs)} ms" +
+                    (netMs > NetworkAlertMs ? $", above the {F(NetworkAlertMs, "0")} ms alert" : netOver ? $", above the {F(NetworkWarnMs, "0")} ms warning" : "") +
+                    (spikes ? $" (spikes: p95 {F(spike, "0")} ms above the median{(spike > SpikeAlertMs ? $", above the {F(SpikeAlertMs, "0")} ms alert" : "")}; bursts, most often the Wi-Fi)" : ""));
                 f.Details.Add(Part("headset decode", dec, decOver, decLimit));
                 if (latOk) f.Details.Add($"the game and its queues: {F(rest, "0")} ms");
                 var notes = new List<string>();
-                if (netOver || spikes) f.Streamer = "Lower the bitrate in Settings; a 5 or 6 GHz Wi-Fi channel and a router closer to the play space help too.";
+                if (netOver || spikes)
+                {
+                    // what the streamer can do (less to send) apart from what is the user's own network
+                    f.Streamer = LighterStream(ctx, f) + " A lower bitrate (Settings) or a lower refresh rate (set in the headset app) also sends less.";
+                    f.OutsideTitle = "Your Wi-Fi";
+                    f.Outside = "A 5 or 6 GHz channel, 80 MHz wide or more; the router in or near the play space; nothing else downloading on it; the PC on a cable to the router.";
+                    f.Alert = netAlert;
+                }
                 else if (decOver) f.Streamer = "Lower the bitrate in Settings, or " + Lower(LighterStream(ctx, f));
                 else if (encOver && !(wait > encP50)) f.Streamer = LighterStream(ctx, f);
                 if (encOver && wait > encP50) notes.Add("The encode part's extra time is the frame waiting for its display slot (the streamer's pacing), not the encoder: no setting changes it.");
@@ -193,8 +209,9 @@ namespace AirFrameXR
             if (!double.IsNaN(skipped) && skipped > TrackingSkipped)
             {
                 var f = new Finding { Id = "tracking", Text = $"The headset's tracking dropped out: {F(skipped * 100)} % of the frames had no fresh head pose. This is on the headset and network side, not the PC's." };
-                f.Note = "Check the Wi-Fi link (the headset close to the router, a 5 or 6 GHz channel) and the headset's tracking (a lit room, the cameras clean).";
-                f.Severe = skipped > SevereTrackingSkipped;
+                f.OutsideTitle = "Your Wi-Fi and headset";
+                f.Outside = "The headset close to the router on a 5 or 6 GHz channel; for its tracking a lit room and clean cameras.";
+                f.Alert = skipped > AlertTrackingSkipped;
                 found.Add(f);
             }
             return found;
@@ -215,7 +232,7 @@ namespace AirFrameXR
             return "Lower the stream's resolution in Settings.";
         }
 
-        public static bool AnySevere(List<Finding> found) => found != null && found.Any(f => f.Severe);
+        public static bool AnyAlert(List<Finding> found) => found != null && found.Any(f => f.Alert);
 
         public static string Lower(string t) => string.IsNullOrEmpty(t) ? t : char.ToLowerInvariant(t[0]) + t.Substring(1);
 
@@ -225,8 +242,8 @@ namespace AirFrameXR
             if (found == null || found.Count == 0) return null;
             var first = found.Find(x => !x.Consequence) ?? found[0];
             int more = found.Count - 1;
-            var action = first.Streamer ?? first.Note ?? first.Game;
-            return "VR guard: " + first.Text + (action != null ? " " + action : "") + (more > 0 ? $" (+{more} more)" : "");
+            var action = first.Streamer ?? first.Outside ?? first.Note;
+            return (AnyAlert(found) ? "VR guard alert: " : "VR guard warning: ") + first.Text + (action != null ? " " + action : "") + (more > 0 ? $" (+{more} more)" : "");
         }
     }
 
@@ -260,21 +277,23 @@ namespace AirFrameXR
                 }
                 first = false;
             }
-            // what to change: for each finding that is not a consequence (a consequence goes away with its cause)
-            var acts = found.Where(f => !f.Consequence && (f.Streamer != null || f.Game != null)).ToList();
+            // what to change: for each finding that is not a consequence (a consequence goes away with its cause): the streamer (with Apply) on the left, what is
+            // outside it on the right, each cell with its own heading (the user's Wi-Fi, the headset, the NVIDIA App, the game)
+            var acts = found.Where(f => !f.Consequence && (f.Streamer != null || f.Outside != null)).ToList();
             var notes = found.Where(f => !f.Consequence && f.Note != null).Select(f => f.Note).ToList();
-            bool two = acts.Any(f => f.Streamer != null) && acts.Any(f => f.Game != null);
+            bool two = acts.Any(f => f.Streamer != null && f.Outside != null);
             var t = new TableLayoutPanel { AutoSize = true, ColumnCount = two ? 2 : 1, Margin = new Padding(3, 12, 3, 3) };
-            Label Head(string x) => new Label { Text = x, AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 3, 12, 3) };
+            Label Head(string x) => new Label { Text = x, AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 3, 12, 0) };
             Label Cell(string x, Color? c = null) => new Label { Text = x, AutoSize = true, MaximumSize = new Size(360, 0), Margin = new Padding(3, 3, 12, 3), ForeColor = c ?? SystemColors.ControlText };
-            t.Controls.Add(Head(two || acts.Any(f => f.Streamer != null) ? "The streamer" : "The game"), 0, 0);
-            if (two) t.Controls.Add(Head("The game"), 1, 0);
-            int row = 1;
+            FlowLayoutPanel Stack() => new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0, 0, 0, 6) };
+            int row = 0;
             foreach (var f in acts)
             {
+                int col = 0;
                 if (f.Streamer != null)
                 {
-                    var cell = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0) };
+                    var cell = Stack();
+                    cell.Controls.Add(Head("The streamer"));
                     cell.Controls.Add(Cell(f.Streamer));
                     if (f.SettingKey != null)
                     {
@@ -292,10 +311,15 @@ namespace AirFrameXR
                         cell.Controls.Add(b);
                         cell.Controls.Add(result);
                     }
-                    t.Controls.Add(cell, 0, row);
-                    if (two) t.Controls.Add(Cell(f.Game ?? "(nothing specific)", f.Game == null ? Color.DimGray : (Color?)null), 1, row);
+                    t.Controls.Add(cell, col++, row);
                 }
-                else t.Controls.Add(Cell(f.Game), two ? 1 : 0, row);
+                if (f.Outside != null)
+                {
+                    var cell = Stack();
+                    cell.Controls.Add(Head(f.OutsideTitle ?? "Outside the streamer"));
+                    cell.Controls.Add(Cell(f.Outside));
+                    t.Controls.Add(cell, col, row);
+                }
                 row++;
             }
             if (acts.Count > 0) p.Controls.Add(t);

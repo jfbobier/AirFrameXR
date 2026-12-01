@@ -29,9 +29,19 @@ def build(rid):
     bat = ("@echo off\r\n"
            f"\"{csc}\" /nologo /noconfig /target:winexe /platform:x64 /langversion:latest /nowarn:1701,1702 /main:AirFrameXR.UiTest {refs} "
            f"\"/win32manifest:{src}\\app.manifest\" \"/resource:{src}\\res\\logo_640.png,logo_640.png\" \"/resource:{src}\\res\\chroma_passthrough.png,chroma_passthrough.png\" \"/resource:{src}\\res\\blackbox_128.png,blackbox_128.png\" "
-           f"\"/out:{base}\\_tmp\\uitest\\run\\uitest.exe\" {files}\r\n")
+           f"\"/out:{base}\\_tmp\\uitest\\run\\uitest.exe\" {files} > \"{base}\\_tmp\\uitest\\build_out.txt\" 2>&1\r\n"
+           "if errorlevel 1 (echo UITEST_BUILD_FAILED) else (echo UITEST_BUILD_OK)\r\n")
     lib.CACHE.mkdir(parents=True, exist_ok=True)
     (lib.CACHE / "uitest_build.bat").write_text(bat)
     lib.b_put(lib.CACHE / "uitest_build.bat", "_tmp/uitest/build.bat")
     rc, out = lib.b_run("cmd /c _tmp\\uitest\\build.bat", timeout=300)
-    return [l for l in out.splitlines() if "error" in l.lower()]
+    if "UITEST_BUILD_OK" in out:
+        return []
+    # the compiler's output is in a file: on a non-English Windows it carries NUL bytes that the ssh wrapper's filter swallows ("binary file matches"), and a
+    # failed build then looked like a clean one while the previous uitest.exe ran (2026-12-01)
+    local = lib.CACHE / "uitest_build_out.txt"
+    lib.b_get("_tmp/uitest/build_out.txt", local)
+    raw = local.read_bytes().replace(b"\x00", b"") if local.exists() else b""
+    text = raw.decode("utf-8", errors="replace")
+    errs = [l for l in text.splitlines() if "error" in l.lower()]
+    return errs or ["uitest.exe did not build (no success marker; compiler output: " + (text.strip()[:300] or "none") + ")"]

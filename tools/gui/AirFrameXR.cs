@@ -1028,7 +1028,7 @@ namespace AirFrameXR
             try { found = VrGuardRules.Diagnose(d, ctx); }
             catch (Exception e) { Log.Write("WARN", "VR guard: " + e.Message); return; }
             foreach (var f in found)
-                Log.Write("WARN", $"VR guard ({f.Id}{(f.Consequence ? ", a consequence" : "")}): {f.Text}" + (f.Streamer != null ? " Streamer: " + f.Streamer : "") + (f.Game != null ? " Game: " + f.Game : ""));
+                Log.Write("WARN", $"VR guard ({f.Id}{(f.Consequence ? ", a consequence" : "")}): {f.Text}" + (f.Streamer != null ? " Streamer: " + f.Streamer : "") + (f.Outside != null ? $" {f.OutsideTitle}: " + f.Outside : "") + (f.Note != null ? " Note: " + f.Note : ""));
             var line = VrGuardRules.Summary(found);
             GuardKeep(found, S(d, "exe"), D(d, "seconds"));
             if (line == null)
@@ -1037,12 +1037,13 @@ namespace AirFrameXR
                 return;
             }
             footer.Text = line + "  Click for details.";
-            footer.ForeColor = Color.Firebrick;
+            footer.ForeColor = VrGuardRules.AnyAlert(found) ? Color.Firebrick : Color.FromArgb(0xA8, 0x55, 0x00);   // an alert red, a warning dark orange (readable on the window's grey)
             footer.Font = new Font(footer.Font, FontStyle.Bold);
             vrGuardShown = true;
-            // a severe finding while the user does not look at this window (in the headset, the window minimized or behind the game): one notification per run
-            if (VrGuardRules.AnySevere(found) && (WindowState == FormWindowState.Minimized || Form.ActiveForm == null))
-                GuardNotify((found.Find(f => f.Severe) ?? found[0]).Text);
+            // an alert while the user does not look at this window (in the headset, the window minimized or behind the game): one notification per run; a
+            // warning stays in the footer
+            if (VrGuardRules.AnyAlert(found) && (WindowState == FormWindowState.Minimized || Form.ActiveForm == null))
+                GuardNotify((found.Find(f => f.Alert) ?? found[0]).Text);
         }
 
         // VR guard, step 4 (docs/PLAN_VR_GUARD.md): the last run's findings behind the footer's click, the report window, Apply, the notification

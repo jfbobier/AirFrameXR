@@ -562,7 +562,7 @@ namespace AirFrameXR
                     var found = VrGuardRules.Diagnose(run, ctx);
                     var ids = string.Join(",", found.Select(f => f.Id + (f.Consequence ? "*" : "")));
                     var keys = string.Join(",", found.Where(f => f.SettingKey != null).Select(f => f.SettingKey + "=" + Convert.ToString(f.SettingValue, CultureInfo.InvariantCulture)));
-                    lines.Add($"{c["name"]}|ids={ids}|keys={keys}|severe={(VrGuardRules.AnySevere(found) ? "yes" : "no")}|summary={VrGuardRules.Summary(found) ?? ""}");
+                    lines.Add($"{c["name"]}|ids={ids}|keys={keys}|alert={(VrGuardRules.AnyAlert(found) ? "yes" : "no")}|summary={VrGuardRules.Summary(found) ?? ""}");
                 }
                 File.WriteAllLines(Path.Combine(outDir, "vr_guard.txt"), lines);
                 return 0;

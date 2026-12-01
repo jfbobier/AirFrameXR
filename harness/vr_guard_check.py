@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The VR guard's stage 1 (tools/gui/VrGuard.cs VrGuardRules.Diagnose, docs/PLAN_VR_GUARD.md): run records -> findings in pipeline order, the first
-stage past its threshold the cause, later ones its consequences (marked *), with the setting each streamer action would write.
+stage past its threshold the cause, later ones its consequences (marked *), with the setting each streamer action would write and the level (alert or
+warning).
 
 Two real records from the lab (harness/fixtures/vr_guard/, the host's game_run events): the RTX 3080 Ti with the neural network at the owner's stream size
 (64.6 of 90 fps streamed: frame generation the cause, the encoder's 32 ms p95 its consequence) and the RTX 5090 at the same size (nothing to report); then
@@ -39,30 +40,32 @@ def variant(base, **changes):
 def cases():
     neural, clean = load("run_3080ti_neural.json", 600), load("run_5090_clean.json", 600)
     c = []
-    def add(name, run, want_ids, want_keys="", severe="no", **ctx):
-        c.append({"name": name, "run": run, "ctx": ctx, "want_ids": want_ids, "want_keys": want_keys, "want_severe": severe})
+    def add(name, run, want_ids, want_keys="", alert="no", **ctx):
+        c.append({"name": name, "run": run, "ctx": ctx, "want_ids": want_ids, "want_keys": want_keys, "want_alert": alert})
     # the real records
-    add("real_3080ti_neural", neural, "framegen,encoder*", "video.frame_gen_synthesis=edge,video.stream_density=performance", severe="yes")
-    add("real_3080ti_edge_setting", neural, "framegen,encoder*", "video.stream_density=performance,video.stream_density=performance", severe="yes", synthesis="edge")
+    add("real_3080ti_neural", neural, "framegen,encoder*", "video.frame_gen_synthesis=edge,video.stream_density=performance", alert="yes")
+    add("real_3080ti_edge_setting", neural, "framegen,encoder*", "video.stream_density=performance,video.stream_density=performance", alert="yes", synthesis="edge")
     add("real_5090_clean", clean, "")
     add("short_run", variant(clean, seconds=40, streamed_fps=50.0), "")
-    add("smooth_motion_only", clean, "smooth_motion", severe="yes", smooth="true")
+    add("smooth_motion_only", clean, "smooth_motion", alert="yes", smooth="true")
     # one stage at a time on the clean record (90 Hz: a 11.1 ms period)
     add("game_fg_off", variant(clean, level="off", rendered_fps=60.0, streamed_fps=60.0), "game", "video.frame_gen=True")
     add("game_fg_half_to_third", variant(clean, rendered_fps=33.0, streamed_fps=66.0), "game", "video.frame_gen_rate=third")
     add("encoder_balanced", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "video.stream_density=performance")
     add("encoder_sharp", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "video.stream_density=balanced", density="sharp")
     add("encoder_quest", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "encoder", "", kind="quest")
-    add("network", variant(clean, net__network_ms=25.0, net__packets_lost=120), "latency")
+    add("network_warning", variant(clean, net__network_ms=25.0, net__packets_lost=120), "latency", "video.stream_density=performance")
+    add("network_alert", variant(clean, net__network_ms=35.0), "latency", "video.stream_density=performance", alert="yes")
     add("network_unusable_samples", variant(clean, net__network_ms=25.0, net__latency_outliers=900, net__latency_samples=3000), "")
     add("headset_decoder", variant(clean, net__decode_ms=12.0), "latency", "video.stream_density=performance")
     add("headset_decoder_quest_normal", variant(clean, net__decode_ms=14.0), "", kind="quest")   # 12-15 ms is a Quest's usual decode (Virtual Desktop users)
     add("headset_repeats_full_stream", variant(clean, headset_repeated_typ=0.2), "headset", "video.stream_density=performance")
-    add("tracking", variant(clean, skipped=0.2), "tracking", severe="yes")
-    add("encoder_then_network", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, net__network_ms=25.0), "encoder,latency", "video.stream_density=performance")
+    add("tracking", variant(clean, skipped=0.2), "tracking", alert="yes")
+    add("encoder_then_network", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, net__network_ms=25.0), "encoder,latency", "video.stream_density=performance,video.stream_density=performance")
     # latency (2026-12-01, owner: alert above 75 ms, its parts encode / network / decode with their own limits): spikes alone, a high total with the
     # streamer's parts normal, the encode part over 10 ms as the display wait (a note) or as a slow encoder (a lighter stream)
-    add("latency_spikes", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=90.0), "latency")
+    add("latency_spikes", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=90.0), "latency", "video.stream_density=performance")
+    add("latency_spikes_alert", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=130.0), "latency", "video.stream_density=performance", alert="yes")
     add("latency_high", variant(clean, net__latency_ms=95.0, net__latency_p95_ms=98.0), "latency")
     add("latency_74ms_quiet", variant(clean, net__latency_ms=74.0, net__latency_p95_ms=80.0), "")
     add("network_15ms_steady_quiet", variant(clean, net__network_ms=15.0), "")   # a high bitrate on a healthy link: no alert below 20 ms without spikes
@@ -73,8 +76,8 @@ def cases():
     add("field_loneecho2_clean", load("field_loneecho2_clean.json"), "")
     add("field_deadspace_latency", load("field_deadspace_latency.json"), "latency")
     add("field_silas_latency", load("field_silas_latency.json"), "latency")
-    add("field_swgr_game_spikes", load("field_swgr_game_spikes.json"), "game,latency", "video.frame_gen=True")
-    add("field_hellraiser_x15_tracking", load("field_hellraiser_x15_tracking.json"), "game,latency,tracking", severe="yes")
+    add("field_swgr_game_spikes", load("field_swgr_game_spikes.json"), "game,latency", "video.frame_gen=True,video.stream_density=performance")
+    add("field_hellraiser_x15_tracking", load("field_hellraiser_x15_tracking.json"), "game,latency,tracking", "video.stream_density=performance", alert="yes")
     add("field_gow_off_slow", load("field_gow_off_slow.json"), "game,latency", "video.frame_gen=True")
     return c
 
@@ -101,14 +104,14 @@ def main():
         g = got.get(c["name"])
         if g is None:
             fails.append(f"{c['name']}: no line from uitest"); continue
-        ok = g.get("ids") == c["want_ids"] and g.get("keys") == c["want_keys"] and g.get("severe") == c["want_severe"]
-        print(f"  {'ok  ' if ok else 'FAIL'} {c['name']:28} ids [{g.get('ids')}] keys [{g.get('keys')}] severe {g.get('severe')}")
+        ok = g.get("ids") == c["want_ids"] and g.get("keys") == c["want_keys"] and g.get("alert") == c["want_alert"]
+        print(f"  {'ok  ' if ok else 'FAIL'} {c['name']:28} ids [{g.get('ids')}] keys [{g.get('keys')}] alert {g.get('alert')}")
         if g.get("summary"):
             print(f"       {g['summary'][:200]}")
         if not ok:
-            fails.append(f"{c['name']}: ids [{g.get('ids')}] keys [{g.get('keys')}] severe {g.get('severe')}, expected [{c['want_ids']}] [{c['want_keys']}] {c['want_severe']}")
+            fails.append(f"{c['name']}: ids [{g.get('ids')}] keys [{g.get('keys')}] alert {g.get('alert')}, expected [{c['want_ids']}] [{c['want_keys']}] {c['want_alert']}")
     if "--shots" in sys.argv:   # the report window, rendered by uitest.exe (Ui.ScreenshotWhenShown)
-        for name in ("real_3080ti_neural", "field_deadspace_latency", "field_hellraiser_x15_tracking", "network", "encode_part_slow_encoder"):
+        for name in ("real_3080ti_neural", "field_deadspace_latency", "field_hellraiser_x15_tracking", "network_warning", "network_alert", "smooth_motion_only"):
             lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --vr-guard-report runs\\{rid}\\cases.json --case {name} --screenshot runs\\{rid}\\report_{name}.png")
             lib.b_get(f"runs/{rid}/report_{name}.png", loc / f"report_{name}.png")
             print(f"  report window {name}: {loc / f'report_{name}.png'}" + ("" if (loc / f"report_{name}.png").exists() else " (missing)"))

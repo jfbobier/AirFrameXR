@@ -60,10 +60,19 @@ median on a 10 ms grid) and its parts are in every run's record. Benchmarks:
 | | The owner's healthy field sessions (24, Vision Pro, 100 Hz, 200-280 Mbps, 2026-11-20..22) | Problem sessions | The web (anecdotal: Virtual Desktop users, mostly Quest; one standards target) | Rule (provisional) |
 |---|---|---|---|---|
 | total, median | 57-67 ms | Silas 85, GoW at 55 fps 93, Dead Space 107; ALVR on a Vision Pro "108 ms is huge" (a forum) | 40-50 ms "smooth", about 70 common, 75-100 "driving me crazy", under 100 "OK" | **above 75 ms** (owner's alert, 2026-12-01; in ms, not periods: what is felt does not scale with the display rate) |
-| p95 minus median | 0-10 ms | SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester's Wi-Fi saturation about +90 | | spikes above 15 ms: the network part (bursts, most often the Wi-Fi) |
-| network part | 5.9-8.2 ms | Hellraiser (1.4.1) 10.1 | 1-4 ms on a good link, 7 called "high"; the Wi-Fi Alliance's target for the link alone: p75 < 5, p95 < 10, p99.9 < 50 ms | **above 20 ms** (owner 2026-12-01; the part grows with the bitrate, 10 would fire above about 320 Mbps on a healthy link; not measured between 10 and 20) |
+| p95 minus median | 0-10 ms | SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester's Wi-Fi saturation about +90 | | spikes: a warning above 15 ms, an alert above 30 (bursts, most often the Wi-Fi) |
+| network part | 5.9-8.2 ms | Hellraiser (1.4.1) 10.1 | 1-4 ms on a good link, 7 called "high"; the Wi-Fi Alliance's target for the link alone: p75 < 5, p95 < 10, p99.9 < 50 ms | **a warning above 20 ms, an alert above 30** (owner 2026-12-01: the network is where the streamer has the least control, some users simply have a bad Wi-Fi; the part grows with the bitrate; not measured between 10 and 20) |
 | decode part | 3.9-7.0 ms | the Enshrouded tester 11+ ms | 12-15 ms usual on a Quest (HEVC / AV1) | above 10 ms on a Vision Pro, 15 on a Quest (no field data from our Quest client) |
 | ALVR's "encode" part | 2.8-7.4 ms | Dead Space 13.4 with NVENC's own p95 at 2.95 | 3-7 ms | **above 10 ms** (owner); it is the encoder plus the frame's wait for its display slot: a slow encoder gets the lighter stream, a wait gets a note (no setting changes it) |
+
+**Two levels** (owner 2026-12-01: not the alert all the time): a **warning** (the footer, dark orange) and an **alert** (the footer, red, and a Windows
+notification when the streamer window is not in view): a streamer-side throughput stage with the stream below 80 % of the display rate, tracking drop-outs
+above 10 %, Smooth Motion, the network part above 30 ms or spikes above 30 ms. Everything else is a warning.
+
+**What the streamer can do, apart from what is the user's** (owner 2026-12-01): the report's left column is the streamer (for the network: a lighter stream
+sharpness, Apply on a Vision Pro; a lower bitrate; a lower refresh rate, set in the headset app); the right column, each with its own heading, is what is
+outside it: the user's Wi-Fi (a 5 or 6 GHz channel 80 MHz wide or more, the router in or near the play space, nothing else downloading, the PC on a cable),
+the headset (tracking), the NVIDIA App (Smooth Motion), the game (only where the advice is specific).
 
 **Two groups** (2026-12-01): **throughput** (can the pipeline keep the rate: the game's target, frame generation, the encoder's p95 against the period, the
 headset repeating while the stream is full; the first stage past its threshold the cause, the later ones its consequences) and **latency** (how long a
