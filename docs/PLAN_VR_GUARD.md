@@ -1,7 +1,7 @@
 # Plan: the VR guard, from one check to a diagnosis after every session
 
-Status: **step 2 built 2026-12-01** (the detector on today's data, `tools/gui/VrGuard.cs`, the footer; checked by `harness/vr_guard_check.py`, not yet in a real
-session); the rest is plan. Owner decisions marked **[owner]**; everything else is a proposal.
+Status: **steps 2 and 4 built 2026-12-01** (the detector on today's data and its UI, `tools/gui/VrGuard.cs`; checked by `harness/vr_guard_check.py`, not yet in a
+real session); steps 1 and 3 (the cost measurement, the engine's gaps) and the thresholds' calibration are plan. The owner reviews the thresholds. Owner decisions marked **[owner]**; everything else is a proposal.
 Rules that apply (CLAUDE.md): the engine (`ovrshim/`, `nvenc/`, `tools/host/`) is touched only after asking; no logging change unless it is really needed
 (logging costs performance) and measured; no setting or mode without a measurement; a manual toggle over an auto mode; the UI stays minimal.
 
@@ -90,9 +90,20 @@ the guard needs, the analysis runs after every game, and no user has to be talke
   headset (the mock headset's `net_ms` / `decode_ms` emulation, as in `pace_probe_100`), compatibility (`e2e_modsim_*` duplicates), VRAM (to find).
 - **M3, the verdicts**: on each of those runs the detector names its category first; on the owner's clean sessions it names nothing.
 
-## 7. The UI (step 3, open)
+## 7. The UI (decided 2026-12-01, built)
 
-To decide. Candidates: the footer line (today) made clickable when it shows a finding, opening one window with the diagnosis and the two columns (apply
+**[owner, 2026-12-01]** The footer line, red and clickable, for every finding; a Windows notification only for severe findings and only when the streamer
+window is not in view; no pop-up dialogs (a modal window after a game steals the focus from the next game or the mirror, and the user is in the headset).
+Built (`tools/gui/VrGuard.cs` `VrGuardForm`, `tools/gui/AirFrameXR.cs` `VrGuardRun` / `GuardOpen` / `GuardApply` / `GuardNotify`): the footer says the cause
+and its action, "Click for details"; the report window (non-modal, sized from its content) gives the cause, its consequences, the streamer's actions with an
+Apply button each (frame generation on and x3 through the window's own controls, live; the synthesis and the stream sharpness saved for the next start, the
+window says so), the game's advice in a second column only when it is specific (none yet: it needs the GPU's load to tell a GPU-bound game from a CPU-bound
+one), and one line for what is neither (the NVIDIA App, the Wi-Fi and the headset, the game's own limit). Severe = a streamer-side cause with the stream
+below 80 % of the display rate, tracking drop-outs above 10 %, Smooth Motion; one notification per run (a tray balloon, a toast on Windows 10 and 11),
+clicking it opens the report. Checked: `vr_guard_check.py` 16 cases (findings, actions, severity) and the report window rendered by `uitest.exe` for four
+of them. Not yet: a real session (the footer's click, Apply, the notification), the window at 150-200 % display scale.
+
+The candidates before the decision, kept for the record: Candidates: the footer line (today) made clickable when it shows a finding, opening one window with the diagnosis and the two columns (apply
 buttons); a Windows notification only for the worst findings (the user is in the headset during the game, so everything is after the fact); later, a line
 in the headset itself (we own the clients; the host's message channel to our app exists, `headset-view-message.patch`). If M1 needs an opt-in, the nudge is
 "turn on the VR guard for your next session" with one sentence on why.

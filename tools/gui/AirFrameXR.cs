@@ -1013,6 +1013,8 @@ namespace AirFrameXR
             footer.ForeColor = Color.Firebrick;
             footer.Font = new Font(footer.Font, FontStyle.Bold);
             vrGuardShown = true;
+            // the report for the footer's click until the run's record (game_run, next) replaces it with the whole diagnosis
+            GuardKeep(VrGuardRules.Diagnose(new Dictionary<string, object> { ["exe"] = exe }, new VrGuardRules.Context { SmoothMotion = true }), exe, double.NaN);
             Log.Write("WARN", "VR guard: NVIDIA Smooth Motion was active in " + exe);
         }
         bool vrGuardShown, lastSmoothMotion;
@@ -1028,15 +1030,74 @@ namespace AirFrameXR
             foreach (var f in found)
                 Log.Write("WARN", $"VR guard ({f.Id}{(f.Consequence ? ", a consequence" : "")}): {f.Text}" + (f.Streamer != null ? " Streamer: " + f.Streamer : "") + (f.Game != null ? " Game: " + f.Game : ""));
             var line = VrGuardRules.Summary(found);
+            GuardKeep(found, S(d, "exe"), D(d, "seconds"));
             if (line == null)
             {
                 if (vrGuardShown) { vrGuardShown = false; footer.Text = ""; footer.ForeColor = Color.DimGray; footer.Font = new Font(footer.Font, FontStyle.Regular); }
                 return;
             }
-            footer.Text = line;
+            footer.Text = line + "  Click for details.";
             footer.ForeColor = Color.Firebrick;
             footer.Font = new Font(footer.Font, FontStyle.Bold);
             vrGuardShown = true;
+            // a severe finding while the user does not look at this window (in the headset, the window minimized or behind the game): one notification per run
+            if (VrGuardRules.AnySevere(found) && (WindowState == FormWindowState.Minimized || Form.ActiveForm == null))
+                GuardNotify((found.Find(f => f.Severe) ?? found[0]).Text);
+        }
+
+        // VR guard, step 4 (docs/PLAN_VR_GUARD.md): the last run's findings behind the footer's click, the report window, Apply, the notification
+        List<VrGuardRules.Finding> guardFound;
+        string guardTitle;
+        VrGuardForm guardForm;
+        NotifyIcon guardIcon;
+        bool guardHooked;
+
+        void GuardKeep(List<VrGuardRules.Finding> found, string exe, double seconds)
+        {
+            guardFound = found != null && found.Count > 0 ? found : null;
+            guardTitle = $"VR guard: {exe}" + (double.IsNaN(seconds) ? "" : $", {F(seconds / 60, "0.0")} min") + $", {DateTime.Now.ToString("d MMM HH:mm", CultureInfo.InvariantCulture)}";
+            footer.Cursor = guardFound != null ? Cursors.Hand : Cursors.Default;
+            if (guardHooked) return;
+            guardHooked = true;
+            footer.Click += (s, e) => GuardOpen();
+            FormClosed += (s, e) => { guardIcon?.Dispose(); guardIcon = null; };
+        }
+
+        void GuardOpen()
+        {
+            if (guardFound == null) return;
+            if (guardForm != null && !guardForm.IsDisposed) { guardForm.Close(); }
+            guardForm = new VrGuardForm(guardTitle, guardFound, GuardApply);
+            guardForm.Show(this);
+        }
+
+        /// Apply from the report: what the window can change live goes through its own controls (they send the host command and save, as a hand change does);
+        /// the rest is saved for the next start (the synthesis and the stream sharpness are read when the streamer starts).
+        string GuardApply(string key, object value)
+        {
+            Log.Write("INFO", $"VR guard: apply {key} = {Convert.ToString(value, CultureInfo.InvariantCulture)}");
+            if (key == "video.frame_gen" && value is bool on) { frameGen.Checked = on; return on ? "Applied: frame generation is on." : "Applied: frame generation is off."; }
+            if (key == "video.frame_gen_rate" && value is string r && Array.IndexOf(FgRates, r) >= 0 && fgRate.Enabled) { fgRate.Value = Array.IndexOf(FgRates, r); return $"Applied: frame generation {Ui.FgName(r)}."; }
+            Json.Set(settings.Root, key, value);
+            settings.Save();
+            return "Saved: it takes effect at the next streamer start.";
+        }
+
+        void GuardNotify(string text)
+        {
+            try
+            {
+                if (guardIcon == null)
+                {
+                    guardIcon = new NotifyIcon { Icon = Ui.AppIcon() ?? SystemIcons.Warning, Text = "AirFrameXR VR guard" };
+                    guardIcon.BalloonTipClicked += (s, e) => { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); GuardOpen(); };
+                    guardIcon.BalloonTipClosed += (s, e) => { if (guardIcon != null) guardIcon.Visible = false; };
+                }
+                guardIcon.Visible = true;
+                guardIcon.ShowBalloonTip(15000, "AirFrameXR VR guard", text.Length > 240 ? text.Substring(0, 237) + "..." : text, ToolTipIcon.Warning);
+                Log.Write("INFO", "VR guard: notification shown");
+            }
+            catch (Exception e) { Log.Write("WARN", "VR guard notification: " + e.Message); }
         }
 
         public void DemoDebugOn() { debug.Checked = true; settings.Debug = false; settings.Save(); exportStatus.Text = "Saved to C:\\Users\\someone\\Documents\\AirFrameXR-logs-20261020-1200.zip"; exportStatus.ForeColor = Color.SeaGreen; exportStatus.Visible = exportLink.Visible = true; }

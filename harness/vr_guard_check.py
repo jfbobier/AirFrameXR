@@ -7,7 +7,7 @@ Two real records from the lab (harness/fixtures/vr_guard/, the host's game_run e
 variants of the clean record that each push one stage past its threshold. The runs' length is raised past the guard's minimum (lab runs last 40 s).
 Builds uitest.exe on the builder (harness/uibuild.py) and runs its --vr-guard-selftest.
 
-    python3 harness/vr_guard_check.py
+    python3 harness/vr_guard_check.py [--shots]     # --shots: the report window of four cases rendered to PNG (fetched to a temp folder)
 """
 import copy, json, sys, tempfile, time
 from pathlib import Path
@@ -37,14 +37,14 @@ def variant(base, **changes):
 def cases():
     neural, clean = load("run_3080ti_neural.json"), load("run_5090_clean.json")
     c = []
-    def add(name, run, want_ids, want_keys="", **ctx):
-        c.append({"name": name, "run": run, "ctx": ctx, "want_ids": want_ids, "want_keys": want_keys})
+    def add(name, run, want_ids, want_keys="", severe="no", **ctx):
+        c.append({"name": name, "run": run, "ctx": ctx, "want_ids": want_ids, "want_keys": want_keys, "want_severe": severe})
     # the real records
-    add("real_3080ti_neural", neural, "framegen,encoder*", "video.frame_gen_synthesis=edge,video.stream_density=performance")
-    add("real_3080ti_edge_setting", neural, "framegen,encoder*", "video.stream_density=performance,video.stream_density=performance", synthesis="edge")
+    add("real_3080ti_neural", neural, "framegen,encoder*", "video.frame_gen_synthesis=edge,video.stream_density=performance", severe="yes")
+    add("real_3080ti_edge_setting", neural, "framegen,encoder*", "video.stream_density=performance,video.stream_density=performance", severe="yes", synthesis="edge")
     add("real_5090_clean", clean, "")
     add("short_run", variant(clean, seconds=40, streamed_fps=50.0), "")
-    add("smooth_motion_only", clean, "smooth_motion", smooth="true")
+    add("smooth_motion_only", clean, "smooth_motion", severe="yes", smooth="true")
     # one stage at a time on the clean record (90 Hz: a 11.1 ms period)
     add("game_fg_off", variant(clean, level="off", rendered_fps=60.0, streamed_fps=60.0), "game", "video.frame_gen=True")
     add("game_fg_half_to_third", variant(clean, rendered_fps=33.0, streamed_fps=66.0), "game", "video.frame_gen_rate=third")
@@ -55,7 +55,7 @@ def cases():
     add("network_unusable_samples", variant(clean, net__network_ms=25.0, net__latency_outliers=900, net__latency_samples=3000), "")
     add("headset_decoder", variant(clean, net__decode_ms=10.0), "headset", "video.stream_density=performance")
     add("headset_repeats_full_stream", variant(clean, headset_repeated_typ=0.2), "headset", "video.stream_density=performance")
-    add("tracking", variant(clean, skipped=0.2), "tracking")
+    add("tracking", variant(clean, skipped=0.2), "tracking", severe="yes")
     add("encoder_then_network", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, net__network_ms=25.0), "encoder,network*", "video.stream_density=performance")
     return c
 
@@ -82,12 +82,17 @@ def main():
         g = got.get(c["name"])
         if g is None:
             fails.append(f"{c['name']}: no line from uitest"); continue
-        ok = g.get("ids") == c["want_ids"] and g.get("keys") == c["want_keys"]
-        print(f"  {'ok  ' if ok else 'FAIL'} {c['name']:28} ids [{g.get('ids')}] keys [{g.get('keys')}]")
+        ok = g.get("ids") == c["want_ids"] and g.get("keys") == c["want_keys"] and g.get("severe") == c["want_severe"]
+        print(f"  {'ok  ' if ok else 'FAIL'} {c['name']:28} ids [{g.get('ids')}] keys [{g.get('keys')}] severe {g.get('severe')}")
         if g.get("summary"):
             print(f"       {g['summary'][:200]}")
         if not ok:
-            fails.append(f"{c['name']}: ids [{g.get('ids')}] keys [{g.get('keys')}], expected [{c['want_ids']}] [{c['want_keys']}]")
+            fails.append(f"{c['name']}: ids [{g.get('ids')}] keys [{g.get('keys')}] severe {g.get('severe')}, expected [{c['want_ids']}] [{c['want_keys']}] {c['want_severe']}")
+    if "--shots" in sys.argv:   # the report window, rendered by uitest.exe (Ui.ScreenshotWhenShown)
+        for name in ("real_3080ti_neural", "smooth_motion_only", "game_fg_off", "tracking"):
+            lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --vr-guard-report runs\\{rid}\\cases.json --case {name} --screenshot runs\\{rid}\\report_{name}.png")
+            lib.b_get(f"runs/{rid}/report_{name}.png", loc / f"report_{name}.png")
+            print(f"  report window {name}: {loc / f'report_{name}.png'}" + ("" if (loc / f"report_{name}.png").exists() else " (missing)"))
     print(f"RESULT: {'PASS' if not fails else 'FAIL'} ({len(cs)} cases)" + "".join("\n  " + f for f in fails))
     return 0 if not fails else 1
 

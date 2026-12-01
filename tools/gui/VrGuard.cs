@@ -5,7 +5,10 @@
 // specific, a game advice. Pure: no window, no file; the streamer window shows the result, uitest --vr-guard-selftest checks it.
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Globalization;
+using System.Linq;
+using System.Windows.Forms;
 
 namespace AirFrameXR
 {
@@ -30,6 +33,10 @@ namespace AirFrameXR
         public const double HeadsetRepeatedTyp = 0.10;
         /// boundaries skipped for want of a tracking sample (owner's sessions 0.5-0.9 %, kt 21-47 %)
         public const double TrackingSkipped = 0.05;
+        /// severe (also a Windows notification when the streamer window is not in view): a streamer-side cause with the stream below this share of the display
+        /// rate, tracking drop-outs above `SevereTrackingSkipped`, Smooth Motion; a game below its own target is never severe (the game's choice)
+        public const double SevereStreamShare = 0.80;
+        public const double SevereTrackingSkipped = 0.10;
 
         public class Finding
         {
@@ -42,10 +49,15 @@ namespace AirFrameXR
             /// the setting the action writes (airframexr.json key and value); null = advice only
             public string SettingKey;
             public object SettingValue;
-            /// game advice, only where the diagnosis makes it specific; null otherwise
+            /// game advice, only where the diagnosis makes it specific (a column of the report); null otherwise
             public string Game;
+            /// what to do that is neither a streamer setting nor a specific game setting (the NVIDIA App, the Wi-Fi, the headset, the game's own limit when the
+            /// guard cannot tell what in the game): one line of the report, no column; null otherwise
+            public string Note;
             /// a later stage's symptom explained by an earlier finding of the same run
             public bool Consequence;
+            /// worth a notification (`SevereStreamShare`, `SevereTrackingSkipped`, Smooth Motion)
+            public bool Severe;
         }
 
         /// What the guard needs from the settings besides the record: the synthesis, the stream sharpness and the headset kind (the advice depends on them).
@@ -75,7 +87,7 @@ namespace AirFrameXR
             string exe = Str(run, "exe");
             if (ctx.SmoothMotion)
                 found.Add(new Finding { Id = "smooth_motion", Text = $"NVIDIA frame generation (Smooth Motion) was active in {exe}: it breaks VR mods (stutter, one eye lagging).",
-                    Streamer = null, Game = $"Turn it off: NVIDIA App > Graphics > {exe} > Smooth Motion." });
+                    Streamer = null, Note = $"Turn it off: NVIDIA App > Graphics > {exe} > Smooth Motion.", Severe = true });
             double secs = Num(run, "seconds"), hz = Num(run, "display_hz");
             if (double.IsNaN(secs) || secs < MinSeconds || double.IsNaN(hz) || hz <= 0) return found;
             double period = 1000.0 / hz;
@@ -85,7 +97,8 @@ namespace AirFrameXR
             double game = Num(run, "rendered_fps"), stream = Num(run, "streamed_fps"), target = hz / div;
             var pipeline = Obj(run, "pipeline"); var nvenc = Obj(pipeline, "nvenc"); var net = Obj(run, "net");
             bool cause = false;   // Smooth Motion is reported but does not explain a stage below: the first stage past its threshold is the cause
-            void Add(Finding f) { f.Consequence = cause; found.Add(f); cause = true; }
+            bool streamSevere = !double.IsNaN(stream) && stream < SevereStreamShare * hz;
+            void Add(Finding f) { f.Consequence = cause; if (f.Id != "game" && f.Id != "tracking") f.Severe = streamSevere; found.Add(f); cause = true; }
 
             // 1. the game (GPU or CPU; which of the two needs the GPU's load, a gap of the plan's section 5)
             if (!double.IsNaN(game) && game < GameBelowTarget * target)
@@ -94,7 +107,8 @@ namespace AirFrameXR
                     (fg ? $"for frame generation {(div == 3 ? "x3" : "x2")} at {F(hz, "0")} Hz." : $"to fill the headset's {F(hz, "0")} Hz.") };
                 if (!fg) { f.Streamer = "Turn frame generation on (x2): the headset gets the full rate from half the game's frames."; f.SettingKey = "video.frame_gen"; f.SettingValue = true; }
                 else if (div == 2 && game >= GameBelowTarget * hz / 3) { f.Streamer = "Use frame generation x3: the game then needs only a third of the display rate."; f.SettingKey = "video.frame_gen_rate"; f.SettingValue = "third"; }
-                f.Game = "The game itself is the limit: lower its graphics settings (resolution, quality preset, an upscaler) or, if the GPU is not busy, its CPU-heavy settings (view distance, crowds, physics).";
+                // the game's own advice only once the guard can tell a GPU-bound game from a CPU-bound one (the GPU's load, docs/PLAN_VR_GUARD.md section 5): one line
+                f.Note = "Nothing in the streamer makes the game faster: lowering the game's own settings gives it more frames.";
                 Add(f);
             }
             // 2. frame generation: the game holds its target, the stream does not
@@ -142,8 +156,9 @@ namespace AirFrameXR
             if (!double.IsNaN(skipped) && skipped > TrackingSkipped)
             {
                 var f = new Finding { Id = "tracking", Text = $"The headset's tracking dropped out: {F(skipped * 100)} % of the frames had no fresh head pose. This is on the headset and network side, not the PC's." };
-                f.Streamer = "Check the Wi-Fi link (the headset close to the router, a 5 or 6 GHz channel) and the headset's tracking (a lit room, the cameras clean).";
+                f.Note = "Check the Wi-Fi link (the headset close to the router, a 5 or 6 GHz channel) and the headset's tracking (a lit room, the cameras clean).";
                 Add(f);
+                f.Severe = skipped > SevereTrackingSkipped;
             }
             return found;
         }
@@ -163,7 +178,9 @@ namespace AirFrameXR
             return "Lower the stream's resolution in Settings.";
         }
 
-        static string Lower(string t) => string.IsNullOrEmpty(t) ? t : char.ToLowerInvariant(t[0]) + t.Substring(1);
+        public static bool AnySevere(List<Finding> found) => found != null && found.Any(f => f.Severe);
+
+        public static string Lower(string t) => string.IsNullOrEmpty(t) ? t : char.ToLowerInvariant(t[0]) + t.Substring(1);
 
         /// one line for the footer: the cause, its action, and how many consequences
         public static string Summary(List<Finding> found)
@@ -171,8 +188,80 @@ namespace AirFrameXR
             if (found == null || found.Count == 0) return null;
             var first = found.Find(x => !x.Consequence) ?? found[0];
             int more = found.Count - 1;
-            var action = first.Streamer ?? first.Game;
+            var action = first.Streamer ?? first.Note ?? first.Game;
             return "VR guard: " + first.Text + (action != null ? " " + action : "") + (more > 0 ? $" (+{more} more)" : "");
+        }
+    }
+
+    /// The VR guard's report (docs/PLAN_VR_GUARD.md step 4): what happened in the session (the cause first, then its consequences) and what to change, in two
+    /// columns when the diagnosis has both: the streamer (each action with an Apply button: `apply` writes it and says when it takes effect) and the game (advice
+    /// only). Non-modal: opened from the streamer window's footer or its notification, after the game.
+    public class VrGuardForm : DpiForm
+    {
+        public VrGuardForm(string title, List<VrGuardRules.Finding> found, Func<string, object, string> apply)
+        {
+            Text = "AirFrameXR \u2013 VR guard";
+            Icon = Ui.AppIcon();
+            Font = Ui.Body;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(12) };
+            p.Controls.Add(new Label { Text = title, AutoSize = true, Font = Ui.Big, Margin = new Padding(3, 3, 3, 9) });
+            found = found ?? new List<VrGuardRules.Finding>();
+            bool first = true;
+            foreach (var f in found)
+            {
+                p.Controls.Add(Ui.Line(first ? f.Text : (f.Consequence ? "Also, as a consequence: " : "Also: ") + VrGuardRules.Lower(f.Text), first ? Ui.Bold : Ui.Body));
+                first = false;
+            }
+            // what to change: for each finding that is not a consequence (a consequence goes away with its cause)
+            var acts = found.Where(f => !f.Consequence && (f.Streamer != null || f.Game != null)).ToList();
+            var notes = found.Where(f => !f.Consequence && f.Note != null).Select(f => f.Note).ToList();
+            bool two = acts.Any(f => f.Streamer != null) && acts.Any(f => f.Game != null);
+            var t = new TableLayoutPanel { AutoSize = true, ColumnCount = two ? 2 : 1, Margin = new Padding(3, 12, 3, 3) };
+            Label Head(string x) => new Label { Text = x, AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 3, 12, 3) };
+            Label Cell(string x, Color? c = null) => new Label { Text = x, AutoSize = true, MaximumSize = new Size(360, 0), Margin = new Padding(3, 3, 12, 3), ForeColor = c ?? SystemColors.ControlText };
+            t.Controls.Add(Head(two || acts.Any(f => f.Streamer != null) ? "The streamer" : "The game"), 0, 0);
+            if (two) t.Controls.Add(Head("The game"), 1, 0);
+            int row = 1;
+            foreach (var f in acts)
+            {
+                if (f.Streamer != null)
+                {
+                    var cell = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0) };
+                    cell.Controls.Add(Cell(f.Streamer));
+                    if (f.SettingKey != null)
+                    {
+                        var b = new Button { Text = "Apply", AutoSize = true, Enabled = apply != null };
+                        var result = Cell("", Color.DimGray);
+                        result.Visible = false;   // shown with what Apply did
+                        b.Click += (s, e) =>
+                        {
+                            string msg;
+                            try { msg = apply(f.SettingKey, f.SettingValue); } catch (Exception ex) { msg = "Not applied: " + ex.Message; }
+                            result.Text = msg;
+                            result.Visible = true;
+                            b.Enabled = false;
+                        };
+                        cell.Controls.Add(b);
+                        cell.Controls.Add(result);
+                    }
+                    t.Controls.Add(cell, 0, row);
+                    if (two) t.Controls.Add(Cell(f.Game ?? "(nothing specific)", f.Game == null ? Color.DimGray : (Color?)null), 1, row);
+                }
+                else t.Controls.Add(Cell(f.Game), two ? 1 : 0, row);
+                row++;
+            }
+            if (acts.Count > 0) p.Controls.Add(t);
+            foreach (var n in notes) p.Controls.Add(Ui.Line(n));
+            var close = new Button { Text = "Close", AutoSize = true, Margin = new Padding(3, 12, 3, 3) };
+            close.Click += (s, e) => Close();
+            CancelButton = close;
+            p.Controls.Add(close);
+            Controls.Add(p);   // DpiForm resumes the layout at load, once the window is scaled for its monitor
         }
     }
 }

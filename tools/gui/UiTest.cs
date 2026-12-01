@@ -523,6 +523,28 @@ namespace AirFrameXR
                 File.WriteAllLines(Path.Combine(outDir, "mask_choice.txt"), lines);
                 return 0;
             }
+            var vgReport = Arg("--vr-guard-report");   // harness/vr_guard_check.py --shots: the report window of one case (--case), rendered into --screenshot
+            if (vgReport != null)
+            {
+                var root = global::AirFrameXR.Json.Parse(File.ReadAllText(vgReport));
+                var cases = root.TryGetValue("cases", out var co) ? co as object[] ?? new object[0] : new object[0];
+                var want = Arg("--case");
+                foreach (var o in cases)
+                {
+                    if (!(o is Dictionary<string, object> c) || Convert.ToString(c["name"]) != want) continue;
+                    var run = c.TryGetValue("run", out var ro) ? ro as Dictionary<string, object> : null;
+                    var cx = c.TryGetValue("ctx", out var xo) ? xo as Dictionary<string, object> : new Dictionary<string, object>();
+                    string Cs(string k, string def) => cx != null && cx.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : def;
+                    var ctx = new VrGuardRules.Context { Synthesis = Cs("synthesis", "neural"), StreamDensity = Cs("density", "balanced"),
+                        Kind = Cs("kind", "vision") == "quest" ? HeadsetKind.Quest : HeadsetKind.VisionPro, SmoothMotion = Cs("smooth", "false") == "true" };
+                    var found = VrGuardRules.Diagnose(run, ctx);
+                    var f = new VrGuardForm("VR guard: Gears5.exe, 24.0 min, 30 Nov 21:28", found, (k, v) => "Saved: it takes effect at the next streamer start.");
+                    Ui.ScreenshotWhenShown(f, 700);
+                    Application.Run(f);
+                    return 0;
+                }
+                return 1;
+            }
             var vgCases = Arg("--vr-guard-selftest");   // harness/vr_guard_check.py: VrGuardRules.Diagnose on run records (docs/PLAN_VR_GUARD.md), case by case
             if (vgCases != null)
             {
@@ -540,7 +562,7 @@ namespace AirFrameXR
                     var found = VrGuardRules.Diagnose(run, ctx);
                     var ids = string.Join(",", found.Select(f => f.Id + (f.Consequence ? "*" : "")));
                     var keys = string.Join(",", found.Where(f => f.SettingKey != null).Select(f => f.SettingKey + "=" + Convert.ToString(f.SettingValue, CultureInfo.InvariantCulture)));
-                    lines.Add($"{c["name"]}|ids={ids}|keys={keys}|summary={VrGuardRules.Summary(found) ?? ""}");
+                    lines.Add($"{c["name"]}|ids={ids}|keys={keys}|severe={(VrGuardRules.AnySevere(found) ? "yes" : "no")}|summary={VrGuardRules.Summary(found) ?? ""}");
                 }
                 File.WriteAllLines(Path.Combine(outDir, "vr_guard.txt"), lines);
                 return 0;
