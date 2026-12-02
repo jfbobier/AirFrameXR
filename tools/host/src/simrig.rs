@@ -128,14 +128,12 @@ struct Cfg {
 struct Sim {
     cfg: Cfg,
     viewer: usize,
-    out_dir: String,
     t0_qpc: f64,
     ts_base: u64,
     first_frame_at: Mutex<Option<f64>>,
     started: AtomicBool,
     rng: Mutex<Rng>,
     last_ready: Mutex<f64>,
-    stop: AtomicBool,
     /// AIRFRAMEXR_SIM_CAPTURE=intake: the viewer's copy of a frame is taken when it arrives from the shim (diagnosis: is the slot still the frame at encode time?)
     capture_intake: bool,
     early: Mutex<std::collections::HashMap<u32, i32>>,
@@ -276,14 +274,12 @@ pub fn init(out_dir: &str, ipc: usize, nvh_handle: *mut c_void, shared: &Arc<Sha
     let sim = Sim {
         cfg,
         viewer: viewer as usize,
-        out_dir: out_dir.to_string(),
         t0_qpc: t0,
         ts_base,
         first_frame_at: Mutex::new(None),
         started: AtomicBool::new(false),
         rng: Mutex::new(Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1)),
         last_ready: Mutex::new(0.0),
-        stop: AtomicBool::new(false),
         capture_intake: std::env::var("AIRFRAMEXR_SIM_CAPTURE").map(|v| v == "intake").unwrap_or(false),
         early: Mutex::new(Default::default()),
     };
@@ -291,7 +287,7 @@ pub fn init(out_dir: &str, ipc: usize, nvh_handle: *mut c_void, shared: &Arc<Sha
     let _ = SIM.set(sim);
     // the client side: connected, stream ready, views, the display period the host's clock follows
     vsync_period_ns.store(SIM.get().unwrap().cfg.period_ns as u64, Ordering::Relaxed);
-    crate::FOLLOW_RATE.store(true, Ordering::Relaxed);
+    crate::clock::FOLLOW_RATE.store(true, Ordering::Relaxed);
     let _ = SIM_SHARED.set(Arc::clone(shared));
     *shared.pending_views.lock() = Some((FOV8, OFF6));
     shared.client_connected.store(true, Ordering::SeqCst);
@@ -313,7 +309,7 @@ fn head_generator() {
     let t0 = s.t0_qpc;
     let mut next_gen = t0 + s.cfg.tick_jitter_ns * 1e-9 * rng.gauss();
     // started (and its first sample generated) one period before the viewer's t0 so the client has samples for the first ticks
-    while !s.stop.load(Ordering::Relaxed) {
+    loop {   // until the host exits (the rig's run ends with the process)
         let t_next_del = pending.front().map(|p| p.0).unwrap_or(f64::MAX);
         let t = next_gen.min(t_next_del);
         sleep_until(t);
@@ -345,7 +341,7 @@ fn head_generator() {
         } else if let Some((_, ts, qf)) = pending.pop_front() {
             let (p, z) = ([0f32, 1.6, 0.0], [0f32; 3]);
             if let Some(sh) = SIM_SHARED.get() {
-                crate::push_recent_sample(sh, Duration::from_nanos(ts), qf); // the frame generator stamps from this ring
+                crate::tracking::push_recent_sample(sh, Duration::from_nanos(ts), qf); // the frame generator stamps from this ring
             }
             unsafe { nvh::nvh_ipc_publish_head(ipc, ts, qf.as_ptr(), p.as_ptr(), z.as_ptr(), z.as_ptr()) };
         }
@@ -439,13 +435,6 @@ pub fn delivered(ring: i32, ts_ns: u64) {
 
 pub fn finished() -> bool {
     SIM.get().map(|s| s.started.load(Ordering::Relaxed) && unsafe { sv_running(s.viewer as *mut c_void) } == 0).unwrap_or(false)
-}
-
-pub fn stop() {
-    if let Some(s) = SIM.get() {
-        s.stop.store(true, Ordering::Relaxed);
-        let _ = &s.out_dir;
-    }
 }
 
 /// Called by the intake thread the moment a frame arrives (AIRFRAMEXR_SIM_CAPTURE=intake).

@@ -1,4 +1,4 @@
-//! Precise waits for the clock and sender threads: a high-resolution waitable timer for the bulk of the wait, then a short spin for the
+//! Precise waits for the clock and sender threads (and their thread priority): a high-resolution waitable timer for the bulk of the wait, then a short spin for the
 //! last stretch. Windows' own timer slack decides the spin margin (the timer wakes up to ~0.5 ms late at worst); the old sleep-then-spin spun
 //! 1-1.5 ms per tick, a large share of a core at 100 Hz. `AIRFRAMEXR_SPIN_US` overrides the margin (default 600).
 use std::time::{Duration, Instant};
@@ -67,5 +67,19 @@ pub fn sleep_until_or(t: Instant, stop: &std::sync::atomic::AtomicBool) {
     }
     while Instant::now() < t && !stop.load(std::sync::atomic::Ordering::Relaxed) {
         std::hint::spin_loop();
+    }
+}
+
+#[cfg(windows)]
+extern "system" {
+    fn GetCurrentThread() -> *mut std::ffi::c_void;
+    fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+}
+
+/// Sets the calling thread's priority (Windows' THREAD_PRIORITY_* values; nothing on another system).
+pub fn set_thread_priority(_p: i32) {
+    #[cfg(windows)]
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), _p);
     }
 }

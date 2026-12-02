@@ -92,7 +92,7 @@ pub const QP_MAP_TRANSITION: f64 = 1.0;
 /// a little bit more gradual"; 0.10 = about 190 source px on the Vision Pro's 1920 px stream eye. Lab A/B: env AIRFRAMEXR_MASK_BAND=<fraction>.
 pub const MASK_QP_BAND: f64 = 0.10;
 
-/// The cap of the rate fill loop (main.rs RateFill; owner 2026-11-21: "the encoder fills the setting", the loop chosen over a fixed factor).
+/// The cap of the rate fill loop (encoder.rs RateFill; owner 2026-11-21: "the encoder fills the setting", the loop chosen over a fixed factor).
 /// NVENC's low-latency CBR with ALVR's VBV of 1.1 frames (VideoEncoderNVENC.cpp) keeps every frame under 1.1 x the per-frame budget and produced
 /// about 77 % of its target in games: the medians of the 10 s windows at 275 Mbps / 100 Hz on the 5090 were 0.78 (Gears of War E-Day, 2026-11-21),
 /// 0.77 (SWGR, 11-14), 0.76 (AC Black Flag, 10-30), windows 0.53-0.99; the bench scene fills 0.96-1.00 (1920 x 2368 per eye, 100-357 Mbps). With a
@@ -146,7 +146,7 @@ pub fn apply_encode_profile(path: &Path, profile: EncodeProfile) -> Result<Vec<S
         EncodeProfile::Foveated => true,
         EncodeProfile::FullSplit => false,
     };
-    let mut s: Value = serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut s = crate::session::load(path).map_err(|e| e.to_string())?;
     let node = &mut s["session_settings"]["video"]["foveated_encoding"]["enabled"];
     if node.as_bool() == Some(want) {
         return Ok(vec![]);
@@ -159,7 +159,7 @@ pub fn apply_encode_profile(path: &Path, profile: EncodeProfile) -> Result<Vec<S
 
 /// Forces the profile into the session file. Returns "path: session=<old> forced=<new>" for each value that differed.
 pub fn apply_to_session(path: &Path) -> Result<Vec<String>, String> {
-    let mut s: Value = serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut s = crate::session::load(path).map_err(|e| e.to_string())?;
     let mut changed = vec![];
     for (p, v) in session_profile() {
         let mut node = &mut s["session_settings"]["video"];

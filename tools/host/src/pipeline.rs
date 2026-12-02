@@ -2,7 +2,7 @@
 //!
 //! ```text
 //!   shim (in the game) --IPC frame event-->  [intake]   newest-frame mailbox (the slot is marked busy for the shim)
-//!   [clock] (the vsync thread in main.rs)    at each compositor boundary: mailbox -> encoder mailbox (newest wins)
+//!   [clock] (the vsync thread, clock.rs)     at each compositor boundary: mailbox -> encoder mailbox (newest wins)
 //!   [encoder]                                foveation pass + NVENC on the picked slot (or the green idle frame)
 //!   [sender]                                 releases each packet at its send time (asap | next tick | boundary + lead)
 //!                                            -> ServerCoreContext::send_video_nal (ALVR's own sender thread)
@@ -13,7 +13,14 @@
 //! last frame on an empty boundary (what SteamVR's compositor does with a late app frame). The game is paced by the shim's
 //! running start (ovrshim/driver.cpp WaitForVsync) against the same boundaries, published to it through the IPC block.
 
-use crate::{event, logs, nvh, push_bounded, LiveCtx, Shared, SAME_TS_FRAMES, SEND_PHASE_MS};
+use crate::{
+    encoder::LiveCtx,
+    events::event,
+    logs, nvh,
+    stats::{push_bounded, SAME_TS_FRAMES, SEND_PHASE_MS},
+    timing::set_thread_priority,
+    Shared,
+};
 use alvr_common::parking_lot::{Condvar, Mutex};
 use alvr_server_core::ServerCoreContext;
 use alvr_session::CodecType;
@@ -46,8 +53,9 @@ pub struct Config {
 #[cfg(feature = "telemetry")]
 const SENT_HEADER: &str = "frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms,t_send,bytes,idr";
 
-/// The NVENC encoder and its packet-callback context. Owned by the pipeline, used by the encoder thread; the main thread
-/// locks it to rebuild the encoder for a renegotiated stream (only while no game runs, so there is no contention).
+/// The NVENC encoder and its packet-callback context. Owned by the pipeline, used by the encoder thread (which holds the lock for a whole
+/// encode). The main thread takes the lock too: once per statistics window to read the slice counters, to turn frame generation on or off, and
+/// to rebuild the encoder for a renegotiated stream (that one only while no game runs).
 pub struct Encoder {
     pub handle: *mut std::ffi::c_void,
     pub live: Box<LiveCtx>,
@@ -344,13 +352,6 @@ pub fn intake_gate_enabled() -> bool {
     std::env::var("AIRFRAMEXR_INTAKE_GATE").map(|v| v != "0").unwrap_or(true)
 }
 
-fn set_thread_priority(_p: i32) {
-    #[cfg(windows)]
-    unsafe {
-        crate::SetThreadPriority(crate::GetCurrentThread(), _p);
-    }
-}
-
 impl Pipeline {
     pub fn new(cfg: Config, ipc: usize, ctx: Arc<ServerCoreContext>, shared: Arc<Shared>, enc: Encoder) -> Arc<Self> {
         Arc::new(Self {
@@ -516,7 +517,7 @@ impl Pipeline {
             if now >= deadline {
                 break;
             }
-            crate::sleep_spin_until((now + Duration::from_micros(250)).min(deadline));
+            crate::timing::sleep_until((now + Duration::from_micros(250)).min(deadline));
             if let Some(s) = self.fg_pick_sample_now() {
                 self.fg_sample_wait_us.fetch_add(t0.elapsed().as_micros() as u64, Ordering::Relaxed);
                 return Some(s);
@@ -577,7 +578,7 @@ impl Pipeline {
         fate(a.counter, "I", Instant::now(), r as u64, 0);
         if r < 0 {
             let n = self.fg_errors.fetch_add(1, Ordering::Relaxed) + 1;
-            let msg = unsafe { std::ffi::CStr::from_ptr(err.as_ptr()) }.to_string_lossy().to_string();
+            let msg = nvh::cstr(&err);
             if n <= 3 || n % 300 == 0 {
                 logs::general("WARN", &format!("frame generation: ingest failed ({n}): {msg}"));
                 event(self.cfg.origin, "frame_gen_error", json!({ "stage": "ingest", "message": msg, "n": n }));
@@ -1014,7 +1015,7 @@ impl Pipeline {
             }
             if ms < 0.0 {
                 l.pending.clear();
-                let msg = unsafe { std::ffi::CStr::from_ptr(err.as_ptr()) }.to_string_lossy().to_string();
+                let msg = nvh::cstr(&err);
                 let total = self.encode_errors.fetch_add(1, Ordering::Relaxed) + 1;
                 consecutive_errors += 1;
                 event(origin, "encode_error", json!({ "message": msg, "consecutive": consecutive_errors, "total": total, "generated": matches!(plan, Plan::Fg { .. }) }));
@@ -1042,7 +1043,7 @@ impl Pipeline {
                 if fg_encodes % 10 == 1 {
                     let mut buf = [0 as std::ffi::c_char; 4096];
                     unsafe { nvh::nvh_fg_stats(handle, buf.as_mut_ptr(), 4096) };
-                    *self.fg_stats.lock() = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().to_string();
+                    *self.fg_stats.lock() = nvh::cstr(&buf);
                 }
             }
             // An encoded frame leaves the host as soon as it is encoded (the vsync / phase send pacings were measured to gain nothing).

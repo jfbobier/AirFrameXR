@@ -7,9 +7,11 @@
 //!   c. at the three leaders: spatial AQ toggled, split encode forced.
 //! Configurations whose encode p95 exceeds 85% of the frame time are not real time (kept in the results, never proposed).
 //! The proposals use the latency known here (encode); phase 3 adds network + decode per frame size.
+use crate::{args::Args, encoder, events::event, fov, nvidia_profile, session, vision::Install};
+use crate::nvh::{cstr, nvh_bench_close, nvh_bench_gpu, nvh_bench_open, nvh_bench_preview, nvh_bench_run, nvh_gpu_sample, nvh_keepalive_start, nvh_keepalive_stop};
 use serde_json::{json, Value};
-use std::ffi::{c_char, c_void, CStr, CString};
-use std::path::Path;
+use std::ffi::{c_char, CString};
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 #[repr(C)]
@@ -66,17 +68,6 @@ pub struct Result {
     pub error: [c_char; 256],
 }
 
-extern "C" {
-    fn nvh_bench_open(scene: *const c_char, err: *mut c_char, errlen: i32) -> *mut c_void;
-    fn nvh_bench_gpu(b: *mut c_void, buf: *mut c_char, len: i32) -> i32;
-    fn nvh_bench_preview(b: *mut c_void, eye_w: i32, eye_h: i32, t: f64, fov8: *const f32, ipd: f32, rgba: *mut u8, len: i32) -> i32;
-    fn nvh_bench_run(b: *mut c_void, cfg: *const Config, result: *mut Result) -> i32;
-    fn nvh_bench_close(b: *mut c_void);
-    fn nvh_gpu_sample(buf: *mut c_char, len: i32) -> i32;
-    fn nvh_keepalive_start(duty_pct: i32) -> *mut c_void;
-    fn nvh_keepalive_stop(k: *mut c_void);
-}
-
 /// NVML samples (5 Hz) while the sweep runs: encode times are only comparable at the same clocks (a laptop GPU moves its video
 /// clock with temperature and power limits; an idle-ish GPU drops its P-state).
 struct ClockLog {
@@ -112,8 +103,8 @@ impl ClockLog {
         }
         let med = |i: usize| {
             let mut v: Vec<f64> = w.iter().filter_map(|f| f.get(i)?.parse().ok()).collect();
-            v.sort_by(|x, y| x.partial_cmp(y).unwrap());
-            v.get(v.len() / 2).copied().unwrap_or(0.0)
+            crate::stats::sort_f64(&mut v);
+            crate::stats::pct_floor(&v, 0.5)
         };
         let max = |i: usize| w.iter().filter_map(|f| f.get(i)?.parse::<f64>().ok()).fold(0.0, f64::max);
         let mut ps: Vec<String> = w.iter().filter_map(|f| f.get(9).cloned()).collect();
@@ -129,10 +120,6 @@ impl Drop for ClockLog {
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
     }
-}
-
-fn cstr(b: &[c_char]) -> String {
-    unsafe { CStr::from_ptr(b.as_ptr()) }.to_string_lossy().to_string()
 }
 
 /// What the sweep starts from: the session's stream (or the headset's last views) and the link budget.
@@ -503,4 +490,58 @@ fn write_png(path: &Path, w: u32, h: u32, rgba: &[u8]) -> std::io::Result<()> {
     chunk(b"IDAT", &z);
     chunk(b"IEND", &[]);
     std::fs::write(path, out)
+}
+
+/// The benchmark scene: `--bench-scene`, else `bench\littlest_tokyo.vab` in the install folder, else in the package the host runs from.
+pub(crate) fn scene_path(args: &Args, install: Option<&Install>) -> PathBuf {
+    // the package root: the host sits in <root>\bin\
+    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .map(|d| if d.file_name().map(|n| n.eq_ignore_ascii_case("bin")).unwrap_or(false) { d.parent().map(|p| p.to_path_buf()).unwrap_or(d) } else { d });
+    args.bench_scene.clone().unwrap_or_else(|| install.map(|i| i.dir.clone()).or(exe_dir).unwrap_or_default().join("bench").join("littlest_tokyo.vab"))
+}
+
+/// `--benchmark-quality` from the command line: the sweep from the session's stream settings, the headset's last views and the
+/// bitrate (`--bench-mbps`, else the session's constant bitrate). Results: `bq_*` events, `--bq-out` JSON, a general log line.
+pub(crate) fn run_from_args(origin: Instant, args: &Args, layout: &alvr_filesystem::Layout, install: Option<&Install>) -> i32 {
+    let session = layout.session();
+    let host_keys = [(c"idle_rgb", 0x00FF00i64), (c"gpu_thread_priority", 0)];
+    let qp_on = args.qp_map.unwrap_or(nvidia_profile::QP_MAP_ENABLED);
+    encoder::configure_encoder(&session, args.split_encode, qp_on, args.encode_mask.as_ref(), args.mask_fill.unwrap_or(false), &host_keys);
+    let s = session::load(&session).unwrap_or(json!({}));
+    let c = &s["openvr_config"];
+    let fset = &s["session_settings"]["video"]["foveated_encoding"];
+    let g = |k: &str, sk: &str, d: f64| encoder::fov_geometry(c, &fset["content"], k, sk).unwrap_or(d) as f32;
+    let (fov, ipd) = fov::views_or_default(&args.config_dir);
+    let base = Base {
+        eye_w: args.width.map(|w| w / 2).or(c["eye_resolution_width"].as_i64().map(|v| v as i32)).filter(|v| *v > 0).unwrap_or(3552),
+        eye_h: args.height.or(c["eye_resolution_height"].as_i64().map(|v| v as i32)).filter(|v| *v > 0).unwrap_or(3200),
+        fps: if args.fps_explicit { args.fps } else { c["refresh_rate"].as_f64().filter(|v| *v > 0.0).unwrap_or(90.0) },
+        foveated: c["enable_foveated_encoding"].as_bool().or(fset["enabled"].as_bool()).unwrap_or(true),
+        geom: [
+            g("foveation_center_size_x", "center_size_x", 0.45), g("foveation_center_size_y", "center_size_y", 0.4),
+            g("foveation_center_shift_x", "center_shift_x", 0.4), g("foveation_center_shift_y", "center_shift_y", 0.1),
+            g("foveation_edge_ratio_x", "edge_ratio_x", 4.0), g("foveation_edge_ratio_y", "edge_ratio_y", 5.0),
+        ],
+        preset: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_quality_preset").map(|(_, v)| *v as i32).unwrap_or(3),
+        aq: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_adaptive_quantization_mode").map(|(_, v)| *v as i32).unwrap_or(1),
+        split: args.split_encode as i32,
+        qp_map: qp_on,
+        bitrate_mbps: args.bench_mbps.map(|m| m as f64).or(s["session_settings"]["video"]["bitrate"]["mode"]["ConstantMbps"].as_f64()).unwrap_or(250.0),
+        fov,
+        ipd,
+        engines: 0,
+    };
+    let scene = scene_path(args, install);
+    let opt = Options {
+        warmup: args.bq_warmup,
+        frames: args.bq_frames,
+        metric_every: args.bq_metric_every,
+        metric_stride: args.bq_stride,
+        out: args.bq_out.clone().or_else(|| install.map(|i| i.config.join("benchmark_quality.json"))),
+        preview: args.bq_preview.clone(),
+        plan: args.bq_plan.clone(),
+        ref_scale: args.bq_ref_scale,
+        keepalive: args.gpu_keepalive.unwrap_or(60),
+    };
+    run(origin, &scene, &base, &opt, &|o, n, d| event(o, n, d))
 }

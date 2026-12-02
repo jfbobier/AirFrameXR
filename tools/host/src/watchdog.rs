@@ -4,7 +4,7 @@
 //! Why: the gears 2026-10-20 stalls left nothing in a log written with debug off but a statistics line missing for 38 s. A stall now names itself:
 //! the whole process not running (frozen, descheduled, suspended: this thread late too), the main loop blocked, the headset's tracking silent,
 //! or no frame sent, with the other states at that moment, and the end of the episode with its length.
-use crate::{event, logs, nvh, Shared};
+use crate::{events::event, logs, nvh, Shared};
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -124,7 +124,7 @@ fn run(origin: Instant, shared: Arc<Shared>) {
             last_memory = now;
             let mut b = [0 as std::ffi::c_char; 256];
             if unsafe { nvh::nvh_mem_sample(b.as_mut_ptr(), b.len() as i32) } > 0 {
-                let row = unsafe { std::ffi::CStr::from_ptr(b.as_ptr()) }.to_string_lossy().to_string();
+                let row = nvh::cstr(&b);
                 let v: Vec<u64> = row.split(',').filter_map(|x| x.parse().ok()).collect();
                 if v.len() == 9 {
                     logs::run_line(logs::Level::Info, "memory", format!("memory: host {} MB private ({} MB working set), {} handles; RAM {} of {} MB free; GPU {} of {} MB used, host process {} MB of a {} MB VRAM budget",

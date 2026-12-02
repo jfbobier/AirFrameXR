@@ -21,7 +21,7 @@ MARGIN = 0.6                                  # RateMapFoveation.Margin
 ALVR_C = (0.45 * 1.1, 0.40 * 1.1)             # RateMapFoveation.AlvrCenter
 ALVR_E = (4.0 * 0.8, 5.0 * 0.8)               # RateMapFoveation.AlvrEdge
 WIN_MARGIN_DEG = 2.0                          # RateMapFoveation.WindowMarginDeg
-# the host's Vision Pro views (tools/host/src/main.rs AVP_DEFAULT_FOV: left eye l r u d, right eye l r u d), per edge averaged over the eyes
+# the host's Vision Pro views (tools/host/src/fov.rs AVP_DEFAULT_FOV: left eye l r u d, right eye l r u d), per edge averaged over the eyes
 _HD = [1.7823, 1.0186, 1.2169, 1.0186, 1.0249, 1.7995, 1.2253, 1.0249]
 AVP_FRUSTUM = ((_HD[0] + _HD[5]) / 2, (_HD[1] + _HD[4]) / 2, (_HD[2] + _HD[6]) / 2, (_HD[3] + _HD[7]) / 2)   # outer, inner, upper, lower
 QUALITY_WINDOW = (1.22, 0.81, 0.90, 0.77)     # profiles/apple-vision-pro.quality-fov.profile.json

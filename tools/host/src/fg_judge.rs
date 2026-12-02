@@ -6,31 +6,16 @@
 //! Scenarios: `scene` (the scene animates, the head is still), `head` (the scene is frozen, the scripted head moves: the rotation reprojection and the
 //! parallax the flow has to explain), `both`. Several start times and several rates of the rendered pair (the game's fps).
 //! The scoring is here, on the builder, so only small files come back: the per-case JSON and, for the first start time, crops of the moving region.
+use crate::{args::Args, events::event, fov, vision::Install};
+use crate::nvh::{cstr, nvh_bench_close, nvh_bench_fgj_caps, nvh_bench_fgj_close, nvh_bench_fgj_frame, nvh_bench_fgj_gen, nvh_bench_fgj_hud_rects, nvh_bench_fgj_neural, nvh_bench_fgj_open, nvh_bench_fgj_pan_seq, nvh_bench_fgj_set_t, nvh_bench_fgj_turn, nvh_bench_fgj_walk, nvh_bench_gpu, nvh_bench_open};
 use serde_json::{json, Value};
 use std::{
-    ffi::{c_char, c_void, CStr, CString},
+    ffi::{c_char, c_void, CString},
     fs,
     io::Write,
     path::{Path, PathBuf},
     time::Instant,
 };
-
-extern "C" {
-    fn nvh_bench_open(scene: *const c_char, err: *mut c_char, errlen: i32) -> *mut c_void;
-    fn nvh_bench_gpu(b: *mut c_void, buf: *mut c_char, len: i32) -> i32;
-    fn nvh_bench_close(b: *mut c_void);
-    fn nvh_bench_fgj_frame(b: *mut c_void, eye_w: i32, eye_h: i32, times3: *const f64, fov8: *const f32, ipd: f32, rgba: *mut u8, q4: *mut f32) -> i32;
-    fn nvh_bench_fgj_open(b: *mut c_void, eye_w: i32, eye_h: i32, synth: i32, err: *mut c_char, errlen: i32) -> *mut c_void;
-    fn nvh_bench_fgj_gen(b: *mut c_void, j: *mut c_void, eye_w: i32, eye_h: i32, times9: *const f64, fov8: *const f32, ipd: f32, rgba: *mut u8, info2: *mut f32, err: *mut c_char, errlen: i32) -> i32;
-    fn nvh_bench_fgj_close(j: *mut c_void);
-    fn nvh_bench_fgj_hud_rects(eye_w: i32, eye_h: i32, out: *mut i32, max_rects: i32) -> i32;
-    fn nvh_bench_fgj_pan_seq(deg_per_s: f64, t_ref: f64, warm_deg_per_s: f64, warm_frames: i32, gap_s: f64);
-    fn nvh_bench_fgj_turn(j: *mut c_void, out8: *mut f32) -> i32;
-    fn nvh_bench_fgj_caps(j: *mut c_void, out: *mut c_char, outlen: i32) -> i32;
-    fn nvh_bench_fgj_walk(m_per_s: f64, t_ref: f64);
-    fn nvh_bench_fgj_set_t(t: f64);
-    fn nvh_bench_fgj_neural(j: *mut c_void, out6: *mut f64, info: *mut c_char, infolen: i32) -> i32;
-}
 
 pub struct Options {
     pub eye: (i32, i32),
@@ -52,10 +37,6 @@ pub struct Options {
     /// the output time as a fraction of the pair gap (0.5 = the midpoint, the 1/2 rate's; 1/3 and 2/3 are what the 2/3 and 1/3 rates show)
     pub t: f64,
     pub out: PathBuf,
-}
-
-fn cstr(b: &[c_char]) -> String {
-    unsafe { CStr::from_ptr(b.as_ptr()) }.to_string_lossy().to_string()
 }
 
 // ---------------------------------------------------------------- metrics
@@ -461,6 +442,14 @@ pub fn run(origin: Instant, scene: &Path, fov: [f32; 8], ipd: f32, opt: &Options
     let _ = fs::write(opt.out.join("fgj.json"), serde_json::to_string(&doc).unwrap_or_default());
     event(origin, "fgj_done", json!({ "cases": cases.len(), "failures": failures }));
     if failures > 0 { 7 } else { 0 }
+}
+
+/// `--fg-judge <dir>` from the command line: the judge on the benchmark scene, with the headset's last views.
+pub(crate) fn run_from_args(origin: Instant, args: &Args, install: Option<&Install>, out: PathBuf) -> i32 {
+    let (fov, ipd) = fov::views_or_default(&args.config_dir);
+    let scene = crate::bench_quality::scene_path(args, install);
+    let opt = Options { eye: args.fgj_eye, starts: args.fgj_starts, gaps_ms: args.fgj_gaps.clone(), speeds: args.fgj_speeds.clone(), pans: args.fgj_pans.clone(), pan_warm: args.fgj_pan_warm, walks: args.fgj_walks.clone(), t: args.fgj_t, out };
+    run(origin, &scene, fov, ipd, &opt, &|o, n, d| event(o, n, d))
 }
 
 #[cfg(test)]

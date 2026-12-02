@@ -1,4 +1,5 @@
-//! The headset's display period in the host's clock, measured from the tracking samples (main.rs sets the host's display grid to it).
+//! The headset's display period, measured from its tracking samples (tracking.rs sets the host's display grid to it): `DisplayClock`, the
+//! period in the host's clock to a fraction of a microsecond, and `RateEstimator`, the coarse one that tells which refresh rate the headset runs.
 //!
 //! The grid used to run at the nominal period (10.0 ms at 100 Hz) while the display ran at its own (9.994 to 10.007 ms measured on Vision
 //! Pros) and the two clocks differ by tens of ppm: a drift of up to 0.7 ms a second that the phase lock (phase.rs, steps of at most 2 ms) could
@@ -113,6 +114,58 @@ impl DisplayClock {
         let span = (ts - self.points.front().unwrap().0) as f64;
         let client_period_ns = span / (span / p5).round().max(1.0);
         Some(Estimate { host_period_ns: client_period_ns * (1.0 + slope / 1e9), client_period_ns, clock_ppm: slope / 1e3 })
+    }
+}
+
+/// Estimates the client's display period from the regular spacing of its tracking-sample timestamps (the headset's refresh rate can
+/// differ from the 90 Hz the stream asks for: visionOS ran 100 Hz in one session, 90 Hz in the others). A candidate must hold for three
+/// evaluations (90 samples each) before it is reported. The caller checks that the cadence is a display rate at all: a headset that
+/// tracks faster than it displays (Quest 3, 270 Hz) is not reporting its display period this way (2026-10-16: the 4 ms floor here
+/// turned its 3.7 ms cadence into a 241 Hz "display" and the host paced everything at 241 Hz).
+pub struct RateEstimator {
+    prev: u64,
+    diffs: std::collections::VecDeque<u64>,
+    pushes: u32,
+    cand: u64,
+    cand_count: u32,
+}
+
+impl RateEstimator {
+    pub fn new() -> Self {
+        Self { prev: 0, diffs: Default::default(), pushes: 0, cand: 0, cand_count: 0 }
+    }
+    pub fn reset(&mut self) {
+        *self = Self::new();
+    }
+    /// Feed a sample timestamp (ns); Some(period ns) once a stable estimate exists (repeated at every evaluation).
+    pub fn push(&mut self, ts_ns: u64) -> Option<u64> {
+        let prev = std::mem::replace(&mut self.prev, ts_ns);
+        if prev == 0 || ts_ns <= prev {
+            return None;
+        }
+        let d = ts_ns - prev;
+        if !(2_000_000..25_000_000).contains(&d) {
+            return None;
+        }
+        self.diffs.push_back(d);
+        if self.diffs.len() > 90 {
+            self.diffs.pop_front();
+        }
+        self.pushes += 1;
+        if self.pushes % 90 != 0 || self.diffs.len() < 60 {
+            return None;
+        }
+        let mut v: Vec<u64> = self.diffs.iter().copied().collect();
+        v.sort_unstable();
+        let med = v[v.len() / 2];
+        // a missed sample shows as a double gap; the median ignores up to half of them
+        if self.cand != 0 && (med as f64 - self.cand as f64).abs() / (self.cand as f64) < 0.01 {
+            self.cand_count += 1;
+        } else {
+            self.cand = med;
+            self.cand_count = 1;
+        }
+        if self.cand_count >= 3 { Some(self.cand) } else { None }
     }
 }
 
