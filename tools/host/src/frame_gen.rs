@@ -156,6 +156,16 @@ impl PerfLog {
                     ct["late"].as_u64().unwrap_or(0), ct["corrections"].as_u64().unwrap_or(0), ct["waits"].as_u64().unwrap_or(0),
                     ct["wait_ms_avg"].as_f64().unwrap_or(0.0), ct["wait_ms_max"].as_f64().unwrap_or(0.0)));
             }
+            // which of the generator's paths ran (the switches AIRFRAMEXR_FG_TURN_SOURCE, _FG_NEURAL_PREP_CACHE, _FG_DIRECT), so that a field log
+            // of the stock build shows whether each one engaged; totals since the generator started, the times are means in GPU ms
+            if g["on"].as_i64() == Some(1) {
+                logs::run_line(logs::Level::Info, "perf", format!("frame generation paths: camera turn from the {} ({} pairs from the fields, {} from the flow), optical flow runs {}, \
+                    network runs {} (prep reused {}, failures {}), outputs drawn straight into the encoder's input {} (direct pass {}); flow+prep {:.2} ms, network {:.2} ms, output {:.2} ms",
+                    ct["source"].as_str().unwrap_or("?"), ct["from_fields"].as_u64().unwrap_or(0), ct["from_flow"].as_u64().unwrap_or(0), g["flow_runs"].as_u64().unwrap_or(0),
+                    g["neural"]["runs"].as_u64().unwrap_or(0), g["neural"]["prep_reused"].as_u64().unwrap_or(0), g["neural"]["failures"].as_u64().unwrap_or(0),
+                    g["direct"]["outputs"].as_u64().unwrap_or(0), if g["direct"]["ready"].as_i64() == Some(1) { "ready" } else { "not in use" },
+                    g["flow_ms_avg"].as_f64().unwrap_or(0.0), g["neural"]["ms_avg"].as_f64().unwrap_or(0.0), g["synth_ms_avg"].as_f64().unwrap_or(0.0)));
+            }
             // the neural fields: whether they run, how often, at what cost, or why not (debug mode only)
             let nr = &g["neural"];
             if nr["on"].as_i64() == Some(1) {
