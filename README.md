@@ -4,7 +4,7 @@
 
 # AirFrameXR
 
-**Wireless PCVR for people who want high performance and simplicity. Re-engineered for NVIDIA. No SteamVR required. Optional integrated frame generation.**
+**Free wireless PCVR for Apple Vision Pro and Meta Quest on an NVIDIA RTX card: UEVR and flat-to-VR mods without SteamVR, with built-in frame generation.**
 
 <p align="center">
   <a href="https://youtu.be/Ph9Q9iA0AhY"><img src="https://img.youtube.com/vi/Ph9Q9iA0AhY/maxresdefault.jpg" alt="Watch the 3-minute AirFrameXR overview on YouTube" width="640"></a><br>
@@ -13,7 +13,7 @@
 
 **Questions, profiles, test reports: join the [AirFrameXR Discord](https://discord.gg/T2jQep5h6).**
 
-AirFrameXR replaces the **SteamVR + ALVR PC streamer** with a **lean, NVIDIA-optimized OpenXR runtime and streaming pipeline**. Frame pacing, optional frame generation, NVENC encoding and wireless delivery run together in one pipeline instead of being layered on top of SteamVR. It speaks the **ALVR v20 protocol**, so the existing ALVR headset apps work with it, and it has its own headset apps for the Apple Vision Pro and the Meta Quest.
+AirFrameXR is for the games that are hardest on a GPU: flat games brought to VR (UEVR, the Luke Ross mods) and native OpenXR titles. It replaces the **SteamVR + ALVR PC streamer** with a **lean, NVIDIA-optimized OpenXR runtime and streaming pipeline**. Frame pacing, optional frame generation, NVENC encoding and wireless delivery run together in one pipeline instead of being layered on top of SteamVR. It speaks the **ALVR v20 protocol**, so the existing ALVR headset apps work with it, and it has its own headset apps for the Apple Vision Pro and the Meta Quest.
 
 <p align="center">
   <img src="docs/images/airframexr-pipeline-comparison.png" alt="Architecture comparison: traditional OpenXR game to SteamVR to ALVR streamer to ALVR client, versus an OpenXR game to an integrated NVIDIA-optimized AirFrameXR runtime and streamer to the same ALVR headset client" width="100%">
