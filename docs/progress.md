@@ -13,6 +13,22 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **Refactor after 1.5.4 (2026-12-02, branch `refactor` from `release-1.5.4` df3cb7f, local, 11 commits; no feature, no setting):** dead code left by the
+  1.5 simplifications removed in the engine, the windows and the lab; `main.rs`, `nvh.cpp`, `Common.cs` and `harness/lib.py` split by area; one
+  `session.json` loader; the build stages named by what they do (`tools/remote/build_host.ps1`, `package.ps1`...); `nvenc/shim` is `nvenc/alvr_stubs`. Fixes
+  found on the way: a client-statistics window that grew for the whole session, `ffr_gpu_ms` always 0, the mirror's idle colour default, `run.py identity`
+  loading the wrong scenarios, a Game statistics chart that never had data. IPC 41 (shim and host must come from the same build). Removed for good:
+  `video.predict_missing_head` / `head_wait_ms` (the keys are ignored), `--logs-dir`, `--gamma`, `--hand-rotation`, `--hand-position`, the hand-offset tuning file.
+  **tested-pass** on the RTX 3080 Ti GPU for the two engine commits a561451 + 15e6723 only (host debug of 15e6723, shim release of a561451):
+  `e2e_fg_neural_small`, `e2e_fg_edge` PASS, `e2e_openxr_probe` all checks but `pacing_no_stall` (one 36.6 ms gap; the known intermittent check); host
+  unit tests 47/47 at that state; the three host flavours and the shim **built** there. Everything after is **built** partly or checked on the laptop only
+  (the builder went offline): the `nvh.cpp` split and an intermediate state of the host split compiled and linked on the builder; the final host split,
+  the folder and stage renames, the last window fixes: `tools/wsl/check_host.sh` (debug, release, sim-rig, tests), `check_cpp.sh`, `check_hlsl.sh`,
+  `check_gui.sh` only. Windows: ui_matrix 477 renders 0 FAIL and 13 uitest checks as on the untouched tree, run on the builder before the last
+  changes. **Owed on the builder:** `run.py build vdxr neural host shim probe mirrordesktop gui package` (the renamed scripts and folders have never run),
+  both flavours, `host_tests.py` (50 expected), the uitest checks, `bundle.py`, the GPU scenarios on the final tree, a headset. **Open, not caused by the
+  refactor** (same on the untouched tree): `session_compile_check` 4 mismatches, `mask_compile_check` case `quest3_mask`. Not built (each needs a GPU
+  measurement first): the flow engine under the neural synthesis, one pass for the generator's output and the foveation, the shim's two-pass layer path.
 - **1.5.4 (2026-11-30, branch `release-1.5.4`, notes `docs/releases/v1.5.4.md`):** no SteamVR restart at the first connection; ALVR's unused services
   removed (`tools/patches/trim-unused.patch`: no web server on port 8082, no built-in adb mode, no face/body/VMC exporters; 287 -> 148 crates);
   C++ binaries on the Visual Studio 2026 compiler (v145) with version information; the CI workflow from `main`; since 2026-12-01 the neural network's
