@@ -1,14 +1,14 @@
 #![recursion_limit = "256"]
-//! alvr_host: SteamVR-free ALVR streamer host (skeleton).
+//! alvr_host: the SteamVR-free ALVR streamer host.
 //!
-//! Embeds `alvr_server_core` with an isolated config dir. Video comes from a `VideoSource`; the only source
-//! today replays a pre-encoded Annex-B HEVC file (made by the nvenc/ test) so the whole ALVR protocol path
-//! can be tested without a headset or a compositor. Frames are stamped with the latest tracking timestamp the
-//! client sent (what ALVR's own driver does), so the client's timestamp-echo accounting works.
+//! Embeds `alvr_server_core` with an isolated config dir. Video comes from the OpenXR shim's frames (`--shim`, the product: pipeline.rs),
+//! from the encoder's own test pattern (`--live`, benchmarks) or from a pre-encoded Annex-B HEVC file (`--file`, protocol tests without a
+//! GPU). Frames are stamped with the latest tracking timestamp the client sent (what ALVR's own driver does), so the client's
+//! timestamp-echo accounting works.
 //!
 //! Exit codes: 0 = pass (client connected and --min-frames sent), 1 = connected but fewer frames, 2 = no client
 //! within --connect-timeout, 3 = bad arguments.
-use alvr_common::{parking_lot::Mutex, ButtonType, BUTTON_INFO, HAND_LEFT_ID, HAND_RIGHT_ID, HEAD_ID};
+use alvr_common::{parking_lot::Mutex, BUTTON_INFO, HAND_LEFT_ID, HAND_RIGHT_ID, HEAD_ID};
 use alvr_packets::{ButtonValue, Haptics};
 use alvr_server_core::{ServerCoreContext, ServerCoreEvent};
 use alvr_session::CodecType;
@@ -67,9 +67,6 @@ struct Args {
     split_encode: i64,
     /// shim running start: the game is released this margin + its frame-time envelope before the next boundary (0 = at the tick)
     running_start_ms: f64,
-    /// head-sample policy (shim): wait for a late sample this long, then reuse the last (false) or predict it (true)
-    head_wait_ms: f64,
-    predict_missing_head: bool,
     /// frame generation (docs/FRAME_GENERATION.md): the game is paced at half the display rate and the host interpolates the frame in
     /// between from the optical flow of the last two rendered frames. None = settings file (`video.frame_gen`, default off); env
     /// AIRFRAMEXR_FRAME_GEN=1/0 and `--frame-gen on|off` win over it.
@@ -95,7 +92,6 @@ struct Args {
     client_box: Option<[f64; 4]>,
     client_sharpen: bool,
     fov_quality_explicit: bool,
-    fg_grid: i32,
     /// 4 = neural (the default: the edge synthesis's output pass composing from RIFE 4.4's fields; the edge synthesis draws an output when the
     /// network is not there), 1 = edge, the edge-aware synthesis from the optical flow (the user's fallback) (`video.frame_gen_synthesis`,
     /// `--frame-gen-synthesis`, env AIRFRAMEXR_FG_SYNTH)
@@ -117,13 +113,13 @@ struct Args {
     split_explicit: bool,
     profile_explicit: bool,
     install_dir: Option<PathBuf>,
-    logs_dir: Option<PathBuf>,
     debug: Option<bool>,
     log_level: Option<String>,
     gui: bool,
     system_check: bool,
     /// run only the headset discovery for this many seconds (headset_seen events), then exit
     discover: Option<f64>,
+    /// the user's display gamma (settings `gamma`, stdin `gamma`)
     gamma: Option<f32>,
     /// headset height above the floor handed to games, metres (0 = the headset's own floor estimate). Games with the action
     /// on the floor by default (Moss, Titan Isles) assume a standing user; the Vision Pro's floor estimate is unreliable, so
@@ -140,8 +136,6 @@ struct Args {
     hand_position_m: [f32; 3],
     bench_network: Option<Vec<u32>>,
     bench_step_s: f64,
-    noise_block: i64,
-    noise_amp: i64,
     bench_mbps: Option<u64>,
     bench_quality: bool,
     bq_plan: String,
@@ -196,8 +190,6 @@ fn parse_args() -> Result<Args, String> {
         // min(3, engines) strips, so this is also right on 1- and 2-engine GPUs.
         split_encode: 3,
         running_start_ms: 2.0,
-        head_wait_ms: 3.0,
-        predict_missing_head: false,
         frame_gen: None,
         fg_rate: None,
         fg_cap_fps: None,
@@ -210,7 +202,6 @@ fn parse_args() -> Result<Args, String> {
         client_sharpen: true,
         settings_file: None,
         fov_quality_explicit: false,
-        fg_grid: 4,
         fg_synth: 4,
         fg_neural_scale: None,
         auto_input: vec![],
@@ -225,7 +216,6 @@ fn parse_args() -> Result<Args, String> {
         split_explicit: false,
         profile_explicit: false,
         install_dir: None,
-        logs_dir: None,
         debug: None,
         log_level: None,
         gui: false,
@@ -238,8 +228,6 @@ fn parse_args() -> Result<Args, String> {
         hand_position_m: [0.0, -0.048, 0.038],
         bench_network: None,
         bench_step_s: 8.0,
-        noise_block: 16,
-        noise_amp: 48,
         bench_mbps: None,
         bench_quality: false,
         bq_plan: "full".into(),
@@ -286,29 +274,18 @@ fn parse_args() -> Result<Args, String> {
             "--noise-temporal" => a.noise = 2,
             // AirFrameXR portable install: config/ and logs/ inside this folder, settings from config/airframexr.json
             "--install-dir" => a.install_dir = Some(v()?.into()),
-            "--logs-dir" => a.logs_dir = Some(v()?.into()),
             "--debug" => a.debug = Some(true),
             "--log-level" => a.log_level = Some(v()?.to_string()),
             "--gui" => a.gui = true, // started by AirFrameXR.exe: control commands on stdin, end of stdin = quit
             "--system-check" => a.system_check = true,
             "--discover" => a.discover = Some(v()?.parse().map_err(|e| format!("{e}"))?),
-            "--gamma" => a.gamma = Some(v()?.parse().map_err(|e| format!("{e}"))?),
             "--height-m" => a.height_m = v()?.parse().map_err(|e| format!("{e}"))?,
-            "--hand-rotation" | "--hand-position" => {
-                let vals: Vec<f32> = v()?.split(',').map(|x| x.trim().parse::<f32>().map_err(|e| format!("{k}: {e}"))).collect::<Result<_, _>>()?;
-                if vals.len() != 3 {
-                    return Err(format!("{k}: expected x,y,z"));
-                }
-                if k == "--hand-rotation" { a.hand_rotation_deg = [vals[0], vals[1], vals[2]] } else { a.hand_position_m = [vals[0], vals[1], vals[2]] }
-            }
             "--benchmark-network" => {
                 a.bench_network = Some(v()?.split(',').map(|x| x.trim().parse::<u32>().map_err(|e| format!("--benchmark-network: {e}"))).collect::<Result<_, _>>()?);
                 a.live = true;
                 a.noise = 2;
             }
             "--bench-step-s" => a.bench_step_s = v()?.parse().map_err(|e| format!("{e}"))?,
-            "--noise-block" => a.noise_block = v()?.parse().map_err(|e| format!("{e}"))?,
-            "--noise-amp" => a.noise_amp = v()?.parse().map_err(|e| format!("{e}"))?,
             "--bench-mbps" => a.bench_mbps = Some(v()?.parse().map_err(|e| format!("{e}"))?),
             // benchmark phase 2: local quality sweep on the benchmark scene (no headset; see bench_quality.rs)
             "--benchmark-quality" => a.bench_quality = true,
@@ -372,8 +349,6 @@ fn parse_args() -> Result<Args, String> {
             "--idle-rgb" => a.idle_rgb = Some(parse_rgb(&v()?)?),
             "--gpu-priority" => a.gpu_priority = Some(v()?.parse().map_err(|e| format!("{e}"))?),
             "--running-start-ms" => a.running_start_ms = v()?.parse().map_err(|e| format!("{e}"))?,
-            "--head-wait-ms" => a.head_wait_ms = v()?.parse().map_err(|e| format!("{e}"))?,
-            "--predict-missing-head" => a.predict_missing_head = true,
             "--drop-duplicate-frames" => a.drop_dup_frames_flag = true,
             "--lab-identity" => a.lab_identity = v()?.parse::<u32>().map_err(|e| format!("--lab-identity: {e}"))?.min(3),
             "--frame-gen" => a.frame_gen = Some(parse_on_off("--frame-gen", &v()?)?),
@@ -395,7 +370,6 @@ fn parse_args() -> Result<Args, String> {
                 a.client_box = Some([p[0], p[1], p[2], p[3]]);
             }
             "--frame-gen-cap" => a.fg_cap_fps = Some(v()?.parse::<f64>().map_err(|e| format!("{e}"))?.clamp(0.0, 240.0)),
-            "--frame-gen-grid" => a.fg_grid = v()?.parse::<i32>().map_err(|e| format!("{e}"))?,
             "--frame-gen-synthesis" => a.fg_synth = parse_fg_synth(&v()?)?,
             "--auto-input" => {
                 // "20:rA,26:rA,40:lT": at 20 s and 26 s after the game starts press A on the right controller, at 40 s the left
@@ -433,21 +407,10 @@ fn parse_args() -> Result<Args, String> {
             other => return Err(format!("unknown argument {other}")),
         }
     }
-    // environment equivalents (the installed logon task has a fixed command line)
-    if a.idle_rgb.is_none() {
-        if let Ok(v) = std::env::var("AIRFRAMEXR_IDLE_RGB") {
-            a.idle_rgb = Some(parse_rgb(&v)?);
-        }
-    }
+    // environment equivalents (the lab sets them without touching a scenario's command line)
     if a.gpu_priority.is_none() {
         if let Ok(v) = std::env::var("AIRFRAMEXR_GPU_PRIORITY") {
             a.gpu_priority = Some(v.parse().map_err(|e| format!("AIRFRAMEXR_GPU_PRIORITY: {e}"))?);
-        }
-    }
-    if !a.profile_explicit {
-        if let Ok(v) = std::env::var("AIRFRAMEXR_ENCODE_PROFILE") {
-            a.encode_profile = nvidia_profile::EncodeProfile::parse(&v)?;
-            a.profile_explicit = true;
         }
     }
     if a.frame_gen.is_none() {
@@ -539,12 +502,6 @@ fn parse_split(v: &str) -> Result<i64, String> {
 fn apply_settings(a: &mut Args, st: &vision::Settings) {
     if let Some(v) = st.running_start_ms {
         a.running_start_ms = v;
-    }
-    if let Some(v) = st.head_wait_ms {
-        a.head_wait_ms = v;
-    }
-    if let Some(v) = st.predict_missing_head {
-        a.predict_missing_head = a.predict_missing_head || v;
     }
     a.drop_dup_frames = a.drop_dup_frames_flag || st.drop_duplicate_frames.unwrap_or(false);
     if let Some(v) = st.intake_gate {
@@ -704,20 +661,15 @@ struct StatsWindow {
 
 /// display-clock ticks so far (mirror of the vsync thread's counter, for the stats windows)
 static VSYNC_TICKS: AtomicU64 = AtomicU64::new(0);
-/// Pacing diagnostics, reported per `encoder_stats` window. Ticks are nanoseconds since the host's `origin` instant.
-static LAST_TICK_NS: AtomicU64 = AtomicU64::new(0);
+/// The encoder's noise test pattern (`--noise`, the network benchmark): block size in pixels and amplitude.
+const NOISE_BLOCK: i64 = 16;
+const NOISE_AMP: i64 = 48;
 /// the vsync thread runs its own grid at the client's detected display period instead of ALVR's nominal one
-/// The optical-flow input scale and engine preset (NV_OF_PERF_LEVEL fast). They were settings; 0.25 changed nothing but 0.6 ms of flow time, 1.0 costs 4x
-/// the engine time, and the slower presets risk late outputs (docs/PERFORMANCE_KNOBS.md, "Removed on purpose").
-const FG_FLOW_SCALE: f64 = 0.5;
-const FG_PERF: i32 = 20;
 static FOLLOW_RATE: AtomicBool = AtomicBool::new(false);
 /// app frames sent with the same client timestamp as the previous frame (the headset treats them as already shown)
 static SAME_TS_FRAMES: AtomicU64 = AtomicU64::new(0);
-/// send instant relative to the display-clock tick (asap: render + encode time; vsync pacing: lateness after the tick)
+/// send instant relative to the display-clock tick (render + encode time: a frame leaves as soon as it is encoded)
 static SEND_PHASE_MS: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
-/// time an encoded frame waited for the tick (vsync pacing only; 0 = the frame was already late)
-static HOLD_MS: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 /// spacing of the headset's tracking packets arriving at the host
 static TRACKING_GAP_MS: std::sync::Mutex<Vec<f64>> = std::sync::Mutex::new(Vec::new());
 /// the encoder windows (p50, p95, slices per packet, foveation-pass ms) since the status tick last took them: the run record's pipeline block
@@ -766,8 +718,13 @@ impl StatsWindow {
     fn new() -> Self {
         Self { start: Instant::now(), first_idx: 0, bytes0: 0, samples0: 0, slices0: 0, matched0: 0, fallback0: 0, ticks0: 0 }
     }
-    fn tick(&mut self, origin: Instant, encode_ms: &[f64], bytes: u64, slices: Option<(usize, usize)>, shim: Option<(u32, u32, u32)>, intake_ms: &[f64], ffr_wait_ms: &[f64], extra: Option<serde_json::Value>) {
-        if self.start.elapsed() < Duration::from_secs(2) {
+    /// a 2 s window has passed: `tick` will report (callers check it before building what tick needs)
+    fn due(&self) -> bool {
+        self.start.elapsed() >= Duration::from_secs(2)
+    }
+
+    fn tick(&mut self, origin: Instant, encode_ms: &[f64], bytes: u64, slices: Option<(usize, usize)>, shim: Option<(u32, u32, u32)>, intake_ms: &[f64], ffr_ms: &[f64], extra: Option<serde_json::Value>) {
+        if !self.due() {
             return;
         }
         let secs = self.start.elapsed().as_secs_f64();
@@ -784,10 +741,10 @@ impl StatsWindow {
             "slices_per_packet": slices_per_packet,
         });
         let mut ffr_avg: Option<f64> = None;
-        if ffr_wait_ms.len() >= w.len() && !w.is_empty() {
-            // encode time split: queued foveation pass done on the GPU (waits behind the game's GPU work) vs. copy + NVENC
+        if ffr_ms.len() >= w.len() && !w.is_empty() {
+            // encode time split: the foveation pass's GPU time vs. the rest (queueing + copy + NVENC)
             let n = w.len();
-            let mut fw = ffr_wait_ms[ffr_wait_ms.len() - n..].to_vec();
+            let mut fw = ffr_ms[ffr_ms.len() - n..].to_vec();
             let rest: Vec<f64> = encode_ms[encode_ms.len() - n..].iter().zip(&fw).map(|(e, f)| (e - f).max(0.0)).collect();
             let mut rs = rest.clone();
             fw.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -829,14 +786,6 @@ impl StatsWindow {
             if !g.is_empty() {
                 let mut v = std::mem::take(&mut *g);
                 e["send_after_tick_ms"] = pct_json(&mut v, &[("over_11ms", 11.0)]);
-            }
-        }
-        if let Ok(mut g) = HOLD_MS.lock() {
-            if !g.is_empty() {
-                let mut v = std::mem::take(&mut *g);
-                let late = v.iter().filter(|x| **x <= 0.0).count();
-                e["send_hold_ms"] = pct_json(&mut v, &[]);
-                e["send_hold_ms"]["late_frames"] = json!(late);
             }
         }
         if let Some(x) = extra {
@@ -1051,7 +1000,6 @@ mod nvh {
         pub fn nvh_ipc_open() -> *mut c_void;
         pub fn nvh_ipc_config(ipc: *mut c_void, nvh: *mut c_void, rate_hz: f64, eye_w: i32, eye_h: i32, fov8: *const f32, off6: *const f32, bits: i32, encoding_gamma: f32, fov_scale4: *const f32, render_quality: f32);
         pub fn nvh_ipc_shim_recommended(ipc: *mut c_void, w: *mut i32, h: *mut i32);
-        pub fn nvh_last_ffr_wait_ms(h: *mut c_void) -> f32;
         pub fn nvh_ipc_set_connected(ipc: *mut c_void, connected: i32);
         pub fn nvh_ipc_publish_head(ipc: *mut c_void, ts: u64, q: *const f32, p: *const f32, lv: *const f32, av: *const f32);
         pub fn nvh_ipc_publish_hand(ipc: *mut c_void, side: i32, valid: i32, q: *const f32, p: *const f32, lv: *const f32, av: *const f32);
@@ -1059,10 +1007,10 @@ mod nvh {
         pub fn nvh_ipc_publish_input(ipc: *mut c_void, side: i32, clicks: u32, touches: u32, trigger: f32, squeeze: f32, sx: f32, sy: f32);
         pub fn nvh_ipc_poll_haptic(ipc: *mut c_void, side: i32, seq: *mut u32, freq: *mut f32, amp: *mut f32);
         pub fn nvh_ipc_wait_frame(ipc: *mut c_void, timeout_ms: i32, counter: *mut u64, slot: *mut u32, ts: *mut u64, submit_time_s: *mut f64, render_q8: *mut f32, has_projection: *mut i32, display_s: *mut f64, release_s: *mut f64) -> i32;
-        pub fn nvh_fg_enable(nvh: *mut c_void, on: i32, flow_scale: f64, perf_level: i32, grid: i32, synth: i32, neural_scale: f64, err: *mut c_char, errlen: i32) -> i32;
+        pub fn nvh_fg_enable(nvh: *mut c_void, on: i32, synth: i32, neural_scale: f64, err: *mut c_char, errlen: i32) -> i32;
         pub fn nvh_fg_ingest(nvh: *mut c_void, ipc: *mut c_void, slot: u32, q_render8: *const f32, frame_s: f64, err: *mut c_char, errlen: i32) -> i32;
         pub fn nvh_fg_reset(nvh: *mut c_void);
-        pub fn nvh_fg_encode(nvh: *mut c_void, ipc: *mut c_void, mode: i32, t: f64, age: i32, q_out4: *const f32, frame_no: u32, ts_ns: u64, force_idr: i32, err: *mut c_char, errlen: i32) -> f64;
+        pub fn nvh_fg_encode(nvh: *mut c_void, ipc: *mut c_void, mode: i32, t: f64, q_out4: *const f32, frame_no: u32, ts_ns: u64, force_idr: i32, err: *mut c_char, errlen: i32) -> f64;
         pub fn nvh_fg_stats(nvh: *mut c_void, buf: *mut c_char, len: i32) -> i32;
         pub fn nvh_ipc_set_app_period_mul(ipc: *mut c_void, mul: u32);
         pub fn nvh_ipc_set_app_min_period(ipc: *mut c_void, min_period_us: u32);
@@ -1086,8 +1034,7 @@ mod nvh {
         pub fn nvh_mem_sample(buf: *mut c_char, len: i32) -> i32;
         pub fn nvh_ipc_shim_stats(ipc: *mut c_void, submit_mode: *mut u32, ts_matched: *mut u32, ts_fallback: *mut u32);
         pub fn nvh_ipc_slot_busy(ipc: *mut c_void, slot: u32, busy: i32);
-        pub fn nvh_ipc_set_pacing(ipc: *mut c_void, boundary_offset_ms: f32, running_start_ms: f32);
-        pub fn nvh_ipc_set_head_policy(ipc: *mut c_void, wait_ms: f32, predict: f32);
+        pub fn nvh_ipc_set_running_start(ipc: *mut c_void, running_start_ms: f32);
         pub fn nvh_ipc_set_eye_height(ipc: *mut c_void, eye_height_m: f32);
         pub fn nvh_ipc_set_hand_offset(ipc: *mut c_void, side: i32, quat_xyzw: *const f32, pos: *const f32);
         pub fn nvh_ipc_shim_pacing(ipc: *mut c_void, slot_busy_waits: *mut u32, app_frame_ms: *mut f32, releases: *mut u64, releases_late: *mut u64,
@@ -1165,7 +1112,7 @@ pub(crate) struct LiveCtx {
     bytes_total: u64,
     bitrate_sent: u64,
     fps: f32,
-    /// vsync send pacing: on_packet queues the encoded frame in `pending` while this is set; the main loop sends it at the tick
+    /// shim mode: on_packet queues the encoded frame in `pending` while this is set; the pipeline's sender thread sends it
     hold_now: bool,
     pending: Vec<(Duration, Vec<u8>, bool, Option<Vec<u8>>)>,
 }
@@ -1799,7 +1746,7 @@ fn log_fg_config(origin: Instant, args: &Args, fg_active: bool, why: &str) {
     logs::general("INFO", &format!("frame generation config ({why}): generation {}, rate {rate}, game fps lock {}{synth}",
         if fg_active { "ON" } else { "off" }, if cap > 0.0 { format!("{cap:.0}") } else { "none".into() }));
     event(origin, "frame_gen_config", json!({ "why": why, "on": fg_active, "rate": rate,
-        "cap_fps": cap, "flow_scale": FG_FLOW_SCALE, "perf": FG_PERF, "synthesis": args.fg_synth, "neural_scale": scale, "neural_scale_from": from }));
+        "cap_fps": cap, "synthesis": args.fg_synth, "neural_scale": scale, "neural_scale_from": from }));
 }
 
 /// What a run collects besides the display periods: the headset's 10-second client windows (network, latency), packets lost, and the game's
@@ -1916,7 +1863,7 @@ fn set_frame_gen_live(origin: Instant, p: &pipeline::Pipeline, args: &Args, want
         *fg_active = enable_frame_gen(origin, g.handle, args);
     } else {
         let mut err = [0 as std::ffi::c_char; 256];
-        unsafe { nvh::nvh_fg_enable(g.handle, 0, FG_FLOW_SCALE, FG_PERF, args.fg_grid, args.fg_synth, args.fg_neural_scale.unwrap_or(0.0), err.as_mut_ptr(), 256) };
+        unsafe { nvh::nvh_fg_enable(g.handle, 0, args.fg_synth, args.fg_neural_scale.unwrap_or(0.0), err.as_mut_ptr(), 256) };
         *fg_active = false;
         logs::general("INFO", &format!("frame generation OFF ({why}): full-rate pacing"));
         event(origin, "frame_gen", json!({ "requested": false, "on": false, "why": why }));
@@ -1931,7 +1878,7 @@ fn set_frame_gen_live(origin: Instant, p: &pipeline::Pipeline, args: &Args, want
 /// GPU or driver has no optical-flow engine, in which case the stream runs as without the feature.
 fn enable_frame_gen(origin: Instant, handle: *mut std::ffi::c_void, args: &Args) -> bool {
     let mut err = [0 as std::ffi::c_char; 256];
-    let ok = unsafe { nvh::nvh_fg_enable(handle, 1, FG_FLOW_SCALE, FG_PERF, args.fg_grid, args.fg_synth, args.fg_neural_scale.unwrap_or(0.0), err.as_mut_ptr(), 256) } != 0;
+    let ok = unsafe { nvh::nvh_fg_enable(handle, 1, args.fg_synth, args.fg_neural_scale.unwrap_or(0.0), err.as_mut_ptr(), 256) } != 0;
     let mut buf = [0 as std::ffi::c_char; 4096];
     unsafe { nvh::nvh_fg_stats(handle, buf.as_mut_ptr(), 4096) };
     let stats = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().to_string();
@@ -1942,7 +1889,7 @@ fn enable_frame_gen(origin: Instant, handle: *mut std::ffi::c_void, args: &Args)
             let (scale, from) = neural_scale_source(args);
             format!(", network {}x{} per eye (scale {scale:.3}, {from})", v["neural"]["size"][0], v["neural"]["size"][1])
         }).unwrap_or_default();
-        logs::general("INFO", &format!("frame generation ON: rate {}, flow scale {:.2}, perf {}, grid {}, synthesis {}{net}; {}", args.fg_rate.unwrap_or(FgRate::Half).name(), FG_FLOW_SCALE, FG_PERF, args.fg_grid,
+        logs::general("INFO", &format!("frame generation ON: rate {}, synthesis {}{net}; {}", args.fg_rate.unwrap_or(FgRate::Half).name(),
             match args.fg_synth { 4 => "neural", _ => "edge" },
             sv.as_ref().and_then(|v| v["info"].as_str()).unwrap_or_default()));
         // the neural fields (synthesis "neural", the default): running, or the reason they are not (the edge synthesis then draws every output);
@@ -1958,7 +1905,7 @@ fn enable_frame_gen(origin: Instant, handle: *mut std::ffi::c_void, args: &Args)
         let msg = unsafe { std::ffi::CStr::from_ptr(err.as_ptr()) }.to_string_lossy().to_string();
         logs::general("WARN", &format!("frame generation requested but unavailable, streaming without it: {msg}"));
     }
-    event(origin, "frame_gen", json!({ "requested": true, "on": ok, "flow_scale": FG_FLOW_SCALE, "perf": FG_PERF, "grid": args.fg_grid, "rate": args.fg_rate.unwrap_or(FgRate::Half).name(),
+    event(origin, "frame_gen", json!({ "requested": true, "on": ok, "rate": args.fg_rate.unwrap_or(FgRate::Half).name(),
         "error": if ok { None } else { Some(unsafe { std::ffi::CStr::from_ptr(err.as_ptr()) }.to_string_lossy().to_string()) },
         "gen": serde_json::from_str::<serde_json::Value>(&stats).unwrap_or(serde_json::Value::Null) }));
     ok
@@ -2008,7 +1955,7 @@ fn main() {
     // 1.4: what our client is told (sent with the first real-time update of every connection, again when it changes)
     alvr_server_core::set_headset_view_message(Some(vision::client_message(args.client_box, args.client_sharpen)));
     let layout = alvr_filesystem::Layout::new(&args.config_dir);
-    let logs_dir = install.as_ref().map(|i| i.logs.clone()).or(args.logs_dir.clone());
+    let logs_dir = install.as_ref().map(|i| i.logs.clone());
     let alvr_log = match &install {
         Some(i) => i.logs.join("alvr.log"),
         None => layout.session_log(),
@@ -2171,8 +2118,8 @@ fn main() {
     let host_keys = [
         (c"idle_rgb", args.idle_rgb.unwrap_or(0x00FF00) as i64),
         (c"gpu_thread_priority", args.gpu_priority.unwrap_or(0)),
-        (c"noise_block", args.noise_block),
-        (c"noise_amp", args.noise_amp),
+        (c"noise_block", NOISE_BLOCK),
+        (c"noise_amp", NOISE_AMP),
     ];
     let audio_cfg = game_audio_config(&layout.session());
     event(origin, "game_audio", audio_cfg.clone());
@@ -2263,7 +2210,7 @@ fn main() {
             "max_ms": v.iter().cloned().fold(0.0, f64::max), "width": enc_size.0, "height": enc_size.1, "profile": format!("{:?}", args.encode_profile),
             "split_encode_mode": args.split_encode, "nvenc_engines": unsafe { nvh::nvh_encoder_engines(enc_handle) },
             "slices_per_frame": live.as_ref().map(|l| l.slices as f64 / l.slice_samples.max(1) as f64),
-            "fps": args.fps, "budget_ms": budget, "fits": p95 < budget * 0.9, "noise": args.noise, "noise_block": args.noise_block, "noise_amp": args.noise_amp,
+            "fps": args.fps, "budget_ms": budget, "fits": p95 < budget * 0.9, "noise": args.noise, "noise_block": NOISE_BLOCK, "noise_amp": NOISE_AMP,
             "target_mbps": mbps, "produced_mbps_at_fps": live.as_ref().map(|l| l.bytes_total as f64 * 8.0 / n.max(1) as f64 * args.fps / 1e6) });
         println!("{}", json!({ "event": "bench", "data": data }));
         logs::general("INFO", &format!("encoder benchmark {:?} {}x{}: p50 {p50:.1} ms, p95 {p95:.1} ms ({} at {} Hz)", args.encode_profile, enc_size.0, enc_size.1,
@@ -2279,10 +2226,10 @@ fn main() {
         let l = live.take().expect("live encoder context");
         let h = std::mem::replace(&mut enc_handle, std::ptr::null_mut());
         let p = pipeline::Pipeline::new(
-            pipeline::Config { origin, period_ns: Arc::clone(&vsync_period_ns), daemon: args.daemon, fps: args.fps },
+            pipeline::Config { origin, period_ns: Arc::clone(&vsync_period_ns), daemon: args.daemon, fps: args.fps, frame_rows: args.frames_csv.is_some() },
             ipc_addr, Arc::clone(&ctx), Arc::clone(&shared), pipeline::Encoder { handle: h, live: l });
         logs::set_clock(Instant::now(), unsafe { nvh::nvh_qpc_seconds() });
-        unsafe { nvh::nvh_ipc_set_pacing(ipc, 0.0, args.running_start_ms as f32) };
+        unsafe { nvh::nvh_ipc_set_running_start(ipc, args.running_start_ms as f32) };
         unsafe { nvh::nvh_ipc_set_intake_gate(ipc, if pipeline::intake_gate_enabled() { 1 } else { 0 }) };
         unsafe { nvh::nvh_ipc_set_drop_duplicates(ipc, if args.drop_dup_frames { 1 } else { 0 }) };
         unsafe { nvh::nvh_ipc_set_lab_identity(ipc, args.lab_identity) };
@@ -2290,7 +2237,6 @@ fn main() {
             logs::general("INFO", &format!("lab identity arm {} (docs/PLAN_UNIVERSAL_OPENXR.md Phase B)", args.lab_identity));
             event(origin, "lab_identity", json!({ "arm": args.lab_identity, "why": "start" }));
         }
-        unsafe { nvh::nvh_ipc_set_head_policy(ipc, args.head_wait_ms as f32, if args.predict_missing_head { 1.0 } else { 0.0 }) };
         {
             // hand pose convention fix (see Args::hand_rotation_deg); the right hand mirrors y and z like ALVR's own offsets
             fn apply_hand_offset(ipc: *mut std::ffi::c_void, rot_deg: [f32; 3], pos_m: [f32; 3]) {
@@ -2304,31 +2250,6 @@ fn main() {
             }
             apply_hand_offset(ipc, args.hand_rotation_deg, args.hand_position_m);
             event(origin, "hand_offset", json!({ "rotation_deg": args.hand_rotation_deg, "position_m": args.hand_position_m }));
-            // Tuning aid: config/hand_offset.json {"rotation_deg":[x,y,z],"position_m":[x,y,z]} is re-read every second while the host runs and
-            // wins over the settings, so a candidate can be tried in a running game without restarting anything. Delete the file to stop.
-            let (ipc_addr, path, base) = (ipc as usize, args.config_dir.join("hand_offset.json"), (args.hand_rotation_deg, args.hand_position_m));
-            std::thread::spawn(move || {
-                let mut last: Option<std::time::SystemTime> = None;
-                loop {
-                    std::thread::sleep(Duration::from_secs(1));
-                    let m = fs::metadata(&path).and_then(|m| m.modified()).ok();
-                    if m == last {
-                        continue;
-                    }
-                    last = m;
-                    let (rot, pos) = match fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
-                        Some(v) => {
-                            let a3 = |k: &str, d: [f32; 3]| -> [f32; 3] {
-                                v[k].as_array().filter(|a| a.len() == 3).map(|a| [0, 1, 2].map(|i| a[i].as_f64().unwrap_or(d[i] as f64) as f32)).unwrap_or(d)
-                            };
-                            (a3("rotation_deg", base.0), a3("position_m", base.1))
-                        }
-                        None => base,
-                    };
-                    apply_hand_offset(ipc_addr as *mut std::ffi::c_void, rot, pos);
-                    event(origin, "hand_offset", json!({ "rotation_deg": rot, "position_m": pos, "source": if m.is_some() { "config/hand_offset.json" } else { "settings" } }));
-                }
-            });
         }
         p.set_gpu_scheduling(5);   // realtime, what SteamVR's compositor gets (0 was clearly worse: stream 70-86 fps, headset holes 25 %)
         // frame generation: the generator lives on the encoder; the shim paces the game at half rate only while it runs
@@ -2341,7 +2262,7 @@ fn main() {
         log_fg_config(origin, &args, fg_active, "start");
         p.start();
         event(origin, "pacing_config", json!({ "running_start_ms": args.running_start_ms,
-            "head_wait_ms": args.head_wait_ms, "predict_missing_head": args.predict_missing_head, "ring_slots": 6,
+            "ring_slots": 6,
             "frame_gen": fg_active, "rate": args.fg_rate.unwrap_or(FgRate::Half).name(), "app_period_mul": fg_pacing(&args, fg_active).0 }));
         #[cfg(feature = "simrig")]
         if let Some(dir) = &args.simrig {
@@ -2354,7 +2275,6 @@ fn main() {
     let mut encode_ms: Vec<f64> = vec![];
     let mut compose_ms: Vec<f64> = vec![];
     let mut ffr_ms: Vec<f64> = vec![];
-    let mut ffr_wait_ms: Vec<f64> = vec![];
     let mut frame_rows: Vec<String> = vec![]; // header added when written
     ctx.start_connection();
     event(origin, "listening", json!({ "config_dir": args.config_dir }));
@@ -2572,7 +2492,6 @@ fn main() {
                             if let Some(info) = BUTTON_INFO.get(&e.path_id) {
                                 let side = if info.device_id == *HAND_LEFT_ID { 0 } else { 1 };
                                 if let Some(input) = info.path.split("/input/").nth(1) {
-                                    let _ = ButtonType::Binary; // (type documented by the path suffix)
                                     hands[side].apply(input, &e.value);
                                 }
                             }
@@ -2689,7 +2608,6 @@ fn main() {
                 if interval < nominal / 2 {
                     interval += nominal;
                 }
-                LAST_TICK_NS.store(now.duration_since(origin).as_nanos() as u64, Ordering::Relaxed);
                 unsafe { nvh::nvh_ipc_vsync(ipc, interval.as_secs_f64()) };
                 ticks.fetch_add(1, Ordering::Relaxed);
                 let tick_idx = VSYNC_TICKS.fetch_add(1, Ordering::Relaxed) + 1;
@@ -2715,11 +2633,8 @@ fn main() {
     } else {
         None
     };
-    let last_green_tick = 0u64;
-    let mut last_sent_ts = Duration::ZERO;
     let mut stats_win = StatsWindow::new();
     let mut intake_ms: Vec<f64> = vec![];
-    let last_intake: Option<Instant> = None;
 
     // sender (the "compositor + encoder" stand-in)
     let period = Duration::from_secs_f64(1.0 / args.fps);
@@ -2750,7 +2665,7 @@ fn main() {
     let mut logged_fov = ([1.0f32; 4], 0.0f32);   // the field-of-view restriction last logged (a change, or the first publish with one, is logged once)
     let mut views_published = false;
     let mut deferred_reconfig = false;
-    let (mut encode_errors, consecutive_errors) = (0usize, 0usize);
+    let mut encode_errors = 0usize;
     if !ipc.is_null() {
         push_user(ipc, user_gamma, debug_on);
     }
@@ -3274,7 +3189,6 @@ fn main() {
             encode_ms.extend(d.encode_ms);
             compose_ms.extend(d.compose_ms);
             ffr_ms.extend(d.ffr_ms);
-            ffr_wait_ms.extend(d.ffr_wait_ms);
             intake_ms.extend(d.intake_ms);
             frame_rows.extend(d.frame_rows);
             sent_ts.extend(d.sent_ts);
@@ -3283,27 +3197,26 @@ fn main() {
             idr_restarts_honoured = p.idr_restarts.load(Ordering::Relaxed) as usize;
             encode_errors = p.encode_errors.load(Ordering::Relaxed) as usize;
             dropped_no_ts = p.frames_before_first_tracking.load(Ordering::Relaxed) as usize;
-            if let Some(ts) = sent_ts.last() {
-                last_sent_ts = last_sent_ts.max(Duration::from_nanos(*ts));
+            if stats_win.due() {
+                // once per window, not per pass of this loop: the counters' JSON is built here, and the encoder lock (held by the encoder thread
+                // for a whole encode) is taken here
+                let slices = { let g = p.enc.lock(); (g.live.slice_samples, g.live.slices) };
+                let shim_stats = {
+                    let (mut m, mut a, mut b) = (0u32, 0u32, 0u32);
+                    unsafe { nvh::nvh_ipc_shim_stats(ipc, &mut m, &mut a, &mut b) };
+                    (m, a, b)
+                };
+                stats_win.tick(origin, &encode_ms, shared.bytes_sent.load(Ordering::Relaxed), Some(slices), Some(shim_stats), &intake_ms, &ffr_ms, Some(p.stats_json()));
             }
-            let slices = { let g = p.enc.lock(); (g.live.slice_samples, g.live.slices) };
-            let shim_stats = {
-                let (mut m, mut a, mut b) = (0u32, 0u32, 0u32);
-                unsafe { nvh::nvh_ipc_shim_stats(ipc, &mut m, &mut a, &mut b) };
-                (m, a, b)
-            };
-            stats_win.tick(origin, &encode_ms, shared.bytes_sent.load(Ordering::Relaxed), Some(slices), Some(shim_stats), &intake_ms, &ffr_wait_ms, Some(p.stats_json()));
             if args.daemon {
-                // the logon-task host runs for days: keep the per-frame histories bounded
+                // a streamer left running for days: keep the per-frame histories bounded
                 stats_win.first_idx = stats_win.first_idx.saturating_sub(bound_history(&mut encode_ms));
                 bound_history(&mut compose_ms);
                 bound_history(&mut ffr_ms);
-                bound_history(&mut ffr_wait_ms);
                 bound_history(&mut frame_rows);
                 bound_history(&mut sent_ts);
                 bound_history(&mut intake_ms);
             }
-            let _ = (last_green_tick, consecutive_errors, min_idr_interval, last_idr_restart, last_intake);
             thread::sleep(Duration::from_millis(2));
             continue;
         }
@@ -3323,7 +3236,7 @@ fn main() {
                 BenchState { i: 0, start: now, measuring: false, mstart: now, bytes0: 0, lost0: 0, frames0: 0, results: vec![] }
             });
             if !b.measuring && now.duration_since(b.start) >= Duration::from_secs(2) {
-                logs::client_stats::take(2);
+                logs::client_stats::bench_window_start();
                 b.measuring = true;
                 b.mstart = now;
                 b.bytes0 = shared.bytes_sent.load(Ordering::Relaxed);
@@ -3332,7 +3245,7 @@ fn main() {
             }
             if b.measuring && now.duration_since(b.mstart).as_secs_f64() >= args.bench_step_s {
                 let secs = now.duration_since(b.mstart).as_secs_f64();
-                let c = logs::client_stats::take(2).unwrap_or(json!({}));
+                let c = logs::client_stats::bench_window_take().unwrap_or(json!({}));
                 let r = json!({
                     "target_mbps": steps[b.i],
                     "actual_mbps": (shared.bytes_sent.load(Ordering::Relaxed) - b.bytes0) as f64 * 8.0 / secs / 1e6,

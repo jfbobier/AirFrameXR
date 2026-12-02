@@ -1,4 +1,5 @@
-// C ABI around the unmodified ALVR VideoEncoderNVENC for the Rust host (alvr_host).
+// The host's C ABI (alvr_host, Rust): the encoder (the unmodified ALVR VideoEncoderNVENC, the QP map and the mask), the shim's IPC block,
+// frame generation, GPU and memory sampling, and the lab's benchmark and judge.
 #pragma once
 #include <stdint.h>
 #ifdef __cplusplus
@@ -49,8 +50,8 @@ void nvh_keepalive_stop(void* keepalive);
 void* nvh_ipc_open(void);
 // Writes the static device description the shim exposes to the OpenXR runtime. fov: per eye {left,right,up,down} tangents.
 // encoding_gamma: the negotiated ALVR encoding gamma (openvr_config.encoding_gamma); the shim sends frames as pow(v, 1/gamma).
-// fov_scale4: outer, inner, upper, lower (fractions of the headset's tangents the game is told); ceil_w / ceil_h: the render quality slider's ceiling per eye
-// above the stream's eye size (the panel reference when the stream is fitted to the headset's visible window), 0 = the stream's eye size.
+// fov_scale4: outer, inner, upper, lower (fractions of the headset's tangents the game is told); render_quality: where the game's render size sits between
+// the floor and the stream's eye size (ipc.h renderQuality).
 void nvh_ipc_config(void* ipc, void* nvh, double rate_hz, int eye_w, int eye_h, const float* fov8, const float* eye_offset6, int bits, float encoding_gamma, const float* fov_scale4, float render_quality);
 // The per-eye render size the shim told the app (ipc.h ShimToHost::recommendedW/H; 0 before an app started).
 void nvh_ipc_shim_recommended(void* ipc, int* w, int* h);
@@ -71,7 +72,6 @@ double nvh_qpc_seconds(void);
 // Instrumentation: the shim's compose+GPU-wait time for the last frame, and the GPU time of the last foveation pass (0 if off).
 float nvh_ipc_last_compose_ms(void* ipc);
 float nvh_last_ffr_gpu_ms(void* nvh);
-float nvh_last_ffr_wait_ms(void* nvh);   // foveation pass queued -> done on the GPU (the share of the encode time spent behind the game)
 // 1 while an OVR session exists AND its heartbeat advanced within the last 500 ms (a crashed app stops beating).
 int nvh_ipc_shim_alive(void* ipc);
 // VR guard findings of the running game (ipc shim.vrGuard; bit 0: NVIDIA Smooth Motion active).
@@ -83,10 +83,12 @@ double nvh_encode_shared(void* nvh, void* ipc, uint32_t slot, uint32_t frame_no,
 // Drops the opened shim slots (and their foveation passes): an app that exited leaves ~4 full frames of VRAM otherwise.
 void nvh_release_shared(void* nvh);
 // ---- Frame generation (nvenc/hostlib/framegen.cpp, docs/FRAME_GENERATION.md) -------------------------------------------------
-// Creates the optical-flow session for the stream's composed frame (2 x eye width by eye height). flow_scale: the flow input is the frame
-// downscaled by this (0.25..1); perf_level: 5 slow / 10 medium / 20 fast; grid: 1, 2 or 4; synth: 4 neural (RIFE 4.4's fields, composed in the edge synthesis's output pass), 1 edge. Returns 1, or 0 with the reason in err (no
-// optical-flow engine on this GPU/driver: the feature must stay off). on = 0 releases everything.
-int nvh_fg_enable(void* nvh, int on, double flow_scale, int perf_level, int grid, int synth, double neural_scale, char* err, int errlen);
+// Creates the optical-flow session for the stream's composed frame (2 x eye width by eye height). synth: NVH_FG_SYNTH_NEURAL (RIFE 4.4's fields, composed
+// in the edge synthesis's output pass) or NVH_FG_SYNTH_EDGE. Returns 1, or 0 with the reason in err (no optical-flow engine on this GPU/driver: the
+// feature must stay off). on = 0 releases everything.
+#define NVH_FG_SYNTH_EDGE 1
+#define NVH_FG_SYNTH_NEURAL 4   // (2 and 3 were the syntheses removed in 1.5.0; the numbers are kept: harness and judge files name them)
+int nvh_fg_enable(void* nvh, int on, int synth, double neural_scale, char* err, int errlen);
 // Takes the shim slot into the frame history (previous <- current <- slot) and computes the flow between the two; q_render8 = the per-eye
 // orientations the frame was rendered with (ipc frameRenderQuat). Returns 1 when two frames exist (interpolation possible), 0 after the
 // first frame, -1 on error. The slot may be released as soon as this returns.
@@ -95,19 +97,16 @@ int nvh_fg_ingest(void* nvh, void* ipc, uint32_t slot, const float* q_render8, d
 // Encodes a generated frame through the foveation pass + NVENC: mode 0 = the newest rendered frame rotated to q_out4 (x y z w, the head
 // orientation of the tracking sample the frame is stamped with), mode 1 = the frame at fraction t between the two newest rendered frames
 // (0.5 = midpoint), rotated likewise. Returns the time in ms (render + encode), < 0 on error.
-double nvh_fg_encode(void* nvh, void* ipc, int mode, double t, int age, const float* q_out4, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen);
-int nvh_fg_has_pair(void* nvh);
-int nvh_fg_has_frame(void* nvh);
+double nvh_fg_encode(void* nvh, void* ipc, int mode, double t, const float* q_out4, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen);
 void nvh_fg_reset(void* nvh);   // the app is gone: forget the frame history
-// JSON: {"on","ready","info","ingests","pairs","synths","reals","flow_errors","render_errors","flow_ms","flow_ms_avg","synth_ms","synth_ms_avg","flow_size","blocks"}
+// JSON of the generator's counters and timings (the keys: nvh.cpp nvh_fg_stats)
 int nvh_fg_stats(void* nvh, char* buf, int len);
 // Shim diagnostics: submit mode (0 GPU wait on the app thread, 1 publisher thread) and how frame timestamps were chosen.
 void nvh_ipc_shim_stats(void* ipc, uint32_t* submit_mode, uint32_t* ts_matched, uint32_t* ts_fallback);
 // Ring-slot ownership (ipc.h slotBusyMask): set while the host holds a slot (newest published frame, or being read by the encoder).
 void nvh_ipc_slot_busy(void* ipc, uint32_t slot, int busy);
-// Compositor pacing shared with the shim: boundary offset after the display tick, running-start margin (0 = release at the tick).
-void nvh_ipc_set_pacing(void* ipc, float boundary_offset_ms, float running_start_ms);
-void nvh_ipc_set_head_policy(void* ipc, float wait_ms, float predict);
+// Compositor pacing shared with the shim: the running-start margin (0 = release at the tick).
+void nvh_ipc_set_running_start(void* ipc, float running_start_ms);
 void nvh_ipc_set_eye_height(void* ipc, float eye_height_m);   // the eye height games get (OVR_KEY_EYE_HEIGHT), see ipc.h eyeHeightM
 // Hand pose offset per side (ipc.h handOffsetQuat/Pos): quat x y z w and position, applied by the shim in the hand's local frame.
 void nvh_ipc_set_hand_offset(void* ipc, int side, const float* quat_xyzw, const float* pos);
@@ -122,7 +121,7 @@ void nvh_ipc_set_app_period_mul(void* ipc, uint32_t mul);
 // The game fps lock: the minimum spacing of the game's releases (us, 0 = none), in every mode.
 void nvh_ipc_set_app_min_period(void* ipc, uint32_t min_period_us);
 void nvh_ipc_set_drop_duplicates(void* ipc, uint32_t on);
-void nvh_ipc_set_lab_identity(void* ipc, uint32_t arm);   // 0 / 1 / 2: docs/PLAN_UNIVERSAL_OPENXR.md Phase B (ipc.h labIdentity)
+void nvh_ipc_set_lab_identity(void* ipc, uint32_t arm);   // 0 .. 3 (3 = the default): docs/PLAN_UNIVERSAL_OPENXR.md Phase B (ipc.h labIdentity)
 // Process-wide GPU scheduling class (D3DKMT): 0 idle .. 4 high, 5 realtime (needs the increase-base-priority privilege, i.e. an
 // elevated host). SteamVR's compositor runs realtime, so its copy/encode never queues behind the game's GPU work. Returns the
 // NTSTATUS (0 = success).
@@ -195,9 +194,7 @@ int nvh_bench_fgj_hud_rects(int eye_w, int eye_h, int32_t* out, int max_rects);
 int nvh_bench_fgj_frame(void* bench, int eye_w, int eye_h, const double* times3, const float* fov8, float ipd, uint8_t* rgba, float* q4);
 // a frame generator (synth 1 edge, 4 neural fields) for the judge; NULL + err when there is no optical-flow engine
 // the judge's `pan` scenario: the camera turns at deg_per_s about the world's up axis (times3[0] is then the pan clock, the scene frozen at t_ref, the
-// head the generator is told unchanged: a stick turn); 0 = off
-void nvh_bench_fgj_pan(double deg_per_s, double t_ref);
-// a pan sequence: warm_frames frames before A, gap_s apart, turning at warm_deg_per_s; the evaluated pair at deg_per_s
+// head the generator is told unchanged: a stick turn); 0 = off. warm_frames frames before A, gap_s apart, turning at warm_deg_per_s; the evaluated pair at deg_per_s
 void nvh_bench_fgj_pan_seq(double deg_per_s, double t_ref, double warm_deg_per_s, int warm_frames, double gap_s);
 // the judge generator's camera-turn state after its last case: measured turn deg, prediction deg, agreement, blocks, CPU ms, measurements,
 // corrections, late (not ready at the first output)

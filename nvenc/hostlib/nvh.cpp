@@ -82,9 +82,7 @@ struct Nvh {
     LUID luid{};
     ID3D11Texture2D* green = nullptr;
     ID3D11Query* qDisjoint = nullptr; ID3D11Query* qT0 = nullptr; ID3D11Query* qT1 = nullptr;
-    float lastFfrMs = 0;
-    float lastFfrWaitMs = 0;          // CPU time from queuing the foveation pass to its GPU completion (queueing behind the game)
-    ID3D11Query* qDone = nullptr;
+    float lastFfrMs = 0;              // GPU time of the last foveation pass (timestamp queries)
     std::unique_ptr<FFR> ffr[airframexr_ipc::kSlots];   // foveated compression of the shim slot (output = encoder input)
     std::string gpuName;
     ID3D11Texture2D* shared[airframexr_ipc::kSlots] = {};   // opened shim slots (by slot index)
@@ -571,12 +569,6 @@ void nvh_ipc_set_connected(void* i, int c) { ((Ipc*)i)->state->host.clientConnec
 void nvh_ipc_publish_head(void* i, uint64_t ts, const float* q, const float* p, const float* lv, const float* av) {
     auto& h = ((Ipc*)i)->state->host;
     h.headSeq++; MemoryBarrier();                      // odd: writing
-    if (h.headClientTsNs != 0) {                       // push the previous latest into the history
-        for (int k = airframexr_ipc::kHeadHist - 1; k > 0; k--) h.headHist[k] = h.headHist[k - 1];
-        auto& o = h.headHist[0];
-        o.clientTsNs = h.headClientTsNs; o.hostTimeS = h.headHostTimeS; o.head = h.head;
-        memcpy(o.linVel, h.headLinVel, 12); memcpy(o.angVel, h.headAngVel, 12);
-    }
     h.headClientTsNs = ts; h.headHostTimeS = airframexr_ipc::QpcSeconds();
     memcpy(h.head.orientation, q, 16); memcpy(h.head.position, p, 12); memcpy(h.headLinVel, lv, 12); memcpy(h.headAngVel, av, 12);
     MemoryBarrier(); h.headSeq++;                      // even: stable
@@ -611,7 +603,6 @@ void nvh_ipc_poll_haptic(void* i, int side, uint32_t* seq, float* freq, float* a
 double nvh_qpc_seconds(void) { return airframexr_ipc::QpcSeconds(); }
 float nvh_ipc_last_compose_ms(void* i) { return ((Ipc*)i)->state->shim.lastComposeMs; }
 float nvh_last_ffr_gpu_ms(void* hh) { return ((Nvh*)hh)->lastFfrMs; }
-float nvh_last_ffr_wait_ms(void* hh) { return ((Nvh*)hh)->lastFfrWaitMs; }
 
 int nvh_ipc_wait_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slot, uint64_t* ts, double* submit, float* render_q8, int* has_projection, double* display_s, double* release_s) {
     auto* ipc = (Ipc*)i;
@@ -711,9 +702,8 @@ static ID3D11Texture2D* openSlot(Nvh* n, Ipc* ipc, uint32_t slot, char* err, int
 static double encodeWithFfr(Nvh* n, FFR* ffr, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
     auto ctx = n->render->GetContext();
     if (!n->qDisjoint) {
-        D3D11_QUERY_DESC qd{ D3D11_QUERY_TIMESTAMP_DISJOINT, 0 }, qt{ D3D11_QUERY_TIMESTAMP, 0 }, qe{ D3D11_QUERY_EVENT, 0 };
+        D3D11_QUERY_DESC qd{ D3D11_QUERY_TIMESTAMP_DISJOINT, 0 }, qt{ D3D11_QUERY_TIMESTAMP, 0 };
         n->render->GetDevice()->CreateQuery(&qd, &n->qDisjoint); n->render->GetDevice()->CreateQuery(&qt, &n->qT0); n->render->GetDevice()->CreateQuery(&qt, &n->qT1);
-        n->render->GetDevice()->CreateQuery(&qe, &n->qDone);
     }
     double a = nowMs();
     try {
@@ -761,14 +751,13 @@ double nvh_encode_shared(void* hh, void* i, uint32_t slot, uint32_t frame_no, ui
 }
 
 // ---- frame generation (framegen.cpp) -------------------------------------------------------------------------------------------
-int nvh_fg_enable(void* hh, int on, double flow_scale, int perf_level, int grid, int synth, double neural_scale, char* err, int errlen) {
+int nvh_fg_enable(void* hh, int on, int synth, double neural_scale, char* err, int errlen) {
     auto* n = (Nvh*)hh; if (!n) return 0;
     n->fgFfr.reset(); n->fgFfrTex = nullptr; n->fg.reset(); n->fgLast = false; n->fgMaskSerial = -1;
     if (!on) return 1;
     auto fg = std::make_unique<FrameGen>(n->render->GetDevice(), n->render->GetContext());
-    FrameGenConfig c;
-    c.flowScale = (float)flow_scale; c.perfLevel = perf_level; c.grid = grid;
-    if (synth == 4) c.neural = 1;   // neural (the default): the edge synthesis's output pass composing from RIFE 4.4's fields
+    FrameGenConfig c;   // the flow engine's input scale, preset and grid are framegen.h's defaults (they were settings: docs/PERFORMANCE_KNOBS.md, "Removed on purpose")
+    if (synth == NVH_FG_SYNTH_NEURAL) c.neural = 1;   // neural (the default): the edge synthesis's output pass composing from RIFE 4.4's fields
     // the network's input scale computed by the launcher's session compile (video.frame_gen_neural_scale, docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8); <= 0 = framegen.h's
     // 0.5. The lab's env AIRFRAMEXR_FG_NEURAL_SCALE still overrides it (FrameGen::Init)
     if (neural_scale > 0) c.neuralScale = (float)neural_scale;
@@ -792,7 +781,7 @@ int nvh_fg_ingest(void* hh, void* i, uint32_t slot, const float* q_render8, doub
     return n->fg->Ingest(src, q_render8, &ipc->state->host.eyeFovTan[0][0], err, errlen, frame_s);
 }
 
-double nvh_fg_encode(void* hh, void* i, int mode, double t, int age, const float* q_out4, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
+double nvh_fg_encode(void* hh, void* i, int mode, double t, const float* q_out4, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
     auto* n = (Nvh*)hh; auto* ipc = (Ipc*)i;
     if (!n || !n->fg) { seterr(err, errlen, "frame generation off"); return -1; }
     const double a = nowMs();
@@ -805,7 +794,7 @@ double nvh_fg_encode(void* hh, void* i, int mode, double t, int age, const float
         // the band past the outline is generated too: its blocks carry the picture at a QP below the highest (nvh_build_qp_map)
         for (int e = 0; e < 2; e++) n->fg->SetMask(e, off ? nullptr : g_maskUv[e].data(), off ? 0 : (int)g_maskUv[e].size() / 2, g_maskBand);
     }
-    ID3D11Texture2D* tex = n->fg->Render(mode, (float)t, age, q_out4, &ipc->state->host.eyeFovTan[0][0], err, errlen);
+    ID3D11Texture2D* tex = n->fg->Render(mode, (float)t, q_out4, &ipc->state->host.eyeFovTan[0][0], err, errlen);
     if (!tex) { n->fg->stats.renderErrors++; return -1; }
     if (!n->fgFfr || n->fgFfrTex != tex) {
         try { n->fgFfr = std::make_unique<FFR>(n->render->GetDevice()); n->fgFfr->Initialize(tex); n->fgFfrTex = tex; }
@@ -818,8 +807,6 @@ double nvh_fg_encode(void* hh, void* i, int mode, double t, int age, const float
     return ms < 0 ? ms : nowMs() - a;
 }
 
-int nvh_fg_has_pair(void* hh) { auto* n = (Nvh*)hh; return n && n->fg && n->fg->HasPair() ? 1 : 0; }
-int nvh_fg_has_frame(void* hh) { auto* n = (Nvh*)hh; return n && n->fg && n->fg->HasFrame() ? 1 : 0; }
 void nvh_fg_reset(void* hh) { auto* n = (Nvh*)hh; if (n && n->fg) n->fg->ResetHistory(); if (n) n->fgLast = false; }
 
 int nvh_fg_stats(void* hh, char* buf, int len) {
@@ -911,15 +898,8 @@ void nvh_ipc_slot_busy(void* i, uint32_t slot, int busy) {
     if (busy) InterlockedOr(mask, (LONG)(1u << slot)); else InterlockedAnd(mask, (LONG)~(1u << slot));
 }
 
-void nvh_ipc_set_pacing(void* i, float boundary_offset_ms, float running_start_ms) {
-    auto& h = ((Ipc*)i)->state->host;
-    h.boundaryOffsetMs = boundary_offset_ms; MemoryBarrier(); h.runningStartMs = running_start_ms;
-}
+void nvh_ipc_set_running_start(void* i, float running_start_ms) { ((Ipc*)i)->state->host.runningStartMs = running_start_ms; }
 
-void nvh_ipc_set_head_policy(void* i, float wait_ms, float predict) {
-    auto& h = ((Ipc*)i)->state->host;
-    h.headWaitMs = wait_ms; MemoryBarrier(); h.predictMissingHead = predict;
-}
 void nvh_ipc_set_eye_height(void* i, float eye_height_m) {
     ((Ipc*)i)->state->host.eyeHeightM = eye_height_m;
 }
@@ -987,7 +967,9 @@ void nvh_destroy(void* hh) {
     for (auto& f : n->ffr) f.reset();
     for (auto& t : n->shared) if (t) { t->Release(); t = nullptr; }
     if (n->green) n->green->Release();
-    if (n->qDone) n->qDone->Release();
+    if (n->qDisjoint) n->qDisjoint->Release();
+    if (n->qT0) n->qT0->Release();
+    if (n->qT1) n->qT1->Release();
     nvh_keepalive(hh, 0, 0);
     if (n->enc) n->enc->Shutdown();
     if (n->tex) n->tex->Release();

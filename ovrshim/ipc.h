@@ -15,7 +15,7 @@
 namespace airframexr_ipc {
 
 constexpr uint32_t kMagic = 0x56414C31; // 'VAL1'
-constexpr uint32_t kVersion = 40;   // 40 (universal-1.4 candidate): shim.vrGuard; 39 (universal-1.4 Phase B): labIdentity; 38 (1.4-foundation E4): renderCeiling removed
+constexpr uint32_t kVersion = 41;   // 41 (refactor): boundaryOffsetMs, headHist, headWaitMs, predictMissingHead, sbsWidth/Height/Format removed; 40 (universal-1.4 candidate): shim.vrGuard; 39 (universal-1.4 Phase B): labIdentity; 38 (1.4-foundation E4): renderCeiling removed
 constexpr int kSlots = 6;   // SBS ring: the host holds up to 2 (newest + encoding), 2 may be in flight on the GPU
 
 struct Pose {
@@ -44,15 +44,6 @@ struct HandInput {
     float trigger, squeeze, stickX, stickY;
 };
 
-// One head tracking sample (what headClientTsNs.. hold for the latest one).
-struct HeadSample {
-    uint64_t clientTsNs;
-    double hostTimeS;
-    Pose head;
-    float linVel[3], angVel[3];
-};
-constexpr int kHeadHist = 3;
-
 struct HostToShim {
     uint32_t hostAlive;        // incremented by the host every vsync (shim detects a dead host)
     uint32_t clientConnected;  // 1 while a headset/mock client is streaming
@@ -74,7 +65,7 @@ struct HostToShim {
     uint32_t handValid[2];
     Pose hand[2];
     float handLinVel[2][3], handAngVel[2][3];
-    double nextVsyncTimeS;         // predicted time of the next vsync (shim clock)
+    double nextVsyncTimeS;         // shim clock when the host signalled its latest display tick (the name is historical)
     HandInput handInput[2];        // left, right
     double vsyncIntervalS;         // time from the latest tick to the next one, as scheduled by ALVR's pacing clock
     float encodingGamma;           // negotiated ALVR encoding gamma: the client decodes with pow(v, gamma), so frames are sent as pow(v, 1/gamma)
@@ -83,18 +74,12 @@ struct HostToShim {
     uint32_t debugOn;              // 1: write the verbose shim log into debugDir
     wchar_t debugDir[260];         // the host's debug session folder (logs/debug/<time>), empty when debug is off
     uint32_t slotBusyMask;         // bit i: the host holds ring slot i (newest published frame, or being read by its encoder): the shim never renders into it
-    float boundaryOffsetMs;        // the host's compositor boundary = display tick + this offset (ms)
     float runningStartMs;          // > 0: WaitToBeginFrame releases the app appFrameMs + this margin before the next boundary (running start); 0: at the tick
     // Hand pose convention fix: ALVR's controller poses follow its SteamVR driver's (OpenVR Touch) convention; LibOVR's Touch poses
     // differ by a fixed local transform (VDXR's grip/aim offsets were calibrated against the Oculus runtime). Applied per hand as
     // pose' = (q * offsetQ, p + q * offsetQ * offsetP); the right hand mirrors the rotation (x, -y, -z) like ALVR's own offsets.
     float handOffsetQuat[2][4];    // x y z w, per side (left, right); all zero = identity
     float handOffsetPos[2][3];
-    // The samples before the latest, newest first (same seqlock as the head): the shim consumes tracking samples in order,
-    // one per frame, whatever the phase between the app's release and the sample's arrival (see GetHmdPose).
-    HeadSample headHist[kHeadHist];
-    float headWaitMs;              // how long a frame waits for its head sample before reusing/predicting (default 3)
-    float predictMissingHead;      // > 0: a late head sample is predicted (timestamp and pose) instead of reusing the last one
     // The user's standing eye height above the floor (m), reported to games as OVR_KEY_EYE_HEIGHT. VDXR treats this LibOVR as an eye-level
     // origin runtime: LOCAL space = the head pose as published (y about 0 at the anchor), STAGE / LOCAL_FLOOR = that + this eye height. 0 = default (1.675).
     float eyeHeightM;
@@ -116,8 +101,9 @@ struct HostToShim {
     // with a restricted field of view: where the recommended size sits between the floor (the stream's pixel density over the smaller view) and the ceiling
     // (the stream's eye size itself), 0..1; 0 = the floor, the way it was. Read with the recommended size, so an app that started later takes a new value.
     float renderQuality;
-    // Game frame pacing fix (docs/EXPERIMENTAL_SWITCHES.md): 1 = a frame the app submits with exactly the same render poses as the one
-    // before (a game or mod that resubmits its last frame for the next display slot) is not composed or published; 0 = everything goes out.
+    // Game frame pacing fix (docs/EXPERIMENTAL_SWITCHES.md): 1 = when the app resubmits its last frame for the next display slot (a game or
+    // mod; decided by labIdentity's rule), its next wait is not paced (a free wait). Nothing is dropped since 2026-11-24: every submit is
+    // composed and published; the name is historical.
     uint32_t dropDuplicateFrames;
     // The host's log verbosity (logsink.rs Level: 0 error, 1 warn, 2 info, 3 verbose, 4 debug): the shim filters its own lines with it, before it formats them.
     uint32_t logLevel;
@@ -151,8 +137,6 @@ struct ShimToHost {
     float frameRenderQuat[2][4];   // orientation (x y z w, tracking space) each eye's projection layer was rendered with (frame generation rotates from it)
     uint32_t frameHasProjection;   // 1 when the frame has a projection layer (frameRenderQuat valid)
     uint64_t slotHandle[kSlots];   // legacy shared texture handles (HANDLE values)
-    int32_t sbsWidth, sbsHeight;
-    uint32_t sbsFormat;            // DXGI_FORMAT of the SBS slots
     float lastComposeMs;           // compose start -> GPU done for the last published frame (ms)
     uint32_t submitMode;           // 0: SubmitFrame waits for the GPU on the app thread, 1: a shim thread waits and publishes
     uint32_t tsMatched;            // frames whose timestamp was found by matching the layer's RenderPose to a pose the app read

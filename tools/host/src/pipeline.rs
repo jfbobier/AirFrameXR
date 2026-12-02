@@ -13,7 +13,7 @@
 //! last frame on an empty boundary (what SteamVR's compositor does with a late app frame). The game is paced by the shim's
 //! running start (ovrshim/driver.cpp WaitForVsync) against the same boundaries, published to it through the IPC block.
 
-use crate::{event, logs, nvh, push_bounded, sleep_spin_until, LiveCtx, Shared, HOLD_MS, SAME_TS_FRAMES, SEND_PHASE_MS};
+use crate::{event, logs, nvh, push_bounded, LiveCtx, Shared, SAME_TS_FRAMES, SEND_PHASE_MS};
 use alvr_common::parking_lot::{Condvar, Mutex};
 use alvr_server_core::ServerCoreContext;
 use alvr_session::CodecType;
@@ -21,7 +21,7 @@ use serde_json::json;
 use std::{
     collections::VecDeque,
     sync::{
-        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
     thread,
@@ -38,7 +38,13 @@ pub struct Config {
     pub period_ns: Arc<AtomicU64>,
     pub daemon: bool,
     pub fps: f64,
+    /// keep one row per sent frame for `--frames-csv` (the lab); off, no row is formatted
+    pub frame_rows: bool,
 }
+
+/// The columns of a sent frame's row (host_pipeline.csv, and host_frames.csv in a debug session): the telemetry build's per-frame files.
+#[cfg(feature = "telemetry")]
+const SENT_HEADER: &str = "frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms,t_send,bytes,idr";
 
 /// The NVENC encoder and its packet-callback context. Owned by the pipeline, used by the encoder thread; the main thread
 /// locks it to rebuild the encoder for a renegotiated stream (only while no game runs, so there is no contention).
@@ -83,15 +89,12 @@ fn mirror_open() -> bool {
         let (Ok(a), Ok(b)) = (std::fs::File::create(&p), std::fs::File::create(&fates)) else { return false };
         use std::io::Write;
         let (mut a, mut b) = (std::io::BufWriter::new(a), std::io::BufWriter::new(b));
-        let _ = writeln!(a, "frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms,t_send,hold_ms,bytes,idr");
+        let _ = writeln!(a, "{SENT_HEADER}");
         let _ = writeln!(b, "counter,kind,t,a,b");
         *g = Some((a, b, 0));
     }
     true
 }
-#[cfg(not(feature = "telemetry"))]
-#[inline(always)]
-fn mirror_sent(_row: &str) {}
 #[cfg(feature = "telemetry")]
 fn mirror_sent(row: &str) {
     use std::io::Write;
@@ -192,7 +195,10 @@ enum Plan {
     Skip,
     Green,
     Slot(Arrived),
-    Fg { mode: i32, t: f64, age: i32, q: [f32; 4], ts: Duration, counter: u64, submit_s: f64, arrival: Option<Instant>, kind: FgKind },
+    Fg { mode: i32, t: f64, q: [f32; 4], ts: Duration, counter: u64, submit_s: f64,
+         /// when the rendered frame behind this output arrived (the telemetry build's per-frame rows)
+         #[cfg_attr(not(feature = "telemetry"), allow(dead_code))]
+         arrival: Option<Instant>, kind: FgKind },
 }
 
 struct Picked {
@@ -202,15 +208,17 @@ struct Picked {
 }
 
 struct Outgoing {
-    release_at: Instant,
     boundary: Instant,
     ts: Duration,
     frame: Vec<u8>,
     is_idr: bool,
     config: Option<Vec<u8>>,
-    encoded_at: Instant,
-    /// CSV columns up to the send time (frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms)
+    /// the last packet of its frame (the frame is counted, timed and logged once, with it)
+    last: bool,
+    /// CSV columns up to the send time (frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms); the telemetry build's per-frame files
+    #[cfg(feature = "telemetry")]
     row: String,
+    #[cfg(feature = "telemetry")]
     bytes: usize,
     #[cfg(feature = "simrig")]
     sim_ring: i32,
@@ -222,7 +230,6 @@ pub struct Drained {
     pub encode_ms: Vec<f64>,
     pub compose_ms: Vec<f64>,
     pub ffr_ms: Vec<f64>,
-    pub ffr_wait_ms: Vec<f64>,
     pub intake_ms: Vec<f64>,
     pub frame_rows: Vec<String>,
     pub sent_ts: Vec<u64>,
@@ -236,8 +243,6 @@ pub struct Pipeline {
     pub enc: Mutex<Encoder>,
     /// frames the app finished and no boundary has taken yet, oldest first (at most INTAKE_DEPTH)
     intake: Mutex<VecDeque<Arrived>>,
-    /// the previous boundary left a frame behind in the intake (a second one in a row drops the older instead: bounded lag)
-    left_behind: AtomicBool,
     pub queue_picks: AtomicU64,
     /// the shim holds the game's next release while a frame a boundary passed over still waits here (ipc intakeWaiting, written at every
     /// boundary): the queue drains at the next boundary without dropping a rendered frame. AIRFRAMEXR_INTAKE_GATE=0 disables it.
@@ -305,8 +310,6 @@ pub struct Pipeline {
     /// rendered frames never shown: still due when the next one was encoded (an encoder overrun; `on_boundary` otherwise keeps the arrival
     /// waiting): the boundary gets the synthetic frame between the two newest instead, so the motion never stalls
     pub fg_dropped: AtomicU64,
-    /// (unused since the drop policy; kept for the statistics layout)
-    pub fg_pairs_skipped: AtomicU64,
     /// mirror of `!FgState::due.is_empty()` for the clock thread: while an output is due, a new arrival waits in the intake (see `on_boundary`)
     fg_real_due: AtomicBool,
     /// boundaries at which an arrived frame was left waiting because the previous rendered frame was still due
@@ -320,7 +323,7 @@ pub struct Pipeline {
     /// nvh_fg_stats JSON, refreshed by the encoder thread (the statistics window must not lock the encoder)
     fg_stats: Mutex<String>,
     /// how long a boundary may wait for a tracking sample newer than the last sent frame (see `fg_pick_sample`)
-    fg_sample_wait: Mutex<Duration>,
+    fg_sample_wait: Duration,
     pub fg_sample_waits: AtomicU64,
     pub fg_sample_wait_us: AtomicU64,
     /// when a boundary last found a tracking sample newer than the last sent frame, and how long without one counts as the tracking being dark
@@ -353,7 +356,6 @@ impl Pipeline {
             shared,
             enc: Mutex::new(enc),
             intake: Mutex::new(VecDeque::new()),
-            left_behind: AtomicBool::new(false),
             queue_picks: AtomicU64::new(0),
             intake_gate: intake_gate_enabled(),
             gate_after: std::env::var("AIRFRAMEXR_GATE_AFTER").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(3).max(1),
@@ -401,7 +403,6 @@ impl Pipeline {
             fg_regime_switches: AtomicU64::new(0),
             fg_prev_regime: Mutex::new(None),
             fg_dropped: AtomicU64::new(0),
-            fg_pairs_skipped: AtomicU64::new(0),
             fg_real_due: AtomicBool::new(false),
             fg_queued: AtomicU64::new(0),
             fg_arrival_wait: Duration::from_secs_f64(
@@ -411,8 +412,8 @@ impl Pipeline {
             fg_arrival_wait_us: AtomicU64::new(0),
             fg_errors: AtomicU64::new(0),
             fg_stats: Mutex::new(String::from("{\"on\":0}")),
-            fg_sample_wait: Mutex::new(Duration::from_secs_f64(
-                std::env::var("AIRFRAMEXR_FG_SAMPLE_WAIT_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(3.0).clamp(0.0, 20.0) / 1000.0)),
+            fg_sample_wait: Duration::from_secs_f64(
+                std::env::var("AIRFRAMEXR_FG_SAMPLE_WAIT_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(3.0).clamp(0.0, 20.0) / 1000.0),
             fg_sample_waits: AtomicU64::new(0),
             fg_sample_wait_us: AtomicU64::new(0),
             fg_last_fresh: Mutex::new(Instant::now()),
@@ -497,7 +498,7 @@ impl Pipeline {
         if let Some(s) = self.fg_pick_sample_now() {
             return Some(s);
         }
-        let wait = *self.fg_sample_wait.lock();
+        let wait = self.fg_sample_wait;
         if wait <= Duration::ZERO {
             return None;
         }
@@ -590,10 +591,10 @@ impl Pipeline {
                 if r == 1 {
                     let t = pattern.pop_front().unwrap_or(1.0);
                     st.due = pattern;
-                    Plan::Fg { mode: 1, t, age: 0, q, ts: sts, counter: a.counter, submit_s: a.submit_s, arrival: Some(a.arrival), kind: FgKind::Synth }
+                    Plan::Fg { mode: 1, t, q, ts: sts, counter: a.counter, submit_s: a.submit_s, arrival: Some(a.arrival), kind: FgKind::Synth }
                 } else {
                     st.due.clear();
-                    Plan::Fg { mode: 0, t: 0.0, age: 0, q, ts: sts, counter: a.counter, submit_s: a.submit_s, arrival: Some(a.arrival), kind: FgKind::Real }
+                    Plan::Fg { mode: 0, t: 0.0, q, ts: sts, counter: a.counter, submit_s: a.submit_s, arrival: Some(a.arrival), kind: FgKind::Real }
                 }
             }
             None => {
@@ -657,9 +658,9 @@ impl Pipeline {
         };
         let (counter, submit_s, arrival) = (st.last_counter, st.last_submit_s, st.last_arrival);
         match st.due.pop_front() {
-            Some(t) if t < 1.0 => Plan::Fg { mode: 1, t, age: 0, q, ts: sts, counter, submit_s, arrival, kind: FgKind::Synth },
-            Some(_) => Plan::Fg { mode: 0, t: 0.0, age: 0, q, ts: sts, counter, submit_s, arrival, kind: FgKind::Real },
-            None => Plan::Fg { mode: 0, t: 0.0, age: 0, q, ts: sts, counter, submit_s, arrival, kind: FgKind::Repeat },
+            Some(t) if t < 1.0 => Plan::Fg { mode: 1, t, q, ts: sts, counter, submit_s, arrival, kind: FgKind::Synth },
+            Some(_) => Plan::Fg { mode: 0, t: 0.0, q, ts: sts, counter, submit_s, arrival, kind: FgKind::Real },
+            None => Plan::Fg { mode: 0, t: 0.0, q, ts: sts, counter, submit_s, arrival, kind: FgKind::Repeat },
         }
     }
 
@@ -820,7 +821,6 @@ impl Pipeline {
                     self.superseded.fetch_add(1, Ordering::Relaxed);
                 }
             }
-            self.left_behind.store(!q.is_empty(), Ordering::Relaxed);
             let standing = if q.is_empty() {
                 self.standing.store(0, Ordering::Relaxed);
                 0
@@ -997,9 +997,9 @@ impl Pipeline {
                     nvh::nvh_encode_shared(handle, ipc, a.slot, counter as u32, ts.as_nanos() as u64, force_idr as i32, err.as_mut_ptr(), 256)
                 },
                 #[cfg(feature = "simrig")]
-                Plan::Fg { mode, t, age, q, .. } if crate::simrig::active() => crate::simrig::encode_fg(handle, ipc, *mode, *t, *age, q, counter as u32, ts.as_nanos() as u64, force_idr, err.as_mut_ptr(), 256),
-                Plan::Fg { mode, t, age, q, .. } => unsafe {
-                    nvh::nvh_fg_encode(handle, ipc, *mode, *t, *age, q.as_ptr(), counter as u32, ts.as_nanos() as u64, force_idr as i32, err.as_mut_ptr(), 256)
+                Plan::Fg { mode, t, q, .. } if crate::simrig::active() => crate::simrig::encode_fg(handle, ipc, *mode, *t, q, counter as u32, ts.as_nanos() as u64, force_idr, err.as_mut_ptr(), 256),
+                Plan::Fg { mode, t, q, .. } => unsafe {
+                    nvh::nvh_fg_encode(handle, ipc, *mode, *t, q.as_ptr(), counter as u32, ts.as_nanos() as u64, force_idr as i32, err.as_mut_ptr(), 256)
                 },
                 Plan::Green | Plan::Skip => unsafe { nvh::nvh_encode_green(handle, 0, ts.as_nanos() as u64, force_idr as i32, err.as_mut_ptr(), 256) },
             };
@@ -1007,7 +1007,6 @@ impl Pipeline {
                 // the foveation pass consumed the slot (Transmit returns after the packet is out): the shim may reuse it
                 unsafe { nvh::nvh_ipc_slot_busy(ipc, s, 0) };
             }
-            let encoded_at = Instant::now();
             if ms < 0.0 {
                 l.pending.clear();
                 let msg = unsafe { std::ffi::CStr::from_ptr(err.as_ptr()) }.to_string_lossy().to_string();
@@ -1041,16 +1040,18 @@ impl Pipeline {
                     *self.fg_stats.lock() = unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().to_string();
                 }
             }
-            // an encoded frame leaves the host as soon as it is encoded (the vsync / phase send pacings were measured to gain nothing)
-            let release_at = encoded_at;
-            // CSV identity: the slot (app frames), -1 (green), -2 (synthetic), -3 (a rendered frame re-stamped by the generator)
-            let (arrival_s, slot_s) = match &plan {
-                Plan::Slot(a) => (logs::qpc_at(a.arrival), a.slot as i64),
-                Plan::Fg { arrival, kind, .. } => (arrival.map(logs::qpc_at).unwrap_or(0.0), if *kind == FgKind::Synth { -2 } else { -3 }),
-                Plan::Green | Plan::Skip => (0.0, -1),
+            // An encoded frame leaves the host as soon as it is encoded (the vsync / phase send pacings were measured to gain nothing).
+            // CSV identity (the telemetry build's per-frame files): the slot (app frames), -1 (green), -2 (synthetic), -3 (a rendered frame re-stamped by the generator)
+            #[cfg(feature = "telemetry")]
+            let row = {
+                let (arrival_s, slot_s) = match &plan {
+                    Plan::Slot(a) => (logs::qpc_at(a.arrival), a.slot as i64),
+                    Plan::Fg { arrival, kind, .. } => (arrival.map(logs::qpc_at).unwrap_or(0.0), if *kind == FgKind::Synth { -2 } else { -3 }),
+                    Plan::Green | Plan::Skip => (0.0, -1),
+                };
+                format!("{},{},{},{:.6},{:.6},{:.6},{:.3}", if is_green { -1 } else { counter as i64 }, ts.as_nanos(), slot_s,
+                    logs::qpc_at(p.boundary), arrival_s, logs::qpc_at(t0), ms)
             };
-            let row = format!("{},{},{},{:.6},{:.6},{:.6},{:.3}", if is_green { -1 } else { counter as i64 }, ts.as_nanos(), slot_s,
-                logs::qpc_at(p.boundary), arrival_s, logs::qpc_at(t0), ms);
             let bytes = l.packet_bytes;
             #[allow(unused_mut)]
             let mut pending: Vec<_> = l.pending.drain(..).collect();
@@ -1063,16 +1064,17 @@ impl Pipeline {
             } else {
                 -1
             };
+            let ffr_gpu_ms = unsafe { nvh::nvh_last_ffr_gpu_ms(handle) } as f64;
             drop(enc);
             {
                 let mut d = self.drained.lock();
                 if d.encode_ms.len() < 1 << 16 {
                     d.encode_ms.push(ms);
                     d.compose_ms.push(unsafe { nvh::nvh_ipc_last_compose_ms(ipc) } as f64);
-                    let enc_g = self.enc.lock();
-                    d.ffr_ms.push(unsafe { nvh::nvh_last_ffr_gpu_ms(enc_g.handle) } as f64);
-                    d.ffr_wait_ms.push(unsafe { nvh::nvh_last_ffr_wait_ms(enc_g.handle) } as f64);
-                    d.frame_rows.push(format!("{},{},{},{},{ms:.2}", if is_green { -1 } else { counter as i64 }, ts.as_nanos(), bytes, 0));
+                    d.ffr_ms.push(ffr_gpu_ms);
+                    if self.cfg.frame_rows {
+                        d.frame_rows.push(format!("{},{},{},{},{ms:.2}", if is_green { -1 } else { counter as i64 }, ts.as_nanos(), bytes, 0));
+                    }
                     d.sent_ts.push(ts.as_nanos() as u64);
                 }
             }
@@ -1083,13 +1085,13 @@ impl Pipeline {
             let n = pending.len();
             let mut q = self.outgoing.lock();
             for (k, (pts, frame, is_idr, config)) in pending.into_iter().enumerate() {
-                q.push_back(Outgoing { release_at, boundary: p.boundary, ts: pts, frame, is_idr, config, encoded_at,
-                    row: if k + 1 == n { row.clone() } else { String::new() }, bytes,
+                q.push_back(Outgoing { boundary: p.boundary, ts: pts, frame, is_idr, config, last: k + 1 == n,
+                    #[cfg(feature = "telemetry")] row: if k + 1 == n { row.clone() } else { String::new() },
+                    #[cfg(feature = "telemetry")] bytes,
                     #[cfg(feature = "simrig")] sim_ring });
             }
             drop(q);
             self.outgoing_cv.notify_one();
-            let _ = p.boundary_idx;
         }
     }
 
@@ -1108,17 +1110,16 @@ impl Pipeline {
                 }
                 q.pop_front().unwrap()
             };
-            if o.release_at > Instant::now() {
-                sleep_spin_until(o.release_at);
-            }
             let now = Instant::now();
             if let Some(c) = o.config {
                 self.ctx.set_video_config_nals(c, CodecType::Hevc);
                 self.shared.config_sent.fetch_add(1, Ordering::Relaxed);
             }
+            #[cfg(feature = "telemetry")]
+            let is_idr = o.is_idr;
             #[cfg(feature = "simrig")]
             if crate::simrig::active() {
-                if !o.row.is_empty() {
+                if o.last {
                     crate::simrig::delivered(o.sim_ring, o.ts.as_nanos() as u64);
                 }
             } else {
@@ -1126,17 +1127,14 @@ impl Pipeline {
             }
             #[cfg(not(feature = "simrig"))]
             self.ctx.send_video_nal(o.ts, o.frame, o.is_idr);
-            if !o.row.is_empty() {
+            if o.last {
                 self.shared.frames_sent.fetch_add(1, Ordering::Relaxed);
-                push_bounded(&HOLD_MS, o.release_at.saturating_duration_since(o.encoded_at).as_secs_f64() * 1000.0);
                 push_bounded(&SEND_PHASE_MS, now.saturating_duration_since(o.boundary).as_secs_f64() * 1000.0);
-                mirror_sent(&format!("{},{:.6},{:.3},{},{}", o.row, logs::qpc_at(now), o.release_at.saturating_duration_since(o.encoded_at).as_secs_f64() * 1000.0,
-                    o.bytes, o.is_idr as u8));
                 #[cfg(feature = "telemetry")]
                 {
-                    logs::csv("host_frames.csv", "frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms,t_send,hold_ms,bytes,idr",
-                        &format!("{},{:.6},{:.3},{},{}", o.row, logs::qpc_at(now), o.release_at.saturating_duration_since(o.encoded_at).as_secs_f64() * 1000.0,
-                            o.bytes, o.is_idr as u8));
+                    let row = format!("{},{:.6},{},{}", o.row, logs::qpc_at(now), o.bytes, is_idr as u8);
+                    mirror_sent(&row);
+                    logs::csv("host_frames.csv", SENT_HEADER, &row);
                 }
             }
         }
@@ -1172,10 +1170,10 @@ impl Pipeline {
             "frame_gen": {
                 "on": self.fg_on.load(Ordering::Relaxed), "synths": self.fg_synths.load(Ordering::Relaxed), "reals": self.fg_reals.load(Ordering::Relaxed),
                 "repeats": self.fg_repeats.load(Ordering::Relaxed), "holds": self.fg_holds.load(Ordering::Relaxed), "no_sample": self.fg_no_sample.load(Ordering::Relaxed), "in_hand": self.fg_in_hand.load(Ordering::Relaxed),
-                "dropped": self.fg_dropped.load(Ordering::Relaxed), "pairs_skipped": self.fg_pairs_skipped.load(Ordering::Relaxed), "errors": self.fg_errors.load(Ordering::Relaxed),
+                "dropped": self.fg_dropped.load(Ordering::Relaxed), "errors": self.fg_errors.load(Ordering::Relaxed),
                 "passthrough": self.fg.try_lock().map(|s| s.passthrough).unwrap_or(0),
                 "sample_waits": self.fg_sample_waits.load(Ordering::Relaxed), "sample_wait_ms_sum": self.fg_sample_wait_us.load(Ordering::Relaxed) as f64 / 1000.0,
-                "sample_wait_ms": self.fg_sample_wait.lock().as_secs_f64() * 1000.0,
+                "sample_wait_ms": self.fg_sample_wait.as_secs_f64() * 1000.0,
                 "regime_switches": self.fg_regime_switches.load(Ordering::Relaxed),
                 "queued": self.fg_queued.load(Ordering::Relaxed), "arrival_waits": self.fg_arrival_waits.load(Ordering::Relaxed),
                 "arrival_hits": self.fg_arrival_hits.load(Ordering::Relaxed), "arrival_wait_ms_sum": self.fg_arrival_wait_us.load(Ordering::Relaxed) as f64 / 1000.0,

@@ -1,6 +1,6 @@
 // Frame generation for the host (docs/FRAME_GENERATION.md): the picture for a compositor boundary the game did not render a frame for.
 //
-// The game is paced at half the display rate (ovrshim appPeriodMul). For every rendered frame B the host keeps a copy, computes the optical
+// The game is paced at a half or a third of the display rate (ovrshim appPeriodMul). For every rendered frame B the host keeps a copy, computes the optical
 // flow between the previous rendered frame A (rotated into B's camera first, so the flow is in-scene motion only, never head rotation) and B
 // with the GPU's optical-flow engine (NVIDIA Optical Flow API, driver nvofapi64.dll, Turing and later), and renders either B itself or the
 // midpoint between A and B, rotated to the head sample the frame is stamped with. The output texture has the frame's size and format and
@@ -42,7 +42,7 @@ struct FrameGenConfig {
 
 struct FrameGenStats {
     uint64_t ingests = 0, pairs = 0, synths = 0, reals = 0, copies = 0, flowErrors = 0, renderErrors = 0;
-    float lastFlowMs = 0, lastSynthMs = 0, lastIngestMs = 0;   // GPU time of the last flow pass (prep + engine), the last output pass, the last ingest copy
+    float lastFlowMs = 0, lastSynthMs = 0;   // GPU time of the last flow pass (prep + engine), the last output pass
     double flowMsSum = 0, synthMsSum = 0; uint64_t flowN = 0, synthN = 0;
     int flowW = 0, flowH = 0, blocksW = 0, blocksH = 0;
     int maskPts[2] = {};               // the mask polygon each eye's output pass draws (0: the whole eye)
@@ -66,8 +66,9 @@ struct FrameGenStats {
 
 class FrameGen {
 public:
-    // rendered frames kept (newest first by `age`; the fixed rates draw from the newest pair, the camera turn reads the pair before it)
-    static constexpr int kHist = 4;
+    // rendered frames kept: every output draws from the newest pair (cur - 1, cur); the camera turn's late measurement of the pair before it still
+    // reads that pair's times and yaws (cur - 2, cur - 1)
+    static constexpr int kHist = 3;
     FrameGen(ID3D11Device* dev, ID3D11DeviceContext* ctx);
     ~FrameGen();
     // Creates the optical-flow session for frames of w x h (the stream's side-by-side frame). false + err: no flow engine (keep the feature off).
@@ -80,10 +81,9 @@ public:
     bool computeFlow(int n, char* err, int errlen);
     // neural fields (cfg.neural) of pair (n-1, n) at time t; false: not available for this output (the edge synthesis draws it)
     bool neuralPass(int n, float t);
-    // Renders the output for a boundary: mode 0 = the rendered frame `age` frames before the newest (0 = the newest) rotated to qOut4, 1 = the
-    // frame at fraction t (0..1) between that frame's predecessor and it (midpoint = 0.5), rotated to qOut4. Returns the output texture (owned
-    // by this object), nullptr on error.
-    ID3D11Texture2D* Render(int mode, float t, int age, const float* qOut4, const float* fov8, char* err, int errlen);
+    // Renders the output for a boundary: mode 0 = the newest rendered frame rotated to qOut4, 1 = the frame at fraction t (0..1) between its
+    // predecessor and it (midpoint = 0.5), rotated to qOut4. Returns the output texture (owned by this object), nullptr on error.
+    ID3D11Texture2D* Render(int mode, float t, const float* qOut4, const float* fov8, char* err, int errlen);
     // The mask of the profile in force (docs/PLAN_1_4_FOUNDATION.md F1, polygon_uv_v1: n points x, y in the eye's uv, u = 0 at the outer edge, v = 0 at the
     // top, convex): the output pass then computes only the pixels inside it plus a margin (2 px + `band` x the eye width: the band past the outline where the
     // encoder's QP climbs to the highest, nvh_build_qp_map), the rest of the eye is never generated. nullptr / n < 3: the whole eye.
@@ -94,19 +94,15 @@ public:
     // Reads back the GPU timings of the last passes when they are available (call after the encode of the frame).
     void CollectTimings();
     void ResetHistory();            // the app is gone (or changed): forget the frames
-    bool HasFrame() const { return m_have >= 1; }
     bool HasPair() const { return m_have >= 2; }
-    int History() const { return m_have; }
     ID3D11Texture2D* Output() const { return m_out; }
-    int Width() const { return m_w; }
-    int Height() const { return m_h; }
     FrameGenStats stats;
 
 private:
     struct Impl;
     Impl* m_i = nullptr;
     // camera turn: reads pair n's measurement if the GPU has finished it (false = not ready / none), updates the prediction; `correct`: a turn
-    // that contradicts the prediction moves this pair's (and newer frames') yaw and redoes the pair's flow
+    // that contradicts the prediction moves this pair's (and newer frames') yaw and, for the newest pair, redoes its flow
     bool harvestTurn(int n, bool correct, bool wait);
     ID3D11Device* m_dev = nullptr;
     ID3D11DeviceContext* m_ctx = nullptr;

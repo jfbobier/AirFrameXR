@@ -36,9 +36,6 @@ pub struct Settings {
     pub gpu_priority: Option<i64>,
     /// shim running start margin in ms (0 = release the game at the display tick)
     pub running_start_ms: Option<f64>,
-    /// head-sample policy of the shim (see main.rs Args::head_wait_ms) and the host's frame queue (pipeline.rs)
-    pub head_wait_ms: Option<f64>,
-    pub predict_missing_head: Option<bool>,
     /// the shim holds the game's next release while the host's queue holds a frame a boundary passed over (drains a standing queue without
     /// dropping a rendered frame; pipeline.rs / ovrshim WaitForVsync); default on
     pub intake_gate: Option<bool>,
@@ -89,7 +86,7 @@ pub struct Settings {
     /// key combination that recentres while playing (`controls.recenter_key`, e.g. "Ctrl+Alt+R", "F9", "Insert"; "off" disables)
     pub recenter_key: Option<String>,
     /// hand pose convention fix for the Oculus-emulation path: rotation (deg, XYZ Euler, left hand; the right mirrors y/z) and
-    /// position offset (m) applied in the hand's local frame by the shim; default [0, 180, 0] (palm/back and aim were inverted)
+    /// position offset (m) applied in the hand's local frame by the shim; defaults [-45, 0, 0] and [0, -0.048, 0.038] (main.rs Args::hand_rotation_deg)
     pub hand_rotation_deg: Option<[f32; 3]>,
     pub hand_position_m: Option<[f32; 3]>,
     /// brightness, contrast, saturation, sharpening (0 = neutral)
@@ -130,8 +127,6 @@ pub fn load_settings(path: &Path) -> Settings {
         split_encode: video["split_encode"].as_str().map(str::to_string),
         gpu_priority: video["gpu_priority"].as_i64(),
         running_start_ms: video["running_start_ms"].as_f64(),
-        head_wait_ms: video["head_wait_ms"].as_f64(),
-        predict_missing_head: video["predict_missing_head"].as_bool(),
         intake_gate: video["intake_gate"].as_bool(),
         drop_duplicate_frames: video["drop_duplicate_frames"].as_bool(),
         phase_lock: video["phase_lock"].as_bool(),

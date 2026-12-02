@@ -350,7 +350,7 @@ struct Fgj { std::unique_ptr<FrameGen> fg; int eyeW = 0, eyeH = 0; };
 // the `walk` scenario (nvh_bench_fgj_walk): the camera moves sideways (the head's right at the frame's head time) at this speed (scene metres per
 // second; the scene is ~3 m wide) while the scene and the head the generator is told stay still: a game's stick strafe. 0 = off.
 double g_fgjWalkMS = 0, g_fgjWalkRef = 0;
-// the `pan` scenario (nvh_bench_fgj_pan): the camera turns at this rate (deg/s) about the world's up axis while the scene's animation stays at
+// the `pan` scenario (nvh_bench_fgj_pan_seq): the camera turns at this rate (deg/s) about the world's up axis while the scene's animation stays at
 // the reference time and the head the generator is told stays where it is: a stick turn. 0 = off.
 double g_fgjPanDegS = 0, g_fgjPanRef = 0;
 // the sequence before A (pan cases): this many frames, one pair gap apart, the camera turning at the warm rate (deg/s) up to A; the evaluated pair
@@ -456,7 +456,6 @@ int nvh_bench_fgj_frame(void* h, int eye_w, int eye_h, const double* times3, con
     return ReadRgba8(b, tg->resolved.Get(), rgba) ? tg->w * tg->h * 4 : 0;
 }
 
-void nvh_bench_fgj_pan(double deg_per_s, double t_ref) { g_fgjPanDegS = deg_per_s; g_fgjPanRef = t_ref; g_fgjWarm = 0; g_fgjWarmDegS = 0; }
 void nvh_bench_fgj_pan_seq(double deg_per_s, double t_ref, double warm_deg_per_s, int warm_frames, double gap_s) {
     g_fgjPanDegS = deg_per_s; g_fgjPanRef = t_ref; g_fgjWarmDegS = warm_deg_per_s; g_fgjWarm = std::max(0, std::min(8, warm_frames)); g_fgjGapS = gap_s;
 }
@@ -473,12 +472,12 @@ void* nvh_bench_fgj_open(void* h, int eye_w, int eye_h, int synth, char* err, in
     auto j = std::make_unique<Fgj>();
     j->fg = std::make_unique<FrameGen>(b->render->GetDevice(), b->render->GetContext());
     FrameGenConfig c;   // the streamer's defaults: flow at half scale, the fast preset, grid 4
-    if (synth == 4) c.neural = 1;         // edge + RIFE 4.4 fields (neural.h; the host's neural folder; AIRFRAMEXR_FG_NEURAL_SCALE / _STILL / _STILL_PX apply)
+    if (synth == NVH_FG_SYNTH_NEURAL) c.neural = 1;   // edge + RIFE 4.4 fields (neural.h; the host's neural folder; AIRFRAMEXR_FG_NEURAL_SCALE / _STILL / _STILL_PX apply)
     // the streamer's env tuning knobs (nvh_fg_enable reads the same), so the judge measures what a changed knob does
     if (const char* v = getenv("AIRFRAMEXR_FG_MOTION_LIMIT")) c.motionLimit = (float)atof(v);
     if (const char* v = getenv("AIRFRAMEXR_FG_COST_SCALE")) c.costScale = (float)atof(v);
     if (const char* v = getenv("AIRFRAMEXR_FG_PHOTO_SCALE")) c.photoScale = (float)atof(v);
-    // the judge's own sweep of the flow engine (the streamer has these fixed: main.rs FG_FLOW_SCALE 0.5, FG_PERF 20, grid 4)
+    // the judge's own sweep of the flow engine (docs/FRAME_GENERATION_JUDGE.md; the streamer runs framegen.h's defaults: half scale, fast, grid 4)
     if (const char* v = getenv("AIRFRAMEXR_FG_JUDGE_PERF")) c.perfLevel = atoi(v);
     if (const char* v = getenv("AIRFRAMEXR_FG_JUDGE_FLOW_SCALE")) c.flowScale = (float)atof(v);
     if (const char* v = getenv("AIRFRAMEXR_FG_JUDGE_GRID")) c.grid = atoi(v);
@@ -504,7 +503,7 @@ int nvh_bench_fgj_gen(void* h, void* jh, int eye_w, int eye_h, const double* tt,
         if (!tg) return fail(e);
         HeadQuatYaw(tw[2], panYaw(tw[0]), q8); memcpy(q8 + 4, q8, 16);
         if (ingest(tg, 10.0 + tw[0]) < 0) return fail(std::string("ingest: ") + (err ? err : ""));
-        if (j->fg->HasPair()) { float qw[4]; HeadQuatYaw(tw[2], panYaw(tw[0]), qw); if (!j->fg->Render(1, 0.5f, 0, qw, fov8, err, errlen)) return fail("warm render"); }
+        if (j->fg->HasPair()) { float qw[4]; HeadQuatYaw(tw[2], panYaw(tw[0]), qw); if (!j->fg->Render(1, 0.5f, qw, fov8, err, errlen)) return fail("warm render"); }
         b->finish();
     }
     for (int k = 0; k < 2; k++) {   // A, then B: the second ingest computes the flow between them
@@ -520,12 +519,12 @@ int nvh_bench_fgj_gen(void* h, void* jh, int eye_w, int eye_h, const double* tt,
         if (k == 1) b->finish();
         if (k == 0 && j->fg->HasPair()) {   // the pair (last warm frame, A): its flow (and measurement) as in the streamer
             float qw[4]; HeadQuatYaw(tt[2], panYaw(tt[0]), qw);
-            if (!j->fg->Render(1, 0.5f, 0, qw, fov8, err, errlen)) return fail("warm render");
+            if (!j->fg->Render(1, 0.5f, qw, fov8, err, errlen)) return fail("warm render");
             b->finish();
         }
     }
     float q4[4]; HeadQuatYaw(tt[8], panYaw(tt[6]), q4);
-    ID3D11Texture2D* tex = j->fg->Render(1, (float)g_fgjT, 0, q4, fov8, err, errlen);
+    ID3D11Texture2D* tex = j->fg->Render(1, (float)g_fgjT, q4, fov8, err, errlen);
     if (!tex) return fail(std::string("render: ") + (err ? err : ""));
     b->finish();
     j->fg->CollectTimings();

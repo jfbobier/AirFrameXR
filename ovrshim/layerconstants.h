@@ -30,7 +30,6 @@ ALIGNED(16) struct LayerConstants {
     int flipY;              // texture origin at bottom left
     int encodeSrgb;         // write sRGB-encoded values (target is UNORM, source samples as linear)
     int decodeSrgb;         // source holds sRGB-encoded values in a UNORM format: convert to linear (linear compose target)
-    int premultiply;        // straight-alpha source: multiply rgb by alpha (layer draws); 0 for the final encode pass
     int segments;           // cylinder tessellation
     float outputGamma;      // exponent applied to the final encoded value (1 / ALVR encoding gamma); 1 (or <= 0) = none
     float brightness, contrast, saturation, sharpening; // user colour correction (0 = neutral), only where finalPass is set

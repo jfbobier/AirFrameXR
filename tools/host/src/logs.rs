@@ -144,10 +144,10 @@ pub fn flush() {
     }
 }
 
-/// A line of `component` in `AirFrameXR.log` (`run`: in the running game's log instead, when one is open).
-pub fn log_line(level: Level, component: &'static str, run: bool, msg: String) {
+/// A line of `component` in `AirFrameXR.log`.
+pub fn log_line(level: Level, component: &'static str, msg: String) {
     if let Some(s) = logsink::global() {
-        s.log(level, component, msg, if run { Dest::Run } else { Dest::Main });
+        s.log(level, component, msg, Dest::Main);
     }
 }
 
@@ -166,7 +166,7 @@ pub fn general(level: &str, msg: &str) {
         "DEBUG" => Level::Debug,
         _ => Level::Info,
     };
-    log_line(l, "host", false, msg.to_string());
+    log_line(l, "host", msg.to_string());
 }
 
 /// A line the shim logged inside a game (read from its ring buffer by main.rs): kept with the time the shim stamped it.
@@ -262,11 +262,17 @@ pub fn qpc_now() -> f64 {
         None => 0.0,
     }
 }
+#[cfg_attr(not(feature = "telemetry"), allow(dead_code))]   // the telemetry build's per-frame rows and the sim rig
 pub fn qpc_at(instant: std::time::Instant) -> f64 {
     match CLOCK.get() {
         Some((i, q)) => q + instant.saturating_duration_since(*i).as_secs_f64() - i.saturating_duration_since(instant).as_secs_f64(),
         None => 0.0,
     }
+}
+
+/// Whether `csv` writes anything (a debug session is open): per-frame callers check it before formatting a row.
+pub fn csv_on() -> bool {
+    debug_dir().is_some()
 }
 
 /// Per-frame CSV files in the debug session folder (debug mode only): `name` is created on first use with `header`.
@@ -328,7 +334,7 @@ impl log::Log for AlvrLogger {
         if let Some(inner) = msg.strip_prefix("{\"va_client_caps\":").and_then(|s| s.strip_suffix('}')) {
             if let (Ok(v), Some(o)) = (serde_json::from_str::<Value>(inner), crate::phase::origin()) {
                 write_alvr("CAPS", inner);
-                log_line(Level::Verbose, "alvr", false, format!("client capabilities {inner}"));
+                log_line(Level::Verbose, "alvr", format!("client capabilities {inner}"));
                 *CLIENT_REFRESH_RATES.lock().unwrap() = v["supported_refresh_rates"].as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
                 let rates = CLIENT_REFRESH_RATES.lock().unwrap().iter().map(|r| format!("{r:.0}")).collect::<Vec<_>>().join(" / ");
                 general("INFO", &format!("headset refresh rates: {}", if rates.is_empty() { "none declared".to_string() } else { rates + " Hz" }));
@@ -340,10 +346,12 @@ impl log::Log for AlvrLogger {
             if let Ok(v) = serde_json::from_str::<Value>(inner) {
                 let ms = |k: &str| v[k].as_f64().unwrap_or(0.0) / 1000.0;
                 crate::phase::observe(ms("decoder_queue_us"));   // the phase lock's only input: how long the decoded frame waited for the headset's render tick
-                csv("client_frames.csv",
-                    "t_recv,ts_ns,frame_interval_ms,decode_ms,decoder_queue_ms,client_comp_ms,vsync_queue_ms,total_ms",
-                    &format!("{:.6},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3}", qpc_now(), v["ts"].as_u64().unwrap_or(0), ms("frame_interval_us"),
-                        ms("decode_us"), ms("decoder_queue_us"), ms("rendering_us"), ms("vsync_queue_us"), ms("total_us")));
+                if csv_on() {
+                    csv("client_frames.csv",
+                        "t_recv,ts_ns,frame_interval_ms,decode_ms,decoder_queue_ms,client_comp_ms,vsync_queue_ms,total_ms",
+                        &format!("{:.6},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3}", qpc_now(), v["ts"].as_u64().unwrap_or(0), ms("frame_interval_us"),
+                            ms("decode_us"), ms("decoder_queue_us"), ms("rendering_us"), ms("vsync_queue_us"), ms("total_us")));
+                }
             }
             return;
         }
@@ -356,12 +364,14 @@ impl log::Log for AlvrLogger {
                 Ok(EventType::GraphStatistics(g)) => {
                     client_stats::graph(&g); // per frame: aggregated for the windows
                     // and one CSV row per frame the headset reported (debug mode): the client side of the timeline
-                    csv("client_graph.csv",
-                        "t_recv,total_ms,game_ms,server_comp_ms,encode_ms,network_ms,decode_ms,decoder_queue_ms,client_comp_ms,vsync_queue_ms,client_fps,server_fps,bitrate_mbps",
-                        &format!("{:.6},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.3},{:.1},{:.1},{:.1}", qpc_now(),
-                            g.total_pipeline_latency_s * 1000.0, g.game_time_s * 1000.0, g.server_compositor_s * 1000.0, g.encoder_s * 1000.0,
-                            g.network_s * 1000.0, g.decoder_s * 1000.0, g.decoder_queue_s * 1000.0, g.client_compositor_s * 1000.0,
-                            g.vsync_queue_s as f64 * 1000.0, g.client_fps, g.server_fps, g.bitrate_bps / 1e6));
+                    if csv_on() {
+                        csv("client_graph.csv",
+                            "t_recv,total_ms,game_ms,server_comp_ms,encode_ms,network_ms,decode_ms,decoder_queue_ms,client_comp_ms,vsync_queue_ms,client_fps,server_fps,bitrate_mbps",
+                            &format!("{:.6},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.3},{:.1},{:.1},{:.1}", qpc_now(),
+                                g.total_pipeline_latency_s * 1000.0, g.game_time_s * 1000.0, g.server_compositor_s * 1000.0, g.encoder_s * 1000.0,
+                                g.network_s * 1000.0, g.decoder_s * 1000.0, g.decoder_queue_s * 1000.0, g.client_compositor_s * 1000.0,
+                                g.vsync_queue_s as f64 * 1000.0, g.client_fps, g.server_fps, g.bitrate_bps / 1e6));
+                    }
                     return;
                 }
                 Ok(EventType::StatisticsSummary(sum)) => {
@@ -395,7 +405,7 @@ impl log::Log for AlvrLogger {
             _ => ("DEBUG", Level::Debug),
         };
         write_alvr(level, &msg);
-        log_line(lvl, "alvr", false, msg);
+        log_line(lvl, "alvr", msg);
     }
 
     fn flush(&self) {}
@@ -479,7 +489,9 @@ pub mod client_stats {
         client_compositor: 0.0, vsync_queue: 0.0, client_frame_s: 0.0, client_n: 0, vsync_n: 0, vsync_late: 0, since: None, server_fps: 0.0, throughputs: Vec::new(), bitrates: Vec::new(),
         lat_n: 0, outliers: 0, totals: Vec::new(), encoders: Vec::new(), networks: Vec::new(), decoders: Vec::new(),
     };
-    /// Windows: 0 = encoder_stats (2 s), 1 = status (10 s), 2 = benchmark step.
+    /// Windows: 0 = encoder_stats (2 s), 1 = status (10 s), 2 = benchmark step (filled only while the network benchmark measures a step:
+    /// nothing takes it otherwise, and its per-frame lists grew for the whole session until 1.5.4).
+    static BENCH_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     static WINDOWS: std::sync::Mutex<[Agg; 3]> = std::sync::Mutex::new([ZERO, ZERO, ZERO]);
     static PACKETS_LOST_TOTAL: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
     /// the headset's own count: frames it displayed, and display periods it had to repeat (a gap between displayed frames of more than
@@ -636,8 +648,11 @@ pub mod client_stats {
         if x.is_outlier() && OUTLIER_LOGGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 10 {
             debug_file_line("client_stats_outliers.jsonl", &format!("{{\"t\":{:.6},\"sample\":\"{:?}\"}}", qpc_now(), x));
         }
-        for a in WINDOWS.lock().unwrap().iter_mut() {
-            a.add(&x);
+        let bench = BENCH_WINDOW.load(std::sync::atomic::Ordering::Relaxed);
+        for (w, a) in WINDOWS.lock().unwrap().iter_mut().enumerate() {
+            if w < 2 || bench {
+                a.add(&x);
+            }
         }
         let g = &x;
         if g.client_fps > 1.0 && g.client_fps < 500.0 {
@@ -658,6 +673,18 @@ pub mod client_stats {
 
     pub fn packets_lost_total() -> usize {
         *PACKETS_LOST_TOTAL.lock().unwrap()
+    }
+
+    /// The network benchmark starts measuring a bitrate step: the benchmark window empties and fills from now on.
+    pub fn bench_window_start() {
+        BENCH_WINDOW.store(true, std::sync::atomic::Ordering::Relaxed);
+        take(2);
+    }
+
+    /// The benchmark window since `bench_window_start` (as `take`), which then stops filling until the next step starts.
+    pub fn bench_window_take() -> Option<Value> {
+        BENCH_WINDOW.store(false, std::sync::atomic::Ordering::Relaxed);
+        take(2)
     }
 
     /// Averages of window `w` since its last take (milliseconds, fps, Mbps), then resets it. None if no client statistics arrived.

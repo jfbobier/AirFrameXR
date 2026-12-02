@@ -43,8 +43,6 @@
 #include <deque>
 #include <mmdeviceapi.h>
 
-static double EnvDouble(const char* n, double def) { char* v = nullptr; size_t len = 0; double r = def; if (_dupenv_s(&v, &len, n) == 0 && v) { r = atof(v); } free(v); return r; }
-static bool EnvSet(const char* n) { char* v = nullptr; size_t len = 0; const bool set = _dupenv_s(&v, &len, n) == 0 && v; free(v); return set; }
 
 
 using namespace airframexr_ipc;
@@ -319,7 +317,7 @@ namespace shimlog {
                 tried = true;
             }
             if (f) {
-                fputs("counter,slot,client_ts,display_time,t_release,t_read,t_sample_arrive,predicted,repeated,t_submit,t_compose_start,t_publish,qx,qy,qz,qw,sqx,sqy,sqz,sqw,spx,spy,spz,lpx,lpy,lpz\n", f);
+                fputs("counter,slot,client_ts,display_time,t_release,t_read,t_sample_arrive,t_submit,t_compose_start,t_publish,qx,qy,qz,qw,sqx,sqy,sqz,sqw,spx,spy,spz,lpx,lpy,lpz\n", f);
             }
         }
         if (f) {
@@ -340,7 +338,6 @@ namespace shimlog {
 // what the frame trace records about a frame, gathered at submit and completed at publish
 struct FrameTraceRow {
     double displayTime{0}, tRead{0}, tArrive{0}, tSubmit{0};
-    int predicted{0}, repeated{0};
     float q[4]{0, 0, 0, 1};
     float sq[4]{0, 0, 0, 1}, sp[3]{0, 0, 0}, lp[3]{0, 0, 0}; // the host sample the game read (orientation, position) and the layer's eye-0 position
 };
@@ -354,7 +351,7 @@ static constexpr int kLayerFlagDisableRight = 0x200000;
 static constexpr unsigned kLayerFlagArraySlices = 0x400000;
 // the shaders' cbuffer offsets of the slice field (fxc reflection of ReprojectPS.hlsl / LayerPS.hlsl, 2026-11-18)
 static_assert(offsetof(ConstantsBuffer, slice) == 116, "ConstantsBuffer layout must match ReprojectPS.hlsl");
-static_assert(offsetof(LayerConstants, slice) == 276, "LayerConstants layout must match LayerPS.hlsl");
+static_assert(offsetof(LayerConstants, slice) == 272, "LayerConstants layout must match LayerPS.hlsl");
 static UINT LayerSlice(unsigned flags, int eye, const ovrTextureSwapChainDesc& d) {
     if (!(flags & kLayerFlagArraySlices)) {
         return 0;
@@ -369,8 +366,8 @@ extern "C" __declspec(dllexport) uint32_t __cdecl ovrshim_Capabilities() {
 // (xrWaitFrame returned, xrBeginFrame) and whether a submit holds a newly released picture or resubmits the last one.
 // The AirFrameXR fork of VDXR (virtualdesktop-openxr/airframexr_trace.h, deps.lock.json) resolves ovrshim_Trace from this
 // DLL and calls it from the app's xrWaitFrame / xrBeginFrame / xrEndFrame; stock VDXR and libOVR games never call it.
-// Counted and printed with the pacing lines; the frame-identity lab arms (ipc labIdentity 1 / 2, SubmitFrame) also decide with the facts
-// taken since the previous submit; arm 0 (the default) decides nothing with them. Times are OVR seconds.
+// Counted and printed with the pacing lines; the frame-identity arms 1 to 3 (ipc labIdentity; 3 is the default, SubmitFrame) also decide with the
+// facts taken since the previous submit; arm 0 decides nothing with them. Times are OVR seconds.
 namespace vdxrinfo {
     enum Kind : int { WaitFrameReturn = 1, BeginFrame = 2, EndFrame = 4, FrameContent = 8, FrameCopies = 9 };
     struct Stats {
@@ -384,7 +381,6 @@ namespace vdxrinfo {
     struct Facts {
         uint32_t count{0};
         double released{0.0};
-        long long lastId{-1};
     };
     struct Frame {
         long long id{-1};
@@ -443,7 +439,6 @@ extern "C" __declspec(dllexport) void __cdecl ovrshim_Trace(int kind, long long 
         g_stats.slices += (uint64_t)b;
         g_facts.count++;
         g_facts.released += a;
-        g_facts.lastId = frameId;
         break;
     case FrameCopies: // a = slices copied into a second OVR swapchain (array slice > 0, MSAA), b = copies skipped (unchanged)
         g_stats.copied += (uint64_t)a;
@@ -682,9 +677,6 @@ namespace {
                         long long advance = 1;
                         if (r == WAIT_OBJECT_0 && m_prevHostTickS > 0) {
                             advance = std::max<long long>(1, (long long)std::llround((tick - m_prevHostTickS) / interval));
-                            if (advance > 1) {
-                                m_vsyncCoalesced += advance - 1;
-                            }
                         }
                         if (r == WAIT_OBJECT_0) {
                             m_prevHostTickS = tick;
@@ -965,7 +957,7 @@ namespace {
 
             std::unique_lock lock(m_frameMutex);
             // Wait when a future frame is being waited on, or when a frame was submitted since the last wait: VDXR's async
-            // submission thread asks for frame id `m_frameCompleted`, which can still be the previous id when the app
+            // submission thread asks for the frame id it completed last, which can still be the previous id when the app
             // finished its frame quickly, and skipping that wait let apps run past the display rate (97-111 fps at 90 Hz in
             // the first headset test), rendering frames that were never shown and loading the GPU the encoder shares.
             const bool submittedSinceWait = m_submittedSinceWait.exchange(false);
@@ -1013,63 +1005,22 @@ namespace {
                     // boundary, one release per boundary. An app slower than a display period is released at once and free-runs:
                     // the host picks whatever frame is complete at each boundary and the headset repeats on the empty ones.
                     const double period = m_vsyncInterval;
-                    const double offset = m_ipc.state->host.boundaryOffsetMs * 0.001;
                     const double lead = m_appTimeS.load() + marginMs * 0.001;
                     // frame generation (ipc appPeriodMul): one release every `step` boundaries, the host fills the boundaries in between
                     const long long step = AppPeriodMul();
                     if (m_lastTargetBoundary == 0) {
                         m_lastTargetBoundary = m_lastSignaledVsync;
                     }
-                    // boundary j (counted in host ticks) is at m_latestTickS + (j - m_lastSignaledVsync) * period + offset
+                    // boundary j (counted in host ticks) is at m_latestTickS + (j - m_lastSignaledVsync) * period
                     auto boundaryTime = [&](long long j) {
-                        return m_latestTickS + (double)(j - m_lastSignaledVsync) * period + offset;
+                        return m_latestTickS + (double)(j - m_lastSignaledVsync) * period;
                     };
                     long long target = m_lastTargetBoundary + step;
                     double now = QpcSeconds();
                     while (boundaryTime(target) - lead < now - period * (double)step) {
                         target += step; // far behind (paused app, very long frame): skip boundaries more than a period in the past
                     }
-                    // Sample-arrival alignment: the client's tracking samples arrive once per period at some phase a after the
-                    // boundary before this release's boundary. A release just before that arrival reads a sample one period old
-                    // (head pose ~10 ms stale), and one drifting across it makes two frames read the same sample then skip one.
-                    // So the release is kept off a by a guard g: slightly later than the sample's arrival when that costs at most
-                    // m_phaseDelayMax of the running-start margin (fresh pose, the usual case), else slightly before it (stable,
-                    // one period older pose). Moving from one side to the other happens only when the wanted phase has moved by
-                    // more than that, so the sample choice flips rarely instead of on every wobble.
-                    static const bool noAlign = !EnvSet("OVRSHIM_ALIGN_RELEASE"); // lab switch (off by default: no effect on duplicates, 2026-10-13)
-                    auto alignedRelease = [&](double releaseAt) {
-                        if (noAlign) {
-                            return releaseAt;
-                        }
-                        const double arrival = m_ipc.state->host.headHostTimeS;
-                        const double b0 = boundaryTime(target) - period;
-                        if (arrival <= 0) {
-                            return releaseAt;
-                        }
-                        double a = std::fmod(arrival - b0, period);
-                        if (a < 0) {
-                            a += period;
-                        }
-                        const double g = 0.0005;
-                        const double rp = releaseAt - b0;
-                        if (rp < 0 || rp > period || a + g > period - 0.5 * marginMs * 0.001) {
-                            return releaseAt;
-                        }
-                        const double d = (a + g) - rp; // how much later the fresh side is than the wanted release
-                        if (d <= 0) {
-                            m_phaseFresh = true;
-                            return releaseAt;
-                        }
-                        // hysteresis: a fresh-side release is delayed up to 2 ms (of the 2 ms margin plus the lead's own wobble)
-                        // before giving the fresh pose up; a stale-side release comes back only when it costs under 0.5 ms
-                        if (m_phaseFresh ? d <= 0.002 : d <= 0.0005) {
-                            m_phaseFresh = true;
-                            return b0 + a + g;
-                        }
-                        m_phaseFresh = false;
-                        return std::min(releaseAt, b0 + a - g);
-                    };
-                    const double plannedRelease = alignedRelease(boundaryTime(target) - lead);
+                    const double plannedRelease = boundaryTime(target) - lead;
                     // Intake gate: the host reports frames a compositor boundary has passed over and still holds (intakeWaiting). That is a
                     // standing queue: the app runs a frame ahead of the stream and every frame waits a period more than it needs to. The
                     // queue cannot drain while the app keeps delivering one frame per period, so one release is skipped: the app renders
@@ -1084,11 +1035,11 @@ namespace {
                     const double minPeriod = (double)(*(volatile uint32_t*)&m_ipc.state->host.appMinPeriodUs) * 1e-6;
                     const double capRelease = minPeriod > 0 ? m_lastReleaseS.load() + minPeriod : 0.0;
                     if (capRelease > 0) {
-                        m_capHolds += capRelease > alignedRelease(boundaryTime(target) - lead) ? 1 : 0;
+                        m_capHolds += capRelease > boundaryTime(target) - lead ? 1 : 0;
                     }
                     for (;;) {
                         now = QpcSeconds();
-                        const double releaseAt = std::max(alignedRelease(boundaryTime(target) - lead), capRelease); // ticks arriving meanwhile refine the grid
+                        const double releaseAt = std::max(boundaryTime(target) - lead, capRelease); // ticks arriving meanwhile refine the grid
                         if (releaseAt > now) {
                             const auto waitFor = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                                 std::chrono::duration<double>(std::min(releaseAt - now, 0.1)));
@@ -1130,7 +1081,7 @@ namespace {
                         // and extrapolates by (frameIndex - m_lastWaitedFrame) periods
                         std::lock_guard dl(m_displayMutex);
                         // with frame generation the rendered frame is shown one period after its boundary (the interpolated one takes that boundary)
-                        m_nextFramePredictedDisplayTime = boundaryTime(target) - offset + m_photonsTime + (double)(step - 1) * period;
+                        m_nextFramePredictedDisplayTime = boundaryTime(target) + m_photonsTime + (double)(step - 1) * period;
                         m_lastWaitedFrame = std::max(m_lastWaitedFrame, frameIndex);
                         m_rsDisplayTimeOwned = true;
                     }
@@ -1451,7 +1402,6 @@ namespace {
                         LayerConstants c{};
                         c.kind = isCylinder ? LAYER_KIND_CYLINDER : LAYER_KIND_QUAD;
                         c.flipY = (flags & ovrLayerFlag_TextureOriginAtBottomLeft) ? 1 : 0;
-                        c.premultiply = 0; // VDXR already hands OVR premultiplied textures (alpha pre-processing in its swapchain shader)
                         c.segments = 64;
                         SrgbFlags(mode, IsSrgb(ToDxgiTextureFormat(sc->desc.Format)), c.encodeSrgb, c.decodeSrgb);
                         c.outputGamma = OutputGamma(mode);
@@ -1744,8 +1694,6 @@ namespace {
                     if (best) {
                         trace.tRead = best->tRead;
                         trace.tArrive = best->tArrive;
-                        trace.predicted = best->predicted;
-                        trace.repeated = best->repeated;
                         memcpy(trace.sq, best->sq, sizeof(trace.sq));
                         memcpy(trace.sp, best->sp, sizeof(trace.sp));
                     }
@@ -1766,11 +1714,11 @@ namespace {
                             st.lastComposeMs, composed, st.tsMatched, (unsigned long long)m_tsByDisplayTime, st.tsFallback,
                             m_lastSignaledVsync, (unsigned long long)m_waitCalls, (unsigned long long)m_waitWaited,
                             (unsigned long long)m_waitRepeatedIndex, (unsigned long long)m_waitTimeouts);
-                    ShimLog("pacing: running start %s (margin %.1f ms, boundary offset %.1f ms), app time envelope %.2f ms, releases %llu "
+                    ShimLog("pacing: running start %s (margin %.1f ms), app time envelope %.2f ms, releases %llu "
                             "(late %llu), intake gate %s (skips %llu, standing seen while quiet %llu), GPU throttle timeouts %llu, slot waits %llu, host busy mask 0x%x, "
                             "period mul %u, fps cap %.1f (holds %llu), duplicate frames seen %llu dropped %llu (pacing fix %s, %d duplicates per real frame, free waits %llu)",
                             m_ipc.state->host.runningStartMs > 0.f ? "on" : "off", m_ipc.state->host.runningStartMs,
-                            m_ipc.state->host.boundaryOffsetMs, m_appTimeS.load() * 1000.0, (unsigned long long)m_releases.load(),
+                            m_appTimeS.load() * 1000.0, (unsigned long long)m_releases.load(),
                             (unsigned long long)m_releasesLate.load(), m_ipc.state->host.intakeGate ? "on" : "off",
                             (unsigned long long)m_gateHolds, (unsigned long long)m_gateSuppressed, (unsigned long long)m_gpuThrottleTimeouts,
                             (unsigned long long)m_slotBusyWaits.load(), (unsigned)m_ipc.state->host.slotBusyMask, (unsigned)m_ipc.state->host.appPeriodMul,
@@ -1794,11 +1742,10 @@ namespace {
                     const size_t n = m_diagAngleMdeg.size();
                     ShimLog("pose match (%zu frames): residual mdeg p50 %.3f p95 %.3f max %.3f; picked newest/2nd/3rd/older %u/%u/%u/%u, "
                             "age behind newest ms p50 %.1f p95 %.1f max %.1f; ties 1/2/3+ %u/%u/%u; no pose for display time %u; "
-                            "same timestamp as the previous frame %u; in-order consume: waited-repeat %llu catch-up skips %llu predicted %llu",
+                            "same timestamp as the previous frame %u",
                             n, pct(m_diagAngleMdeg, 0.5), pct(m_diagAngleMdeg, 0.95), pct(m_diagAngleMdeg, 1.0), m_diagPickIdx[0],
                             m_diagPickIdx[1], m_diagPickIdx[2], m_diagPickIdx[3], pct(m_diagAgeMs, 0.5), pct(m_diagAgeMs, 0.95),
-                            pct(m_diagAgeMs, 1.0), m_diagTies[0], m_diagTies[1], m_diagTies[2], m_diagNoDisplayTime, m_diagSameTs,
-                            (unsigned long long)m_consumeRepeats, (unsigned long long)m_consumeSkips, (unsigned long long)m_consumePredicted);
+                            pct(m_diagAgeMs, 1.0), m_diagTies[0], m_diagTies[1], m_diagTies[2], m_diagNoDisplayTime, m_diagSameTs);
                     m_diagAngleMdeg.clear();
                     m_diagAgeMs.clear();
                     memset(m_diagPickIdx, 0, sizeof(m_diagPickIdx));
@@ -1859,9 +1806,7 @@ namespace {
             }
 
             if (!m_ipc.state) {
-                ProcessActionKeys();
-
-                // "Maintain" the pose time.
+                // no host: "maintain" the pose time (the game runs, nothing reaches a headset)
                 LARGE_INTEGER now{};
                 QueryPerformanceCounter(&now);
 
@@ -1960,9 +1905,9 @@ namespace {
 #ifdef AIRFRAMEXR_TELEMETRY
             {
                 char line[640];
-                snprintf(line, sizeof(line), "%llu,%u,%llu,%.6f,%.6f,%.6f,%.6f,%d,%d,%.6f,%.6f,%.6f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n",
-                         (unsigned long long)m_framesPublished, slot, (unsigned long long)clientTs, tr.displayTime, releaseS, tr.tRead, tr.tArrive, tr.predicted,
-                         tr.repeated, tr.tSubmit, composeStart, s.frameSubmitTimeS, tr.q[0], tr.q[1], tr.q[2], tr.q[3], tr.sq[0], tr.sq[1], tr.sq[2], tr.sq[3],
+                snprintf(line, sizeof(line), "%llu,%u,%llu,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n",
+                         (unsigned long long)m_framesPublished, slot, (unsigned long long)clientTs, tr.displayTime, releaseS, tr.tRead, tr.tArrive,
+                         tr.tSubmit, composeStart, s.frameSubmitTimeS, tr.q[0], tr.q[1], tr.q[2], tr.q[3], tr.sq[0], tr.sq[1], tr.sq[2], tr.sq[3],
                          tr.sp[0], tr.sp[1], tr.sp[2], tr.lp[0], tr.lp[1], tr.lp[2]);
                 shimlog::FrameCsv(line);
             }
@@ -2341,46 +2286,6 @@ namespace {
             }
         }
 
-        void ProcessActionKeys() {
-#define ACTION_KEY(label, key, action)                                                                                 \
-    static bool wasCtrl##label##Pressed = false;                                                                       \
-    const bool isCtrl##label##Pressed = GetAsyncKeyState(key) < 0;                                                     \
-    if (!wasCtrl##label##Pressed && isCtrl##label##Pressed) {                                                          \
-        action();                                                                                                      \
-    }                                                                                                                  \
-    wasCtrl##label##Pressed = isCtrl##label##Pressed;
-
-            OVR::Posef transform = OVR::Posef::Identity();
-            ACTION_KEY(Reset, 'R', [&] {
-                std::unique_lock lock(m_hmdPoseMutex);
-                m_hmdPose.ThePose = OVR::Posef::Identity();
-            });
-            ACTION_KEY(Forward, 'W', [&] { transform.Translation.z = -0.1f; });
-            ACTION_KEY(Left, 'A', [&] { transform.Translation.x = -0.1f; });
-            ACTION_KEY(Backward, 'S', [&] { transform.Translation.z = 0.1f; });
-            ACTION_KEY(Right, 'D', [&] { transform.Translation.x = 0.1f; });
-            ACTION_KEY(TurnLeft, 'Q', [&] { transform.Rotation = OVR::Quatf::FastFromRotationVector({0, 0.1f, 0}); });
-            ACTION_KEY(TurnRight, 'E', [&] { transform.Rotation = OVR::Quatf::FastFromRotationVector({0, -0.1f, 0}); });
-            std::unique_lock lock(m_hmdPoseMutex);
-            m_hmdPose.ThePose = OVR::Posef(m_hmdPose.ThePose) * transform;
-
-            std::unique_lock lock2(m_controllerMutex);
-            m_controllerButtons.IndexTriggerRaw[0] = GetAsyncKeyState('U') < 0 ? 1.f : 0.f;
-            if (GetAsyncKeyState('I') < 0) {
-                m_controllerButtons.Buttons |= ovrButton_Enter;
-            } else {
-                m_controllerButtons.Buttons &= ~ovrButton_Enter;
-            }
-            m_controllerButtons.IndexTriggerRaw[1] = GetAsyncKeyState('O') < 0 ? 1.f : 0.f;
-            if (GetAsyncKeyState('P') < 0) {
-                m_controllerButtons.Buttons |= ovrButton_A;
-            } else {
-                m_controllerButtons.Buttons &= ~ovrButton_A;
-            }
-            m_controllerPose[0].ThePose = OVR::Posef(m_hmdPose.ThePose) * k_HeadToLeftController;
-            m_controllerPose[1].ThePose = OVR::Posef(m_hmdPose.ThePose) * k_HeadToRightController;
-        }
-
         ovrPoseStatef PropagatePose(const ovrPoseStatef& pose, double time) const {
             const float deltaTime = (float)(time - pose.TimeInSeconds);
             if (deltaTime < FLT_EPSILON) {
@@ -2437,9 +2342,7 @@ namespace {
                     m_ipc.state->host.clientConnected ? "connected" : "not connected yet");
             m_ipc.state->shim.shimAlive = 1;
             // Like SteamVR, wait for the headset (streaming client) before presenting a device.
-            wchar_t buf[16];
-            const DWORD n = GetEnvironmentVariableW(L"OVRSHIM_WAIT_S", buf, 16);
-            const double waitS = n ? _wtof(buf) : 20.0;
+            const double waitS = 20.0;
             const double t0 = QpcSeconds();
             while (!m_ipc.state->host.clientConnected && QpcSeconds() - t0 < waitS) {
                 Sleep(50);
@@ -2577,9 +2480,6 @@ namespace {
             }
             D3D11_QUERY_DESC qd{D3D11_QUERY_EVENT, 0};
             winrt::check_hresult(m_submissionDevice->CreateQuery(&qd, m_doneQuery.ReleaseAndGetAddressOf()));
-            m_ipc.state->shim.sbsWidth = (int32_t)m_sbsWidth;
-            m_ipc.state->shim.sbsHeight = (int32_t)m_sbsHeight;
-            m_ipc.state->shim.sbsFormat = (uint32_t)fmt;
             ShimLog("ring: encoding gamma %.2f; %u x %u %s-bit, %.2f Hz, fov L(%.3f %.3f %.3f %.3f) R(%.3f %.3f %.3f %.3f) tan", m_encodingGamma, m_sbsWidth, m_sbsHeight,
                     h.encodeBits == 10 ? "10" : "8", m_displayRate, m_eyeFov[0].LeftTan, m_eyeFov[0].RightTan, m_eyeFov[0].UpTan,
                     m_eyeFov[0].DownTan, m_eyeFov[1].LeftTan, m_eyeFov[1].RightTan, m_eyeFov[1].UpTan, m_eyeFov[1].DownTan);
@@ -2676,142 +2576,6 @@ namespace {
             return false;
         }
 
-        // Head sample for the next frame. The latest sample is not always the right one: the app is released at some phase
-        // relative to the arrival of the client's samples (one per display period), and when that phase drifts across the
-        // arrival, two consecutive frames read the same sample and the next one jumps two (duplicate timestamp, then a skip:
-        // a missing frame and a repeat on the headset). So samples are consumed in order, one per frame: the oldest one newer
-        // than the last consumed; when none is newer the frame waits briefly for the sample to arrive; when the app has fallen
-        // two or more samples behind it jumps to the newest but one (catch-up).
-        bool SelectHostHead(ovrPoseStatef& out, uint64_t& clientTsNs, double absTime) const {
-            if (!m_ipc.state) {
-                return false;
-            }
-            using namespace airframexr_ipc;
-            const auto& h = m_ipc.state->host;
-            // one sample per frame, keyed by the display time the app asks the pose for (an app or VDXR reads the head pose several
-            // times per frame, and pipelined engines read frame N+1's pose before submitting N): the same time gets the same sample
-            for (const auto& e : m_poseCache) {
-                if (e.ts != 0 && std::abs(e.absTime - absTime) < 1e-4) {
-                    out = e.pose;
-                    clientTsNs = e.ts;
-                    m_selPredicted = e.predicted;
-                    m_selRepeated = e.repeated;
-                    return true;
-                }
-            }
-            static const double trackWaitEnv = EnvDouble("OVRSHIM_TRACK_WAIT_MS", -1.0); // lab override of the host setting
-            const double trackWaitS = (trackWaitEnv >= 0 ? trackWaitEnv : (h.headWaitMs > 0 ? h.headWaitMs : 3.0)) * 1e-3; // how long a frame waits for its head sample before reusing/predicting
-            const double waitUntil = QpcSeconds() + trackWaitS;
-            for (;;) {
-                HeadSample c[kHeadHist + 1]{}; // newest first
-                bool ok = false;
-                for (int attempt = 0; attempt < 8 && !ok; attempt++) {
-                    const uint64_t s1 = h.headSeq;
-                    if (s1 & 1 || s1 == 0) {
-                        _mm_pause();
-                        continue;
-                    }
-                    MemoryBarrier();
-                    c[0].clientTsNs = h.headClientTsNs;
-                    c[0].hostTimeS = h.headHostTimeS;
-                    c[0].head = h.head;
-                    memcpy(c[0].linVel, h.headLinVel, 12);
-                    memcpy(c[0].angVel, h.headAngVel, 12);
-                    for (int k = 0; k < kHeadHist; k++) {
-                        c[k + 1] = h.headHist[k];
-                    }
-                    MemoryBarrier();
-                    ok = h.headSeq == s1;
-                }
-                if (!ok) {
-                    return false;
-                }
-                const uint64_t last = m_lastConsumedTs;
-                if (c[0].clientTsNs + 200000000ull < last) { // (a predicted timestamp may run a few periods ahead of the real samples)
-                    m_lastConsumedTs = 0; // the client's clock restarted
-                    m_consumeLagStreak = 0;
-                    continue;
-                }
-                int newer = 0; // samples newer than the last consumed (newest first: c[0..newer-1])
-                while (newer < kHeadHist + 1 && c[newer].clientTsNs > last + 1000000ull && c[newer].clientTsNs != 0) { // 1 ms: the real sample for a predicted timestamp is not a new one
-                    newer++;
-                }
-                if (newer == 0 && last != 0 && QpcSeconds() < waitUntil) {
-                    Sleep(0); // the sample for this frame is still in flight
-                    _mm_pause();
-                    continue;
-                }
-                int pick = 0;
-                static const bool predictEnv = EnvSet("OVRSHIM_PREDICT_MISSING");
-                const bool predictMissing = predictEnv || h.predictMissingHead > 0.f;
-                if (predictMissing && newer == 0 && last != 0 && c[0].clientTsNs != 0 && c[1].clientTsNs != 0 && c[0].clientTsNs > c[1].clientTsNs) {
-                    // The sample for this frame is late (uplink): rather than render a second frame with the previous sample (a
-                    // duplicate timestamp, then a jump of two when the late ones arrive) stamp the frame with the timestamp the
-                    // client's next sample will carry (the client's tick period is regular) and extrapolate the head to it from the
-                    // last two samples. The client holds its own pose for that timestamp, whenever the sample reaches us.
-                    const double dtc = (double)(c[0].clientTsNs - c[1].clientTsNs);
-                    if (dtc > 5e6 && dtc < 20e6) {
-                        const uint64_t tsNew = last + (uint64_t)dtc;
-                        const double k = (double)(tsNew - c[0].clientTsNs) / dtc;
-                        if (k <= 4.0) {
-                            const OVR::Quatf q0(c[0].head.orientation[0], c[0].head.orientation[1], c[0].head.orientation[2], c[0].head.orientation[3]);
-                            const OVR::Quatf q1(c[1].head.orientation[0], c[1].head.orientation[1], c[1].head.orientation[2], c[1].head.orientation[3]);
-                            const OVR::Quatf rel = q0 * q1.Inverted();
-                            const float vl = std::sqrt(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z);
-                            OVR::Quatf qn = q0;
-                            if (vl > 1e-9f) {
-                                const float ang = 2.f * std::atan2(vl, rel.w);
-                                qn = (OVR::Quatf(OVR::Vector3f(rel.x / vl, rel.y / vl, rel.z / vl), ang * (float)k) * q0).Normalized();
-                            }
-                            out = {};
-                            out.ThePose.Orientation = {qn.x, qn.y, qn.z, qn.w};
-                            for (int a = 0; a < 3; a++) {
-                                (&out.ThePose.Position.x)[a] = c[0].head.position[a] + (float)k * (c[0].head.position[a] - c[1].head.position[a]);
-                            }
-                            out.LinearVelocity = {c[0].linVel[0], c[0].linVel[1], c[0].linVel[2]};
-                            out.AngularVelocity = {c[0].angVel[0], c[0].angVel[1], c[0].angVel[2]};
-                            out.TimeInSeconds = c[0].hostTimeS;
-                            clientTsNs = tsNew;
-                            m_lastConsumedTs = tsNew;
-                            m_consumePredicted++;
-                            m_selPredicted = 1;
-                            m_selRepeated = 0;
-                            m_poseCache[m_poseCacheNext] = {absTime, out, clientTsNs, 1, 0};
-                            m_poseCacheNext = (m_poseCacheNext + 1) % 4;
-                            return true;
-                        }
-                    }
-                }
-                if (last == 0 || newer == 0) {
-                    pick = 0;
-                    if (newer == 0 && last != 0) {
-                        m_consumeRepeats++;
-                    }
-                } else if (newer >= 3 || (newer == 2 && m_consumeLagStreak >= 2)) {
-                    pick = 0; // behind by two or more samples (or lagging steadily): catch up to the newest
-                    m_consumeLagStreak = 0;
-                    m_consumeSkips++;
-                } else {
-                    pick = newer - 1; // the oldest unconsumed
-                    m_consumeLagStreak = newer == 2 ? m_consumeLagStreak + 1 : 0;
-                }
-                const HeadSample& sm = c[pick];
-                m_lastConsumedTs = std::max<uint64_t>(m_lastConsumedTs, sm.clientTsNs);
-                out = {};
-                out.ThePose.Orientation = {sm.head.orientation[0], sm.head.orientation[1], sm.head.orientation[2], sm.head.orientation[3]};
-                out.ThePose.Position = {sm.head.position[0], sm.head.position[1], sm.head.position[2]};
-                out.LinearVelocity = {sm.linVel[0], sm.linVel[1], sm.linVel[2]};
-                out.AngularVelocity = {sm.angVel[0], sm.angVel[1], sm.angVel[2]};
-                out.TimeInSeconds = sm.hostTimeS;
-                clientTsNs = sm.clientTsNs;
-                m_selPredicted = 0;
-                m_selRepeated = (last != 0 && newer == 0) ? 1 : 0;
-                m_poseCache[m_poseCacheNext] = {absTime, out, clientTsNs, m_selPredicted, m_selRepeated};
-                m_poseCacheNext = (m_poseCacheNext + 1) % 4;
-                return true;
-            }
-        }
-
         // Reads one hand from the host under the same seqlock as the head (no torn pose). False if the hand is not tracked.
         bool ReadHostHand(int side, ovrPoseStatef& out) const {
             const auto& h = m_ipc.state->host;
@@ -2860,13 +2624,10 @@ namespace {
         ovrPoseStatef GetHmdPose(double absTime) const override {
             ovrPoseStatef latched;
             uint64_t clientTs = 0;
-            // Default: the latest head sample. In-order consumption with a wait or a predicted timestamp (SelectHostHead) is opt-in
-            // (video.predict_missing_head, or OVRSHIM_INORDER_POSE for the lab): against the real headset the "next" sample is often
-            // not there yet (20-60 % of frames waited then repeated) and a predicted timestamp matches one of the client's own only
-            // 16 % of the time (its timestamps jitter by tens of ns), so the client reprojects with the wrong pose.
-            static const bool inOrderEnv = EnvSet("OVRSHIM_INORDER_POSE");
-            const bool legacyPose = !(inOrderEnv || (m_ipc.state && (m_ipc.state->host.predictMissingHead > 0.f)));
-            if (legacyPose ? ReadHostHead(latched, clientTs) : SelectHostHead(latched, clientTs, absTime)) {
+            // The latest head sample. (Consuming the samples in order, with a wait or a predicted timestamp for a late one, was tried and
+            // removed: against the real headset the "next" sample is often not there yet, 20-60 % of frames waited then repeated, and a
+            // predicted timestamp matched one of the client's own only 16 % of the time; docs/PERFORMANCE_FINDINGS.md.)
+            if (ReadHostHead(latched, clientTs)) {
                 // Remember which client tracking sample the app is about to render with: the frame it submits
                 // must carry this timestamp so the headset can reproject against the right pose.
                 m_lastPoseClientTsNs = clientTs;
@@ -2879,7 +2640,7 @@ namespace {
                 std::lock_guard lock(m_lastHeadMutex);
 #ifdef AIRFRAMEXR_TELEMETRY
                 if (clientTs) {
-                    m_readRing[m_readNext] = {clientTs, absTime, QpcSeconds(), latched.TimeInSeconds, legacyPose ? 0 : m_selPredicted, legacyPose ? 0 : m_selRepeated,
+                    m_readRing[m_readNext] = {clientTs, absTime, QpcSeconds(), latched.TimeInSeconds,
                         {latched.ThePose.Orientation.x, latched.ThePose.Orientation.y, latched.ThePose.Orientation.z, latched.ThePose.Orientation.w},
                         {latched.ThePose.Position.x, latched.ThePose.Position.y, latched.ThePose.Position.z}};
                     m_readNext = (m_readNext + 1) % 8;
@@ -3026,23 +2787,11 @@ namespace {
         mutable std::mutex m_frameMutex;
         long long m_lastSignaledVsync{};
         double m_prevHostTickS{0.0};
-        bool m_phaseFresh{true};
-        mutable int m_gpdtTrace{0};
-        mutable std::atomic<uint64_t> m_lastConsumedTs{0};
-        mutable int m_consumeLagStreak{0};
-        struct PoseCacheEntry { double absTime; ovrPoseStatef pose; uint64_t ts; int predicted; int repeated; };
-        struct PoseRead { uint64_t ts; double absTime, tRead, tArrive; int predicted, repeated; float sq[4], sp[3]; };
+        struct PoseRead { uint64_t ts; double absTime, tRead, tArrive; float sq[4], sp[3]; };
         mutable PoseRead m_readRing[8]{};
         mutable int m_readNext{0};
-        mutable int m_selPredicted{0}, m_selRepeated{0};
-        mutable PoseCacheEntry m_poseCache[4]{};
-        mutable int m_poseCacheNext{0};
-        mutable uint64_t m_consumeRepeats{0}, m_consumeSkips{0}, m_consumePredicted{0};
-        mutable int m_hmdTrace{0};
-        mutable uint64_t m_hmdTraceLastTs{0};
         mutable std::mutex m_displayMutex;
         std::atomic<bool> m_rsDisplayTimeOwned{false};
-        uint64_t m_vsyncCoalesced{0};
         long long m_lastWaitedFrame{};
         std::atomic<bool> m_submittedSinceWait{false};
         uint64_t m_waitCalls{0}, m_waitWaited{0}, m_waitRepeatedIndex{0}, m_waitTimeouts{0};

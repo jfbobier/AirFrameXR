@@ -245,7 +245,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
         std::thread::sleep(std::time::Duration::from_millis(2500)); // the driver raises the clocks over ~1-2 s of load
     }
     let mut results: Vec<(Knobs, Value)> = vec![];
-    let mut measure = |k: Knobs, results: &mut Vec<(Knobs, Value)>| -> Option<Value> {
+    let measure = |k: Knobs, results: &mut Vec<(Knobs, Value)>| -> Option<Value> {
         if let Some((_, v)) = results.iter().find(|(x, _)| *x == k) {
             return Some(v.clone());
         }

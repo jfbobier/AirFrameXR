@@ -38,10 +38,7 @@ float4 main(in float4 position : SV_Position, in float3 uvw : TEXCOORD0) : SV_Ta
         float3 hi = pow(max((color.rgb + 0.055) / 1.055, 0.0), 2.4);
         color.rgb = lerp(hi, lo, color.rgb <= 0.04045);
     }
-    if (cb.premultiply) // unused: layers arrive premultiplied from VDXR
-    {
-        color = PreMultiplyAlpha(color);
-    }
+    // (no alpha pre-multiply: layers arrive premultiplied from VDXR, its swapchain shader does it)
     if (cb.encodeSrgb)
     {
         float3 lo = color.rgb * 12.92;

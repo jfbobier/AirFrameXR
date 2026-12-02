@@ -2,7 +2,7 @@
 //
 // Passes per rendered frame B (Ingest):   copy B into the history
 // Passes per pair (first synthetic output): prep: A seen from B's camera and B, both downscaled to the flow size | optical-flow engine:
-//                                         backward flow B -> A' (+ cost) on a block grid | edge only: our luma cost per block, 3x3 median
+//                                         backward flow B -> A' on a block grid | our luma cost per block, 3x3 median
 // Passes per output (Render):             one full-screen pass per eye: output pixel -> direction in the stamp pose -> B's camera; mode 0
 //                                         samples B there; mode 1 synthesises the frame at t between A and B: neural composes from RIFE 4.4's
 //                                         fields (neural.h); edge solves the vector where the content comes from, picks the candidate both
@@ -30,16 +30,15 @@ cbuffer CB : register(b0) {
     float4 eyeRect;         // x: u0 of this eye in the SBS textures, y: u width, z: full-res SBS width (px), w: height (px)
     float4 flowP;           // x, y: flow input scale (small / full), z: grid, w: t
     int4   blocks;          // x0 y0 x1 y1: block bounds of this eye in the flow texture (inclusive)
-    float4 mode;            // x: pass mode, y: max flow (full-res px), z: confidence gain
+    float4 mode;            // x: pass mode, w: 1 = camera turn (the output pass fills the uncovered edge from the older frame)
     float4 flowIn;          // PSUnpack: x flow-input width of one eye, y flow-input height, z max flow (full-res px)
-    float4 synth;           // output pass: x unused, y motion limit (full-res px), z cost scale, w photometric scale
+    float4 synth;           // output pass: y motion limit (full-res px), z cost scale, w photometric scale
     float4 neur;            // output pass, neural fields (FG_NEURAL): x 1 = compose from them, y still gate colour threshold, z still gate motion (full-res px)
     float4 neurDims;        // the fields' used width and height, padded width and height (network pixels)
 };
 Texture2D cur : register(t0);
 Texture2D prev : register(t1);
-Texture2D<int2> flow : register(t2);
-Texture2D<uint> cost : register(t3);
+Texture2D<int2> flow : register(t2);    // PSUnpack only: the engine's vectors (S10.5)
 Texture2D<float4> filt : register(t4);   // the pair's filtered flow (PSFilter): xy backward flow (full-res px), z match cost; PSFilter reads PSUnpack's output here
 SamplerState smp : register(s0);
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
@@ -363,12 +362,10 @@ struct FrameGen::Impl {
     ID3D11VertexShader* vsPoly = nullptr; ID3D11Buffer* cbPoly = nullptr;
     float poly[2][128] = {}; int polyN[2] = {};
     ID3D11Buffer* cb = nullptr; ID3D11SamplerState* smp = nullptr;
-    // frame history: a ring of kHist rendered frames and their per-eye render orientations; pair k = (k-1, k) has its flow in pairFlow[k]
+    // frame history: a ring of kHist rendered frames and their per-eye render orientations; pair k = (k-1, k) has its filtered flow in pairFilt[k]
     static constexpr int H = FrameGen::kHist;
     ID3D11Texture2D* real[H] = {}; ID3D11ShaderResourceView* realSrv[H] = {};
     float realQ[H][8] = {};
-    ID3D11Texture2D* pairFlow[H] = {}; ID3D11ShaderResourceView* pairFlowSrv[H] = {};
-    ID3D11Texture2D* pairCost[H] = {}; ID3D11ShaderResourceView* pairCostSrv[H] = {};
     // edge-aware synthesis: the engine's vectors with our luma cost (unpack), then the 3x3 median (filter) per history pair
     ID3D11PixelShader* psUnpack = nullptr; ID3D11PixelShader* psFilter = nullptr;
     ID3D11Texture2D* unpackTex = nullptr; ID3D11ShaderResourceView* unpackSrv = nullptr; ID3D11RenderTargetView* unpackRtv = nullptr;
@@ -376,8 +373,6 @@ struct FrameGen::Impl {
     ID3D11Texture2D* zeroFilt = nullptr; ID3D11ShaderResourceView* zeroFiltSrv = nullptr;   // no flow: zero motion at the maximum cost
     // the pair's flow is computed by the first render that needs it (a synthetic output), not at ingest
     bool pairFlowValid[H] = {};
-    ID3D11Texture2D* zeroFlow = nullptr; ID3D11ShaderResourceView* zeroFlowSrv = nullptr;   // flow-less synthesis: zero flow, maximum cost
-    ID3D11Texture2D* maxCost = nullptr; ID3D11ShaderResourceView* maxCostSrv = nullptr;
     int cur = 0;                      // ring index of the newest rendered frame in real[]
     DXGI_FORMAT fmt = DXGI_FORMAT_UNKNOWN;
     ID3D11RenderTargetView* outRtv = nullptr;
@@ -388,8 +383,7 @@ struct FrameGen::Impl {
     int flowW = 0, flowH = 0, blocksW = 0, blocksH = 0, grid = 4;
     ID3D11Texture2D* flowIn[2] = {}; ID3D11RenderTargetView* flowInRtv[2] = {}; ID3D11ShaderResourceView* flowInSrv[2] = {};
     ID3D11Texture2D* flowOut = nullptr; ID3D11ShaderResourceView* flowOutSrv = nullptr;
-    ID3D11Texture2D* costTex = nullptr; ID3D11ShaderResourceView* costSrv = nullptr;
-    NvOFGPUBufferHandle hIn[2] = {}, hFlow = nullptr, hCost = nullptr;
+    NvOFGPUBufferHandle hIn[2] = {}, hFlow = nullptr;
     // timings
     ID3D11Query* qDisjoint = nullptr; ID3D11Query* qDisjointR = nullptr; ID3D11Query* qT[4] = {};
     bool flowTimed = false, synthTimed = false;
@@ -425,16 +419,15 @@ FrameGen::~FrameGen() {
     if (I.of) {
         for (auto& h : I.hIn) if (h) I.api.nvOFUnregisterResourceD3D11(h);
         if (I.hFlow) I.api.nvOFUnregisterResourceD3D11(I.hFlow);
-        if (I.hCost) I.api.nvOFUnregisterResourceD3D11(I.hCost);
         I.api.nvOFDestroy(I.of);
     }
     if (I.dll) FreeLibrary(I.dll);
     for (int k = 0; k < 2; k++) { rel(I.flowInRtv[k]); rel(I.flowInSrv[k]); rel(I.flowIn[k]); }
     for (int k = 0; k < Impl::H; k++) { rel(I.pairFiltSrv[k]); rel(I.pairFiltRtv[k]); rel(I.pairFilt[k]); }
     rel(I.unpackSrv); rel(I.unpackRtv); rel(I.unpackTex); rel(I.zeroFiltSrv); rel(I.zeroFilt); rel(I.psUnpack); rel(I.psFilter);
-    for (int k = 0; k < Impl::H; k++) { rel(I.realSrv[k]); rel(I.real[k]); rel(I.pairFlowSrv[k]); rel(I.pairFlow[k]); rel(I.pairCostSrv[k]); rel(I.pairCost[k]); }
-    rel(I.flowOutSrv); rel(I.flowOut); rel(I.costSrv); rel(I.costTex); rel(I.outRtv); rel(m_out);
-    rel(I.zeroFlowSrv); rel(I.zeroFlow); rel(I.maxCostSrv); rel(I.maxCost); for (auto& t : I.turnStage) rel(t);
+    for (int k = 0; k < Impl::H; k++) { rel(I.realSrv[k]); rel(I.real[k]); }
+    rel(I.flowOutSrv); rel(I.flowOut); rel(I.outRtv); rel(m_out);
+    for (auto& t : I.turnStage) rel(t);
     rel(I.vs); rel(I.psPrep); rel(I.psOut); rel(I.cb); rel(I.smp); rel(I.qDisjoint); rel(I.qDisjointR); rel(I.vsPoly); rel(I.cbPoly);
     for (auto& q : I.qT) rel(q);
     delete m_i;
@@ -518,7 +511,7 @@ bool FrameGen::Init(int w, int h, const FrameGenConfig& cfg, char* err, int errl
     I.blocksW = (I.flowW + I.grid - 1) / I.grid; I.blocksH = (I.flowH + I.grid - 1) / I.grid;
     NV_OF_INIT_PARAMS ip{};
     ip.width = I.flowW; ip.height = I.flowH; ip.outGridSize = (NV_OF_OUTPUT_VECTOR_GRID_SIZE)I.grid; ip.hintGridSize = NV_OF_HINT_VECTOR_GRID_SIZE_UNDEFINED;
-    ip.mode = NV_OF_MODE_OPTICALFLOW; ip.perfLevel = (NV_OF_PERF_LEVEL)cfg.perfLevel; ip.enableExternalHints = NV_OF_FALSE; ip.enableOutputCost = NV_OF_TRUE;
+    ip.mode = NV_OF_MODE_OPTICALFLOW; ip.perfLevel = (NV_OF_PERF_LEVEL)cfg.perfLevel; ip.enableExternalHints = NV_OF_FALSE; ip.enableOutputCost = NV_OF_FALSE;   // our own luma cost (PSUnpack) is the one used
     ip.disparityRange = NV_OF_STEREO_DISPARITY_RANGE_UNDEFINED; ip.enableRoi = NV_OF_FALSE; ip.predDirection = NV_OF_PRED_DIRECTION_FORWARD; ip.enableGlobalFlow = NV_OF_FALSE;
     ip.inputBufferFormat = NV_OF_BUFFER_FORMAT_ABGR8;
     st = I.api.nvOFInit(I.of, &ip);
@@ -527,7 +520,7 @@ bool FrameGen::Init(int w, int h, const FrameGenConfig& cfg, char* err, int errl
         char b[200]; snprintf(b, sizeof b, "nvOFInit %dx%d grid %d perf %d failed: status %d %s", I.flowW, I.flowH, I.grid, cfg.perfLevel, (int)st, le);
         seterr(err, errlen, b); snprintf(stats.nvofInfo, sizeof stats.nvofInfo, "%s", b); return false;
     }
-    // buffers: ours, registered with the engine (B8G8R8A8 inputs, R16G16_SINT flow in S10.5, R32_UINT cost)
+    // buffers: ours, registered with the engine (B8G8R8A8 inputs, R16G16_SINT flow in S10.5)
     auto tex = [&](int tw, int th, DXGI_FORMAT f, UINT bind, ID3D11Texture2D** out) {
         D3D11_TEXTURE2D_DESC td{}; td.Width = tw; td.Height = th; td.MipLevels = 1; td.ArraySize = 1; td.Format = f; td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = bind;
         return SUCCEEDED(m_dev->CreateTexture2D(&td, nullptr, out));
@@ -541,27 +534,6 @@ bool FrameGen::Init(int w, int h, const FrameGenConfig& cfg, char* err, int errl
     if (!tex(I.blocksW, I.blocksH, DXGI_FORMAT_R16G16_SINT, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET | D3D11_BIND_UNORDERED_ACCESS, &I.flowOut) ||
         FAILED(m_dev->CreateShaderResourceView(I.flowOut, nullptr, &I.flowOutSrv))) { seterr(err, errlen, "flow output texture"); return false; }
     if (I.api.nvOFRegisterResourceD3D11(I.of, I.flowOut, &I.hFlow) != NV_OF_SUCCESS) { seterr(err, errlen, "nvOFRegisterResourceD3D11 (flow)"); return false; }
-    if (!tex(I.blocksW, I.blocksH, DXGI_FORMAT_R32_UINT, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET | D3D11_BIND_UNORDERED_ACCESS, &I.costTex) ||
-        FAILED(m_dev->CreateShaderResourceView(I.costTex, nullptr, &I.costSrv))) { seterr(err, errlen, "flow cost texture"); return false; }
-    if (I.api.nvOFRegisterResourceD3D11(I.of, I.costTex, &I.hCost) != NV_OF_SUCCESS) { seterr(err, errlen, "nvOFRegisterResourceD3D11 (cost)"); return false; }
-    {
-        // flow-less synthesis (the engine failed): zero flow and the maximum cost bound to the flow slots, so the output pass falls back to
-        // the rendered frame
-        std::vector<uint8_t> z((size_t)I.blocksW * I.blocksH * 4, 0), mx((size_t)I.blocksW * I.blocksH * 4, 0xFF);
-        D3D11_TEXTURE2D_DESC zd{}; zd.Width = I.blocksW; zd.Height = I.blocksH; zd.MipLevels = 1; zd.ArraySize = 1; zd.SampleDesc.Count = 1;
-        zd.Usage = D3D11_USAGE_IMMUTABLE; zd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        D3D11_SUBRESOURCE_DATA zi{ z.data(), (UINT)(I.blocksW * 4), 0 }, mi{ mx.data(), (UINT)(I.blocksW * 4), 0 };
-        zd.Format = DXGI_FORMAT_R16G16_SINT;
-        if (FAILED(m_dev->CreateTexture2D(&zd, &zi, &I.zeroFlow)) || FAILED(m_dev->CreateShaderResourceView(I.zeroFlow, nullptr, &I.zeroFlowSrv))) { seterr(err, errlen, "zero flow texture"); return false; }
-        zd.Format = DXGI_FORMAT_R32_UINT;
-        if (FAILED(m_dev->CreateTexture2D(&zd, &mi, &I.maxCost)) || FAILED(m_dev->CreateShaderResourceView(I.maxCost, nullptr, &I.maxCostSrv))) { seterr(err, errlen, "max cost texture"); return false; }
-    }
-    for (int k = 0; k < Impl::H; k++) {   // the flow of each history pair (the engine writes one output; it is copied per pair)
-        if (!tex(I.blocksW, I.blocksH, DXGI_FORMAT_R16G16_SINT, D3D11_BIND_SHADER_RESOURCE, &I.pairFlow[k]) || FAILED(m_dev->CreateShaderResourceView(I.pairFlow[k], nullptr, &I.pairFlowSrv[k])) ||
-            !tex(I.blocksW, I.blocksH, DXGI_FORMAT_R32_UINT, D3D11_BIND_SHADER_RESOURCE, &I.pairCost[k]) || FAILED(m_dev->CreateShaderResourceView(I.pairCost[k], nullptr, &I.pairCostSrv[k]))) {
-            seterr(err, errlen, "pair flow textures"); return false;
-        }
-    }
     {
         auto filtTex = [&](ID3D11Texture2D** t, ID3D11ShaderResourceView** sv, ID3D11RenderTargetView** rt) {
             return tex(I.blocksW, I.blocksH, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, t) &&
@@ -703,10 +675,10 @@ bool FrameGen::computeFlow(int n, char* err, int errlen) {
     NV_OF_EXECUTE_INPUT_PARAMS in{};
     in.inputFrame = I.hIn[1]; in.referenceFrame = I.hIn[0]; in.externalHints = nullptr; in.disableTemporalHints = NV_OF_FALSE;
     NV_OF_EXECUTE_OUTPUT_PARAMS out{};
-    out.outputBuffer = I.hFlow; out.outputCostBuffer = I.hCost;
+    out.outputBuffer = I.hFlow;
     const NV_OF_STATUS st = I.api.nvOFExecute(I.of, &in, &out);
-    if (st == NV_OF_SUCCESS) { m_ctx->CopyResource(I.pairFlow[n], I.flowOut); m_ctx->CopyResource(I.pairCost[n], I.costTex); I.pairFlowValid[n] = true; }
     if (st == NV_OF_SUCCESS) {
+        I.pairFlowValid[n] = true;
         // edge-aware synthesis: the vectors with our luma cost, then the 3x3 median, into this pair's filtered flow
         Cb c{};
         c.flowP[0] = (float)I.flowW / (float)m_w; c.flowP[1] = (float)I.flowH / (float)m_h;
@@ -781,14 +753,13 @@ bool FrameGen::neuralPass(int n, float t) {
     return true;
 }
 
-ID3D11Texture2D* FrameGen::Render(int mode, float t, int age, const float* qOut4, const float* fov8, char* err, int errlen) {
+ID3D11Texture2D* FrameGen::Render(int mode, float t, const float* qOut4, const float* fov8, char* err, int errlen) {
     Impl& I = *m_i;
     if (m_have < 1 || !m_out) { seterr(err, errlen, "frame generation: no rendered frame yet"); return nullptr; }
-    age = std::max(0, std::min(age, m_have - 1));
-    if (mode == 1 && m_have < age + 2) mode = 0;
-    const int n = (I.cur + Impl::H - age) % Impl::H;        // the pair's newer frame
-    const int prev = (n + Impl::H - 1) % Impl::H;           // its predecessor (valid when m_have >= age + 2)
-    const bool havePair = m_have >= age + 2;
+    const bool havePair = m_have >= 2;
+    if (mode == 1 && !havePair) mode = 0;
+    const int n = I.cur;                                    // the newest rendered frame: the pair's newer frame
+    const int prev = (n + Impl::H - 1) % Impl::H;           // its predecessor (valid with havePair)
     if (mode == 0) {
         // The stamp sample's orientation equals the render orientation within 0.02 deg (0.7 px at 3552 px per 100 deg; the head is still): copy
         // the rendered frame as is. The resample through the rotation warp costs sharpness on every frame otherwise (headset session 2026-10-14).
@@ -813,7 +784,7 @@ ID3D11Texture2D* FrameGen::Render(int mode, float t, int age, const float* qOut4
     // the pair's optical flow, once, by the first synthetic output that needs it
     if (mode == 1 && havePair && !I.pairFlowValid[n]) {
         char e2[160];
-        computeFlow(n, e2, sizeof e2);   // a failure leaves the zero flow bound below: the rendered frame
+        computeFlow(n, e2, sizeof e2);   // a failure leaves the zero filtered flow bound below: the rendered frame
     }
     // neural fields: this pair's, at this output's time
     bool neuralOk = false;
@@ -833,13 +804,13 @@ ID3D11Texture2D* FrameGen::Render(int mode, float t, int age, const float* qOut4
     m_ctx->VSSetShader(I.vs, nullptr, 0); m_ctx->PSSetShader(I.psOut, nullptr, 0);
     m_ctx->PSSetSamplers(0, 1, &I.smp); m_ctx->PSSetConstantBuffers(0, 1, &I.cb);
     const bool flowOk = havePair && I.pairFlowValid[n];
-    ID3D11ShaderResourceView* srvs[4] = { I.realSrv[n], havePair ? I.realSrv[prev] : I.realSrv[n], flowOk ? I.pairFlowSrv[n] : I.zeroFlowSrv, flowOk ? I.pairCostSrv[n] : I.maxCostSrv };
-    m_ctx->PSSetShaderResources(0, 4, srvs);
+    ID3D11ShaderResourceView* srvs[2] = { I.realSrv[n], havePair ? I.realSrv[prev] : I.realSrv[n] };
+    m_ctx->PSSetShaderResources(0, 2, srvs);
     m_ctx->PSSetShaderResources(4, 1, flowOk ? &I.pairFiltSrv[n] : &I.zeroFiltSrv);
     if (neuralOk) { ID3D11ShaderResourceView* ns[2] = { I.neural->FlowSrv(), I.neural->MaskSrv() }; m_ctx->PSSetShaderResources(11, 2, ns); }
     for (int e = 0; e < 2; e++) {
         Cb c{};
-        c.synth[0] = 1.f; c.synth[1] = std::max(1.f, I.cfg.motionLimit * m_w * 0.5f);
+        c.synth[1] = std::max(1.f, I.cfg.motionLimit * m_w * 0.5f);
         c.synth[2] = I.cfg.costScale; c.synth[3] = I.cfg.photoScale;
         if (neuralOk) {
             c.neur[0] = 1.f; c.neur[1] = I.cfg.neuralStill; c.neur[2] = I.cfg.neuralStillPx;
@@ -857,7 +828,7 @@ ID3D11Texture2D* FrameGen::Render(int mode, float t, int age, const float* qOut4
         c.flowP[0] = (float)I.flowW / (float)m_w; c.flowP[1] = (float)I.flowH / (float)m_h; c.flowP[2] = (float)I.grid; c.flowP[3] = t;
         const int x0 = (e * I.flowW / 2) / I.grid, x1 = std::min(I.blocksW - 1, ((e + 1) * I.flowW / 2 - 1) / I.grid);
         c.blocks[0] = x0; c.blocks[1] = 0; c.blocks[2] = std::max(x0, x1); c.blocks[3] = I.blocksH - 1;
-        c.mode[0] = mode == 1 ? 1.f : 0.f; c.mode[1] = I.cfg.maxFlowPx; c.mode[3] = I.cfg.camTurn && havePair ? 1.f : 0.f;
+        c.mode[0] = mode == 1 ? 1.f : 0.f; c.mode[3] = I.cfg.camTurn && havePair ? 1.f : 0.f;
         m_ctx->UpdateSubresource(I.cb, 0, nullptr, &c, 0, 0);
         D3D11_VIEWPORT vp{}; vp.TopLeftX = e ? m_w * 0.5f : 0.f; vp.Width = m_w * 0.5f; vp.Height = (float)m_h; vp.MaxDepth = 1.f;
         m_ctx->RSSetViewports(1, &vp);
@@ -1088,18 +1059,20 @@ bool FrameGen::harvestTurn(int n, bool correct, bool wait) {
     }
     if (ok) stats.camTurnMeasured++; else stats.camTurnDoubtful++;
     if (correct && ok && std::fabs(turn - used) > 0.25 * 3.14159265358979 / 180.0) {
-        // the prediction missed: this pair and every newer frame turn by the difference (their own steps are kept), and the pair's flow is redone
+        // the prediction missed: this pair and every newer frame turn by the difference (their own steps are kept), and the newest pair's flow is redone
         const double d = turn - used;
         for (int k = n, guard = 0; guard < Impl::H; guard++) {
             I.camYaw[k] += d;
             if (k == I.cur) break;
             k = (k + 1) % Impl::H;
         }
-        I.pairFlowValid[n] = false;
-        I.turnRecompute = true;
-        char e2[160];
-        computeFlow(n, e2, sizeof e2);
-        I.turnRecompute = false;
+        if (n == I.cur) {   // only the newest pair is ever drawn (Render): an older pair's flow and fields would be redone for nothing
+            I.pairFlowValid[n] = false;
+            I.turnRecompute = true;
+            char e2[160];
+            computeFlow(n, e2, sizeof e2);
+            I.turnRecompute = false;
+        }
         stats.camTurnCorrections++;
     }
     stats.camTurnDeg = (float)(turn * 180.0 / 3.14159265358979);

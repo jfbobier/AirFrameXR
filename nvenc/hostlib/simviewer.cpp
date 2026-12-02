@@ -486,13 +486,5 @@ void sv_start(void* h, double t0_qpc_s, uint64_t ts_base_ns) {
 }
 
 int sv_running(void* h) { auto* v = (Viewer*)h; return v && !v->stop && v->th.joinable() ? 1 : 0; }
-
-void sv_stop(void* h) {
-    auto* v = (Viewer*)h;
-    if (!v) return;
-    v->stop = true;
-    if (v->th.joinable()) v->th.join();
-    delete v;
-}
 }
 #endif // AIRFRAMEXR_SIMRIG

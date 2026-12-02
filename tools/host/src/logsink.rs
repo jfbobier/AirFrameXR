@@ -66,12 +66,11 @@ impl Level {
     }
 }
 
-/// Where a line goes: the main log only, the running game's log (the main log when no game runs), or the running game's log
-/// only (dropped when no game runs: the periodic timeline lines of a run).
+/// Where a line goes: the main log only, or the running game's log only (dropped when no game runs: the periodic timeline lines of a
+/// run), or both.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Dest {
     Main,
-    Run,
     RunOnly,
     /// the main log and, while a game runs, its run log too (every WARN/ERROR line gets this)
     Both,
@@ -212,6 +211,7 @@ impl Sink {
     pub fn enabled(&self, l: Level) -> bool {
         l as u8 <= self.level.load(Ordering::Relaxed)
     }
+    #[cfg(test)]
     pub fn dropped(&self) -> u64 {
         self.dropped.load(Ordering::Relaxed)
     }
@@ -235,7 +235,7 @@ impl Sink {
         }
     }
 
-    /// A game starts: its lines (`Dest::Run`) go to `games/<exe>/<yyyymmdd-hhmmss>.log` until `game_end`. Returns that path (for `games.json`).
+    /// A game starts: its lines (`Dest::RunOnly`, `Dest::Both`) go to `games/<exe>/<yyyymmdd-hhmmss>.log` until `game_end`. Returns that path (for `games.json`).
     pub fn game_start(&self, exe: &str) -> PathBuf {
         let at = Stamp::now();
         let path = self.games_dir.join(sanitize(exe)).join(format!("{}.log", at.compact()));
@@ -602,7 +602,7 @@ mod tests {
         s.log(Level::Info, "host", "both no game", Dest::Both);
         let p = s.game_start("G.exe");
         s.log(Level::Warn, "host", "stall detected", Dest::Main);
-        s.log(Level::Error, "host", "an error", Dest::Run);
+        s.log(Level::Error, "host", "an error", Dest::Main);
         s.log(Level::Info, "shim", "shim line", Dest::Both);
         s.log(Level::Info, "host", "main only", Dest::Main);
         s.log(Level::Verbose, "host", "filtered", Dest::Both);
@@ -639,11 +639,11 @@ mod tests {
         let mut c = Config::new(&d);
         c.keep_runs = 2;
         let s = Sink::start(c, Level::Info);
-        s.log(Level::Info, "host", "before", Dest::Run); // no game: main log
+        s.log(Level::Info, "host", "before", Dest::Both); // no game: main log
         let mut paths = vec![];
         for i in 0..3 {
             paths.push(s.game_start("My/Game.exe"));
-            s.log(Level::Info, "shim", format!("in run {i}"), Dest::Run);
+            s.log(Level::Info, "shim", format!("in run {i}"), Dest::RunOnly);
             s.log(Level::Info, "host", format!("main only {i}"), Dest::Main);
             s.game_end("run summary");
             s.flush();
