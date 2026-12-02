@@ -1,5 +1,7 @@
 #include "FFR.h"
 
+#include <cstring>
+
 #include "alvr_server/Settings.h"
 #include "alvr_server/Utils.h"
 #include "alvr_server/bindings.h"
@@ -93,6 +95,9 @@ FFR::FFR(ID3D11Device* device)
 void FFR::Initialize(ID3D11Texture2D* compositionTexture) {
     auto fovVars = CalculateFoveationVars();
     mFovBuffer = CreateBuffer(mDevice.Get(), fovVars);
+    const float vars[8] = { fovVars.eyeWidthRatio, fovVars.eyeHeightRatio, fovVars.centerSizeX, fovVars.centerSizeY,
+                            fovVars.centerShiftX, fovVars.centerShiftY, fovVars.edgeRatioX, fovVars.edgeRatioY };
+    memcpy(mFovVars, vars, sizeof mFovVars);
     mComposition = compositionTexture;
     mFoveated = Settings::Instance().m_enableFoveatedEncoding;
 
@@ -150,6 +155,8 @@ ID3D11Texture2D* FFR::GetOutputTexture() {
 
 // The foveation pass straight into a caller-owned texture (the encoder's input frame): no intermediate texture, no copy.
 bool FFR::CanRenderDirect() const { return mFoveated; }
+
+void FFR::GetFoveationVars(float out8[8]) const { memcpy(out8, mFovVars, sizeof mFovVars); }
 
 void FFR::RenderTo(ID3D11Texture2D* target) {
     auto it = mDirect.find(target);

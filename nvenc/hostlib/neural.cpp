@@ -128,6 +128,12 @@ struct NeuralFields::Impl {
     ID3D11ShaderResourceView* srvFlow = nullptr; ID3D11ShaderResourceView* srvMask = nullptr;
     CUgraphicsResource res[4] = {};
     ID3D11ComputeShader* cs = nullptr; ID3D11Buffer* cb = nullptr; ID3D11SamplerState* smp = nullptr;
+    // The prep's inputs as last dispatched (Run): the pair's identity, the two views and the whole constant block (rotations, tangents, sizes).
+    // The image buffers are a pure function of these and nothing else writes them (the network reads them: airframexr_rife.cu takes const
+    // pointers), so a run with equal inputs skips the prep: at x3 the second output of a pair differs from the first only in t. A camera-turn
+    // correction changes the rotations, a new frame the identity: either redoes it. prepCache: AIRFRAMEXR_FG_NEURAL_PREP_CACHE=0 turns it off.
+    bool prepCache = true, prepValid = false;
+    uint64_t prepId = 0; ID3D11ShaderResourceView* prepPrev = nullptr; ID3D11ShaderResourceView* prepCur = nullptr; PrepCb prepPc{};
     struct CtxScope {   // the CUDA context current on this thread for the scope
         Cu& cu; bool on;
         CtxScope(Cu& c, CUcontext x) : cu(c), on(x && c.CtxPush(x) == 0) {}
@@ -162,6 +168,7 @@ bool NeuralFields::Init(int eyeW, int eyeH, float scale, const wchar_t* dir, cha
     Impl& I = *m;
     auto fail = [&](const std::string& why) { seterr(err, errlen, why); snprintf(stats.info, sizeof stats.info, "neural off: %s", why.c_str()); return false; };
     scale = std::min(1.f, std::max(0.1f, scale));
+    if (const char* v = getenv("AIRFRAMEXR_FG_NEURAL_PREP_CACHE")) I.prepCache = atoi(v) != 0;   // read once: 0 = the prep before every run, as before
     NetW = std::max(32, (int)std::lround(eyeW * scale)); NetH = std::max(32, (int)std::lround(eyeH * scale));
     PadW = (NetW + 31) / 32 * 32; PadH = (NetH + 31) / 32 * 32;
     std::string why;
@@ -236,7 +243,7 @@ bool NeuralFields::Init(int eyeW, int eyeH, float scale, const wchar_t* dir, cha
     return true;
 }
 
-bool NeuralFields::Run(ID3D11ShaderResourceView* prev, ID3D11ShaderResourceView* cur, const float rot[2][12], const float* tan8, float t, char* err, int errlen) {
+bool NeuralFields::Run(ID3D11ShaderResourceView* prev, ID3D11ShaderResourceView* cur, const float rot[2][12], const float* tan8, float t, char* err, int errlen, uint64_t pairId) {
     Impl& I = *m;
     if (!I.net) { seterr(err, errlen, "neural fields not initialised"); return false; }
     LARGE_INTEGER c0, c1, cq; QueryPerformanceCounter(&c0); QueryPerformanceFrequency(&cq);
@@ -247,19 +254,28 @@ bool NeuralFields::Run(ID3D11ShaderResourceView* prev, ID3D11ShaderResourceView*
         memcpy(pc.tanE[e], tan8 + 4 * e, 16);
     }
     pc.dims[0] = (float)NetW; pc.dims[1] = (float)NetH; pc.dims[2] = (float)PadW; pc.dims[3] = (float)PadH;
-    m_ctx->UpdateSubresource(I.cb, 0, nullptr, &pc, 0, 0);
-    ID3D11ShaderResourceView* srvs[2] = { cur, prev };
-    m_ctx->CSSetShader(I.cs, nullptr, 0);
-    m_ctx->CSSetConstantBuffers(0, 1, &I.cb);
-    m_ctx->CSSetShaderResources(0, 2, srvs);
-    m_ctx->CSSetSamplers(0, 1, &I.smp);
-    m_ctx->CSSetUnorderedAccessViews(0, 2, I.uav, nullptr);
-    m_ctx->Dispatch((PadW + 7) / 8, (PadH + 7) / 8, 2);
-    ID3D11UnorderedAccessView* nu[2] = {}; ID3D11ShaderResourceView* ns[2] = {};
-    m_ctx->CSSetUnorderedAccessViews(0, 2, nu, nullptr);
-    m_ctx->CSSetShaderResources(0, 2, ns);
-    m_ctx->CSSetShader(nullptr, nullptr, 0);
-    m_ctx->Flush();   // the prep work reaches the GPU before CUDA's map waits on it
+    // (PrepCb is floats only, no padding, value-initialised above: memcmp compares every input, bit for bit)
+    const bool reuse = I.prepCache && I.prepValid && pairId != 0 && pairId == I.prepId && prev == I.prepPrev && cur == I.prepCur && memcmp(&pc, &I.prepPc, sizeof pc) == 0;
+    if (reuse) {
+        stats.prepReused++;
+    } else {
+        m_ctx->UpdateSubresource(I.cb, 0, nullptr, &pc, 0, 0);
+        ID3D11ShaderResourceView* srvs[2] = { cur, prev };
+        m_ctx->CSSetShader(I.cs, nullptr, 0);
+        m_ctx->CSSetConstantBuffers(0, 1, &I.cb);
+        m_ctx->CSSetShaderResources(0, 2, srvs);
+        m_ctx->CSSetSamplers(0, 1, &I.smp);
+        m_ctx->CSSetUnorderedAccessViews(0, 2, I.uav, nullptr);
+        m_ctx->Dispatch((PadW + 7) / 8, (PadH + 7) / 8, 2);
+        ID3D11UnorderedAccessView* nu[2] = {}; ID3D11ShaderResourceView* ns[2] = {};
+        m_ctx->CSSetUnorderedAccessViews(0, 2, nu, nullptr);
+        m_ctx->CSSetShaderResources(0, 2, ns);
+        m_ctx->CSSetShader(nullptr, nullptr, 0);
+        I.prepValid = pairId != 0; I.prepId = pairId; I.prepPrev = prev; I.prepCur = cur; I.prepPc = pc;
+    }
+    // the D3D11 work issued so far reaches the GPU before CUDA's map waits on it: the prep, and (with or without one) whatever still reads the
+    // fields the run is about to overwrite (the output pass, the camera turn's record)
+    m_ctx->Flush();
     // 2. the network (CUDA): map orders it after the D3D11 work above, unmap orders the D3D11 work after it
     Impl::CtxScope sc(I.cu, I.ctx);
     CUresult r = I.cu.GraphicsMapResources(4, I.res, I.stream);

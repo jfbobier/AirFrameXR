@@ -487,16 +487,65 @@ ID3D11Texture2D* openSlot(Nvh* n, Ipc* ipc, uint32_t slot, char* err, int errlen
     return n->shared[slot];
 }
 
+// AIRFRAMEXR_ZEROCOPY (read once): the encoder's input frame is drawn into directly (the foveation pass, or frame generation's direct output)
+static bool zeroCopyOn() {
+    static const bool on = !(getenv("AIRFRAMEXR_ZEROCOPY") && strcmp(getenv("AIRFRAMEXR_ZEROCOPY"), "0") == 0);
+    return on;
+}
+
+// the timestamp queries around what stands between a picture and NVENC (the foveation pass, the mask's fill): lastFfrMs
+static void ensureFfrQueries(Nvh* n) {
+    if (n->qDisjoint) return;
+    D3D11_QUERY_DESC qd{ D3D11_QUERY_TIMESTAMP_DISJOINT, 0 }, qt{ D3D11_QUERY_TIMESTAMP, 0 };
+    n->render->GetDevice()->CreateQuery(&qd, &n->qDisjoint); n->render->GetDevice()->CreateQuery(&qt, &n->qT0); n->render->GetDevice()->CreateQuery(&qt, &n->qT1);
+}
+
+// Frame generation's direct output (nvh_fg_encode; AIRFRAMEXR_FG_DIRECT): the generator draws its output in the foveated layout straight into the
+// encoder's next input frame, the zero-copy target the foveation pass renders into below, and the encode tail is that path's: the mask's fill
+// on the same texture, the same queries around it, the frame handed to Transmit as prepared. Invariants: the generator has written every pixel
+// of the input frame before the fill (FrameGen::Render with a FrameGenDirect); when false is returned nothing was changed (zero copy off,
+// foveated encoding off, the generator cannot draw into this texture) and the caller takes the two passes; true: *ms is what encodeWithFfr
+// returns (the time in ms, < 0 with err on an error). lastFfrMs then times the fill alone: there is no foveation pass (its work is inside the
+// generator's output pass: the stats' synth_ms). `ffr`: the generator's foveation pass, for its constants (the ones a second pass would use).
+// (Declared in nvh_fg.cpp, its only caller.)
+bool encodeFgDirect(Nvh* n, FFR* ffr, int mode, double t, const float* q_out4, const float* fov8, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen, double* ms) {
+    if (!zeroCopyOn() || !ffr || !ffr->CanRenderDirect() || !n->fg) return false;
+    auto ctx = n->render->GetContext();
+    ensureFfrQueries(n);
+    double a = nowMs();
+    *ms = -1;
+    try {
+        const NvEncInputFrame* in = n->enc->GetNvEncoder()->GetNextInputFrame();   // (no side effect: the frame Transmit would take next)
+        FrameGenDirect d;
+        d.target = reinterpret_cast<ID3D11Texture2D*>(in->inputPtr);
+        ffr->GetFoveationVars(d.fov);
+        if (!n->fg->DirectReady(d.target)) return false;
+        if (!n->fg->Render(mode, (float)t, q_out4, fov8, err, errlen, &d)) { n->fg->stats.renderErrors++; return true; }
+        n->fgLast = true;
+        ctx->Begin(n->qDisjoint); ctx->End(n->qT0);
+        maskFill(n, d.target);
+        ctx->End(n->qT1); ctx->End(n->qDisjoint);
+        g_nvh_prepared_input = (void*)in;
+        struct Reset { ~Reset() { g_nvh_prepared_input = nullptr; } } reset;
+        n->enc->Transmit(nullptr, frame_no, ts_ns, force_idr != 0);
+        // Transmit returns after the packet is out, so the queries are resolved
+        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj{}; UINT64 t0 = 0, t1 = 0;
+        if (ctx->GetData(n->qDisjoint, &dj, sizeof(dj), 0) == S_OK && !dj.Disjoint && ctx->GetData(n->qT0, &t0, 8, 0) == S_OK && ctx->GetData(n->qT1, &t1, 8, 0) == S_OK)
+            n->lastFfrMs = (float)((double)(t1 - t0) * 1000.0 / (double)dj.Frequency);
+    }
+    catch (Exception& e) { seterr(err, errlen, e.what()); return true; }
+    catch (std::exception& e) { seterr(err, errlen, e.what()); return true; }
+    *ms = nowMs() - a;
+    return true;
+}
+
 double encodeWithFfr(Nvh* n, FFR* ffr, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
     auto ctx = n->render->GetContext();
-    if (!n->qDisjoint) {
-        D3D11_QUERY_DESC qd{ D3D11_QUERY_TIMESTAMP_DISJOINT, 0 }, qt{ D3D11_QUERY_TIMESTAMP, 0 };
-        n->render->GetDevice()->CreateQuery(&qd, &n->qDisjoint); n->render->GetDevice()->CreateQuery(&qt, &n->qT0); n->render->GetDevice()->CreateQuery(&qt, &n->qT1);
-    }
+    ensureFfrQueries(n);
     double a = nowMs();
     try {
         ctx->Begin(n->qDisjoint); ctx->End(n->qT0);
-        static const bool zeroCopy = !(getenv("AIRFRAMEXR_ZEROCOPY") && strcmp(getenv("AIRFRAMEXR_ZEROCOPY"), "0") == 0);
+        const bool zeroCopy = zeroCopyOn();
         if (zeroCopy && ffr->CanRenderDirect()) {
             // zero copy: the foveation pass renders straight into the encoder's next input frame; Transmit skips its copy
             const NvEncInputFrame* in = n->enc->GetNvEncoder()->GetNextInputFrame();

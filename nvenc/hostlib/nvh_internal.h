@@ -112,6 +112,9 @@ extern float g_maskBand;
 ID3D11Texture2D* openSlot(Nvh* n, Ipc* ipc, uint32_t slot, char* err, int errlen);
 // The foveation pass (bound to its source texture) + NVENC. Returns the encode time in ms (<0 on error).
 double encodeWithFfr(Nvh* n, FFR* ffr, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen);
+// nvh.cpp: the generator's output drawn straight into the encoder's input frame (the foveated layout), then the encode tail. false = not
+// possible here, nothing changed (the caller takes the two passes).
+bool encodeFgDirect(Nvh* n, FFR* ffr, int mode, double t, const float* q_out4, const float* fov8, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen, double* ms);
 // nvh_gpu.cpp
 bool nvml_chosen_ids(unsigned* dev, unsigned* sub);
 // The NVIDIA adapter the encoder runs on: the one NVML chose (matched by PCI device and subsystem id), else AIRFRAMEXR_GPU, else the one with
