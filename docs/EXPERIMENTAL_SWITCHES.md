@@ -99,6 +99,25 @@ Already in the launcher: `encode_profile` (foveated / full-split), `split_encode
 | env only `AIRFRAMEXR_ZEROCOPY=0` | | streamer restart | disables the zero-copy encoder input (about 0.2 ms; on by default because it costs nothing) |
 | env only `AIRFRAMEXR_SPIN_US` | **600** | streamer restart | the spin margin of the host's high-resolution waits; CPU against precision |
 
+## 4b. The shim's lab variables (2026-12-02, refactor: built, not run)
+
+Environment variables of the **game's** process (the shim is a DLL inside it), read once when the game creates its OpenXR session; a change
+is for the next game start. For the lab only: no window, no json key. In the harness they go in the scenario's app environment, like
+`OVRSHIM_SYNC_SUBMIT`; by hand, `setx NAME value` and start the game from a launcher started after that. The debug log says what is in force
+(`lab switches: layer rectangle on|off (...), precise release on|off (...)`, next to `submit mode:`). Both are compile-checked only: no
+build, no GPU, no game has run them yet.
+
+| variable | values, default | what it does, what we know |
+|---|---|---|
+| `OVRSHIM_LAYER_RECT` | `0` = off; unset or `1` = **on**; `2`..`100` = on, with that largest share of an eye in percent (default 50) | **the layer-rectangle path** (`ovrshim/driver.cpp`, `LayerRectPlan`). A frame with a projection layer and a HUD or menu (1 to 4 quad / cylinder layers) took two passes over the whole frame (linear-light compose into the FP16 target, then the encode pass). On: the projection layer goes straight into the slot as in a single-layer frame, and the linear compose + encode run only inside one rectangle per eye around what the other layers can touch (their vertices projected with the draw's own matrices, 2 px of padding). Taken only when: exactly one projection layer drawn to both eyes; no cube layer; every quad / cylinder wholly in front of (or wholly behind) the eye; the rectangle at most the share above of the eye (above about half, one full pass plus two passes over the rectangle cost more than two full passes: the number to find on a GPU); **sharpening 0** (with sharpening the one-pass path sharpens the source and the two-pass path the composed picture: not the same function, the rectangle's edge would show); and either brightness 0 with contrast >= 0, or the rectangle inside what the projection layer covers (outside the game's field of view the one-pass path leaves 0 and the two-pass path writes the colour correction of black). Otherwise the two full passes, as before. Inside the rectangle a pixel is what the two-pass path gives, outside what the one-pass path gives; where only the projection layer lands the two agree up to the FP16 store (under 0.1 of a 10-bit code). Off: the two full passes always. The debug log's `frames` line ends `composed in one pass N, layer rectangle N, two passes N`. To look at first on a GPU: the rectangle's edge over a textured background, a HUD near the frame's edge, a cylinder layer, the black margins of a restricted field of view with brightness changed |
+| `OVRSHIM_PRECISE_RELEASE` | `0` = off; unset or anything else = **on** | **the release of the game at its computed time** (`WaitForVsync`). The running start's wait ended on a millisecond-granular timeout, so the game was released up to 1-2 ms after the time computed for it (the margin `running_start_ms` hides it; the game's pose is that much older). On: the sleep stops 1 ms short and the rest is a spin on the clock (at most 1.5 ms per release, the frame mutex released as during the sleep). Costs up to 1.5 ms of one core per game frame on the thread that waits. Off: the old wait. What to read: the host's late releases and the running-start envelope should not move; the frame-start to boundary spread should tighten |
+
+The same refactor step also made three things unconditional (no switch: each only removes work or a wrong value): the debug log's lines cost
+nothing when no file can take them (no host debug session and no `OVRSHIM_LOG`); a general-log line longer than a ring slot (191 characters)
+goes out as several lines, the continuations starting with `... `; and a head or hand pose read that fails (the host's writer preempted in
+mid-write) returns the last pose read successfully instead of the identity / "not tracked" (counted at the end of the `frames` line:
+`pose reads answered with the last good pose: head N, hands N`).
+
 ## 5. Removed on purpose: do not offer these
 
 `video.game_pacing` jit | queue (the just-in-time release, 2026-10-17: it was inert because of the gate problem; may return as a fixed rule, item A2 of

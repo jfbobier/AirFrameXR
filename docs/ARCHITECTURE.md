@@ -22,7 +22,7 @@ VR stack does (SteamVR's running start, Meta's Phase Sync, the OpenXR `xrWaitFra
 | `calibrate.exe` + `bench\xr_probe.exe` | the field of view calibration: a window that starts the probe's tool scene (`XR_PROBE_TOOL=fit`), an ordinary OpenXR app on the PC streamed like a game. Not part of the engine either (see "Field of view in 1.4") |
 | `tray.exe` | the notification-area program: watches for the paired headset (`alvr_host --discover`, renewed when its one-hour process ends) and starts the streamer when it appears; idle while a streamer runs. Started at Windows sign-in by a per-user Run entry, switched in the launcher (below OpenComposite) or in the tray's own menu |
 
-Shim and host share one memory block (`ovrshim/ipc.h`, IPC v40): host → shim config (eye size, FoV, the game's restricted FoV and render quality; since v38 no render ceiling; the
+Shim and host share one memory block (`ovrshim/ipc.h`, IPC v41): host → shim config (eye size, FoV, the game's restricted FoV and render quality; since v38 no render ceiling; the
 compatibility mode and, since v39, the lab's frame-identity arm), poses, display ticks, compositor pacing, the ring-slot ownership mask; shim → host frame announcements (seqlock),
 heartbeat, haptics, diagnostics, the render size it told the app, and since v40 the VR guard's findings.
 
@@ -38,6 +38,24 @@ resubmitted frame costs no GPU copy, and an OVR commit always means a new pictur
 `ovrshim_Capabilities` (bit 0: it reads texture-array slices in place when a layer's flags carry `0x400000`, eye e's slice at bits 24 + 4 e);
 only the experiment on fork branch `airframexr-slices` sets that flag (`docs/PLAN_VDXR_FORK_LAB.md`). Every 2D swapchain image is composed
 through an array view, so a single-pass stereo swapchain (OpenXR `arraySize` 2) is read slice by slice.
+
+**Layer composition** (`SubmitFrame`, `ComposeLayers`; the three paths are counted at the end of the debug log's `frames` line). A frame with
+one composed layer is drawn in **one pass** straight into the ring slot (`ReprojectPS`: FoV mapping, sRGB encode, colour correction, output
+gamma). A frame with several layers is blended in linear light: every layer into an FP16 target, then an encode pass into the slot (**two
+passes** over the whole frame). Since the refactor after 1.5.4 (built, not run) a frame with one projection layer and a HUD or menu of up to
+four quad / cylinder layers takes the **layer-rectangle path** when the other layers cover only part of the view: the projection layer goes
+into the slot as in a single-layer frame, and the linear compose + encode run only inside one scissor rectangle per eye around what the quads
+and cylinders can touch (their vertices projected with the draw's own matrices, padded). Inside the rectangle a pixel is what the two-pass
+path gives, outside what the one-pass path gives; where only the projection layer lands the two are the same function up to the FP16 store.
+They are not with sharpening on (one pass sharpens the source, two passes the composed picture), nor outside the game's field of view with
+brightness or contrast changed, so those frames keep the two full passes, as do a cube layer, a layer that crosses the eye's plane, more than
+four flat layers and a rectangle above half an eye. The exact conditions, the seam analysis and the switch `OVRSHIM_LAYER_RECT`:
+`LayerRectPlan` in `ovrshim/driver.cpp` and docs/EXPERIMENTAL_SWITCHES.md section 4b.
+
+**Pose reads** (`ReadHostHead`, `ReadHostHand`): the host publishes the head and the hands under one seqlock in the IPC block. A read retries
+for 200 microseconds; when the host's writer is preempted in mid-write for longer, the read returns the last pose it got successfully (the
+same sample the game would have had if the host had not published since) instead of the identity pose or "hand not tracked" (refactor after
+1.5.4, built, not run; counted in the `frames` line).
 
 ## Frames, repeats and the pose each eye is shown at (1.5.0)
 
@@ -77,7 +95,7 @@ later presents from its own thread). A finding goes to the run log (WARN), to th
 | Stage | Thread | Clock / rule | Blocks on |
 |---|---|---|---|
 | Game render → VDXR async submission → shim `ovr_EndFrame` compose into a ring slot | VDXR submission thread | the game's own loop | `PickSlot()`: never a slot the host holds, one still on the GPU, or the last published |
-| Shim `ovr_WaitToBeginFrame` (**running start**) | VDXR submission thread | release = next host boundary − app frame-time envelope − `running_start_ms` (2 ms); one release per boundary; a game slower than a period free-runs. The game's `xrWaitFrame` waits for this release (VDXR patch 5, 2026-10-23: VDXR's own running start woke the app a period earlier). With the compatibility mode acting, the waits after a real picture return at once (free waits, see "Frames, repeats and the pose each eye is shown at") | the boundary grid (host ticks); GPU throttle ≤ 1 frame in flight |
+| Shim `ovr_WaitToBeginFrame` (**running start**) | VDXR submission thread | release = next host boundary − app frame-time envelope − `running_start_ms` (2 ms); one release per boundary; a game slower than a period free-runs. The release time is met by a sleep that stops 1 ms short, then a spin of at most 1.5 ms (refactor after 1.5.4, built, not run; `OVRSHIM_PRECISE_RELEASE=0` = the millisecond-granular wait alone). The game's `xrWaitFrame` waits for this release (VDXR patch 5, 2026-10-23: VDXR's own running start woke the app a period earlier). With the compatibility mode acting, the waits after a real picture return at once (free waits, see "Frames, repeats and the pose each eye is shown at") | the boundary grid (host ticks); GPU throttle ≤ 1 frame in flight |
 | Shim GPU-complete wait → IPC publish | shim publisher thread (time-critical) | DXGI completion event per slot | the GPU |
 | Shim display clock (predicted display time to the game) | shim server thread (time-critical) | host vsync event | the host tick |
 | **Host clock**: display ticks to the shim, **compositor boundary** pick (newest complete frame → encoder mailbox; green idle frame at 30 fps with no game; empty boundary left empty) | host vsync thread (HIGHEST, sleep-then-spin) | ALVR's `duration_until_next_vsync` grid at the headset's refresh | nothing (one-deep mailboxes, newest wins) |

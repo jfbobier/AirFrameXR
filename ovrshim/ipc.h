@@ -154,7 +154,7 @@ struct ShimToHost {
 
 // The shim's log lines travel to the host (its writer thread owns every log file: no disk write on the game's threads, no concurrent appends,
 // the lines survive a game crash because they are already in shared memory). Many producers (the shim's threads, and the shims of several games), one
-// consumer (the host). A producer takes the small spin lock (an owner stale for 5 ms is taken over: it died holding it), copies its line in and
+// consumer (the host). A producer takes the small spin lock (an owner stale for 50 ms is taken over: it died holding it), copies its line in and
 // publishes it by moving `enq`; a full ring or a lock that stays busy drops the line and counts it. The host reads from `deq` up to `enq`.
 constexpr uint32_t kLogSlots = 256;
 struct LogSlot {
@@ -162,7 +162,7 @@ struct LogSlot {
     uint32_t level;        // 0 error, 1 warn, 2 info, 3 verbose, 4 debug
     char stamp[24];        // "yyyy-mm-dd hh:mm:ss.mmm" (local time, taken by the producer)
     char comp[32];         // component, e.g. "shim:Game.exe"
-    char text[192];        // the message, cut when longer
+    char text[192];        // the message; the shim sends a longer one as several consecutive lines ("... " continuations)
 };
 struct LogRing {
     std::atomic<uint32_t> lock;      // 0 free, else the owner's tick count (GetTickCount | 1)
