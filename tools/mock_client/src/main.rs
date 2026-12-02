@@ -257,7 +257,7 @@ struct Shared {
     controller_log: Vec<String>,
     haptics: Vec<(f64, u64, u64, f32, f32)>, // t_ms, device, duration_ms, frequency, amplitude
     views_sent_at_ms: Option<f64>,
-    /// the headset view V the host sent (`{"airframexr":1,"view":{"left":[o,i,u,d],"right":[...]}}`, docs/PICTURE_EDGES_DESIGN.md section 8): per eye outer, inner, upper, lower tangents
+    /// the headset view V the host sent (`{"airframexr":1,"view":{"left":[o,i,u,d],"right":[...]}}`, the picture-edges design, archived in docs/permanent_record/1.4_research_line.md, section 8): per eye outer, inner, upper, lower tangents
     headset_view: Option<[[f32; 4]; 2]>,
 }
 

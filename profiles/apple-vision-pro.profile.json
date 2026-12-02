@@ -42,10 +42,10 @@
   },
   "stream_budget": {
     "reference_bits_per_pixel": 0.474,
-    "note": "The bits per encoded pixel the stream is sized for (docs/PICTURE_EDGES_DESIGN.md section 5): the author's shipped foveation (4224 x 1664 = 7.03 Mpx) at 300 Mbps and 90 Hz is 300e6 / (7.03e6 x 90) = 0.474, the quality judged right on the 5090 (encode 3.1 ms, headset decode 5.4-6.4 ms). The picture-edges wiring picks the stream size whose encoded frame is bitrate / (fps x this) pixels (never above Apple's own density or NVENC's width): the same bitrate gives the same cost, a lower bitrate a smaller stream and less latency."
+    "note": "The bits per encoded pixel the stream is sized for (the picture-edges design, archived in docs/permanent_record/1.4_research_line.md, section 5): the author's shipped foveation (4224 x 1664 = 7.03 Mpx) at 300 Mbps and 90 Hz is 300e6 / (7.03e6 x 90) = 0.474, the quality judged right on the 5090 (encode 3.1 ms, headset decode 5.4-6.4 ms). The picture-edges wiring picks the stream size whose encoded frame is bitrate / (fps x this) pixels (never above Apple's own density or NVENC's width): the same bitrate gives the same cost, a lower bitrate a smaller stream and less latency."
   },
   "ratemap": {
-    "note": "Apple's rasterization rate map as the AirFrameXR client 1.3.2 logged it ([ratemap] lines, docs/END_TO_END_FOV_DESIGN.md sections 8 and 9): static, identical on two headsets. Per axis [degrees from the eye's axis, rate]; rate = the physical pixels the compositor keeps per logical pixel (1 = full). x: negative = outer (left eye; the right eye mirrors). y: negative = down. Read by harness/fov_stream_geometry.py --ratemap (foveation from the map, docs/PICTURE_EDGES_DESIGN.md section 5b) and, once ported, the launcher's pipeline model.",
+    "note": "Apple's rasterization rate map as the AirFrameXR client 1.3.2 logged it ([ratemap] lines, docs/END_TO_END_FOV_DESIGN.md sections 8 and 9): static, identical on two headsets. Per axis [degrees from the eye's axis, rate]; rate = the physical pixels the compositor keeps per logical pixel (1 = full). x: negative = outer (left eye; the right eye mirrors). y: negative = down. Read by harness/fov_stream_geometry.py --ratemap (foveation from the map, the picture-edges design, archived in docs/permanent_record/1.4_research_line.md, section 5b) and, once ported, the launcher's pipeline model.",
     "visionos": "27.2",
     "frustum_tan": [1.732, 1.0, 1.192, 1.0],
     "logical_px": [6261, 5023],

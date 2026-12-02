@@ -51,7 +51,7 @@
 #define XR_USE_PLATFORM_WIN32
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
-#include "xr_tool.h"   // XR_PROBE_TOOL=fit|restrict: the headset tools (docs/PICTURE_EDGES_DESIGN.md sections 6, 6b)
+#include "xr_tool.h"   // XR_PROBE_TOOL=fit|restrict: the headset tools (the picture-edges design, archived in docs/permanent_record/1.4_research_line.md, sections 6, 6b)
 
 static FILE* g_log;
 static void L(const char* fmt, ...) {

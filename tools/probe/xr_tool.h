@@ -1,4 +1,4 @@
-// The headset tools of docs/PICTURE_EDGES_DESIGN.md sections 6 and 6b, as scenes of the probe (an ordinary OpenXR app on the PC, streamed like a game):
+// The headset tools of the picture-edges design, archived in docs/permanent_record/1.4_research_line.md, sections 6 and 6b, as scenes of the probe (an ordinary OpenXR app on the PC, streamed like a game):
 //   XR_PROBE_TOOL=fit       "Fit the picture to your eyes": a mid-blue box on black (the scene inside the box when XR_PROBE_SCENE is set), one eye at a time, numpad 8 / 2 / 4 / 6 push an edge out until its black bar is gone.
 //                           Enter = this eye is finished (the other eye comes; on the second eye it saves), Tab goes to the other eye and back.
 //   XR_PROBE_TOOL=restrict  "Choose what the game renders": the scene (XR_PROBE_SCENE=<file.vab>, flat grey without it) inside the box, black outside, both eyes,
