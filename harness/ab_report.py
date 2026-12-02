@@ -24,8 +24,18 @@ METRICS = [   # (name, path in analysis.json, unit)
     ("fg_synth", ("fg", "synth_ms_avg"), "ms"),        # one output pass
     ("fg_gpu_ms_s", ("fg", "gpu_ms_per_s"), "ms"),     # the generator's GPU time per second
     ("fg_stream_fps", ("fg", "stream_fps_p50"), "fps"),
+    ("fg_neural", ("fg", "neural", "gpu_ms_avg"), "ms"),   # one network run
+    ("repeat_pct", ("display", "repeat_pct"), "pp"),       # display periods the mock headset repeated (steady part of the run)
+    ("latency_tot", ("client", "total_pipeline_latency_ms"), "ms"),
 ]
-SHOWN_ONLY = ["gpu_busy0"]   # columns without a verdict (gpu.csv's first utilization sample, %)
+_GEN = ("host", "pipeline", "frame_gen", "gen")
+COUNTERS = [   # shown without a verdict: which of the generator's paths ran (the refactor's switches), the camera turn's counters
+    ("turn_fields", _GEN + ("cam_turn", "from_fields")), ("turn_flow", _GEN + ("cam_turn", "from_flow")), ("flow_runs", _GEN + ("flow_runs",)),
+    ("prep_reused", _GEN + ("neural", "prep_reused")), ("direct_out", _GEN + ("direct", "outputs")),
+    ("turn_meas", _GEN + ("cam_turn", "measured")), ("turn_doubt", _GEN + ("cam_turn", "doubtful")), ("turn_corr", _GEN + ("cam_turn", "corrections")),
+    ("turn_wait", _GEN + ("cam_turn", "wait_ms_avg")),
+]
+SHOWN_ONLY = ["gpu_busy0"] + [c[0] for c in COUNTERS]   # columns without a verdict (gpu_busy0: gpu.csv's first utilization sample, %)
 
 
 def get(d, path):
@@ -45,6 +55,10 @@ def load(run):
         v = get(a, path)
         if isinstance(v, (int, float)):
             vals[name] = 100.0 * v if unit == "%" else float(v)
+    for name, path in COUNTERS:
+        v = get(a, path)
+        if isinstance(v, (int, float)):
+            vals[name] = float(v)
     # the builder's GPU before our encoder ran (gpu.csv's first sample, at the host's start): another program's load there (2026-11-20, R6:
     # 80-98 % and 88 W for half an hour) slows both arms, so a pair with a busy start is not evidence either way
     try:

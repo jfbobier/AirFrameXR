@@ -84,16 +84,16 @@ analysis (`harness/frames.py`) needs a debug build. A debug package carries `bin
 - `alvr_host` (`tools/host`) and the lab's mock headset (`tools/mock_client`) are members of the Cargo workspace in `alvr/`, which holds
   the ALVR v20.14.1 crates they link (this repository's code, no longer synced with upstream: `alvr/README.md`). They are built in place
   (`tools/remote/build_host.ps1`, `build_client.ps1`); the programs are `alvr\target\release\alvr_host.exe` and `alvr_client_headless.exe`.
-- The encoder C++ (`nvenc/encoder/`) came from ALVR v20.14.1 and is this repository's own code: edit it like any other file.
-  `tools/host/build.rs` makes build-time copies with small, asserted text patches (10-bit formats, SDK 12.2 fields, split
-  encode, QP map, reconstructed-frame output) and compiles them with `nvenc/hostlib/` into a static library.
+- The encoder C++ (`nvenc/encoder/`) came from ALVR v20.14.1 and is this repository's own code: edit it like any other file (what
+  used to be build-time text patches, the 10-bit formats, the SDK 12.2 fields, split encode, the QP map, is in the sources).
+  `tools/host/build.rs` compiles it with `nvenc/hostlib/` into a static library and embeds the two foveation shaders.
 - A change to ALVR's Rust code is an ordinary edit in `alvr/` (what already differs from upstream: `alvr/README.md`). A crate added to that
   workspace also goes in the `workspace` target of `harness/build_manifest.json` (`harness/build_manifest_check.py` fails otherwise).
 - VDXR is built from our fork at the commit pinned in `deps.lock.json` (`tools/remote/build_vdxr.ps1` checks it out in the builder's `src\VDXR` and builds it; `-Unpatched` builds stock upstream at `upstream_hash` for an A/B; what the fork changes: `docs/UPSTREAM.md`). A VDXR change is a commit on the fork's `airframexr` branch, pushed, then its hash in `deps.lock.json`; OVRShim is built from VDXR's OVRNull project
   with the files of `ovrshim/` (`build_shim.ps1`).
 - GUIs: compiled with Visual Studio's Roslyn `csc` against the .NET Framework assemblies (`build_gui.ps1`), no .NET SDK.
 - Package: `package.ps1` assembles `out\dist\AirFrameXR` and the zip from an explicit list of files.
-- The `tools/remote/stage*.ps1` scripts work in `%AIRFRAMEXR_ROOT%` (set by `build.ps1` to the checkout; the harness uses
+- The `tools/remote/*.ps1` scripts work in `%AIRFRAMEXR_ROOT%` (set by `build.ps1` to the checkout; the harness uses
   `%USERPROFILE%\openxr`).
 
 ## Release package recipe
@@ -164,7 +164,7 @@ Scenario `ideal` is the null test (must be CLEAN) and `inject` validates the jud
 | `nvenc/hostlib/` | C++ library of the host: NVENC wrapper around ALVR's encoder, IPC, QP map, benchmark renderer + quality metric |
 | `nvenc/encoder/` | the NVENC encoder and the foveated-encoding pass (from ALVR v20.14.1, our own code now), NVIDIA's `nvEncodeAPI.h` 12.2, the settings / logger / callback glue the encoder uses (`alvr_stubs`) |
 | `ovrshim/` | OVRShim: the LibOVR-side driver loaded by VDXR (fork of VDXR's OVRNull): layer composition, frame ring, IPC |
-| `tools/gui/` | the C# WinForms tools: `Stub.cs` (root `AirFrameXR.exe`), `Launcher.cs`, `AirFrameXR.cs` (streamer), `Wizard.cs` / `Configure.cs` (`configure.exe`), `Performance.cs`, `Verdict.cs`, shared `Common.cs`; `UiTest.cs` is the UI harness's test program (not shipped) |
+| `tools/gui/` | the C# WinForms tools: `Stub.cs` (root `AirFrameXR.exe`), `Launcher.cs`, `AirFrameXR.cs` (streamer), `Wizard.cs` / `Configure.cs` (`configure.exe`), `GameStats.cs` (`performance.exe`), `Calibrate.cs`, `Tray.cs`, shared code by topic (`Settings.cs`, `SessionCompiler.cs`, `Host.cs`, `Ui.cs`, `Common.cs`, ...; the list: docs/ARCHITECTURE.md "Source layout"); `UiTest.cs` (`uitest.exe`, the self-tests the harness runs) |
 | `tools/install/` | portable-folder scripts (OpenXR runtime registration), shipped default session |
 | `tools/mock_client/` | headless ALVR client (Rust, ALVR's client_core) used by the harness |
 | `tools/probe/` | `xr_probe`: OpenXR test app (layers, input, pacing) |

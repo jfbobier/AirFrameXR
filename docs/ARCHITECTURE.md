@@ -11,12 +11,20 @@ VR stack does (SteamVR's running start, Meta's Phase Sync, the OpenXR `xrWaitFra
    last frame (what the SteamVR compositor does with a late app frame).
 3. **Poses are predicted for the real display time, late, and never over-predicted** (prediction amplifies tracking noise).
 
+**This document describes the `refactor` branch** (from `release-1.5.4`, 2026-12-02): the same pipeline as 1.5.4 with its foundations
+reworked. ALVR's code is in this repository and cut down to what the streamer uses (`alvr/`, the encoder in `nvenc/encoder`), the large
+files are split by responsibility ("Source layout" below), the send path has one queue instead of two, the bitrate is constant by
+construction, the settings have one order of precedence and atomic writes, and the headset's statistics travel as typed records instead of
+log text. The v20 wire protocol and the session schema are unchanged, so every existing headset app connects as before. What of this has
+been tested and how is in `docs/progress.md` (a fact lives in one place); where a paragraph below says "built, not run", no GPU or headset
+has executed it yet. The plan for testing it: `docs/REFACTOR_TESTING_PLAN.md`.
+
 ## Processes
 
 | Process | Role |
 |---|---|
 | the game | OpenXR app → VDXR (our fork of upstream, `docs/UPSTREAM.md`; Oculus-emulation mode) → `LibOVRRT64_1.dll` = **OVRShim** (`ovrshim/driver.cpp`), which composes the layers into a side-by-side texture and hands it to the host |
-| `alvr_host.exe` | the streamer (`tools/host`): compositor boundary clock, encoder (ALVR's foveation pass + NVENC), ALVR's `server_core` for the connection, tracking, audio and the network (without the parts only ALVR's dashboard and SteamVR driver used: its web server, built-in adb mode and OSC exporters; the ALVR crates are in `alvr/`, `alvr/README.md`) |
+| `alvr_host.exe` | the streamer (`tools/host`, Rust, with the C++ library `nvenc/hostlib` + `nvenc/encoder` linked in): compositor boundary clock, frame generator, encoder (the foveation pass + NVENC), and ALVR's `server_core` for the connection, tracking, audio and the network. The ALVR crates are this repository's code (`alvr/`, `alvr/README.md`): no web server, no adb mode, no OSC exporters, no adaptive bitrate, no SteamVR driver |
 | `AirFrameXR.exe` / `configure.exe` | GUIs (C#): launch, status, pairing; discovery is done by the host (`--discover`) |
 | `mirrordesktop.exe` | the desktop mirror: an OpenXR app the streamer starts between games. **Not part of the engine**: it talks to it through OpenXR like any game (the handover when a game starts is the shim's signal), so it is changed without touching the frame path. Its beam and mouse follow a controller only once that controller is confirmed in use (an input, or an aim pose that moves away from the head) |
 | `calibrate.exe` + `bench\xr_probe.exe` | the field of view calibration: a window that starts the probe's tool scene (`XR_PROBE_TOOL=fit`), an ordinary OpenXR app on the PC streamed like a game. Not part of the engine either (see "Field of view in 1.4") |
@@ -56,6 +64,31 @@ four flat layers and a rectangle above half an eye. The exact conditions, the se
 for 200 microseconds; when the host's writer is preempted in mid-write for longer, the read returns the last pose it got successfully (the
 same sample the game would have had if the host had not published since) instead of the identity pose or "hand not tracked" (refactor after
 1.5.4, built, not run; counted in the `frames` line).
+
+## Source layout
+
+Four languages, each where it has to be: C++ inside the game's process and around NVENC / D3D11 / CUDA, Rust for the streamer and the
+network, C# for the windows, Python for the lab. The repository's folders and how they are built: `docs/DEVELOPMENT.md` ("How the build
+fits together", "Repository layout"). The code, by module:
+
+| Module | Language | Files | What it owns |
+|---|---|---|---|
+| **Shim** `ovrshim/` | C++, HLSL | `driver.cpp` (one file: it is loaded into every game, and VDXR's `OVRNull` project is its build), `ipc.h` + `ipc_win.h` (the shared block, also compiled into the host), `render_size.h`, five shaders (`ReprojectVS/PS`, `LayerVS/PS`, `LayerCubePS`) with `constantsbuffer.h` / `layerconstants.h` | the libOVR driver VDXR loads: layer composition into the ring, the game's frame start (running start, intake gate, fps lock), poses to the game, frame identity, the VR guard, its log lines into the IPC ring |
+| **IPC** `ovrshim/ipc.h` | C++ header | one struct per direction, a version (`kVersion`, 41), a log ring | the only contract between the game's process and the streamer: a field added or removed moves the version, and a shim and host of different versions refuse each other |
+| **Host library** `nvenc/hostlib/` | C++ | `nvh.h` (the C interface Rust calls) and `nvh_internal.h`; `nvh.cpp` (encoder set-up, encode paths, QP map, mask), `nvh_ipc.cpp` (the host's side of the shared block), `nvh_fg.cpp` (the generator's entry points), `nvh_gpu.cpp` (NVML, GPU priority); `framegen.cpp/.h` (the generator: history, optical flow, camera turn, synthesis shaders), `neural.cpp/.h` (the network's prep and CUDA hand-over); lab only: `bench.cpp` + `bench_scene.h`, `simviewer.cpp` | everything that touches D3D11, NVENC, CUDA or the shared block on the streamer's side |
+| **Encoder** `nvenc/encoder/` | C++ | `platform/win32/VideoEncoderNVENC.cpp`, `NvEncoder*.cpp` (NVIDIA's sample classes), `FFR.cpp` (the foveation pass), `d3d-render-utils/`, `alvr_server/shader/` (the two foveation shaders, sources and the `.cso` the build embeds), `alvr_stubs.cpp/.h` (settings and logger glue) | NVENC and the foveation pass. From ALVR v20.14.1, now ordinary code of this repository: no build-time patching |
+| **Neural network** `nvenc/rife/` | CUDA C++ | `airframexr_rife.cu/.h`, `build.ps1` | RIFE 4.4 as one DLL (`airframexr_rife.dll` + weights), loaded by name at run time (docs/NEURAL_RIFE_CUDA.md) |
+| **Host** `tools/host/src/` | Rust | `main.rs` (start-up and the 2 ms main loop), `pipeline.rs` (intake, clock, encoder threads, the generator's schedule), `encoder.rs` (NVENC through `nvh`, the rate fill loop), `frame_gen.rs`, `tracking.rs` (ALVR's events: poses, IDR requests), `clock.rs` / `display_clock.rs` / `phase.rs` / `timing.rs` (the display grid and precise waits), `args.rs` / `settings.rs` / `session.rs` / `nvidia_profile.rs` / `fov.rs` (configuration: one order of precedence, the forced session values, the encode profiles), `control.rs` (stdin commands), `logs.rs` / `logsink.rs` / `events.rs` (logging and the events the windows read), `stats.rs` / `client_stats.rs` / `games.rs` (statistics, the per-game record), `watchdog.rs`, `discovery.rs`, `system.rs`, `nvh.rs` (the C interface), `annexb.rs`, `vision.rs` (the version, the headset message); lab only: `simrig.rs`, `fg_judge.rs`, `bench_quality.rs`, `bench_network.rs`, `telemetry.rs` | the streamer process: threads, clocks, configuration, logging; it calls the host library for every GPU operation and ALVR's `server_core` for the network |
+| **ALVR** `alvr/` | Rust | a Cargo workspace of 11 crates: `server_core` (connection, tracking, statistics, haptics, the constant bitrate), `sockets` (the stream socket: shards over UDP / TCP), `packets` and `session` (the v20 wire types and the session schema: **frozen**), `audio`, `events` (events and the typed records the host receives), `common`, `filesystem`, `server_io`, `system_info`, `client_core` (the lab's mock headset only); members outside the folder: `tools/host`, `tools/mock_client` | the protocol to the headset. Changed like any other code, except the wire and the schema, which the released headset apps depend on |
+| **Windows** `tools/gui/` | C# (WinForms, .NET Framework 4.8) | programs: `Stub.cs` (root `AirFrameXR.exe`), `Launcher.cs`, `AirFrameXR.cs` (the streamer window), `Configure.cs` + `Wizard.cs`, `GameStats.cs`, `Calibrate.cs`, `Tray.cs`; shared: `Settings.cs` + `SettingsValues.cs` (`airframexr.json`), `SessionCompiler.cs` + `PipelineModel.cs` (the session compile), `Host.cs` (starting the host, its events and error output), `Ui.cs`, `Common.cs` (JSON, log, paths), `OpenXr.cs`, `Firewall.cs`, `GameRecords.cs`, `VrGuard.cs`, `Advice.cs`, the FOV files (`FovCard`, `FovPanel`, `FovFit`, `UserFovProfiles`, `Profiles`); `UiTest.cs` (the self-tests the harness runs) | everything the user sees. Never on the frame path: they write the two settings files, compile the session, start the host and read its events |
+| **Clients of the engine** `tools/mirrordesktop/`, `tools/probe/` | C++ | the desktop mirror; `xr_probe` (the lab's OpenXR app, also the calibration scene) | OpenXR apps like any game |
+| **Build and checks** `tools/remote/`, `tools/wsl/`, `tools/builder.sh` | PowerShell, bash | one script per build target, named by what it builds (`build_host.ps1`, `build_shim.ps1`, `build_vdxr.ps1`, `build_gui.ps1`, `build_neural.ps1`, `package.ps1`, `bundle.ps1`, ...); `tools/wsl/*.sh`: the checks that need no builder (compile, link and unit tests, the loopback replay, MSVC, shaders) | builds run on a Windows PC through `tools/builder.sh` (over SSH, or `AIRFRAMEXR_BUILDER=local` on a PC that is its own builder) |
+| **Lab** `harness/` | Python (stdlib) | `run.py` (build, scenarios), `lib_builder.py` / `lib_run.py` / `lib_artifacts.py` / `lib_analyse.py` / `lib_evaluate.py` (`lib.py` re-exports them), `scenarios/**.json`, the check scripts, `stability/`, `simrig/`, `refactor_ab.py`, `live_test_report.py` | every automated test (`harness/README.md`) |
+
+**Seams that keep a change local.** The game's process and the streamer meet only in the shared block (`ipc.h`). Rust and C++ meet only in
+`nvh.h`. The streamer and the headset meet only in ALVR's v20 packets. The windows and the engine meet only in three files and one pipe
+(`airframexr.json`, `session.json`, the host's stdin commands and its stdout events). A headset type is known to the windows and the
+profiles, never to the engine.
 
 ## Frames, repeats and the pose each eye is shown at (1.5.0)
 
@@ -121,7 +154,7 @@ the one SteamVR's compositor runs with, so the encoder's copy never queues behin
   writes a slot only if it is not in `slotBusyMask` (set by the host's intake for the newest published frame and by its encoder
   while it reads one), not still completing on the GPU, and not the last one published. Up to two frames can be in flight on the
   GPU, two held by the host; six slots never wait in practice (`slotBusyWaits` counts if they do).
-- **Intake queue and gate.** The host's intake holds up to two finished frames in order; a boundary takes the oldest. When the game
+- **Intake queue and gate.** The host's intake holds up to three finished frames in order (`INTAKE_DEPTH`); a boundary takes the oldest. When the game
   delivers one frame per period but runs a frame ahead of the stream (after a bunch: two frames completed in one period), the queue
   never empties and every frame waits a period more than it needs to (a standing queue, measured at 10-12 ms on the headset). Once
   the queue has stood three boundaries in a row (one left-behind frame is jitter: a late frame paired with an on-time one, both
@@ -159,22 +192,33 @@ the generator's history restarts. The streamer's x2 / x3 buttons change the rate
 
 **The generator** (`nvenc/hostlib/framegen.cpp`) runs on the **host encoder thread**, on the encoder's D3D11 device and immediate context:
 no thread of its own, no extra copy of the stream frame on the way to NVENC. Per rendered frame it copies the slot into a short history
-(4 frames), turns the older frame of the pair into the newer frame's camera (the head's rotation and the measured camera turn removed) and
-runs NVIDIA Optical Flow on the pair (the driver's `nvofapi64.dll`; the camera turn measures from it and the edge synthesis draws from it).
+(3 frames) and turns the older frame of the pair into the newer frame's camera (the head's rotation and the measured camera turn removed).
 Per output boundary it draws the picture (mode 0 = a real frame re-rotated, mode 1 = a generated one at time t = k/m) and encodes it.
-Two syntheses (`video.frame_gen_synthesis`): **neural** (default, below) and **edge**, the fallback: the optical flow's vectors with a
-3 x 3 median, the vector solved where the content comes from, a per-pixel choice at motion boundaries, doubtful motion shrinking toward the
-real frame (ideas studied in VectorXR, re-implemented).
+Two syntheses (`video.frame_gen_synthesis`): **neural** (default, below) and **edge**, the fallback: NVIDIA Optical Flow on the pair (the
+driver's `nvofapi64.dll`), its vectors with a 3 x 3 median, the vector solved where the content comes from, a per-pixel choice at motion
+boundaries, doubtful motion shrinking toward the real frame (ideas studied in VectorXR, re-implemented).
+
+Three things changed in the refactor after 1.5.4 (built, not run on a GPU; each has a way back, docs/FRAME_GENERATION.md "Passes per pair
+and per output"). **The optical flow runs only for the edge synthesis.** Under neural it used to run for every pair with one consumer left,
+the camera-turn measurement (a turn of the game's own camera with the stick, which the head pose does not carry); that measurement now reads
+the network's fields (the per-block record the estimator takes is built from them, same layout and thresholds), and the flow engine runs
+only when an output is going to be drawn by the edge synthesis (`AIRFRAMEXR_FG_TURN_SOURCE=flow`: as before). **The network's prep is
+reused** for the second output of a pair at x3 (`AIRFRAMEXR_FG_NEURAL_PREP_CACHE=0`: redone). **A generated output is drawn straight into
+the encoder's input**: with foveated encoding and zero copy on, the output pass shades each pixel of the foveated frame at its source
+position (the foveation shader's mapping, ported into the generator's shader and checked against it byte for byte at build-check time)
+instead of drawing the full-size picture and resampling it in the foveation pass: one pass and one resample less per output
+(`AIRFRAMEXR_FG_DIRECT=0`: the two passes; the lab's consumers of the full-size output keep them).
 
 **The neural fields** (synthesis `neural`, the default since 1.4.2; `nvenc/hostlib/neural.cpp`, `nvenc/rife/`, docs/NEURAL_RIFE_CUDA.md), per network run:
 
 | Step | Where | What |
 |---|---|---|
-| prep | D3D11 compute pass | both frames of the pair at the network's scale of the eye (half at most, `video.frame_gen_neural_scale` since 1.5.4; padded to multiples of 32), the older one in the newer camera, as planar floats into structured buffers registered with CUDA |
+| prep | D3D11 compute pass | both frames of the pair at the network's scale of the eye (half at most, `video.frame_gen_neural_scale` since 1.5.4; padded to multiples of 32), the older one in the newer camera, as planar floats into structured buffers registered with CUDA. At x3 the second output of a pair reuses it (same pair, views and constants) |
 | map | CUDA driver API (`nvcuda.dll`, no toolkit), the D3D11 adapter's primary context, one stream | `cuGraphicsMapResources` orders the network after the D3D11 work |
 | network | `bin\neural\airframexr_rife.dll` (our CUDA + CUTLASS, loaded by name, interface number checked), weights `rife44.afxw` | RIFE 4.4: per block a pack kernel (the warp computed only where the downscale reads), 10 implicit-GEMM convolutions, the last one, an upscale-and-add into the fields (flow to each frame, blend mask) |
 | unmap | CUDA | orders the D3D11 output pass after the network |
-| output | the edge synthesis's pixel shader (`neuralSynth`) | one sample of each original frame through the fields and the rotation chain, the older frame outside the newer view, still content kept exact |
+| camera turn | D3D11 pixel shader (`PSTurnNeural`), once per pair | the per-block record the camera-turn estimator reads, from the fields (the backward vector newer to older, a match cost on the small prep pictures, a has-detail flag), then the staging copy the estimator harvests on the CPU |
+| output | the edge synthesis's pixel shader (`neuralSynth`) | one sample of each original frame through the fields and the rotation chain, the older frame outside the newer view, still content kept exact; drawn in the foveated layout straight into the encoder's input when foveated encoding is on |
 
 The fields belong to one output time: x2, one network run per game frame at t = 1/2 (run as soon as the pair exists); x3, one per output,
 at 1/3 and 2/3. The edge synthesis draws every output when the user picks `edge`, when the network's files are missing, on a GPU before
@@ -189,7 +233,7 @@ One rule holds the design together: **the engine never knows the headset type.**
 
 - **What the game is told** (shim and host): one box for both eyes (IPC `fovScale`, mirrored), the headset's declared field of view with each edge scaled by the host's fraction (`video.fov_override` and the four tangents `fov_outer` / `fov_inner` / `fov_upper` / `fov_lower`, capped at what the headset declares). The host takes the restriction from the settings only, when it starts (1.4-foundation, IPC v38: a `fov_override` line on stdin is ignored and logged as `command_ignored`, the render ceiling is gone; lab flag `--settings <file>`). The shim answers `GetEyeFov` and the recommended size (`ovrshim/render_size.h`, the area rule over the eye size) when the game starts; VDXR latches both at that moment, so a change is for the next game. Composition keeps the headset's frame and leaves what the game does not draw black.
 - **The message to the headset app**: the host sends one JSON line over ALVR's `ServerControlPacket::Reserved`, with the first real-time update of every connection and again when it changes (`set_headset_view_message` in `alvr/server_core`; `vision::client_message`):
-  `{"airframexr":1,"view":{"left":[outer,inner,upper,lower],"right":[...]},"sharpen":true}`, from `video.client_box` (no `view` when absent) and `video.client_sharpen` (default on; `client_sharpen on|off` on stdin, forwarded live by the streamer window; lab flag `--client-box`). The host logs it at connection (`sent to the headset app`). A stock ALVR client ignores Reserved packets. When the app declares the box it was sent, the host's scale is 1 on every edge: the game is told exactly the stream's box and renders the stream's own size, so the compose pass copies pixel for pixel. The lab's mock headset takes the message too (`client-reserved-message.patch`, `client-reserved-message-capi.patch`, scenario `e2e_fov_client_box`).
+  `{"airframexr":1,"view":{"left":[outer,inner,upper,lower],"right":[...]},"sharpen":true}`, from `video.client_box` (no `view` when absent) and `video.client_sharpen` (default on; `client_sharpen on|off` on stdin, forwarded live by the streamer window; lab flag `--client-box`). The host logs it at connection (`sent to the headset app`). A stock ALVR client ignores Reserved packets. When the app declares the box it was sent, the host's scale is 1 on every edge: the game is told exactly the stream's box and renders the stream's own size, so the compose pass copies pixel for pixel. The lab's mock headset takes the message too (in `alvr/client_core`, plain code since ALVR is in this repository; scenario `e2e_fov_client_box`).
 - **Profiles** (`config\user_fov_profiles.json`, `UserFovStore` in `tools/gui/UserFovProfiles.cs`): per profile the four tangents (`tan`, the larger value of the two eyes per edge), optionally per eye (`tan_left` / `tan_right`), the measured window of a sweep, and since 1.4 the **mask** (`mask`: per eye four corner fractions, upper-outer, upper-inner, lower-inner, lower-outer; `FovMask`). A corner fraction f is a straight line across that corner, perpendicular to the direction from the view axis to the rectangle's corner, at f times the corner's distance (1 = nothing cut); the rectangle and its four lines make an octagon per eye. The FOV card and the map show it. **The mask is stored only**: nothing sends it to games yet (planned: the shim's `ovr_GetFovStencil`, which VDXR already maps to `xrGetVisibilityMaskKHR`).
 - **The mask in the encoder and the frame generator** (1.4-foundation, `docs/PLAN_1_4_FOUNDATION.md`): when the profile in force has a mask and the encoding is foveated, the session compile (`MaskEncoding` in `tools/gui/PipelineModel.cs`) writes `video.encode_mask` (`polygon_uv_v1`: per eye the octagon in the stream eye's uv over the box the stream covers, u = 0 at the outer edge, v = 0 at the top); none with "No foveation", without a mask, or when the restriction was changed by hand after the profile was chosen. The host hands the polygons to the encoder library (`nvh_set_mask`) before the encoder starts: the QP map gives every 32 x 32 block whose whole footprint, through the inverted foveation, lies outside its eye's polygon a QP that climbs from its normal value to +51 across a band of 10 % of the eye past the outline, and +51 beyond (blocks that touch the outline keep their normal QP; `nvidia_profile::MASK_QP_BAND`, since 2026-11-21: +51 at once was too abrupt), an optional flat fill clears the blocks at +51 to black (lab switch `mask_fill`, off), and the frame generator's output pass draws only each eye's polygon plus that band (`docs/FRAME_GENERATION.md`). ALVR's six foveation numbers stay the separable two-level foveation (it cannot follow cut corners); on the Vision Pro the launcher computes them and shows them read-only, and its Encoding radios read "Foveated from the mask of <profile>" (the default) / "No foveation". Lab: `e2e_qpmap_mask`, `e2e_qpmap_mask_fill`, `harness/mask_compile_check.py`.
 - **The calibration** is a scene of the probe (`tools/probe/xr_tool.h`, `XR_PROBE_TOOL=fit`), the same for every headset: four bright edge lines and four dotted corner lines, one eye at a time, keys read from the PC keyboard (`GetAsyncKeyState`, or scripted for the lab with `XR_PROBE_KEYS`). Everything is on the numpad (Num Lock on or off; the arrow keys are the same edge keys): 8 / 2 / 4 / 6 push an edge out until the lens cuts it, 7 / 9 / 1 / 3 (the screen corners) push a corner line out; Shift + the same key brings a line back, until the wearer just sees it; Enter ends an eye. An Xbox controller does the same (XInput, also read whatever window has the focus; for laptops without a numpad): the right stick pushes the line in its direction out, the left stick brings it back, the diagonals move the corner lines, A starts and ends an eye. A corner line pushed until it just disappears hides nothing visible (the window is convex); one brought back until just visible cuts a sliver at the far edge, the wearer's choice. `calibrate.exe` starts it on the profile in use (`XR_PROBE_START_BOX`, `XR_PROBE_START_CORNERS`) with `XR_PROBE_PARENT_PID` (the scene ends with the window), stops the desktop mirror, takes the keyboard focus, sets the restriction aside while the scene runs, and keeps the result as a new profile with both eyes' edges and corners. Lab: `e2e_fov_tool_fit`, `e2e_fov_tool_mask`, `e2e_fov_tool_pad` (scripted controller events).
@@ -226,7 +270,7 @@ The compile step (`RuntimeForm.StartHost`, before `host.Start`) is a pure functi
 1. Clone the golden master.
 2. **Stream size.** The golden size is the user's resolution. A Vision Pro with a picture preset: the size follows the preset and the box the app will declare (see "Field of view in 1.4"; the fit tick and the typed-size flag do not apply). Other headsets: with the stream fit on, the size becomes `FitEye(reference eye, reference box, declared box)` (the same pixels per tangent unit over the smaller box the client declares), capped at what NVENC takes; otherwise it stays as typed.
 3. **Foveation** (a Vision Pro on the foveated profile): `PictureEdgesFoveation.Apply` computes the geometry from the picture edges, Apple's rate map and the restriction window, over the size from step 2 (with the 1.3 `bitrate` sizing it also sizes the stream for the bitrate). Foveation numbers the user edited by hand (`video.foveation_manual`) are left as they are. With a preset and a restriction it also writes `video.client_box`.
-4. Write `session.json` atomically. The launcher then adds what depends on the audio route (ALVR's `mute_when_streaming`) to that file, and the host applies the NVIDIA profile and the encode profile to it as before.
+4. Write `session.json` atomically. The launcher then adds what depends on the audio route (ALVR's `mute_when_streaming`) to that file, and the host applies to it what it forces at every start (`nvidia_profile.rs`: the NVIDIA encoder profile, the encode profile, a constant bitrate, ALVR's video queue of 6 frames), each logged when it changes a value.
 
 What follows from it:
 
@@ -245,6 +289,42 @@ What follows from it:
 - **Upgrade**: an install without `session.base.json` gets one from its `session.json`, with the stream size put back to the resolution the user chose (`stream_reference_eye`) instead of the fit size the old code had written.
 - **Lab and harness** start the host on a `session.json` they write themselves; the compile step belongs to the launcher, so those runs are unaffected. `harness/session_compile_check.py` tests the compile (fit, no-fit, hand edit, pairing both ways, migration, idempotence, the neural scale of the owner's settings, of Sharp and of a Quest).
 
+### Who wins, and what a save may not destroy (the refactor after 1.5.4)
+
+- **One order for every setting the host reads**: command-line flag, then environment variable, then `airframexr.json`, then what the
+  encode profile implies, then the built-in default (`args.rs`, one table, tested over every combination of sources). The host logs the
+  outcome once at start (`effective configuration: ...`: every value not at its default with its source, and every `AIRFRAMEXR_*` /
+  `OVRSHIM_*` variable in its environment), and what reading the file had to say: invalid JSON, a value it cannot use, a key it does not
+  know. Start values outside their bounds are clamped with a warning.
+- **Encode profiles** (`video.encode_profile`, `nvidia_profile.rs`): `foveated` (the warp + the QP map + the mask), `full-split` (the whole
+  frame in three strips), `session` (the session file as it is), and for the lab `qp-map` (the whole frame, foveated by the encoder's QP
+  map and the mask only). The windows offer the first two; a profile they do not offer is shown as a lab profile and kept by a save.
+- **Every writer is atomic** (a temporary file, flushed, renamed over the target): the windows' two files, the host's files, ALVR's
+  `session.json`. A crash or a power cut leaves the old file or the new one, never half of one.
+- **A file that cannot be read is never overwritten silently.** Before the first save over an unreadable `airframexr.json`,
+  `session.base.json` or `user_fov_profiles.json` the windows copy it to `<name>.bad-<date>-<time>` (five kept) and say so once.
+- **Two windows do not undo each other.** A change to `airframexr.json` is applied to the file as it is on disk at that moment
+  (`AppSettings.Change`), not written back from a copy read when the window opened.
+- **The same keys and defaults on both sides.** `harness/fixtures/settings_parity.json` lists every key the host reads with its default;
+  the host's unit tests and the windows' self-test (`harness/settings_parity_check.py`) both read it, so a renamed key or a moved default
+  fails a test on the side that did not follow.
+
+## Encoding and rate control
+
+- **NVENC, HEVC 10-bit**, preset P3 with the low-latency tuning (the NVIDIA profile the host forces at every start, `nvidia_profile.rs`),
+  split encode in three strips where the GPU has the engines. The encoder's input is the foveated frame: the foveation pass (`FFR.cpp`) renders straight
+  into NVENC's input texture (zero copy), and so does the frame generator's direct output.
+- **Constant bitrate by construction.** NVENC runs CBR with a VBV of 1.1 frames, an endless GOP, and a key frame only when the headset
+  asks for one (a lost packet, a new connection, a full queue), capped at one frame's budget (`lowDelayKeyFrameScale` 1). ALVR's adaptive
+  bitrate is removed (`alvr/server_core/src/bitrate.rs` hands the setting and the frame rate to the encoder, once per connection and on
+  change); a session that still says "adaptive" is rewritten to its constant value at start. The **rate fill loop** (`encoder.rs`) raises
+  NVENC's target by up to 1.30 so the bits produced meet the setting (the QP map's hidden blocks would otherwise leave it short).
+- **Foveation moves bits twice**: the warp shrinks the edges (fewer pixels to encode and to decode), and the **QP map** gives the centre
+  3 QP less and the edge 6 more, and climbs to +51 over the blocks the mask hides ("Field of view in 1.4").
+- **After the encoder**: the encoder thread hands the frame to ALVR's queue (6 frames), ALVR's send thread cuts it into shards and sends
+  them (see "Threads"). Two lab switches, off: a frame's shards spread over 1-2 ms (`AIRFRAMEXR_PACKET_PACE_MS`), and an intra refresh
+  wave instead of key frames on request (`AIRFRAMEXR_INTRA_REFRESH`). Their rows: docs/EXPERIMENTAL_SWITCHES.md.
+
 ## Telemetry
 
 **Two builds of the same code, and the split is the performance guarantee.** The *stock* build (what people stream with) is compiled without the per-frame telemetry: the host without the
@@ -259,8 +339,8 @@ in `docs/permanent_record/` (TELEMETRY_PLAN.md, BENCH_UI.md), its measured probe
 
 What the telemetry build writes (the engine's own files): `host_events.jsonl` (`encoder_stats` every 2 s with a `pipeline` block: slots filled/empty, superseded, overruns, send_late,
 encode envelope, shim running-start envelope and late releases, GPU class), `host_frames.csv` per frame (boundary, arrival,
-encode start, encode ms, send time, hold), `tracking.csv`, the shim log (`pacing:` line every 900 frames), and with the
-client-statistics patch `client_frames.csv` / `client_graph.csv` (the headset's per-frame report). The pacing lab (`harness/run.py pacing`) measures
+encode start, encode ms, send time), `tracking.csv`, the shim log (`pacing:` line every 900 frames), and `client_frames.csv` /
+`client_graph.csv` (the headset's per-frame report, from the typed records ALVR hands the host). The pacing lab (`harness/run.py pacing`) measures
 the same things against an emulated Vision Pro display without the headset; `harness/live.py` drives real headset runs.
 
 ## Logging (1.3.10)
@@ -284,7 +364,7 @@ host code / ALVR's log crate ──► Sink::log ──► bounded queue ──�
 - **Lines for putting things on one timeline.** `clock: local <time> <UTC offset>, unix <s>, qpc <s>, run <id>` (and a `clock` event) at the host's start and at every game start (then in the run's log too): the logs are in local time, the events carry `t_ms` and `unix_s`, the CSVs QPC seconds; the run id (16 hex digits, random per host start) is also in the `host_start` and `listening` events. `effective configuration: ...` (and an `effective_config` event) once at start: every setting that is not at its built-in default with its source (flag, env, json, profile), and every `AIRFRAMEXR_*` / `OVRSHIM_*` variable of the environment.
 - **What reading the settings had to say** is logged once the log exists (the settings are read first: the log level is one of them): a file that is not valid JSON, a known key with a value the host cannot use (WARN), the keys it does not know under the sections it reads (INFO; a misspelled key), a start value outside its bounds. Until the refactor these were silent, and the two lines the loader did write (`settings ignored (removed in 1.0.1 ...)`, `settings carried over ...`) were lost for the same reason.
 - **The once-a-minute `client frame gaps` line** is in the run's log only since the refactor (it was about a third of the main log's lines in a real session).
-- **The telemetry build uses the same framework.** It differs only in what it sends to it (the per-frame traces and CSVs at `verbose` and `debug`); there is no second logging path. The stock build keeps the frame path free of per-frame records, as before ([Telemetry and the Black Box](#telemetry-and-the-black-box)).
+- **The telemetry build uses the same framework.** It differs only in what it sends to it (the per-frame traces and CSVs at `verbose` and `debug`); there is no second logging path. The stock build keeps the frame path free of per-frame records, as before ([Telemetry](#telemetry)).
 
 **Two logs that deliberately stay outside this framework** (decided 2026-11-12):
 - **`mirrordesktop`** is an OpenXR client like any game, so it has its own writer, its own files and no channel to the host: `logs\mirrordesktop\<yyyymmdd-hhmmss>.log` per run (last 20 kept), the same line format, its own in-process queue and thread so its render loop never waits on the disk. The host does not open a run log for it either. (Today it still writes the single `logs\mirrordesktop.log`.)

@@ -232,8 +232,26 @@ def fetch_run(rid, outdir: Path, want, whole=True):
     shutil.rmtree(tmp, ignore_errors=True)
 
 
+def lab_env(sc, outdir: Path, log=print):
+    """An A/B arm without a scenario per arm: AIRFRAMEXR_LAB_HOST_ENV / AIRFRAMEXR_LAB_APP_ENV ("NAME=value;NAME=value") are added to the environment the
+    scenario gives the host (`host.env`) and the OpenXR app (`app.env`: the shim's OVRSHIM_* variables live in the game's process), over the scenario's own
+    values. What was added is logged and kept in the result folder (lab_env.json), so a result says which arm it was. harness/refactor_ab.py sets them."""
+    added = {}
+    for var, part in (("AIRFRAMEXR_LAB_HOST_ENV", "host"), ("AIRFRAMEXR_LAB_APP_ENV", "app")):
+        extra = dict(kv.split("=", 1) for kv in os.environ.get(var, "").split(";") if "=" in kv)
+        if extra and isinstance(sc.get(part), dict):
+            sc[part] = {**sc[part], "env": {**(sc[part].get("env") or {}), **extra}}
+            added[part] = extra
+        elif extra:
+            log(f"  {var} ignored: the scenario has no {part}")
+    if added:
+        log(f"  lab environment: {added}")
+        (outdir / "lab_env.json").write_text(json.dumps(added, indent=1))
+
+
 def run_scenario(sc, outdir: Path, log=print):
     outdir.mkdir(parents=True, exist_ok=True)
+    lab_env(sc, outdir, log)
     rid = outdir.name
     rd = f"runs\\{rid}"
     steps = {}
