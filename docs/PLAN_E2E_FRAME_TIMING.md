@@ -119,8 +119,8 @@ keep it while it takes the standing frame away.
   `AIRFRAMEXR_PHASE_LOCK=0` disables it.
 - Arrival spread: 8 to 9 ms of a 10 ms period (2026-10-17). With generation the outputs alternate: rendered ones are ready 2.6 to 3 ms
   after the boundary, generated ones 3 to 8 ms after it.
-- Messages to the client: `ServerControlPacket::Reserved(String)`, JSON `{"airframexr":1,...}` (`vision.rs`, patch
-  `tools/patches/headset-view-message.patch`). Live example: `client_sharpen on|off`.
+- Messages to the client: `ServerControlPacket::Reserved(String)`, JSON `{"airframexr":1,...}` (`vision.rs`;
+  `set_headset_view_message` in `alvr/server_core`). Live example: `client_sharpen on|off`.
 - Messages from the client: the per-frame ALVR statistics packet (a fixed struct) and log lines. `logs.rs` already parses the
   `va_ticks {json}` line that both clients send every 10 s.
 

@@ -9,19 +9,38 @@
   "no such file; same_size = not uploaded again when the builder already holds a file of that size (large files whose name or origin pins their",
   "content: the scene, its music, the OpenComposite source archive named after its commit; never a binary that a rebuild can change at the same size).",
   "`generated` names the files the build writes itself next to these (harness/run.py computes them; build.ps1 must write the same ones).",
+  "`workspace` is what both Rust builds (host, client) read: the Cargo workspace in alvr/ (the ALVR crates this repository carries, one tree per crate so",
+  "that a local alvr/target is never uploaded) and its two members outside it, tools/host and tools/mock_client. Cargo loads every member's manifest, so",
+  "each of the two builds needs both. They go to the same paths under the builder's root and are built in place.",
   "Not in this file: the GUI's resources (tools/gui/res), listed in harness/run.py (build gui) and build.ps1."
  ],
  "targets": {
   "setup": [
    ["deps.lock.json", "_tmp/deps.lock.json"]
   ],
-  "alvr_patch": [
-   ["tools/patches/*.patch", "_tmp/"]
+  "workspace": [
+   ["alvr/Cargo.toml", "alvr/Cargo.toml"],
+   ["alvr/Cargo.lock", "alvr/Cargo.lock"],
+   ["alvr/openvr", "alvr/openvr", ["tree"]],
+   ["alvr/audio", "alvr/audio", ["tree"]],
+   ["alvr/client_core", "alvr/client_core", ["tree"]],
+   ["alvr/common", "alvr/common", ["tree"]],
+   ["alvr/events", "alvr/events", ["tree"]],
+   ["alvr/filesystem", "alvr/filesystem", ["tree"]],
+   ["alvr/graphics", "alvr/graphics", ["tree"]],
+   ["alvr/packets", "alvr/packets", ["tree"]],
+   ["alvr/server_core", "alvr/server_core", ["tree"]],
+   ["alvr/server_io", "alvr/server_io", ["tree"]],
+   ["alvr/session", "alvr/session", ["tree"]],
+   ["alvr/sockets", "alvr/sockets", ["tree"]],
+   ["alvr/system_info", "alvr/system_info", ["tree"]],
+   ["tools/host/Cargo.toml", "tools/host/Cargo.toml"],
+   ["tools/host/build.rs", "tools/host/build.rs"],
+   ["tools/host/src/*.rs", "tools/host/src/"],
+   ["tools/mock_client/Cargo.toml", "tools/mock_client/Cargo.toml"],
+   ["tools/mock_client/src/main.rs", "tools/mock_client/src/main.rs"]
   ],
   "host": [
-   ["tools/host/Cargo.toml", "_tmp/host/Cargo.toml"],
-   ["tools/host/build.rs", "_tmp/host/build.rs"],
-   ["tools/host/src/*.rs", "_tmp/host/src/"],
    ["nvenc", "nvenc", ["tree"]],
    ["ovrshim", "ovrshim", ["tree"]],
    ["third_party/stb/stb_image.h", "third_party/stb/stb_image.h"],
@@ -29,10 +48,7 @@
    ["build/bench/littlest_tokyo.vab", "bench/littlest_tokyo.vab", ["optional", "same_size"]],
    ["tools/bench_scene/sakura_breeze.mp3", "bench/sakura_breeze.mp3", ["same_size"]]
   ],
-  "client": [
-   ["tools/mock_client/Cargo.toml", "_tmp/mock_client/Cargo.toml"],
-   ["tools/mock_client/src/main.rs", "_tmp/mock_client/src/main.rs"]
-  ],
+  "client": [],
   "vdxr": [
    ["deps.lock.json", "_tmp/deps.lock.json"]
   ],

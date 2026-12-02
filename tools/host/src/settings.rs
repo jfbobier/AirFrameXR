@@ -45,7 +45,7 @@ pub(crate) struct Settings {
     /// 0..1: where the game's render size sits between the floor (the stream's pixel density over the restricted view) and the stream's eye size (0 = the floor)
     pub(crate) fov_render_quality: Option<f64>,
     /// 1.4 (docs/FOV_CONTRACT_PLAN.md): the box our client declares (outer, inner, upper, lower tangents, mirrored for the right eye), written by the launcher's
-    /// session compile; absent = the client declares its own whole frustum. Sent over ServerControlPacket::Reserved (tools/patches/headset-view-message.patch).
+    /// session compile; absent = the client declares its own whole frustum. Sent over ServerControlPacket::Reserved (alvr/server_core's set_headset_view_message).
     pub(crate) client_box: Option<[f64; 4]>,
     /// 1.4: our client's sharpening of the magnified picture (AMD FidelityFX CAS in its video pass); default on, `client_sharpen on|off` live
     pub(crate) client_sharpen: Option<bool>,

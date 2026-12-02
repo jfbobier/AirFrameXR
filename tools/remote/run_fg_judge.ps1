@@ -11,7 +11,7 @@ $Pans = $Pans.Replace('+', ',')
 $Walks = $Walks.Replace('+', ',')
 # the generator's env tuning knobs for this run (NAME=value, several joined with +), e.g. AIRFRAMEXR_FG_MOTION_LIMIT=0.25
 foreach ($kv in ($FgEnv -split '\+')) { if ($kv -match '^(AIRFRAMEXR_FG_[A-Z_]+)=(.+)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2]; Write-Host "env $($Matches[1])=$($Matches[2])" } }
-$exe = "$root\src\ALVR-v20.14.1\target\release\alvr_host.exe"
+$exe = "$root\alvr\target\release\alvr_host.exe"
 $args = "--config-dir $run\cfg --session $run\session.json --force-session --fg-judge $run\out --bench-scene $root\bench\littlest_tokyo.vab --fgj-eye $Eye --fgj-starts $Starts --fgj-gaps $Gaps --fgj-speeds $Speeds" + $(if ($Pans) { " --fgj-pans $Pans --fgj-pan-warm $PanWarm" } else { "" }) + $(if ($Walks) { " --fgj-walks $Walks" } else { "" }) + $(if ($OutT) { " --fgj-t $OutT" } else { "" })
 $t = Get-Date
 & cmd /c "`"$exe`" $args > `"$run\stdout.jsonl`" 2> `"$run\stderr.txt`""

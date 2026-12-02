@@ -121,7 +121,7 @@ def build(copy_as=None):
     # the build must postdate every host source just uploaded: cargo skipped a rebuild once (2026-10-16, stale binary, verdicts void). Checked here,
     # before the shim and probe uploads touch nvenc/hostlib files again.
     stale = live.ps(f"""
-$exe = Get-Item '{live.CLONE}\\src\\ALVR-v20.14.1\\target\\release\\alvr_host.exe'
+$exe = Get-Item '{live.CLONE}\\alvr\\target\\release\\alvr_host.exe'
 $newest = (Get-ChildItem '{live.CLONE}\\tools\\host\\src\\*.rs', '{live.CLONE}\\nvenc\\hostlib\\*', '{live.CLONE}\\ovrshim\\ipc.h' | Sort-Object LastWriteTime | Select-Object -Last 1)
 if ($newest.LastWriteTime -gt $exe.LastWriteTime) {{ 'STALE BUILD: host binary (' + $exe.LastWriteTime + ') is older than ' + $newest.FullName + ' (' + $newest.LastWriteTime + ')' }} else {{ 'host binary ' + $exe.LastWriteTime + ' is newer than every host source' }}
 """)
@@ -131,7 +131,7 @@ if ($newest.LastWriteTime -gt $exe.LastWriteTime) {{ 'STALE BUILD: host binary (
     live.build("shim")
     live.build("probe")
     out = live.ps(f"""
-$src = '{live.CLONE}\\src\\ALVR-v20.14.1\\target\\release\\alvr_host.exe'
+$src = '{live.CLONE}\\alvr\\target\\release\\alvr_host.exe'
 $dst = '{live.INSTALL}\\bin\\{copy_as or SIMEXE}'
 # the fresh exe can still be locked for a moment after cargo wrote it (antivirus scan): retry before giving up
 $copied = $false

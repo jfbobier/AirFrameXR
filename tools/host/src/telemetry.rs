@@ -1,5 +1,5 @@
 //! Debug-flavour telemetry that does not belong to the frame path (cargo feature `telemetry`, docs/DEVELOPMENT.md):
-//!   audio_capture.csv  every WASAPI loopback capture callback of ALVR's game-audio thread (patched alvr_audio, tools/patches/audio-trace.patch):
+//!   audio_capture.csv  every WASAPI loopback capture callback of ALVR's game-audio thread (the trace hook in alvr/audio's capture callback):
 //!                      time, frames captured, send failed, gap since the previous callback, time spent in the callback
 //!   sched.csv          once a second: how late a normal-priority 10 ms sleep wakes up (CPU starvation shows here before it shows as audio
 //!                      skips or a late frame): count, p50, p99, max (microseconds) and the number over 2 ms

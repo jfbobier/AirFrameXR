@@ -14,11 +14,7 @@ for k in ucrt um shared winrt cppwinrt; do ln -sfn "${KITS%/}/$k" "$D/win/$k"; d
 [ -d "$D/wil" ] || git clone -q --depth 1 https://github.com/microsoft/wil.git "$D/wil"
 # LibOVR headers (VDXR submodule) for the shim
 [ -d "$R/external/VDXR/external/LibOVR/Include" ] || git -C "$R/external/VDXR" submodule update --init --depth 1 external/LibOVR
-# the ALVR workspace: the host crate as a member (the builder does the same copy), the OpenVR header its session crate parses
-W=$R/external/ALVR-v20.14.1
-[ -e "$W/alvr/host_harness" ] || ln -s "$R/tools/host" "$W/alvr/host_harness"
-mkdir -p "$W/openvr/headers"
-[ -s "$W/openvr/headers/openvr_driver.h" ] || curl -sL -o "$W/openvr/headers/openvr_driver.h" https://raw.githubusercontent.com/ValveSoftware/openvr/master/headers/openvr_driver.h
+# (the host crate needs nothing here: it is checked in place, in the workspace of alvr/, by check_host.sh)
 cp "$R/tools/wsl/lib.exe" "$D/fakebin/lib.exe" && chmod +x "$D/fakebin/lib.exe"
 rustup target list --installed | grep -q x86_64-pc-windows-msvc || rustup target add x86_64-pc-windows-msvc
 echo "ok: $D (msvc: $MSVC)"

@@ -5,7 +5,7 @@
 # Where the version is read from: _tmp\afx_version.txt (builder.sh and build.ps1 write it from vision.rs before every stage), else vision.rs next to this script.
 $afxRoot = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
 $afxVer = $null
-foreach ($f in @("$afxRoot\_tmp\afx_version.txt", "$PSScriptRoot\..\host\src\vision.rs", "$afxRoot\_tmp\host\src\vision.rs")) {
+foreach ($f in @("$afxRoot\_tmp\afx_version.txt", "$PSScriptRoot\..\host\src\vision.rs", "$afxRoot\tools\host\src\vision.rs")) {
     if (-not (Test-Path $f)) { continue }
     $t = Get-Content $f -Raw
     $m = [regex]::Match($t, 'pub const VERSION: &str = "([^"]+)"')

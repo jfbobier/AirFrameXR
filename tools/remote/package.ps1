@@ -13,7 +13,7 @@ $stale = (Test-Path $pkg) -and ((@(Get-ChildItem $pkg -File | Where-Object { $_.
 if ($stale) { Move-Item $pkg "$pkg.old-$((Get-Date).ToString('yyyyMMdd-HHmmss'))" }
 New-Item -ItemType Directory -Force $pkg, "$pkg\config", "$pkg\bin", "$pkg\docs" | Out-Null
 Copy-Item "$root\out\vdxr-shim\*.dll", "$root\out\vdxr-shim\*.json" "$pkg\bin" -Force                 # virtualdesktop-openxr.dll / .json, LibOVRRT64_1.dll
-Copy-Item "$root\src\ALVR-v20.14.1\target\release\alvr_host.exe" "$pkg\bin" -Force
+Copy-Item "$root\alvr\target\release\alvr_host.exe" "$pkg\bin" -Force
 # the neural frame generation network (run.py build neural, nvenc\rife\build.ps1): the streamer loads it from bin\neural
 New-Item -ItemType Directory -Force "$pkg\bin\neural" | Out-Null
 foreach ($f in 'airframexr_rife.dll', 'rife44.afxw') { if (Test-Path "$root\out\neural\$f") { Copy-Item "$root\out\neural\$f" "$pkg\bin\neural" -Force } }

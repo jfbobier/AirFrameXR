@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Continue'
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
 $run = "$root\runs\$Label"
 New-Item -ItemType Directory -Force "$run\cfg" | Out-Null
-$exe = "$root\src\ALVR-v20.14.1\target\release\alvr_host.exe"
+$exe = "$root\alvr\target\release\alvr_host.exe"
 if ($Debug -gt 0) { $env:AIRFRAMEXR_BENCH_DEBUG = "$Debug" }
 $args = "--config-dir $run\cfg --session $run\session.json --force-session --benchmark-quality --bench-scene $root\bench\littlest_tokyo.vab --bq-out $run\bq.json --bq-preview $run\preview.png --bq-plan $Plan --bq-frames $Frames --bq-warmup $Warmup --bq-metric-every $Every --bq-stride $Stride --bq-ref-scale $RefScale"
 if ($Mbps -gt 0) { $args += " --bench-mbps $Mbps" }

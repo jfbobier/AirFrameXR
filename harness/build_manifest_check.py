@@ -6,8 +6,9 @@
 build.ps1 builds inside a Windows checkout without Python, so it keeps its own list of what the build stages read from _tmp (its `Put` lines), while
 harness/run.py and harness/live.py read the manifest. This check expands both lists on this checkout and fails when they differ: a file the manifest
 stages that build.ps1 does not (1.5.3: OpenComposite, licenses.txt, fovgrid.bat and the scene's music were missing, so `build.ps1 package` could not
-pass), a file build.ps1 stages that the manifest does not know, a generated file build.ps1 does not write, a patch in tools/patches that
-tools/remote/patch_alvr.ps1 does not name, and the GUI resources of harness/run.py against build.ps1's.
+pass), a file build.ps1 stages that the manifest does not know, a generated file build.ps1 does not write, and the GUI resources of harness/run.py
+against build.ps1's. It also checks the Cargo workspace (alvr/Cargo.toml): every member exists, tools/host and tools/mock_client point at it, and the
+manifest's `workspace` target uploads every member (a crate added to the workspace and not to the manifest would build here and not on the builder).
 """
 import re, sys
 from pathlib import Path
@@ -68,7 +69,7 @@ def main():
     m_all, m_known = re.search(r"^\$all = @\(([^)]*)\)", text, re.M), re.search(r"^\$known = \$all \+ @\(([^)]*)\)", text, re.M)
     targets = re.findall(r"'([^']+)'", (m_all.group(1) if m_all else "") + "," + (m_known.group(1) if m_known else ""))
     chk("build.ps1 targets are in the manifest", targets and all(t in man["targets"] for t in targets), ", ".join(t for t in targets if t not in man["targets"]) or " ".join(targets))
-    targets = ["setup", "alvr_patch"] + [t for t in targets if t in man["targets"]]
+    targets = ["setup", "workspace"] + [t for t in targets if t in man["targets"]]
 
     actual, unread = ps1_pairs(text)
     chk("every Put line of build.ps1 is read", not unread, "; ".join(unread[:3]))
@@ -100,9 +101,25 @@ def main():
     else:
         print("SKIP  GUI resources: the list in harness/run.py (build gui) is not in the form this check reads; compare it with build.ps1 by hand")
 
-    stage9 = (ROOT / "tools" / "remote" / "patch_alvr.ps1").read_text()
-    unnamed = [p.name for p in sorted((ROOT / "tools" / "patches").glob("*.patch")) if p.name not in stage9]
-    chk("tools/remote/patch_alvr.ps1 names every patch of tools/patches", not unnamed, ", ".join(unnamed))
+    # the Cargo workspace: alvr/ (the ALVR crates this repository carries) with tools/host and tools/mock_client as members, built in place
+    ws = ROOT / "alvr"
+    m = re.search(r"^members\s*=\s*\[(.*?)\]", (ws / "Cargo.toml").read_text(), re.M | re.S)
+    members = re.findall(r'"([^"]+)"', m.group(1)) if m else []
+    absent = [x for x in members if not (ws / x / "Cargo.toml").is_file()]
+    chk(f"alvr/Cargo.toml: every workspace member exists ({len(members)})", members and not absent, ", ".join(absent))
+    outside = [x for x in members if x.startswith("../")]
+    chk("alvr/Cargo.toml: tools/host and tools/mock_client are members", sorted(outside) == ["../tools/host", "../tools/mock_client"], ", ".join(outside))
+    stray = [x for x in ("tools/host", "tools/mock_client") if not re.search(r'^workspace\s*=\s*"\.\./\.\./alvr"\s*$', (ROOT / x / "Cargo.toml").read_text(), re.M)]
+    chk('tools/host and tools/mock_client name the workspace (workspace = "../../alvr")', not stray, ", ".join(stray))
+    up = buildmanifest.files("workspace")
+    trees = {s.relative_to(ROOT).as_posix() for s, _d, fl in up if "tree" in fl}
+    single = {s.relative_to(ROOT).as_posix() for s, _d, fl in up if "tree" not in fl}
+    moved = [f"{s.relative_to(ROOT).as_posix()} -> {d}" for s, d, _fl in up if s.relative_to(ROOT).as_posix() != d]
+    chk("the manifest's workspace target keeps the repository's paths (built in place)", not moved, ", ".join(moved[:3]))
+    lost = [f"alvr/{x}" for x in members if not x.startswith("../") and f"alvr/{x}" not in trees]
+    lost += [f for x in outside for f in sorted(p.relative_to(ROOT).as_posix() for p in (ws / x).resolve().rglob("*") if p.is_file()) if f not in single]
+    lost += [f for f in ("alvr/Cargo.toml", "alvr/Cargo.lock") if f not in single] + [t for t in ("alvr/openvr",) if t not in trees]
+    chk(f"the manifest's workspace target uploads the whole workspace ({len(trees)} trees, {len(single)} files)", not lost, ", ".join(lost[:5]))
     return 0 if ok else 1
 
 

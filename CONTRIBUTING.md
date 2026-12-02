@@ -39,8 +39,8 @@ Do **not** paste private prompts, credentials, personal data, or raw chat logs. 
    test. "Builds" is not "works". Add a line to `docs/progress.md` for anything a user would notice.
 
 ## Code
-- Keep upstream code unmodified where it is vendored (`nvenc/upstream/`): change it through the asserted build-time patches in
-  `tools/host/build.rs`, so a changed upstream fails loudly.
+- The code that came from ALVR v20 (`alvr/`, `nvenc/encoder/`) is this project's own code: change it in place. The wire protocol and the
+  session schema stay ALVR v20's (the headset apps speak it).
 - Match the surrounding style and comment density. No new dependencies without a reason in the PR (the harness is stdlib
   Python on purpose; the GUIs need nothing beyond .NET Framework 4.8).
 - Never commit logs, `harness/results/`, session files with your headset in them, or `tools/builder.local`.

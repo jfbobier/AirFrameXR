@@ -1,14 +1,6 @@
 {
-  "_comment": "The pins of the AirFrameXR build. builder_sources is what the build reads (tools/remote/setup_builder.ps1, build_vdxr.ps1, tools/vdxr_upstream_check.sh); toolchain_builder and vendored are records.",
+  "_comment": "The pins of the AirFrameXR build. builder_sources is what the build fetches and reads (tools/remote/setup_builder.ps1, build_vdxr.ps1, tools/vdxr_upstream_check.sh); toolchain_builder and vendored (code carried in this repository: where it came from) are records.",
   "builder_sources": {
-    "ALVR-v20.14.1": {
-      "tag": "v20.14.1",
-      "full_hash": "a9f6542fa507a841f40ab4f3fcb531427cd02550",
-      "where": "builder src/ALVR-v20.14.1 and external/ALVR-v20.14.1",
-      "submodules": {
-        "openvr": "4c85abcb7f7f1f02adaf3812018c99fc593bc341"
-      }
-    },
     "VDXR": {
       "remote": "https://github.com/jfbobier/VirtualDesktop-OpenXR.git",
       "branch": "airframexr",
@@ -42,11 +34,20 @@
     "nvidia_driver": "617.14"
   },
   "vendored": {
+    "ALVR": {
+      "tag": "v20.14.1",
+      "full_hash": "a9f6542fa507a841f40ab4f3fcb531427cd02550",
+      "url": "https://github.com/alvr-org/ALVR (MIT)",
+      "submodules": {
+        "openvr": "4c85abcb7f7f1f02adaf3812018c99fc593bc341"
+      },
+      "used_as": "alvr/ (the Rust crates the streamer and the lab's mock headset use, with our changes: alvr/README.md; the one OpenVR header the session crate's build reads is alvr/openvr/headers/openvr_driver.h). Where the code came from, not a pin: it is this repository's code since 2026-12-02 and is no longer synced with upstream."
+    },
     "nv-codec-headers": {
       "tag": "n12.2.72.0",
       "url": "https://github.com/FFmpeg/nv-codec-headers (include/ffnvcodec/nvEncodeAPI.h, MIT, NVIDIA SDK 12.2 header)",
       "sha256": "4677a397e3ec5300a6b38bf49cba42bb63a922ab26f24bc63a05ed08857cba16",
-      "used_as": "nvenc/nvenc_sdk_12_2/alvr_server/nvEncodeAPI.h (host build only; shadows ALVR's bundled SDK 12.0 header; needed for splitEncodeMode)"
+      "used_as": "nvenc/encoder/alvr_server/nvEncodeAPI.h (the encoder's NVENC header; needed for splitEncodeMode)"
     }
   }
 }

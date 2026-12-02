@@ -20,7 +20,7 @@ import live
 ROOT = live.ROOT
 ALVR = os.environ.get("AIRFRAMEXR_STOCK_ALVR", r"D:\_VR\alvr_launcher_windows\installations\v20.14.1")   # stock ALVR install (tools/pc.local)
 HOME = rf"C:\Users\{live.PC_USER}\openxr"
-CLIENT = HOME + r"\src\ALVR-v20.14.1\target\release\alvr_client_headless.exe"
+CLIENT = HOME + r"\alvr\target\release\alvr_client_headless.exe"
 PROBE = HOME + r"\build\probe\xr_probe.exe"
 STEAMXR = r"C:\Program Files (x86)\Steam\steamapps\common\SteamVR\steamxr_win64.json"
 MOCK = ("7031.client", "Mock client", "127.0.0.2")

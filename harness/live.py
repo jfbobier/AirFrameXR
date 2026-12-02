@@ -135,7 +135,7 @@ def build(what, simrig=False, release=False):
         return [(f, f.rsplit("/", 1)[0] + "/" if "/" in f else "") for f in fs]
     driver = [("build.ps1", "")] + [(f"tools/remote/{p.name}", "tools/remote/") for p in sorted((ROOT / "tools/remote").glob("*.ps1"))]
     files = {
-        "host": reads("alvr_patch", "host") + driver,
+        "host": reads("workspace", "host") + driver,
         "shim": reads("shim"),
         # the OpenXR test app (harness/simrig scenes): rebuilt from the working tree like the others
         "probe": reads("probe") + driver,
@@ -176,7 +176,7 @@ $bak = "$inst\\..\\AirFrameXR_backup_$(Get-Date -Format yyyyMMdd)"
 New-Item -ItemType Directory -Force $bak | Out-Null
 Copy-Item "$inst\\bin\\alvr_host.exe" "$bak\\alvr_host_$stamp.exe" -Force
 Copy-Item "$inst\\bin\\LibOVRRT64_1.dll" "$bak\\LibOVRRT64_1_$stamp.dll" -Force
-Copy-Item "$src\\ALVR-v20.14.1\\target\\release\\alvr_host.exe" "$inst\\bin\\alvr_host.exe" -Force
+Copy-Item '{CLONE}\\alvr\\target\\release\\alvr_host.exe' "$inst\\bin\\alvr_host.exe" -Force
 Copy-Item "$src\\VDXR\\bin-shim\\x64\\Release\\LibOVRRT64_1.dll" "$inst\\bin\\LibOVRRT64_1.dll" -Force
 Copy-Item "$src\\VDXR\\bin\\x64\\Release\\virtualdesktop-openxr.dll" "$inst\\bin\\virtualdesktop-openxr.dll" -Force
 Get-Item "$inst\\bin\\alvr_host.exe", "$inst\\bin\\LibOVRRT64_1.dll", "$inst\\bin\\virtualdesktop-openxr.dll" | Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize | Out-String

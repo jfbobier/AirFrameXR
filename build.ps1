@@ -5,14 +5,15 @@ Builds AirFrameXR on Windows from this checkout (see docs/DEVELOPMENT.md for the
     powershell -ExecutionPolicy Bypass -File build.ps1 host gui        # only some parts (setup runs first if needed)
 
 Add `debug` to keep the debug traces (default flavour: release). Targets, in build order: vdxr host shim mirrordesktop gui package (default: all six), plus client, probe (the OpenXR test app) and neural (the CUDA network, needs the CUDA toolkit 13.5).
-The first run clones ALVR v20.14.1 and VDXR (our fork of VirtualDesktop-OpenXR) at the commits in deps.lock.json into src\ and builds their
-prerequisites (tools\remote\setup_builder.ps1, idempotent). Output: out\dist\AirFrameXR\ and out\dist\AirFrameXR-<version>.zip.
+The first run clones VDXR (our fork of VirtualDesktop-OpenXR) at the commit in deps.lock.json into src\ and builds its prerequisites
+(tools\remote\setup_builder.ps1, idempotent). The host and the mock client are built in place (the Cargo workspace in alvr\, cargo writes to
+alvr\target). Output: out\dist\AirFrameXR\ and out\dist\AirFrameXR-<version>.zip.
 Logs: logs\build_<step>.txt. Nothing outside this folder is changed (no registry, no OpenXR runtime registration).
 #>
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Targets)
 $ErrorActionPreference = 'Continue'
 $repo = $PSScriptRoot
-$env:AIRFRAMEXR_ROOT = $repo          # the build scripts work in <root>\src, <root>\out, <root>\_tmp, <root>\logs
+$env:AIRFRAMEXR_ROOT = $repo          # the build scripts work in <root>\src, <root>\alvr\target, <root>\out, <root>\_tmp, <root>\logs
 $all = @('vdxr', 'host', 'shim', 'mirrordesktop', 'gui', 'package')
 # flavour: the release build (default) compiles the per-frame debug traces out; `debug` as a target keeps them (harness / developers)
 $flavour = if ($Targets -contains 'debug') { 'debug' } else { 'release' }
@@ -43,22 +44,6 @@ Put "$repo\deps.lock.json" "$repo\_tmp\deps.lock.json"
 $verLine = Select-String -Path "$repo\tools\host\src\vision.rs" -Pattern 'pub const VERSION: &str = "([^"]+)"' | Select-Object -First 1
 if (-not $verLine) { Write-Host 'FAILED: no VERSION in tools\host\src\vision.rs'; exit 2 }
 Set-Content -Path "$repo\_tmp\afx_version.txt" -Value $verLine.Matches[0].Groups[1].Value -NoNewline   # version information of every binary (tools\remote\version.ps1)
-Put "$repo\tools\patches\loopback-client.patch" "$repo\_tmp\loopback-client.patch"
-Put "$repo\tools\patches\client-stats-log.patch" "$repo\_tmp\client-stats-log.patch"
-Put "$repo\tools\patches\client-caps-log.patch" "$repo\_tmp\client-caps-log.patch"
-Put "$repo\tools\patches\audio-trace.patch" "$repo\_tmp\audio-trace.patch"
-Put "$repo\tools\patches\audio-process-loopback.patch" "$repo\_tmp\audio-process-loopback.patch"
-Put "$repo\tools\patches\client-audio-device.patch" "$repo\_tmp\client-audio-device.patch"
-Put "$repo\tools\patches\headset-view-message.patch" "$repo\_tmp\headset-view-message.patch"
-Put "$repo\tools\patches\client-reserved-message.patch" "$repo\_tmp\client-reserved-message.patch"
-Put "$repo\tools\patches\client-reserved-message-capi.patch" "$repo\_tmp\client-reserved-message-capi.patch"
-Put "$repo\tools\patches\no-steamvr-restart.patch" "$repo\_tmp\no-steamvr-restart.patch"
-Put "$repo\tools\patches\trim-unused.patch" "$repo\_tmp\trim-unused.patch"
-Put "$repo\tools\host\Cargo.toml" "$repo\_tmp\host\Cargo.toml"
-Put "$repo\tools\host\build.rs" "$repo\_tmp\host\build.rs"
-Get-ChildItem "$repo\tools\host\src\*.rs" | ForEach-Object { Put $_.FullName "$repo\_tmp\host\src\$($_.Name)" }
-Put "$repo\tools\mock_client\Cargo.toml" "$repo\_tmp\mock_client\Cargo.toml"
-Put "$repo\tools\mock_client\src\main.rs" "$repo\_tmp\mock_client\src\main.rs"
 Get-ChildItem "$repo\ovrshim" -File | ForEach-Object { Put $_.FullName "$repo\_tmp\ovrshim\$($_.Name)" }
 Get-ChildItem "$repo\tools\gui\*.cs", "$repo\tools\gui\app.manifest", "$repo\tools\gui\app.stub.manifest", "$repo\tools\gui\app.exe.config" | ForEach-Object { Put $_.FullName "$repo\_tmp\gui\$($_.Name)" }
 Get-ChildItem "$repo\profiles\*.json" | ForEach-Object { Put $_.FullName "$repo\_tmp\install\profiles\$($_.Name)" }
@@ -105,13 +90,11 @@ if (-not (Test-Path $vab) -or (Get-FileHash $vab -Algorithm SHA256).Hash.ToLower
     Write-Host "   ok"
 }
 
-# ---- pinned sources + prerequisites (skipped once done: the clones and the VDXR/OpenXR/server_core builds exist)
-$ready = (Test-Path "$repo\src\ALVR-v20.14.1\target\release\alvr_server_core.dll") -and (Test-Path "$repo\out\vdxr-null\virtualdesktop-openxr.json") -and
-         (Test-Path "$repo\build\oxr-sdk\src\loader\Release\openxr_loader.lib")
+# ---- pinned sources + prerequisites (skipped once done: the VDXR clone and the VDXR/OpenXR builds exist)
+$ready = (Test-Path "$repo\out\vdxr-null\virtualdesktop-openxr.json") -and (Test-Path "$repo\build\oxr-sdk\src\loader\Release\openxr_loader.lib")
 if (-not $ready) { Stage 'setup' 'setup_builder.ps1' 'RESULT: OK' }
 
 # ---- the builds, in dependency order
-if ($Targets -contains 'host' -or $Targets -contains 'client') { Stage 'alvr_patch' 'patch_alvr.ps1' 'applied' }
 if ($Targets -contains 'vdxr')    { Stage 'vdxr'    'build_vdxr.ps1'       'RESULT: OK' }
 if ($Targets -contains 'host')    { Stage 'host'    'build_host.ps1'        'Finished' }
 if ($Targets -contains 'client')  { Stage 'client'  'build_client.ps1'  'Finished' }

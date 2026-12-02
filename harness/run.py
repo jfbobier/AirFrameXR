@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Automated harness entry point.
 
-  python3 harness/run.py setup [--clone-only <dir>]        # one-time builder setup (pinned ALVR + VDXR), then build everything
+  python3 harness/run.py setup [--clone-only <dir>]        # one-time builder setup (the pinned VDXR clone), then build everything
   python3 harness/run.py list
   python3 harness/run.py build [host|client|shim|probe|package|vdxr|nvenc ...]; test-install     # (re)build binaries on the builder
   python3 harness/run.py run  <scenario> [<scenario> ...]
@@ -116,13 +116,7 @@ def build(what):
     print("flavour:", "release (no telemetry)" if release else "debug (telemetry)")
     stages = {"host": "tools/remote/build_host.ps1", "client": "tools/remote/build_client.ps1"}
     if any(w in ("client", "host") for w in (what or ["client", "host"])):
-        put_target("alvr_patch")   # tools/patches/*.patch, applied to the builder's ALVR checkout by patch_alvr.ps1
-        r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/patch_alvr.ps1"], cwd=lib.ROOT, capture_output=True)
-        o = r.stdout.decode(errors="replace").replace("\x00", "")
-        patched = r.returncode == 0 and "patch:" in o and "DOES NOT APPLY" not in o and "missing in _tmp" not in o
-        print("patch:", "ok" if patched else "FAILED " + o[-300:])
-        if not patched:
-            return 2
+        put_target("workspace")   # the Cargo workspace both read: alvr/ (the ALVR crates of this repository), tools/host, tools/mock_client, built in place
     for w in what or ["client", "host"]:
         if w == "vdxr":      # VDXR from the AirFrameXR fork at the commit pinned in deps.lock.json (tools/remote/build_vdxr.ps1)
             put_target("vdxr")

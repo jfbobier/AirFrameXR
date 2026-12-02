@@ -1,11 +1,11 @@
 # One-time setup of a builder (the Windows PC that builds and runs AirFrameXR; see docs/DEVELOPMENT.md). Idempotent:
 #  1. checks the toolchain (git, rustup/cargo, cmake, clang, nuget, Visual Studio 2022 or newer with C++),
-#  2. clones ALVR v20.14.1 and VDXR (the AirFrameXR fork of VirtualDesktop-OpenXR) at the commits pinned in deps.lock.json
+#  2. clones VDXR (the AirFrameXR fork of VirtualDesktop-OpenXR) at the commit pinned in deps.lock.json
 #     (<root>\_tmp\deps.lock.json) into <Src> (default <root>\src; root = $env:AIRFRAMEXR_ROOT or %USERPROFILE%\openxr) and verifies
-#     them (existing clones are verified, never changed; an existing VDXR clone at another commit is only reported: build vdxr,
-#     tools/remote/build_vdxr.ps1, moves it to the pin),
-#  3. builds what the later stages expect: VDXR (+ out\vdxr-null), the OpenXR loader (build\oxr-sdk), ALVR's
-#     server_core once (fetches the crates).
+#     it (an existing clone is verified, never changed; one at another commit is only reported: build vdxr,
+#     tools/remote/build_vdxr.ps1, moves it to the pin). The ALVR crates are in this repository (alvr\): nothing to clone,
+#  3. builds what the later stages expect: VDXR (+ out\vdxr-null), the OpenXR loader (build\oxr-sdk). The Rust crates are
+#     fetched by the first host / client build.
 # -CloneOnly stops after step 2 (used to test the clone step into another folder).
 param([string]$Src = '', [switch]$CloneOnly)
 $ErrorActionPreference = 'Continue'
@@ -27,17 +27,8 @@ Step 'dotnet_framework_48' (Test-Path 'C:\Windows\Microsoft.NET\Framework64\v4.0
 
 # ---- 2. pinned sources
 $lock = Get-Content "$root\_tmp\deps.lock.json" -Raw | ConvertFrom-Json
-$alvr = $lock.builder_sources.'ALVR-v20.14.1'
 $vdxr = $lock.builder_sources.VDXR
 function Head($dir) { (git -C $dir rev-parse HEAD 2>$null) }
-$a = "$Src\ALVR-v20.14.1"
-if (-not (Test-Path "$a\.git")) {
-  git clone --depth 1 --branch $alvr.tag https://github.com/alvr-org/ALVR.git $a 2>&1 | Select-Object -Last 2
-}
-Step 'alvr_commit' ((Head $a) -eq $alvr.full_hash) "$(Head $a) (pinned $($alvr.full_hash), tag $($alvr.tag))"
-git -C $a submodule update --init --depth 1 openvr 2>&1 | Select-Object -Last 2
-$ov = (git -C "$a\openvr" rev-parse HEAD 2>$null)
-Step 'alvr_openvr_submodule' ($ov -eq $alvr.submodules.openvr) "$ov"
 $v = "$Src\VDXR"
 $vdxrFresh = -not (Test-Path "$v\.git")
 if ($vdxrFresh) {
@@ -72,7 +63,4 @@ $bld = "$root\build\oxr-sdk"
 cmake -S "$v\external\OpenXR-SDK-Source" -B $bld -G "$vsCmakeGenerator" -A x64 -DBUILD_TESTS=ON -DBUILD_CONFORMANCE_TESTS=OFF 2>&1 | Out-File -Encoding utf8 "$root\logs\setup_oxr_sdk.log"
 cmake --build $bld --config Release --target openxr_loader -j 2>&1 | Out-File -Encoding utf8 -Append "$root\logs\setup_oxr_sdk.log"
 Step 'openxr_loader' (Test-Path "$bld\src\loader\Release\openxr_loader.lib") 'logs\setup_oxr_sdk.log'
-Set-Location $a
-cargo build -p alvr_server_core --release 2>&1 | Out-File -Encoding utf8 "$root\logs\setup_server_core.log"
-Step 'alvr_server_core' (Test-Path "$a\target\release\alvr_server_core.dll") 'logs\setup_server_core.log'
 if ($fails -eq 0) { Write-Host 'RESULT: OK' } else { Write-Host "RESULT: FAILED ($fails)" }

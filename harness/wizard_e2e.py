@@ -29,7 +29,7 @@ robocopy '{tmpl}' '{wd}' /E /NFL /NDL /NJH /NJS | Out-Null
 Remove-Item '{wd}\\config\\session.json','{wd}\\config\\session.base.json','{wd}\\config\\airframexr.json','{wd}\\logs' -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force '{wd}\\bin' | Out-Null
 Copy-Item '{root}\\out\\gui\\configure.exe' '{wd}\\bin\\configure.exe' -Force
-Copy-Item '{root}\\src\\ALVR-v20.14.1\\target\\release\\alvr_host.exe' '{wd}\\bin\\alvr_host.exe' -Force
+Copy-Item '{root}\\alvr\\target\\release\\alvr_host.exe' '{wd}\\bin\\alvr_host.exe' -Force
 Copy-Item '{root}\\out\\vdxr-shim\\*' '{wd}\\bin' -Force
 if (Test-Path '{root}\\out\\neural') {{ New-Item -ItemType Directory -Force '{wd}\\bin\\neural' | Out-Null; Copy-Item '{root}\\out\\neural\\*' '{wd}\\bin\\neural' -Force }}   # the scene test's frame generation part measures the neural synthesis
 New-Item -ItemType Directory -Force '{wd}\\bench' | Out-Null

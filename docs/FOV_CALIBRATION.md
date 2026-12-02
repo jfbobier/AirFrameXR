@@ -105,7 +105,7 @@ Channels available on the v20.14.1 protocol (no protocol break, both ends are ou
 - **Client to host, data:** `ClientControlPacket::Reserved(String)` (JSON). The stock server parses it as
   `ReservedClientControlPacket` and, when the variant is unknown, logs the whole string at info level and continues
   (`connection.rs`, "Failed to parse reserved packet"). So even an unpatched server already gets the JSON into the
-  host log; a two-line patch in our vendored `ALVR-v20.14.1/alvr/server_core` forwards it as an event instead.
+  host log; a two-line change in `alvr/server_core` forwards it as an event instead.
   `client_core` needs a C entry point (`alvr_send_reserved_json`), a few lines next to
   `alvr_send_custom_interaction_profile`. `alvr_log` lines also reach the host log today (the fork uses them for
   `[floor]` and `[home]`).

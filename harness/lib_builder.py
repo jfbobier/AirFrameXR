@@ -20,8 +20,8 @@ def _builder_root():
 ROOTNAME = _builder_root()
 RESULTS = ROOT / "harness" / "results"
 CACHE = ROOT / "harness" / "cache"
-HOST_EXE = r"src\ALVR-v20.14.1\target\release\alvr_host.exe"
-CLIENT_EXE = r"src\ALVR-v20.14.1\target\release\alvr_client_headless.exe"
+HOST_EXE = r"alvr\target\release\alvr_host.exe"
+CLIENT_EXE = r"alvr\target\release\alvr_client_headless.exe"
 FFMPEG_WIN = "ffmpeg.exe"        # Windows ffmpeg via WSL interop, D3D11VA on the AMD iGPU
 FFMPEG = "ffmpeg"                 # native software fallback
 FFPROBE = "ffprobe"

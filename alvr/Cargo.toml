@@ -1,0 +1,49 @@
+# The ALVR v20.14.1 crates AirFrameXR uses (see README.md in this directory), with our two crates as members:
+# the streamer (tools/host, package alvr_host) and the lab's mock headset (tools/mock_client, package alvr_client_headless).
+[workspace]
+resolver = "2"
+members = [
+    "audio",
+    "client_core",
+    "common",
+    "events",
+    "filesystem",
+    "graphics",
+    "packets",
+    "server_core",
+    "server_io",
+    "session",
+    "sockets",
+    "system_info",
+    "../tools/host",
+    "../tools/mock_client",
+]
+
+[workspace.package]
+version = "20.14.1"
+edition = "2021"
+rust-version = "1.82"
+authors = ["alvr-org"]
+license = "MIT"
+
+[workspace.dependencies]
+alvr_audio = { path = "audio" }
+alvr_client_core = { path = "client_core" }
+alvr_common = { path = "common" }
+alvr_events = { path = "events" }
+alvr_filesystem = { path = "filesystem" }
+alvr_graphics = { path = "graphics" }
+alvr_packets = { path = "packets" }
+alvr_server_core = { path = "server_core"}
+alvr_server_io = { path = "server_io" }
+alvr_session = { path = "session" }
+alvr_sockets = { path = "sockets" }
+alvr_system_info = { path = "system_info" }
+
+[profile.release]
+debug = "limited"
+strip = false
+
+[profile.distribution]
+inherits = "release"
+lto = true

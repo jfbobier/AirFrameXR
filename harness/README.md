@@ -23,11 +23,12 @@ Everything is driven from WSL: `python3 harness/run.py <command>`. Stdlib Python
 | `scenarios/identity/` | the frame-identity matrix; its three `e2e_ofxr_tokyo_*` rows need the external OFXR build in `C:\_ofxr\lab` | `identity`, or by name |
 
 **Build manifest.** `harness/build_manifest.json` lists, per build target, the repository files the build reads and where the stage scripts
-(`tools/remote/stage*.ps1`) expect them under the builder's root. `run.py build` uploads from it (a large file whose name pins its content, the
+(`tools/remote/build_*.ps1`, `package.ps1`) expect them under the builder's root. `run.py build` uploads from it (a large file whose name pins its content, the
 scene, its music, the OpenComposite source archive, is not sent again when the builder holds one of the same size) and `live.py build` overlays the
 PC's checkout from it. `build.ps1` runs on Windows without Python and keeps its own `Put` lines:
 `python3 harness/build_manifest_check.py` (local, no builder) expands both lists on the checkout and fails when they differ, when `build.ps1` does
-not write a generated file the package stage reads, or when `patch_alvr.ps1` does not name a patch of `tools/patches`. Run it after changing
+not write a generated file the package stage reads, or when the Cargo workspace (`alvr/Cargo.toml`: the ALVR crates, `tools/host`, `tools/mock_client`)
+and the manifest's `workspace` target disagree (a member that does not exist or is not uploaded). Run it after changing
 either list. A new file a stage reads goes into the manifest and into `build.ps1`.
 
 **Library modules.** `harness/lib.py` is the name every script imports; its parts are `lib_builder.py` (the builder: `b_run`, `b_put`, `b_get`,
@@ -214,8 +215,8 @@ scenarios do not exercise ALVR's UDP stream (the real AVP uses UDP).
 
 **Default (loopback):** host and client both run on the builder, so the full 250 Mbps stream and a real GPU host can be used.
 The client is given its own loopback address with `ALVR_BIND_IP=127.0.0.2` (bind + `SO_REUSEADDR`) and the host reaches it by
-manual IP. This needs the env-gated patch `tools/patches/loopback-client.patch` on the builder's ALVR checkout (applied
-automatically by `python3 harness/run.py build`); without the variable the client behaves exactly like upstream.
+manual IP. The env-gated code for this is in `alvr/sockets` and `alvr/client_core` (the former loopback-client patch, `alvr/README.md`);
+without the variable the client behaves exactly like upstream.
 Packet loss and latency across a real network are **out of scope** (the headset's Wi-Fi handles that); the thresholds
 only guard against loopback regressions.
 

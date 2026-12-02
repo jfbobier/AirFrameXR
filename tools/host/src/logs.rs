@@ -329,9 +329,9 @@ impl log::Log for AlvrLogger {
             return;
         }
         let msg = format!("{}", record.args());
-        // The headset's raw per-frame report (patched into server_core's report_statistics: tools/patches/client-stats-log.patch):
+        // The headset's raw per-frame report (logged by alvr/server_core's report_statistics):
         // one CSV row per frame the headset displayed, keyed by the frame's timestamp so it joins with host_frames.csv.
-        // What the headset advertised at the handshake (tools/patches/client-caps-log.patch): the configure wizard's `client_capabilities` event.
+        // What the headset advertised at the handshake (logged by alvr/server_core's connection.rs): the configure wizard's `client_capabilities` event.
         if let Some(inner) = msg.strip_prefix("{\"va_client_caps\":").and_then(|s| s.strip_suffix('}')) {
             if let (Ok(v), Some(o)) = (serde_json::from_str::<Value>(inner), crate::events::origin()) {
                 write_alvr("CAPS", inner);

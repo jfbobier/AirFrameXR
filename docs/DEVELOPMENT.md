@@ -7,7 +7,7 @@ headsets are out of scope; forks that adapt it are welcome.
 ## Prerequisites (Windows 10/11, x64)
 | What | Why | How to get it |
 |---|---|---|
-| Git | sources, pinned clones of ALVR and VDXR | `winget install --id Git.Git -e` |
+| Git | sources, the pinned clone of VDXR | `winget install --id Git.Git -e` |
 | Rust (rustup, MSVC toolchain) | the host (`alvr_host`) and ALVR's crates | `winget install --id Rustlang.Rustup -e`, then `rustup default stable-x86_64-pc-windows-msvc` |
 | Visual Studio 2026 (any edition; 2022 also works), "Desktop development with C++" | MSVC, Windows SDK, MSBuild (VDXR, OVRShim, the C++ encoder library), Roslyn `csc` (GUIs) | `winget install --id Microsoft.VisualStudio.Community -e --override "--passive --wait --add Microsoft.VisualStudio.Workload.NativeDesktop --includeRecommended"` |
 | CMake | the OpenXR loader (from VDXR's OpenXR SDK submodule) | `winget install --id Kitware.CMake -e` |
@@ -27,9 +27,10 @@ cd AirFrameXR
 powershell -ExecutionPolicy Bypass -File build.ps1              # everything: vdxr host shim mirrordesktop gui package
 powershell -ExecutionPolicy Bypass -File build.ps1 host gui     # only some parts afterwards
 ```
-- The first run checks the tools, clones ALVR v20.14.1 and VirtualDesktop-OpenXR (with its submodules) at the commits pinned
-  in `deps.lock.json` into `src\` and verifies them, then builds VDXR, the OpenXR loader and ALVR's server_core once
-  (`tools/remote/setup_builder.ps1`). Measured on an RTX 3080 Ti laptop: 10 minutes with Rust crates already cached, longer
+- The first run checks the tools, clones VirtualDesktop-OpenXR (with its submodules) at the commit pinned
+  in `deps.lock.json` into `src\` and verifies it, then builds VDXR and the OpenXR loader once
+  (`tools/remote/setup_builder.ps1`). The ALVR crates are in the repository (`alvr/`): nothing to clone or patch; the first host
+  build fetches the Rust crates they depend on. Measured on an RTX 3080 Ti laptop: 10 minutes with Rust crates already cached, longer
   on a first-ever Rust build or a slow connection; about 6 GB on disk. Later builds take minutes.
 - Output: `out\dist\AirFrameXR\` (the portable folder) and `out\dist\AirFrameXR-<version>.zip`. Logs: `logs\build_<step>.txt`.
 - `build.ps1` copies into `_tmp\` what the stage scripts read; the harness uploads the same files from `harness/build_manifest.json`. After changing
@@ -80,13 +81,14 @@ sources (syntax only, NuGet packages stubbed). The follow-the-frames
 analysis (`harness/frames.py`) needs a debug build. A debug package carries `bin\flavour.txt`, its zip name ends in `-debug` and the windows show "(debug build)" after the version. The release package must stay free of telemetry, and the package test keeps checking that (the host and shim of a release package contain no telemetry file name). The Black Box programs of 1.3 to 1.5.3 (`blackbox_recorder.exe`, `blackbox_analyzer.exe`, `perfcore.dll`, `perfreport.exe`) are moved out of a package folder an older build left them in, and the bundle refuses a zip that would carry one.
 
 ## How the build fits together
-- `alvr_host` is a member of ALVR's own Rust workspace (`tools/remote/build_host.ps1` copies `tools/host` to
-  `src\ALVR-v20.14.1\alvr\host_harness`), so it links ALVR's crates exactly as ALVR's server does.
-- ALVR's encoder C++ files are vendored unmodified in `nvenc/upstream/` (checksums: `nvenc/upstream.sha256`).
+- `alvr_host` (`tools/host`) and the lab's mock headset (`tools/mock_client`) are members of the Cargo workspace in `alvr/`, which holds
+  the ALVR v20.14.1 crates they link (this repository's code, no longer synced with upstream: `alvr/README.md`). They are built in place
+  (`tools/remote/build_host.ps1`, `build_client.ps1`); the programs are `alvr\target\release\alvr_host.exe` and `alvr_client_headless.exe`.
+- The encoder C++ (`nvenc/encoder/`) came from ALVR v20.14.1 and is this repository's own code: edit it like any other file.
   `tools/host/build.rs` makes build-time copies with small, asserted text patches (10-bit formats, SDK 12.2 fields, split
   encode, QP map, reconstructed-frame output) and compiles them with `nvenc/hostlib/` into a static library.
-- ALVR's sources get the patches in `tools/patches/`, applied by `tools/remote/patch_alvr.ps1` in the order it lists (what each does:
-  its header and `docs/UPSTREAM.md`). A new patch goes in that list, in `build.ps1` and in `harness/run.py` (`build`).
+- A change to ALVR's Rust code is an ordinary edit in `alvr/` (what already differs from upstream: `alvr/README.md`). A crate added to that
+  workspace also goes in the `workspace` target of `harness/build_manifest.json` (`harness/build_manifest_check.py` fails otherwise).
 - VDXR is built from our fork at the commit pinned in `deps.lock.json` (`tools/remote/build_vdxr.ps1` checks it out in the builder's `src\VDXR` and builds it; `-Unpatched` builds stock upstream at `upstream_hash` for an A/B; what the fork changes: `docs/UPSTREAM.md`). A VDXR change is a commit on the fork's `airframexr` branch, pushed, then its hash in `deps.lock.json`; OVRShim is built from VDXR's OVRNull project
   with the files of `ovrshim/` (`build_shim.ps1`).
 - GUIs: compiled with Visual Studio's Roslyn `csc` against the .NET Framework assemblies (`build_gui.ps1`), no .NET SDK.
@@ -151,15 +153,16 @@ Scenario `ideal` is the null test (must be CLEAN) and `inject` validates the jud
 | Path | What |
 |---|---|
 | `tools/host/` | `alvr_host` (Rust): ALVR server_core embedded, encoder loop, pacing, benchmarks, logging |
+| `alvr/` | the ALVR v20.14.1 Rust crates the host and the mock client link (server_core, session, sockets, audio, ...), this repository's code since 2026-12-02; the Cargo workspace both are built in (`alvr/README.md`) |
 | `nvenc/hostlib/` | C++ library of the host: NVENC wrapper around ALVR's encoder, IPC, QP map, benchmark renderer + quality metric |
-| `nvenc/upstream/` | ALVR's encoder sources, vendored **unmodified** (checksums in `nvenc/upstream.sha256`; patched at build time by `tools/host/build.rs`) |
+| `nvenc/encoder/` | the NVENC encoder and the foveated-encoding pass (from ALVR v20.14.1, our own code now), NVIDIA's `nvEncodeAPI.h` 12.2, the settings / logger / callback glue the encoder uses (`alvr_stubs`) |
 | `ovrshim/` | OVRShim: the LibOVR-side driver loaded by VDXR (fork of VDXR's OVRNull): layer composition, frame ring, IPC |
 | `tools/gui/` | the C# WinForms tools: `Stub.cs` (root `AirFrameXR.exe`), `Launcher.cs`, `AirFrameXR.cs` (streamer), `Wizard.cs` / `Configure.cs` (`configure.exe`), `Performance.cs`, `Verdict.cs`, shared `Common.cs`; `UiTest.cs` is the UI harness's test program (not shipped) |
 | `tools/install/` | portable-folder scripts (OpenXR runtime registration), shipped default session |
 | `tools/mock_client/` | headless ALVR client (Rust, ALVR's client_core) used by the harness |
 | `tools/probe/` | `xr_probe`: OpenXR test app (layers, input, pacing) |
 | `tools/bench_scene/` | offline converter of the benchmark scene (glTF + Draco -> `.vab`) |
-| `tools/patches/`, `tools/remote/` | the ALVR patches (list and order: `tools/remote/patch_alvr.ps1`), PowerShell build/test stages run on the builder |
+| `tools/remote/` | PowerShell build/test stages run on the builder |
 | `tools/check_firewall_rules.bat` | prompt-driven firewall check and clean-up for `alvr_host.exe` rules (not shipped in the zip) |
 | `harness/` | test harness (Python, stdlib only): scenarios, checks, builder orchestration, and the GUI / desktop harnesses |
 | `third_party/` | vendored headers (cgltf, stb_image) and licence texts |

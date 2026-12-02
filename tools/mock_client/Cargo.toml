@@ -5,9 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
+workspace = "../../alvr"
 
-# Lives in tools/mock_client in the harness repo; copied into <ALVR>/alvr/client_headless on the builder
-# (the ALVR workspace globs alvr/*), see tools/remote/build_client.ps1.
+# A member of the workspace of the ALVR crates this repository carries (alvr/Cargo.toml), built in place: tools/remote/build_client.ps1.
 [dependencies]
 alvr_common.workspace = true
 alvr_client_core.workspace = true

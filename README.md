@@ -361,7 +361,7 @@ See also [CONTRIBUTING.md](CONTRIBUTING.md).
 The host is Rust (`tools/host/`) on a C++ NVENC library (`nvenc/hostlib/`); the OpenXR side is `ovrshim/` (a fork of VDXR's sample driver); the windows are C# WinForms (`tools/gui/`); the test harness is Python (`harness/`). The full table is in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#repository-layout).
 
 ## Relationship to upstream
-Nothing is a long-lived fork: ALVR (v20.14.1) and VirtualDesktop-OpenXR are fetched at pinned upstream commits (`deps.lock.json`) and built with small, asserted patches, so an upstream change fails loudly instead of drifting. ALVR's encoder sources are vendored unmodified and patched at build time; `ovrshim/` is the one real fork (of VDXR's sample driver). What exactly is patched, and how much: [docs/UPSTREAM.md](docs/UPSTREAM.md).
+The ALVR code AirFrameXR uses (the streaming crates in `alvr/`, the NVENC encoder in `nvenc/encoder/`, both from v20.14.1, MIT) is part of this repository and no longer synced with upstream: ALVR moved on to v21, and AirFrameXR keeps v20's wire protocol. VirtualDesktop-OpenXR is a fork that follows its upstream by merge (pinned in `deps.lock.json`); `ovrshim/` is a fork of VDXR's sample driver. Details: [docs/UPSTREAM.md](docs/UPSTREAM.md).
 
 <!-- AirFrameXR developer philosophy -->
 ## For developers: design philosophy

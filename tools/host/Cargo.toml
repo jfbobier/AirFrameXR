@@ -5,9 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
 license.workspace = true
+workspace = "../../alvr"
 
-# Lives in tools/host in the harness repo; copied into <ALVR>/alvr/host_harness on the builder
-# (the ALVR workspace globs alvr/*), see tools/remote/build_host.ps1.
+# A member of the workspace of the ALVR crates this repository carries (alvr/Cargo.toml), built in place: tools/remote/build_host.ps1.
 # `telemetry` (default): per-frame traces (frame fates, the sent-frames CSVs). Release builds drop them: `cargo build --release
 # --no-default-features -p alvr_host` (run.py build host --release), see docs/DEVELOPMENT.md.
 [features]

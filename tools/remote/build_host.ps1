@@ -1,12 +1,7 @@
-# Builds alvr_host inside the builder's ALVR v20.14.1 checkout (workspace member via alvr/* glob).
+# Builds alvr_host in place: tools\host is a member of the workspace in alvr\ (the ALVR crates this repository carries); cargo writes to alvr\target.
 $ErrorActionPreference = 'Continue'
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
-$dst  = "$root\src\ALVR-v20.14.1\alvr\host_harness"
-New-Item -ItemType Directory -Force "$dst\src" | Out-Null
-Copy-Item "$root\_tmp\host\Cargo.toml" "$dst\Cargo.toml" -Force
-Copy-Item "$root\_tmp\host\src\*.rs" "$dst\src\" -Force
-Copy-Item "$root\_tmp\host\build.rs" "$dst\build.rs" -Force
-Set-Location "$root\src\ALVR-v20.14.1"
+Set-Location "$root\alvr"
 $env:PATH += ";$env:USERPROFILE\.cargo\bin"
 # flavour (run.py build --release): the release host drops the per-frame telemetry (cargo feature `telemetry`)
 $flavour = if (Test-Path "$root\_tmp\flavour.txt") { (Get-Content "$root\_tmp\flavour.txt" -Raw).Trim() } else { 'debug' }
@@ -22,4 +17,4 @@ if ($env:AIRFRAMEXR_SIMRIG_BUILD -eq '1') { $cargoArgs += @('--features', 'simri
 Write-Host "flavour: $flavour$(if ($env:AIRFRAMEXR_SIMRIG_BUILD -eq '1') { ' + simrig' })"
 cargo @cargoArgs 2>&1 | Out-File -Encoding utf8 "$root\logs\host_build.log"
 Get-Content "$root\logs\host_build.log" | Select-String -Pattern '^error|^warning: unused|Finished|could not' -Context 0,6 | Select-Object -First 40
-Get-Item "$root\src\ALVR-v20.14.1\target\release\alvr_host.exe" -ErrorAction SilentlyContinue | Select-Object FullName, Length, LastWriteTime
+Get-Item "$root\alvr\target\release\alvr_host.exe" -ErrorAction SilentlyContinue | Select-Object FullName, Length, LastWriteTime
