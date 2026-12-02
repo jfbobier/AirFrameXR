@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import live, lib
+import steamvr_baseline as sb     # the steps of a run on the stock chain (dashboard, reconnect, replay start, stop)
 
 ALVR = os.environ.get("AIRFRAMEXR_STOCK_ALVR", r"C:\Games\ALVR")
 HOME = rf"C:\Users\{live.PC_USER}\{lib.ROOTNAME}"          # the builder's working folder (clone)
@@ -27,26 +28,7 @@ def _fwd(p):
     return p.replace("\\", "/")
 
 
-def kill_all():
-    live.ps("""
-Stop-Process -Name xr_probe,alvr_client_headless,alvr_host,AirFrameXR -Force -ErrorAction SilentlyContinue
-Stop-Process -Name 'ALVR Dashboard',vrserver,vrmonitor,vrcompositor,vrdashboard,vrwebhelper,vrstartup -Force -ErrorAction SilentlyContinue
-foreach ($t in 'stock_dash','stock_client','stock_probe') { schtasks /delete /tn $t /f 2>$null | Out-Null }
-""")
-    time.sleep(3)
-
-
-def task(name, lines, rd):
-    """cmd.exe lines through a LIMITED scheduled task in the interactive session (a .cmd copied over: paths with spaces survive)."""
-    live.SCRATCH.mkdir(parents=True, exist_ok=True)
-    f = live.SCRATCH / f"{name}.cmd"
-    f.write_bytes(("\r\n".join(["@echo off"] + lines) + "\r\n").encode())
-    live.put(f, f"{_fwd(rd)}/{name}.cmd")
-    live.ps(f"""
-schtasks /delete /tn {name} /f 2>$null | Out-Null
-schtasks /create /tn {name} /tr 'cmd /c {rd}\\{name}.cmd' /sc once /st 00:00 /rl LIMITED /it /f | Out-Null
-schtasks /run /tn {name} | Out-Null
-""")
+TASKS = ("stock_dash", "stock_client", "stock_probe")
 
 
 def install_session(sc, hostname):
@@ -77,21 +59,11 @@ def run_stock(sc, outdir: Path):
     live.put(trace, f"{_fwd(rd)}/replay.csv")
     rc, _ = 0, None
     hostname = lib.builder_client_hostname()
-    kill_all()
+    sb.kill_all(TASKS)
     steps = {"alvr": ALVR}
     try:
         install_session(sc, hostname)
-        log("starting the ALVR dashboard (it starts SteamVR)")
-        task("stock_dash", [f'cd /d "{ALVR}"', 'start "" "ALVR Dashboard.exe"'], rd)
-        t0 = time.time()
-        up = False
-        while time.time() - t0 < 150:
-            out = live.ps("(Get-Process vrserver -ErrorAction SilentlyContinue | Measure-Object).Count; (netstat -ano | Select-String ':9943').Count")
-            n = [x.strip() for x in out.split() if x.strip().isdigit()]
-            if len(n) >= 2 and int(n[0]) > 0 and int(n[1]) > 0:
-                up = True
-                break
-            time.sleep(4)
+        up = sb.start_dashboard("stock_dash", ALVR, rd)
         steps["steamvr_up"] = up
         log("SteamVR + ALVR driver up" if up else "SteamVR/ALVR did not come up in 150 s (continuing anyway)")
         time.sleep(8)
@@ -100,7 +72,7 @@ def run_stock(sc, outdir: Path):
                f"--replay {rd}\\replay.csv --replay-start-file {rd}\\replay.go --stop-file {rd}\\client.stop "
                f"--display-csv {rd}\\display.csv --poses-csv {rd}\\poses.csv > {rd}\\client_stdout.txt 2>&1")
         log("starting the mock client (replaying the head trace)")
-        task("stock_client", [f"set ALVR_BIND_IP={MOCK_IP}", *[f"set {k}={v}" for k, v in sc.get("client_env", {}).items()], cmd], rd)
+        live.task("stock_client", [f"set ALVR_BIND_IP={MOCK_IP}", *[f"set {k}={v}" for k, v in sc.get("client_env", {}).items()], cmd], rd)
         t0 = time.time()
         connected = False
         while time.time() - t0 < 120:
@@ -112,36 +84,17 @@ def run_stock(sc, outdir: Path):
         steps["connected"] = connected
         log("mock client streaming" if connected else "mock client did not connect in 120 s")
         if connected:
-            # the first connection with a new refresh rate / resolution makes ALVR's driver restart SteamVR; wait for the second decoder_config
-            t0 = time.time()
-            while time.time() - t0 < 25:
-                out = live.ps(f"if (Test-Path '{rd}\\client_stdout.txt') {{ (Select-String -Path '{rd}\\client_stdout.txt' -Pattern 'decoder_config' -SimpleMatch | Measure-Object).Count }}")
-                if out.strip().isdigit() and int(out.strip()) >= 2:
-                    log("SteamVR restarted and the client reconnected")
-                    time.sleep(12)
-                    break
-                time.sleep(4)
+            sb.wait_reconnect(rd)   # the first connection with a new refresh rate / resolution makes ALVR's driver restart SteamVR
             env = {"XR_RUNTIME_JSON": STEAMXR, "XR_PROBE_MARKERS_CSV": f"{rd}\\app_markers.csv", "XR_PROBE_TIMING_CSV": f"{rd}\\app_timing.csv", **app.get("env", {})}
             env = {k: v.replace("\\\\", "\\") for k, v in env.items()}
-            task("stock_probe", [*[f"set {k}={v}" for k, v in env.items()], f"cd /d {HOME}",
+            live.task("stock_probe", [*[f"set {k}={v}" for k, v in env.items()], f"cd /d {HOME}",
                                  f"{PROBE} {rd}\\app.log {int(app.get('frames', 100000))} {seconds + 40} {rd}\\app_pose.csv - > {rd}\\app_stdout.txt 2>&1"], rd)
-            for _ in range(30):                         # the app must be running (session FOCUSED) before the trace starts
-                time.sleep(2)
-                if "FOCUSED" in live.ps(f"if (Test-Path '{rd}\\app.log') {{ Get-Content '{rd}\\app.log' -Raw }}"):
-                    break
-            time.sleep(2)
-            live.ps(f"Set-Content -Path '{rd}\\replay.go' -Value go")
+            sb.start_replay(rd)                         # the app must be running (session FOCUSED) before the trace starts
             log(f"replay started ({seconds} s)")
             time.sleep(seconds)
     finally:
-        log("stopping the mock client (it writes its reports) and everything else")
-        live.ps(f"Set-Content -Path '{rd}\\client.stop' -Value stop; Stop-Process -Name xr_probe -Force -ErrorAction SilentlyContinue")
-        for _ in range(20):
-            time.sleep(2)
-            if live.ps(f"Test-Path '{rd}\\poses.csv'").strip() == "True":
-                break
-        live.ps(f"Copy-Item '{ALVR}\\session_log.txt' '{rd}\\alvr_session_log.txt' -Force -ErrorAction SilentlyContinue")
-        kill_all()
+        sb.stop_client(rd, ALVR)
+        sb.kill_all(TASKS)
         restore_session()
     live.get_dir(_fwd(rd), outdir)
     (outdir / "stock_steps.json").write_text(json.dumps(steps))

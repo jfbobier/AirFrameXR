@@ -1,5 +1,5 @@
 {
-  "description": "The fit tool (docs/PICTURE_EDGES_DESIGN.md section 6, step B): the probe's `fit` scene with scripted keys (XR_PROBE_KEYS feeds the same key handler as the keyboard). Space starts, arrows push the left eye's edges out 0.5 degree each and Shift reverses one, Tab switches to the right eye whose outer edge is pushed, Enter keeps it. Checked: the probe's JSON lines equal the keys, the decoded stream shows the blue box where the tool says (one eye at a time, the other black), the in-headset text is there inside 12 degrees of the view axis, fades after 5 s without a key and shows 'Saved'.",
+  "description": "The fit tool (the picture-edges design, archived with the 1.4 research line: docs/permanent_record/1.4_research_line.md; its section 6, step B): the probe's `fit` scene with scripted keys (XR_PROBE_KEYS feeds the same key handler as the keyboard). Space starts, arrows push the left eye's edges out 0.5 degree each and Shift reverses one, Tab switches to the right eye whose outer edge is pushed, Enter keeps it. Checked: the probe's JSON lines equal the keys, the decoded stream shows the blue box where the tool says (one eye at a time, the other black), the in-headset text is there inside 12 degrees of the view axis, fades after 5 s without a key and shows 'Saved'.",
   "topology": {
     "host": "builder",
     "client": "builder",

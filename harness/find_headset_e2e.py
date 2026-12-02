@@ -50,11 +50,7 @@ while ($true) { $u.Send($pk, 56, "127.0.0.1", 9943) | Out-Null; Start-Sleep -Mil
 
 
 def task(name, lines):
-    f = live.SCRATCH / f"{name}.cmd"
-    live.SCRATCH.mkdir(parents=True, exist_ok=True)
-    f.write_bytes(("\r\n".join(lines) + "\r\n").encode())
-    live.put(f, f"{wdf}/{name}.cmd")
-    live.ps(f"schtasks /create /tn {name} /tr 'cmd /c {wd}\\{name}.cmd' /sc once /st 00:00 /rl LIMITED /it /f | Out-Null")
+    live.task(name, lines, wd, echo_off=False, run=False)   # registered (the lines carry their own @echo off); started with schtasks /run
 
 
 def stop():

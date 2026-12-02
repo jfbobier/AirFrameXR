@@ -27,13 +27,62 @@ MOCK = ("7031.client", "Mock client", "127.0.0.2")
 log = live.log
 
 
-def kill_all():
+# ---- the steps a run on the stock chain is made of: shared with harness/stock.py (the 1:1 comparison) and harness/steamvr_hmd.py (the real headset)
+def kill_all(tasks=("sbase_dash", "sbase_client", "sbase_probe")):
     live.ps("""
 Stop-Process -Name xr_probe,alvr_client_headless,alvr_host,AirFrameXR -Force -ErrorAction SilentlyContinue
 Stop-Process -Name 'ALVR Dashboard',vrserver,vrmonitor,vrcompositor,vrdashboard,vrwebhelper,vrstartup -Force -ErrorAction SilentlyContinue
-schtasks /delete /tn sbase_dash /f 2>$null | Out-Null; schtasks /delete /tn sbase_client /f 2>$null | Out-Null; schtasks /delete /tn sbase_probe /f 2>$null | Out-Null
-""")
+""" + "; ".join(f"schtasks /delete /tn {t} /f 2>$null | Out-Null" for t in tasks) + "\n")
     time.sleep(3)
+
+
+def start_dashboard(name, alvr, rd, timeout=150):
+    """Starts the stock ALVR dashboard (it starts SteamVR) through the task `name`; True once vrserver runs and ALVR's driver listens on 9943."""
+    log("starting the ALVR dashboard (it starts SteamVR)")
+    live.task(name, [f'cd /d "{alvr}"', 'start "" "ALVR Dashboard.exe"'], rd)
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        out = live.ps("(Get-Process vrserver -ErrorAction SilentlyContinue | Measure-Object).Count; (netstat -ano | Select-String ':9943').Count")
+        n = [x.strip() for x in out.split() if x.strip().isdigit()]
+        if len(n) >= 2 and int(n[0]) > 0 and int(n[1]) > 0:
+            return True
+        time.sleep(4)
+    return False
+
+
+def wait_reconnect(rd, timeout=25):
+    """The first connection with a new refresh rate / resolution makes ALVR's driver restart SteamVR; the client reconnects by itself. Waits for that restart
+    (a second decoder_config in the client's output): an app started before it is killed by SteamVR a few seconds in. True when seen."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        out = live.ps(f"if (Test-Path '{rd}\\client_stdout.txt') {{ (Select-String -Path '{rd}\\client_stdout.txt' -Pattern 'decoder_config' -SimpleMatch | Measure-Object).Count }}")
+        if out.strip().isdigit() and int(out.strip()) >= 2:
+            log("SteamVR restarted and the client reconnected")
+            time.sleep(12)
+            return True
+        time.sleep(4)
+    return False
+
+
+def start_replay(rd):
+    """Waits until the app runs (its session FOCUSED; a minute at most), then lets the mock client start the head trace."""
+    for _ in range(30):
+        time.sleep(2)
+        if "FOCUSED" in live.ps(f"if (Test-Path '{rd}\\app.log') {{ Get-Content '{rd}\\app.log' -Raw }}"):
+            break
+    time.sleep(2)
+    live.ps(f"Set-Content -Path '{rd}\\replay.go' -Value go")
+
+
+def stop_client(rd, alvr):
+    """Stops the mock client (it writes its reports) and the probe, waits for the client's poses.csv and keeps ALVR's session log."""
+    log("stopping the mock client (it writes its reports) and everything else")
+    live.ps(f"Set-Content -Path '{rd}\\client.stop' -Value stop; Stop-Process -Name xr_probe -Force -ErrorAction SilentlyContinue")
+    for _ in range(20):
+        time.sleep(2)
+        if live.ps(f"Test-Path '{rd}\\poses.csv'").strip() == "True":
+            break
+    live.ps(f"Copy-Item '{alvr}\\session_log.txt' '{rd}\\alvr_session_log.txt' -Force -ErrorAction SilentlyContinue")
 
 
 def edit_stock_session(max_pred, fps=100.0, hmd=False):
@@ -62,19 +111,6 @@ def restore_stock_session():
     live.ps(f"Copy-Item '{ALVR}\\session.json.bak-harness' '{ALVR}\\session.json' -Force")
 
 
-def task(name, lines, rd, limited=True):
-    """Run cmd.exe lines in the interactive session through a scheduled task (a .cmd file copied over: paths with spaces and quotes survive)."""
-    live.SCRATCH.mkdir(parents=True, exist_ok=True)
-    f = live.SCRATCH / f"{name}.cmd"
-    f.write_bytes(("\r\n".join(["@echo off"] + lines) + "\r\n").encode())
-    live.put(f, f"{rd.replace(chr(92), '/')}/{name}.cmd")
-    live.ps(f"""
-schtasks /delete /tn {name} /f 2>$null | Out-Null
-schtasks /create /tn {name} /tr 'cmd /c {rd}\\{name}.cmd' /sc once /st 00:00 /rl {'LIMITED' if limited else 'HIGHEST'} /it /f | Out-Null
-schtasks /run /tn {name} | Out-Null
-""")
-
-
 def main():
     a = sys.argv[1:]
     trace = Path(a[0])
@@ -92,21 +128,11 @@ def main():
     kill_all()
     try:
         edit_stock_session(max_pred)
-        log("starting the ALVR dashboard (it starts SteamVR)")
-        task("sbase_dash", [f'cd /d "{ALVR}"', 'start "" "ALVR Dashboard.exe"'], rd)
-        t0 = time.time()
-        up = False
-        while time.time() - t0 < 150:
-            out = live.ps("(Get-Process vrserver -ErrorAction SilentlyContinue | Measure-Object).Count; (netstat -ano | Select-String ':9943').Count")
-            n = [x.strip() for x in out.split() if x.strip().isdigit()]
-            if len(n) >= 2 and int(n[0]) > 0 and int(n[1]) > 0:
-                up = True
-                break
-            time.sleep(4)
+        up = start_dashboard("sbase_dash", ALVR, rd)
         log("SteamVR + ALVR driver up" if up else "SteamVR/ALVR did not come up in 150 s (continuing anyway)")
         time.sleep(8)
         log("starting the mock client (replaying the head trace)")
-        task("sbase_client", [f"set ALVR_BIND_IP={MOCK[2]}",
+        live.task("sbase_client", [f"set ALVR_BIND_IP={MOCK[2]}",
                 f"{CLIENT} --report {rd}\\client_report.json --frames-csv {rd}\\frames.csv --out {rd}\\client.hevc "
                 f"--seconds {seconds + 140} --connect-timeout 120 --display-sim --refresh 100 --display-hz 100 --real-views --poll-ms 5 --queue-max 2 "
                 f"--replay {rd}\\replay.csv --replay-start-file {rd}\\replay.go --stop-file {rd}\\client.stop --display-csv {rd}\\display.csv --poses-csv {rd}\\poses.csv > {rd}\\client_stdout.txt 2>&1"], rd)
@@ -120,39 +146,18 @@ def main():
             time.sleep(3)
         log("mock client streaming" if connected else "mock client did not connect in 120 s")
         if connected:
-            # the first connection with a new refresh rate / resolution makes the ALVR driver restart SteamVR; the client reconnects by itself.
-            # Wait for that restart (a second decoder_config) before the app starts, or SteamVR kills it a few seconds in.
-            t0 = time.time()
-            while time.time() - t0 < 25:
-                out = live.ps(f"if (Test-Path '{rd}\\client_stdout.txt') {{ (Select-String -Path '{rd}\\client_stdout.txt' -Pattern 'decoder_config' -SimpleMatch | Measure-Object).Count }}")
-                if out.strip().isdigit() and int(out.strip()) >= 2:
-                    log("SteamVR restarted and the client reconnected")
-                    time.sleep(12)
-                    break
-                time.sleep(4)
-            else:
+            if not wait_reconnect(rd):
                 log("no restart seen: continuing")
             log(f"starting the probe under SteamVR's OpenXR runtime for {seconds} s")
-            task("sbase_probe", [f'set "XR_RUNTIME_JSON={STEAMXR}"', "set XR_PROBE_SCENE=bench\\littlest_tokyo.vab", "set XR_PROBE_CPU_MS=0", "set XR_PROBE_LOAD=steady",
+            live.task("sbase_probe", [f'set "XR_RUNTIME_JSON={STEAMXR}"', "set XR_PROBE_SCENE=bench\\littlest_tokyo.vab", "set XR_PROBE_CPU_MS=0", "set XR_PROBE_LOAD=steady",
                   f"set XR_PROBE_MARKERS_CSV={rd}\\app_markers.csv", f"set XR_PROBE_TIMING_CSV={rd}\\app_timing.csv", f"cd /d {HOME}",
                   f"{PROBE} {rd}\\app.log 100000 {seconds + 20} {rd}\\app_pose.csv - > {rd}\\app_stdout.txt 2>&1"], rd)
-            for _ in range(30):                       # the app must be running (session FOCUSED) before the trace starts
-                time.sleep(2)
-                if "FOCUSED" in live.ps(f"if (Test-Path '{rd}\\app.log') {{ Get-Content '{rd}\\app.log' -Raw }}"):
-                    break
-            time.sleep(2)
-            live.ps(f"Set-Content -Path '{rd}\\replay.go' -Value go")
+            start_replay(rd)                          # the app must be running (session FOCUSED) before the trace starts
             log("replay started")
             time.sleep(min(seconds, 62))
     finally:
-        log("stopping the mock client (it writes its reports) and everything else")
-        live.ps(f"Set-Content -Path '{rd}\\client.stop' -Value stop; Stop-Process -Name xr_probe -Force -ErrorAction SilentlyContinue")
-        for _ in range(20):
-            time.sleep(2)
-            if live.ps(f"Test-Path '{rd}\\poses.csv'").strip() == "True":
-                break
+        stop_client(rd, ALVR)
         log("restoring the dashboard's session.json")
-        live.ps(f"Copy-Item '{ALVR}\\session_log.txt' '{rd}\\alvr_session_log.txt' -Force -ErrorAction SilentlyContinue")
         kill_all()
         restore_stock_session()
     live.get_dir(rd.replace("\\", "/"), outdir)

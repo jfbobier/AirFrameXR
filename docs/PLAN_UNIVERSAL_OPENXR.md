@@ -189,7 +189,7 @@ The engine and ALVR identify a frame by its tracking timestamp. OpenXR gives no 
    toolkit 13.5, which the 3080 Ti has: the first run of the DLL's sm_86 code on an RTX 30. The host falls back to the edge synthesis by
    itself and says why at debug level, so check the `frame generation neural` line in a frame generation row's run log).
 4. `AIRFRAMEXR_LAB_IDLE_GPU=10 python3 harness/run.py identity <rows>`: the 13 rows without the three `e2e_ofxr_tokyo_*` (they load the real
-   OFXR layer from `D:\_ofxr\lab`); compare the table with the U0 column below; Decision A.
+   OFXR layer from `D:\_ofxr\lab` then, `C:\_ofxr\lab` since the 1.5.4 cleanup); compare the table with the U0 column below; Decision A.
 5. Optional: the real OFXR rows only with the layer rebuilt on C: and the three scenarios' path changed (recipe below); the manual sharpen
    row (admin).
 G0 of Part M is a 5090 field check (VDXR's log per title), not part of this run.
@@ -218,7 +218,7 @@ only if it fails. Expected on this build, which is arm U0 (today's pose-only dec
 | `id_mod_late_oneeye` | mode on: from submit 1000, 10 % of the real frames release the right eye only | about 3 % one eye | = app | PASS (drops, control); the stamp error after the change is reported, not checked: no arm can stamp both eyes right on ALVR v20 |
 
 The real OFXR rows need the layer rebuilt (their scenarios load it from `D:\_ofxr\lab`; the D: drive is not used since 2026-11-23, so build
-it on C: and change the three scenarios' path):
+it on C:; the three scenarios in `scenarios/identity/` load `C:\_ofxr\lab` since the 1.5.4 cleanup):
 clone `djules75/OFXR-Bridge` at `382065f`, FidelityFX v1.1.4 optical flow, DLSS headers, CMake (recipe in the 2026-11-13 notes).
 
 One manual row, admin needed (VDXR reads `HKLM\SOFTWARE\Virtual Desktop, Inc.\OpenXR`): sharpen on, then `id_mod_dup`, then off.
@@ -262,7 +262,7 @@ AC Black Flag with the mod on the 5090 with the fork build, debug logging on, on
 
 **Result (2026-11-21): nothing released, go on.** The owner on the 5090, 1.4.1 (`main` `8fb3381`, VDXR fork `46deebb`), debug on, two sessions of
 about 9 minutes: the compatibility mode on (17:08), then off (17:18). Logs `private/logs/ac-black-flag-2026-11-21/` (game, shim, client CSVs, the
-settings in force, VDXR's log); every number below comes from `python3 harness/shim_identity_windows.py <shim log> --flip 12000` (per 900-frame
+settings in force, VDXR's log); every number below comes from `harness/shim_identity_windows.py <shim log> --flip 12000` (a one-off script, removed in the 1.5.4 cleanup; per 900-frame
 window) and the run's `game_run` event. Conditions: Vision Pro at 100 Hz, profile AVP optimized trade-off (the game renders 1920 x 2368 per eye, the
 encode mask hides 22 % of the blocks), 275 Mbps, frame generation on at "third" (release grid 33.3 Hz, period mul 3), and the game's own limiter at
 45 fps (`Documents\Assassin's Creed Black Flag Resynced\ACBlackFlag.ini`: `framerate_limiter=1`, `framerate_target=45`; it was off in the
@@ -879,7 +879,7 @@ Decision B, and the owner's go comes first.
   - So whether the game started when the shim released it can be checked on every frame.
   - The lab reads new frames/s, repeated ticks, arrival and pose age in the 10-40 s window (`display_sim`, `harness/ofxr_report.py`).
 - **Step 1, no engine change.**
-  - On a GPU-bound row, as the 2026-10-23 rig did (`harness/simrig`, `ab_gate.py`), measure on the current engine:
+  - On a GPU-bound row, as the 2026-10-23 rig did (`harness/simrig`; its one-off `ab_gate.py` was removed in the 1.5.4 cleanup), measure on the current engine:
     - release to `xrWaitFrame` return (about 0 with the fork);
     - frame start to GPU done, against the GPU time per frame.
   - If start to done is already about one GPU frame, there is nothing to win, and the note closes there.
@@ -906,7 +906,7 @@ Decision B, and the owner's go comes first.
   same_pose, eyes; DRAW rows: each picture's render yaw). `lib.analyse_stamp_truth` + the `identity.stamp` checks; `run.py identity` prints
   stale %, one-eye % and the stamp error before / after. `xr_modsim` is in `tools/wsl/check_cpp.sh` since 2026-11-22.
 - `harness/lib.py` `analyse_identity` and the `identity` checks; `run.py identity` (table: truth classes, VDXR vs app, shim seen/dropped, free waits, wait rate).
-- `harness/shim_identity_windows.py`: the same comparison on a field shim log (per 900-frame window: nothing released, same poses, dropped, one eye
+- `harness/shim_identity_windows.py` (removed in the 1.5.4 cleanup): the same comparison on a field shim log (per 900-frame window: nothing released, same poses, dropped, one eye
   released, new pose with nothing released; `--flip N` splits the summary at an app submit count). Checked on the 2026-11-21 logs only.
 - `docs/OPENXR_APP_BEHAVIORS.md` (catalogue), `harness/ofxr_report.py`, the OFXR scenarios (2026-11-13, now in `scenarios/identity/`).
 - Parked: `private/parked/dup_image_identity_2026-11-13.patch` (commit counting; superseded by the trace channel, kept for reference).

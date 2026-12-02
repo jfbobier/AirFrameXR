@@ -12,6 +12,8 @@ timestamp; it arrives (frames.csv arrival_ns), is decoded (decoded_ns) and is fi
 import csv, math, sys
 from pathlib import Path
 import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mathutil import qang   # angle (deg) between two orientations
 
 
 def _rows(p):
@@ -19,17 +21,8 @@ def _rows(p):
 
 
 def pct(v, q):
+    """numpy's interpolating percentile, q in 0..100 (not mathutil.pct, the nearest-rank one with p in 0..1 the rest of the harness uses)"""
     return float(np.percentile(v, q)) if len(v) else float("nan")
-
-
-def qang(a, b):
-    x1, y1, z1, w1 = a
-    x2, y2, z2, w2 = -b[0], -b[1], -b[2], b[3]
-    vx = w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2
-    vy = w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2
-    vz = w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2
-    w = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2
-    return math.degrees(2 * math.atan2(math.sqrt(vx * vx + vy * vy + vz * vz), abs(w)))
 
 
 def slerp(a, b, f):

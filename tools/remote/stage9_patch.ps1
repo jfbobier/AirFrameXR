@@ -3,7 +3,10 @@
 #   client-stats-log.patch  server_core logs the headset's raw per-frame statistics (host: client_frames.csv)
 #   client-caps-log.patch   server_core logs the capabilities the headset advertised at the handshake (host: client_capabilities event)
 #   audio-trace.patch       alvr_audio: a trace hook in the capture callback (host telemetry.rs, debug flavour)
+#   audio-process-loopback.patch  alvr_audio: Windows process loopback capture at 48 kHz behind AIRFRAMEXR_AUDIO_CAPTURE=process
+#   client-audio-device.patch  client_core: the lab's mock client plays the game audio to the output named in AIRFRAMEXR_CLIENT_AUDIO_DEVICE
 #   client-reserved-message.patch  client_core queues the host's Reserved text as an event (the lab's mock headset only)
+#   client-reserved-message-capi.patch  client_core's C API maps that event to an existing variant (the lab's client reads the text from the event queue)
 #   no-steamvr-restart.patch  server_core no longer sends Restarting / tries to restart SteamVR when the negotiated stream differs from the cached openvr_config (applied after the others)
 #   trim-unused.patch       server_core without what only ALVR's dashboard and SteamVR driver used: the web server (0.0.0.0:8082), the built-in adb (wired) mode, the C API,
 #                           the face/body/VMC OSC exporters, the SteamVR restart call, and their crates (applied last, after no-steamvr-restart.patch)

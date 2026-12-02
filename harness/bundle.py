@@ -8,13 +8,13 @@ Order (the builder's outputs are shared between flavours, so each package is sta
 package -> stash; assemble; then the host and the shim are built again in the debug (telemetry) flavour, so the builder is left as the lab expects. Nothing is deleted anywhere: every
 run uses new names.
 """
-import os, re, subprocess, sys, time
+import os, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import lib
 
 RUN = [sys.executable, str(lib.ROOT / "harness" / "run.py")]
-VERSION = re.search(r'pub const VERSION: &str = "([^"]+)"', (lib.ROOT / "tools/host/src/vision.rs").read_text()).group(1)
+VERSION = lib.version() or sys.exit("no VERSION in tools/host/src/vision.rs")
 
 
 def run(args, env=None):

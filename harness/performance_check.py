@@ -4,12 +4,9 @@ latency shows n/a (U7). `uitest.exe --dump-performance <game>`. Exit 0 = pass.""
 import sys, time, subprocess
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 
-rid = "perf_check_" + time.strftime("%Y%m%d_%H%M%S")
-errs = uibuild.build(rid)
-if errs:
-    print("uitest.exe does not build:\n" + "\n".join(errs[:10])); sys.exit(2)
+rid = uicheck.build("perf_check_" + time.strftime("%Y%m%d_%H%M%S"))
 fails = 0
 stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
 def check(name, ok, detail=""):

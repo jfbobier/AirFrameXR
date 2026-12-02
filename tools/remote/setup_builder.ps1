@@ -70,7 +70,7 @@ foreach ($f in 'virtualdesktop-openxr.dll', 'virtualdesktop-openxr.json') { Copy
 Step 'vdxr_runtime_manifest' (Test-Path "$root\out\vdxr-null\virtualdesktop-openxr.json") 'out\vdxr-null'
 $bld = "$root\build\oxr-sdk"
 cmake -S "$v\external\OpenXR-SDK-Source" -B $bld -G "$vsCmakeGenerator" -A x64 -DBUILD_TESTS=ON -DBUILD_CONFORMANCE_TESTS=OFF 2>&1 | Out-File -Encoding utf8 "$root\logs\setup_oxr_sdk.log"
-cmake --build $bld --config Release --target openxr_loader hello_xr -j 2>&1 | Out-File -Encoding utf8 -Append "$root\logs\setup_oxr_sdk.log"
+cmake --build $bld --config Release --target openxr_loader -j 2>&1 | Out-File -Encoding utf8 -Append "$root\logs\setup_oxr_sdk.log"
 Step 'openxr_loader' (Test-Path "$bld\src\loader\Release\openxr_loader.lib") 'logs\setup_oxr_sdk.log'
 Set-Location $a
 cargo build -p alvr_server_core --release 2>&1 | Out-File -Encoding utf8 "$root\logs\setup_server_core.log"

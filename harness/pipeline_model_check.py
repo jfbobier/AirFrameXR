@@ -9,10 +9,10 @@ Builds uitest.exe on the builder (harness/uibuild.py) and runs its --pipeline-mo
 
     python3 harness/pipeline_model_check.py [--all]        # --all: the whole product instead of the deterministic sample of about 150 cases
 """
-import itertools, json, sys, tempfile, time
+import itertools, json, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import uicheck
 import fov_stream_geometry as geo
 
 DECLARED = [0.94, 0.93, 0.90, 0.76]
@@ -50,18 +50,11 @@ def oracle(c):
 
 def main(argv):
     cs = cases("--all" in argv)
-    rid = f"pm_{time.strftime('%H%M%S')}"
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10]))
-        return 2
-    loc = Path(tempfile.mkdtemp(prefix="pm_"))
-    (loc / "cases.json").write_text(json.dumps({"cases": cs}))
-    lib.b_put(loc / "cases.json", f"runs/{rid}/cases.json")
-    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --pipeline-model-selftest runs\\{rid}\\cases.json --out runs\\{rid}")
-    lib.b_get(f"runs/{rid}/pipeline_model.txt", loc / "pipeline_model.txt")
+    rid = uicheck.build(f"pm_{time.strftime('%H%M%S')}")
+    cases_file = uicheck.put_json(rid, "cases.json", {"cases": cs})
+    lines = uicheck.run(rid, f"--pipeline-model-selftest {cases_file} --out runs\\{rid}", "pipeline_model.txt") or []
     got = {}
-    for line in (loc / "pipeline_model.txt").read_text(errors="replace").splitlines() if (loc / "pipeline_model.txt").exists() else []:
+    for line in lines:
         f = line.split("|")
         kv = dict(x.split("=", 1) for x in f[1:9])
         got[f[0]] = kv
@@ -92,7 +85,7 @@ def main(argv):
                 fails.append((c["name"], f"{k}: C# {g.get(k)} oracle {ob}"))
     for f in fails[:40]:
         print("  MISMATCH", f[0], f[1])
-    print("CHECK", "PASS" if not fails and n == len(cs) else "FAIL", f"pipeline model: {n} of {len(cs)} cases compared, {len(fails)} mismatches ({loc})")
+    print("CHECK", "PASS" if not fails and n == len(cs) else "FAIL", f"pipeline model: {n} of {len(cs)} cases compared, {len(fails)} mismatches (runs\\{rid} on the builder)")
     return 0 if not fails and n == len(cs) else 1
 
 

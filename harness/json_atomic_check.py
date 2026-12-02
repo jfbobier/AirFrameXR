@@ -4,24 +4,17 @@ the file is missing or partial with the old way (File.Replace) and with the atom
 
     python3 harness/json_atomic_check.py [seconds per strategy, default 6]
 """
-import sys, tempfile, time
+import sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import uicheck
 
 
 def main(argv):
     secs = int(argv[0]) if argv else 6
-    rid = f"race_{time.strftime('%H%M%S')}"
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10]))
-        return 2
-    loc = Path(tempfile.mkdtemp(prefix="race_"))
-    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --json-race-selftest {secs} --out runs\\{rid}")
-    lib.b_get(f"runs/{rid}/json_race.txt", loc / "json_race.txt")
+    rid = uicheck.build(f"race_{time.strftime('%H%M%S')}")
     res = {}
-    for line in (loc / "json_race.txt").read_text(errors="replace").splitlines():
+    for line in uicheck.run(rid, f"--json-race-selftest {secs} --out runs\\{rid}", "json_race.txt") or []:
         f = line.split("|"); res[f[0]] = {k: int(v) for k, v in (x.split("=") for x in f[1:])}
         print(" ", line)
     new = res.get("MoveFileEx", {})

@@ -141,7 +141,7 @@ network's 32-pixel padding; `PipelineModel.StreamDensity.Eye` and `NeuralFields:
 
 ### 8.2 M3: cost (lab, `vision-alvr-154` on the 5090)
 
-Scenarios `harness/scenarios/e2e_nsize_*` (light probe load; the emulated display ran at 90 Hz, the game at 45) and `e2e_nsizeL_*` (the Littlest Tokyo scene
+Scenarios `harness/scenarios/measure/e2e_nsize_*` (in `measure/` since the 1.5.4 cleanup: runnable by name, not part of `run.py all`) (light probe load; the emulated display ran at 90 Hz, the game at 45) and `e2e_nsizeL_*` (the Littlest Tokyo scene
 drawn `XR_PROBE_SCENE_PASSES` times as a game's GPU load, host and emulated display at 100 Hz, frame generation rate half, game 50); the network size through
 `AIRFRAMEXR_FG_NEURAL_SCALE`; summary `harness/nsize_summary.py`. These are measurement scenarios: their bookkeeping checks (app exit, display rate, startup
 duplicates) fail and are not the point.

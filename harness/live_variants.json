@@ -18,19 +18,6 @@
   "note": "the redesign defaults: staged pipeline, phase-paced sends, running start 2 ms"
  },
  {
-  "name": "vsync_rs2_deadspace",
-  "game": "dead_space",
-  "seconds": 60,
-  "settings": {
-   "send_pacing": "vsync"
-  },
-  "session": {
-   "max_prediction_ms": 0,
-   "bitrate_mbps": 300
-  },
-  "note": "ALVR's send rule (next tick after the encode): one more period of latency, flattest phase"
- },
- {
   "name": "phase_rs0_deadspace",
   "game": "dead_space",
   "seconds": 60,
@@ -42,19 +29,6 @@
    "bitrate_mbps": 300
   },
   "note": "no running start: the game is released at the tick (this morning's app pacing) under the staged pipeline"
- },
- {
-  "name": "asap_rs2_deadspace",
-  "game": "dead_space",
-  "seconds": 60,
-  "settings": {
-   "send_pacing": "asap"
-  },
-  "session": {
-   "max_prediction_ms": 0,
-   "bitrate_mbps": 300
-  },
-  "note": "send as encoded: arrival jitter = encode jitter (the delta the phase pacing buys)"
  },
  {
   "name": "phase_rs2_cyberpunk",
@@ -112,33 +86,29 @@
   "game": "probe",
   "seconds": 60,
   "settings": {
-   "send_pacing": "asap",
-   "running_start_ms": 0,
-   "intake_depth": 1,
-   "pick_policy": "newest"
+   "running_start_ms": 0
   },
   "session": {
    "max_prediction_ms": 100
   },
   "probe_cpu_ms": 0,
-  "probe_load": "steady"
+  "probe_load": "steady",
+  "note": "was a stock-like arm (send_pacing, intake_depth, pick_policy: retired settings the host ignores, removed here); what is left of it is in `settings`"
  },
  {
   "name": "probe_stocklike2_pred100",
   "game": "probe",
   "seconds": 60,
   "settings": {
-   "send_pacing": "asap",
    "running_start_ms": 0,
-   "intake_depth": 1,
-   "pick_policy": "newest",
    "split_encode": "off"
   },
   "session": {
    "max_prediction_ms": 100
   },
   "probe_cpu_ms": 0,
-  "probe_load": "steady"
+  "probe_load": "steady",
+  "note": "was a stock-like arm (send_pacing, intake_depth, pick_policy: retired settings the host ignores, removed here); what is left of it is in `settings`"
  },
  {
   "name": "fov_stream_d",

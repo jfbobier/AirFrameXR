@@ -18,24 +18,27 @@ import json, os, subprocess, sys, time
 from datetime import datetime, timezone
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib
+import buildmanifest, lib
 
 SCEN = lib.ROOT / "harness" / "scenarios"
 
 
+# where a scenario file may live: only the top level is part of `all`; a name exists in one folder only (load() refuses a name found in two)
+FOLDERS = ("",                # the suite (`all`)
+           "optional",        # cross-network and machine-dependent scenarios
+           "measure",         # measurement runs of a concluded study (e2e_nsize*: read harness/nsize_summary.py, their checks are not the point)
+           "pacing",          # pacing lab (`run.py pacing`)
+           "pacing/exp",      # experiments (named explicitly)
+           "identity")        # frame-identity matrix (`run.py identity`); the e2e_ofxr_tokyo_* rows need the external OFXR build in C:\_ofxr\lab
+
+
 def load(name):
-    p = SCEN / f"{name}.json"
-    if not p.exists():
-        p = SCEN / "optional" / f"{name}.json"      # cross-network scenarios, not part of `all`
-    if not p.exists():
-        p = SCEN / "pacing" / f"{name}.json"        # pacing lab (`run.py pacing`), not part of `all`
-    if not p.exists():
-        p = SCEN / "pacing" / "exp" / f"{name}.json"   # experiments (named explicitly)
-    if not p.exists():
-        p = SCEN / "identity" / f"{name}.json"      # frame-identity matrix (`run.py identity`), not part of `all`
-    if not p.exists():
+    hits = [p for p in (SCEN / f / f"{name}.json" for f in FOLDERS) if p.exists()]
+    if len(hits) > 1:
+        raise SystemExit(f"scenario {name} exists in several folders ({', '.join(str(p.parent.relative_to(SCEN)) or '.' for p in hits)}): keep one")
+    if not hits:
         raise SystemExit(f"unknown scenario {name}; available: {', '.join(x.stem for x in sorted(SCEN.glob('*.json')))}")
-    sc = json.load(open(p))
+    sc = json.load(open(hits[0]))
     sc.setdefault("name", name)
     return sc
 
@@ -86,6 +89,21 @@ def run_one(name):
     return result["status"]
 
 
+def put_target(target):
+    """Uploads what a build target reads (harness/build_manifest.json) to the builder: the destination folders first, then the files; a `same_size`
+    file the builder already holds at that size is not sent again (the 12 MB scene with every host / probe build)."""
+    files = buildmanifest.files(target)
+    for d in sorted({dst if "tree" in fl else str(Path(dst).parent) for _, dst, fl in files} - {"."}):
+        lib.b_run(f"if not exist {d.replace('/', chr(92))} mkdir {d.replace('/', chr(92))}")
+    for src, dst, fl in files:
+        if "tree" in fl:
+            subprocess.run(["bash", str(lib.BUILDER), "put", f"{src.relative_to(lib.ROOT).as_posix()}/.", f"{dst}/"], cwd=lib.ROOT, capture_output=True)
+        elif "same_size" in fl and lib.b_size(dst) == src.stat().st_size:
+            print(f"  {dst}: the builder has it ({src.stat().st_size} bytes), not uploaded")
+        else:
+            lib.b_put(src, dst)
+
+
 def build(what):
     # flavour: `--release` drops the per-frame telemetry (cargo feature `telemetry`, C++ AIRFRAMEXR_TELEMETRY); the default build keeps it
     release = "--release" in (what or [])
@@ -96,12 +114,9 @@ def build(what):
     flav.write_text("release" if release else "debug")
     lib.b_put(flav, "_tmp/flavour.txt")
     print("flavour:", "release (no telemetry)" if release else "debug (telemetry)")
-    stages = {"host": ("tools/host/Cargo.toml", "tools/host/src/main.rs", "_tmp/host", "tools/remote/stage8_host.ps1"),
-              "client": ("tools/mock_client/Cargo.toml", "tools/mock_client/src/main.rs", "_tmp/mock_client", "tools/remote/stage7_mockclient.ps1")}
+    stages = {"host": "tools/remote/stage8_host.ps1", "client": "tools/remote/stage7_mockclient.ps1"}
     if any(w in ("client", "host") for w in (what or ["client", "host"])):
-        lib.b_run("if not exist _tmp mkdir _tmp")
-        for pn in ("loopback-client.patch", "client-stats-log.patch", "client-caps-log.patch", "audio-trace.patch", "audio-process-loopback.patch", "client-audio-device.patch", "headset-view-message.patch", "client-reserved-message.patch", "client-reserved-message-capi.patch", "no-steamvr-restart.patch", "trim-unused.patch"):
-            lib.b_put(lib.ROOT / "tools/patches" / pn, f"_tmp/{pn}")
+        put_target("alvr_patch")   # tools/patches/*.patch, applied to the builder's ALVR checkout by stage9_patch.ps1
         r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage9_patch.ps1"], cwd=lib.ROOT, capture_output=True)
         o = r.stdout.decode(errors="replace").replace("\x00", "")
         patched = r.returncode == 0 and "patch:" in o and "DOES NOT APPLY" not in o and "missing in _tmp" not in o
@@ -110,7 +125,7 @@ def build(what):
             return 2
     for w in what or ["client", "host"]:
         if w == "vdxr":      # VDXR from the AirFrameXR fork at the commit pinned in deps.lock.json (tools/remote/stage15_vdxr.ps1)
-            lib.b_put(lib.ROOT / "deps.lock.json", "_tmp/deps.lock.json")
+            put_target("vdxr")
             # lab A/B: AIRFRAMEXR_VDXR_COMMIT=<full hash> builds another fork commit, AIRFRAMEXR_VDXR_UNPATCHED=1 stock upstream
             vargs = ["-Unpatched"] if os.environ.get("AIRFRAMEXR_VDXR_UNPATCHED") == "1" else \
                     ["-Commit", os.environ["AIRFRAMEXR_VDXR_COMMIT"]] if os.environ.get("AIRFRAMEXR_VDXR_COMMIT") else []
@@ -124,9 +139,7 @@ def build(what):
                 return 2
             continue
         if w == "shim":      # OVRShim: fork of VDXR's OVRNull (ovrshim/), built next to it in the builder's VDXR checkout
-            lib.b_run("if not exist _tmp\\ovrshim mkdir _tmp\\ovrshim")
-            for f in ("driver.cpp", "ipc.h", "ipc_win.h", "constantsbuffer.h", "layerconstants.h", "render_size.h", "ReprojectVS.hlsl", "ReprojectPS.hlsl", "LayerVS.hlsl", "LayerPS.hlsl", "LayerCubePS.hlsl"):
-                lib.b_put(lib.ROOT / "ovrshim" / f, f"_tmp/ovrshim/{f}")
+            put_target("shim")
             r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage11_ovrshim.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             print(f"build shim: {'ok' if 'RESULT: OK' in o else 'FAILED'}")
@@ -135,8 +148,7 @@ def build(what):
                 return 2
             continue
         if w == "ballast":   # the stability harness' VRAM / RAM ballast (tools/stability/vram_ballast.cpp)
-            lib.b_run("if not exist _tmp mkdir _tmp")
-            lib.b_put(lib.ROOT / "tools/stability/vram_ballast.cpp", "_tmp/vram_ballast.cpp")
+            put_target("ballast")
             r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage21_ballast.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             print(f"build ballast: {'ok' if 'RESULT: OK' in o else 'FAILED'}")
@@ -146,9 +158,8 @@ def build(what):
             continue
         if w == "gui":       # AirFrameXR.exe + configure.exe (C# WinForms, .NET Framework 4.8)
             lib.b_run("if not exist _tmp\\gui\\res mkdir _tmp\\gui\\res")
-            for src in sorted((lib.ROOT / "tools/gui").glob("*.cs")) + [lib.ROOT / "tools/gui/app.manifest", lib.ROOT / "tools/gui/app.stub.manifest", lib.ROOT / "tools/gui/app.exe.config"]:
-                lib.b_put(src, f"_tmp/gui/{src.name}")
-            for f in ("airframexr.ico", "logo_640.png", "chroma_passthrough.png"):
+            put_target("gui")   # the sources; the resources are the list below
+            for f in ("airframexr.ico", "logo_640.png"):
                 lib.b_put(lib.ROOT / "tools/gui/res" / f, f"_tmp/gui/res/{f}")
             r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage16_gui.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
@@ -158,13 +169,12 @@ def build(what):
                 return 2
             continue
         if w == "package":   # out\\AirFrameXR: the portable folder a user unzips (+ out\\AirFrameXR-<version>.zip)
-            lib.b_run("if not exist _tmp\\install mkdir _tmp\\install")
-            for f in ("register_openxr_runtime.ps1", "session.default.json", "README.txt", "fovgrid.bat"):
-                lib.b_put(lib.ROOT / "tools/install" / f, f"_tmp/install/{f}")
-            # the bench scene's music (tracked in git) goes with every package: it reached the builder only with a probe build from a checkout that has
-            # build/bench/littlest_tokyo.vab, so 1.5.2's first bundle (built from a worktree without it) shipped the scene silent (2026-11-27)
-            lib.b_run("if not exist bench mkdir bench")
-            lib.b_put(lib.ROOT / "tools/bench_scene/sakura_breeze.mp3", "bench/sakura_breeze.mp3")
+            # the install files, the profiles (shipped as profiles\\*.json: the template and the headset profiles; users add theirs to config\\profiles), the licence
+            # texts and notices, OpenComposite (GPLv3; AirFrameXR's fork since 1.5.3, github.com/jfbobier/airframexr-opencomposite: its two DLLs, the source they
+            # were built from and where it came from ship in opencomposite\\, third_party/opencomposite/SOURCE.txt) and the bench scene's music (tracked in git, it
+            # goes with every package: it reached the builder only with a probe build from a checkout that has build/bench/littlest_tokyo.vab, so 1.5.2's first
+            # bundle, built from a worktree without it, shipped the scene silent, 2026-11-27)
+            put_target("package")
             # personal build (AIRFRAMEXR_PERSONAL=1, values from private/personal_config.json, never published): other session defaults, a ready
             # config\airframexr.json and a zip suffix. A generic build overwrites these with empty ones so a stale personal file cannot leak.
             pers = lib.ROOT / "private/personal_config.json"
@@ -222,25 +232,9 @@ def build(what):
             (out_dir / "version_suffix.txt").write_text(ver)
             lib.b_put(out_dir / "airframexr.personal.json", "_tmp/install/airframexr.personal.json")
             lib.b_put(out_dir / "version_suffix.txt", "_tmp/install/version_suffix.txt")
-            import re
-            m = re.search(r'pub const VERSION: &str = "([^"]+)"', (lib.ROOT / "tools/host/src/vision.rs").read_text())
-            (out_dir / "version.txt").write_text(m.group(1) if m else "")
-            lib.b_run("if not exist _tmp\\install\\profiles mkdir _tmp\\install\\profiles")
-            for pf in sorted((lib.ROOT / "profiles").glob("*.json")):   # shipped as profiles\\*.json: the template and the Vision Pro profile (users add theirs to config\\profiles)
-                lib.b_put(pf, f"_tmp/install/profiles/{pf.name}")
+            (out_dir / "version.txt").write_text(lib.version())
             lib.b_put(out_dir / "version.txt", "_tmp/install/version.txt")   # the zip is named after the host's VERSION (vision.rs)
-            # licences shipped with the binaries: the notices, the project licence (once chosen) and the upstream texts
-            lib.b_run("if not exist _tmp\\install\\licenses mkdir _tmp\\install\\licenses")
-            lib.b_put(lib.ROOT / "THIRD_PARTY_NOTICES.md", "_tmp/install/THIRD_PARTY_NOTICES.md")
-            if (lib.ROOT / "LICENSE").exists():
-                lib.b_put(lib.ROOT / "LICENSE", "_tmp/install/LICENSE.txt")
-            # OpenComposite (GPLv3; AirFrameXR's fork since 1.5.3, github.com/jfbobier/airframexr-opencomposite): its two DLLs, the source it was built from and where it came from ship in opencomposite\\ (third_party/opencomposite/SOURCE.txt)
-            lib.b_run("if not exist _tmp\\install\\opencomposite mkdir _tmp\\install\\opencomposite")
-            for f in sorted((lib.ROOT / "third_party/opencomposite").glob("*")):
-                lib.b_put(f, f"_tmp/install/opencomposite/{f.name}")
             lic = sorted((lib.ROOT / "third_party/licenses").glob("*.txt"))
-            for f in lic:
-                lib.b_put(f, f"_tmp/install/licenses/{f.name}")
             # the package ships exactly these: the builder's staging folder keeps files the repo dropped (its guard refuses deletes; the
             # extractor's GPL text survived its removal that way, 0.6.1)
             (lib.CACHE / "licenses.txt").write_text("\n".join(f.name for f in lic))
@@ -253,14 +247,7 @@ def build(what):
                 return 2
             continue
         if w == "mirrordesktop":   # the desktop mirror, an OpenXR app: tools/mirrordesktop/*.cpp|h compiled on the builder
-            lib.b_run("if not exist tools\\mirrordesktop mkdir tools\\mirrordesktop")
-            lib.b_run("if not exist tools\\common mkdir tools\\common")
-            for f in sorted((lib.ROOT / "tools/common").glob("*")):   # aflog.h: the in-process log writer the mirror (and the shim's fallback) include
-                if f.is_file():
-                    lib.b_put(f, f"tools/common/{f.name}")
-            for f in sorted((lib.ROOT / "tools/mirrordesktop").glob("*")):
-                if f.suffix in (".cpp", ".h"):
-                    lib.b_put(f, f"tools/mirrordesktop/{f.name}")
+            put_target("mirrordesktop")   # its sources and tools/common (aflog.h: the in-process log writer the mirror, and the shim's fallback, include)
             r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage20_mirrordesktop.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             ok = "RESULT: OK" in o
@@ -270,18 +257,9 @@ def build(what):
                 return 2
             continue
         if w == "probe":     # the OpenXR test app (+ the benchmark scene renderer it can show, and the scene file)
-            lib.b_put(lib.ROOT / "tools/probe/xr_probe.cpp", "_tmp/xr_probe.cpp")
-            lib.b_put(lib.ROOT / "tools/probe/xr_tool.h", "_tmp/xr_tool.h")   # the headset tool (XR_PROBE_TOOL=fit|restrict)
-            lib.b_put(lib.ROOT / "tools/probe/xr_modsim.cpp", "_tmp/xr_modsim.cpp")   # the mod-loop mimic (e2e_modsim_*)
-            lib.b_run("if not exist nvenc\\hostlib mkdir nvenc\\hostlib")
-            lib.b_put(lib.ROOT / "nvenc/hostlib/bench_scene.h", "nvenc/hostlib/bench_scene.h")
-            lib.b_run("if not exist third_party\\stb mkdir third_party\\stb")
-            lib.b_put(lib.ROOT / "third_party/stb/stb_image.h", "third_party/stb/stb_image.h")
-            vab = lib.ROOT / "build/bench/littlest_tokyo.vab"
-            if vab.exists():
-                lib.b_run("if not exist bench mkdir bench")
-                lib.b_put(vab, "bench/littlest_tokyo.vab")
-                lib.b_put(lib.ROOT / "tools/bench_scene/sakura_breeze.mp3", "bench/sakura_breeze.mp3")   # the scene's music (xr_probe plays it)
+            # xr_probe (with xr_tool.h, the headset tool XR_PROBE_TOOL=fit|restrict), xr_modsim (the mod-loop mimic, e2e_modsim_*), the scene renderer's header,
+            # stb_image, and the scene with its music (xr_probe plays it) when this checkout has build/bench/littlest_tokyo.vab
+            put_target("probe")
             r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage12_probe_build.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             ok = "RESULT: OK" in o
@@ -291,9 +269,7 @@ def build(what):
                 return 2
             continue
         if w == "neural":    # the neural frame generation network: airframexr_rife.dll + rife44.afxw in out\\neural (nvenc/rife/build.ps1, docs/NEURAL_RIFE_CUDA.md)
-            lib.b_run("if not exist nvenc\\rife mkdir nvenc\\rife")
-            for f in sorted((lib.ROOT / "nvenc/rife").glob("*")):
-                lib.b_put(f, f"nvenc/rife/{f.name}")
+            put_target("neural")
             r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage25_neural.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             print(f"build neural: {'ok' if 'RESULT: OK' in o else 'FAILED'}")
@@ -302,33 +278,14 @@ def build(what):
                 return 2
             continue
         if w == "nvenc":
-            subprocess.run(["bash", str(lib.BUILDER), "put", "nvenc/.", "nvenc/"], cwd=lib.ROOT)
+            put_target("nvenc")
             r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage6_nvenc.ps1"], cwd=lib.ROOT)
             continue
-        cargo, src, dst, ps = stages[w]
-        lib.b_run(f"if not exist {dst.replace('/', chr(92))}\\src mkdir {dst.replace('/', chr(92))}\\src")
-        lib.b_put(lib.ROOT / cargo, f"{dst}/Cargo.toml")
-        lib.b_put(lib.ROOT / src, f"{dst}/src/main.rs")
-        if w == "host":
-            lib.b_put(lib.ROOT / "tools/host/build.rs", f"{dst}/build.rs")
-            for rs in sorted((lib.ROOT / "tools/host/src").glob("*.rs")):   # every module, not just main.rs
-                if rs.name != "main.rs":
-                    lib.b_put(rs, f"{dst}/src/{rs.name}")
-            subprocess.run(["bash", str(lib.BUILDER), "put", "nvenc/.", "nvenc/"], cwd=lib.ROOT, capture_output=True)
-            lib.b_run("if not exist ovrshim mkdir ovrshim")
-            subprocess.run(["bash", str(lib.BUILDER), "put", "ovrshim/.", "ovrshim/"], cwd=lib.ROOT, capture_output=True)
-            # stb_image (bench.cpp decodes the benchmark scene's textures) and the scene itself (tools/bench_scene/build.sh)
-            lib.b_run("if not exist third_party\\stb mkdir third_party\\stb")
-            lib.b_put(lib.ROOT / "third_party/stb/stb_image.h", "third_party/stb/stb_image.h")
-            # the Optical Flow SDK headers framegen.cpp includes (a root set up from scratch had none: the host failed to build there, 2026-11-20)
-            lib.b_run("if not exist third_party\\nvof mkdir third_party\\nvof")
-            for hdr in sorted((lib.ROOT / "third_party/nvof").glob("*.h")):
-                lib.b_put(hdr, f"third_party/nvof/{hdr.name}")
-            vab = lib.ROOT / "build/bench/littlest_tokyo.vab"
-            if vab.exists():
-                lib.b_run("if not exist bench mkdir bench")
-                lib.b_put(vab, "bench/littlest_tokyo.vab")
-                lib.b_put(lib.ROOT / "tools/bench_scene/sakura_breeze.mp3", "bench/sakura_breeze.mp3")   # the scene's music (xr_probe plays it)
+        # host: every module of tools/host, the nvenc\\ and ovrshim\\ trees its build.rs compiles and includes, stb_image (bench.cpp decodes the benchmark scene's
+        # textures), the Optical Flow SDK headers framegen.cpp includes (a root set up from scratch had none: the host failed to build there, 2026-11-20) and the
+        # scene itself (tools/bench_scene/build.sh) with its music; client: the mock headset
+        ps = stages[w]
+        put_target(w)
         r = subprocess.run(["bash", str(lib.BUILDER), "ps", ps], cwd=lib.ROOT, capture_output=True)
         out = r.stdout.decode(errors="replace").replace("\x00", "")
         print(f"build {w}: {'ok' if 'Finished' in out else 'FAILED'}")
@@ -425,7 +382,7 @@ def main(argv):
         return 0 if "RESULT: PASS" in out else 1
     if cmd == "setup":             # fresh builder: tools check, pinned sources (deps.lock.json), prerequisites, then every build
         lib.b_run("if not exist _tmp mkdir _tmp")
-        lib.b_put(lib.ROOT / "deps.lock.json", "_tmp/deps.lock.json")
+        put_target("setup")
         extra = ["-CloneOnly", "-Src", argv[3]] if len(argv) > 3 and argv[2] == "--clone-only" else []
         r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/setup_builder.ps1", *extra], cwd=lib.ROOT, capture_output=True, timeout=7200)
         out = r.stdout.decode(errors="replace").replace("\x00", "")
@@ -460,10 +417,10 @@ def main(argv):
             nan = float("nan")
             rows.append([n, r["status"], f'{(ak.get("fps") or 0):.0f}', f'{dk.get("repeat_pct", nan):.1f}', f'{dk.get("skip_pct", nan):.1f}',
                          f'{dw.get("p05", nan):.1f}', f'{dw.get("p50", nan):.1f}', f'{dw.get("p95", nan):.1f}',
-                         str(pp.get("slots_empty")), str(pp.get("superseded")), str(pp.get("encoder_overruns")), str(pp.get("send_late")),
+                         str(pp.get("slots_empty")), str(pp.get("superseded")), str(pp.get("encoder_overruns")),
                          f'{((pp.get("shim") or {}).get("app_frame_ms") or 0):.1f}', str((pp.get("shim") or {}).get("releases_late")),
                          f'{(dk.get("pose_age_ms") or {}).get("p50", nan):.0f}/{(dk.get("pose_age_ms") or {}).get("p95", nan):.0f}/{(dk.get("pose_age_ms") or {}).get("max", nan):.0f}', str(dk.get("same_ts_shown"))])
-        hdr = ["scenario", "status", "app_fps", "repeat%", "skip%", "dwell_p05", "dwell_p50", "dwell_p95", "empty", "superseded", "overruns", "send_late", "app_env_ms", "rel_late", "age_p50/p95/max", "same_ts"]
+        hdr = ["scenario", "status", "app_fps", "repeat%", "skip%", "dwell_p05", "dwell_p50", "dwell_p95", "empty", "superseded", "overruns", "app_env_ms", "rel_late", "age_p50/p95/max", "same_ts"]
         w = [max(len(h), *(len(r[i]) for r in rows)) for i, h in enumerate(hdr)]
         print("\n== pacing lab (reference SteamVR + ALVR on the headset: repeat 3.4 %, dwell 9-11 ms)")
         print("  ".join(h.ljust(w[i]) for i, h in enumerate(hdr)))

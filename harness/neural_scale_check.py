@@ -6,10 +6,10 @@ by the C# code. Builds uitest.exe on the builder (harness/uibuild.py) and runs i
 
     python3 harness/neural_scale_check.py
 """
-import json, math, sys, tempfile, time
+import json, math, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 
 PROFILE = json.load(open(lib.ROOT / "profiles" / "apple-vision-pro.profile.json"))
 FT, LP = PROFILE["ratemap"]["frustum_tan"], PROFILE["ratemap"]["logical_px"]
@@ -57,21 +57,13 @@ def cases():
 
 def main():
     cs = cases()
-    rid = f"ns_{time.strftime('%H%M%S')}"
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10]))
-        return 2
-    loc = Path(tempfile.mkdtemp(prefix="ns_"))
-    (loc / "cases.json").write_text(json.dumps({"cases": cs}))
-    lib.b_put(loc / "cases.json", f"runs/{rid}/cases.json")
-    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --neural-scale-selftest runs\\{rid}\\cases.json --out runs\\{rid}")
-    lib.b_get(f"runs/{rid}/neural_scale.txt", loc / "neural_scale.txt")
+    rid = uicheck.build(f"ns_{time.strftime('%H%M%S')}")
+    cases_file = uicheck.put_json(rid, "cases.json", {"cases": cs})
+    lines = uicheck.run(rid, f"--neural-scale-selftest {cases_file} --out runs\\{rid}", "neural_scale.txt") or []
     got = {}
-    if (loc / "neural_scale.txt").exists():
-        for line in (loc / "neural_scale.txt").read_text(errors="replace").splitlines():
-            name, _, rest = line.partition("|")
-            got[name] = rest.partition("=")[2]
+    for line in lines:
+        name, _, rest = line.partition("|")
+        got[name] = rest.partition("=")[2]
     fails = []
     for c in cs:
         want = "%.3f" % oracle(c["eye"], c["box"], c["reference"])

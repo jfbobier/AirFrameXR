@@ -6,10 +6,10 @@ visible control per snapshot. The assertions below are on that text. Exit 0 = ev
 
     python3 harness/streamer_events.py [fixture ...]
 """
-import re, subprocess, sys, tempfile, time
+import re, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 
 ROOT = lib.ROOT
 FIX = ROOT / "harness/fixtures/streamer_events"
@@ -89,10 +89,7 @@ def sections(text):
 
 def main():
     only = sys.argv[1:] or sorted(EXPECT)
-    rid = "streamer_events_" + time.strftime("%Y%m%d_%H%M%S")
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10])); return 2
+    rid = uicheck.build("streamer_events_" + time.strftime("%Y%m%d_%H%M%S"))
     rc, home = lib.b_run("echo %USERPROFILE%")
     base = f"{home.strip().splitlines()[-1].strip()}\\{lib.ROOTNAME}"
     body = ""

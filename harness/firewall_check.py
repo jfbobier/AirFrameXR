@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Windows Firewall review (Firewall.Analyze in tools/gui/Common.cs) against real rules on the builder: throwaway rules named VT-<stamp>-* are created for a
 dummy alvr_host.exe, the analysis code runs on them, and the rules are removed afterwards. Scenarios: no rule, one good rule, duplicate / redundant / stale /
-another-copy rules, a blocking rule, a rule for a network profile that is not the current one. Run python3 harness/ui_matrix.py first (it builds uitest.exe).
+another-copy rules, a blocking rule, a rule for a network profile that is not the current one. Builds uitest.exe on the builder first (harness/uicheck.py).
 
     python3 harness/firewall_check.py
 """
 import sys, tempfile, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib
+import lib, uicheck
 
 stamp = time.strftime("%H%M%S")
+uicheck.build(f"fw_{stamp}")
 P = f"VT-{stamp}-"
 rc, home = lib.b_run("echo %USERPROFILE%")
 home = home.strip().splitlines()[-1].strip()
@@ -34,10 +35,7 @@ def rule(n, program, action="Allow", proto="Any", profile="Any", enabled="True")
 def analyse():
     rid = f"fw_{stamp}_{time.time_ns() % 100000}"
     lib.b_run(f"if not exist runs\\{rid} mkdir runs\\{rid}")
-    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --firewall \"{exe}\" --out runs\\{rid}")
-    loc = Path(tempfile.mkdtemp(prefix="fw_"))
-    lib.b_get(f"runs/{rid}/firewall.txt", loc / "firewall.txt")
-    lines = (loc / "firewall.txt").read_text(errors="replace").splitlines() if (loc / "firewall.txt").exists() else []
+    lines = uicheck.run(rid, f"--firewall \"{exe}\" --out runs\\{rid}", "firewall.txt") or []
     state = next((l.split("=")[1] for l in lines if l.startswith("state=")), "?")
     rules = {l.split("|")[0][len(P):]: l.split("|") for l in lines if l.startswith(P)}
     return state, rules

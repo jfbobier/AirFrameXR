@@ -17,10 +17,10 @@ a run that no entry covers fails. An entry holds:
     python3 harness/vr_guard_e2e.py [scenario ...]        # runs them (all e2e_vrg_* by default, about 2 minutes each), then judges
     python3 harness/vr_guard_e2e.py --from-results [...]  # judges the latest saved run of each instead (no lab run; the builder still builds uitest.exe)
 """
-import json, re, subprocess, sys, tempfile, time
+import json, re, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 
 SC = lib.ROOT / "harness" / "scenarios"
 
@@ -89,21 +89,13 @@ def main():
         for i, e in applies:
             ctx = dict(e.get("ctx") or {}); ctx["smooth"] = "true" if smooth else "false"
             cases.append({"name": f"{name}#{i}", "run": rec, "ctx": ctx, "expect": e, "scenario": name})
-    rid = f"vge_{time.strftime('%H%M%S')}"
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10]))
-        return 2
-    loc = Path(tempfile.mkdtemp(prefix="vge_"))
-    (loc / "cases.json").write_text(json.dumps({"cases": [{k: c[k] for k in ("name", "run", "ctx")} for c in cases]}))
-    lib.b_put(loc / "cases.json", f"runs/{rid}/cases.json")
-    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --vr-guard-selftest runs\\{rid}\\cases.json --out runs\\{rid}")
-    lib.b_get(f"runs/{rid}/vr_guard.txt", loc / "vr_guard.txt")
+    rid = uicheck.build(f"vge_{time.strftime('%H%M%S')}")
+    cases_file = uicheck.put_json(rid, "cases.json", {"cases": [{k: c[k] for k in ("name", "run", "ctx")} for c in cases]})
+    lines = uicheck.run(rid, f"--vr-guard-selftest {cases_file} --out runs\\{rid}", "vr_guard.txt") or []
     got = {}
-    if (loc / "vr_guard.txt").exists():
-        for line in (loc / "vr_guard.txt").read_text(errors="replace").splitlines():
-            f = line.split("|")
-            got[f[0]] = dict(x.split("=", 1) for x in f[1:])
+    for line in lines:
+        f = line.split("|")
+        got[f[0]] = dict(x.split("=", 1) for x in f[1:])
     shown = set()
     for c in cases:
         g = got.get(c["name"])

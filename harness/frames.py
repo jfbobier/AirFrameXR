@@ -11,7 +11,7 @@ Sources (written by the lab; the headset sessions have the same files in logs/de
     shim_frames.csv         per published frame: display time, release, pose read, head sample arrival, predicted/repeated flags,
                             submit, publish, rendered orientation                        (shim clock = QPC seconds)
     host_pipeline_fates.csv per frame: A arrival, S superseded, P picked (boundary idx), O dropped by the encoder queue
-    host_pipeline.csv       per sent frame: boundary, encode start/ms, send time, hold      (host clock = the same QPC seconds)
+    host_pipeline.csv       per sent frame: boundary, encode start/ms, send time            (host clock = the same QPC seconds)
     frames.csv              client: per received frame: ts, arrival, decode done, queue drop             (client clock, relative)
     display.csv             client: per display tick: shown ts, repeat flag                              (client clock, relative)
     poses.csv               client: every tracking sample sent: target ts, yaw, send time
@@ -19,23 +19,13 @@ Sources (written by the lab; the headset sessions have the same files in logs/de
 Output: frames_table.csv (one row per game frame) and a report: stage cadence and jitter, fates, pose correctness (data and pixels).
 The client clock is mapped to the host's with the median (client arrival - host send): a loopback stream, so +-0.5 ms.
 """
-import csv, math, os, subprocess, sys, tempfile
+import csv, json, math, os, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mathutil import qang   # angle (deg) between two orientations
 
 PERIOD = 1.0 / 90.0
-
-
-def qang(a, b):
-    """Angle (deg) between two orientations (x y z w). The vector part of the relative rotation is exact near 0; 2*acos(|dot|) is not
-    (a dot product of 7-digit quaternions cannot resolve less than ~0.03 deg: it made noise look like pose errors)."""
-    x1, y1, z1, w1 = a
-    x2, y2, z2, w2 = -b[0], -b[1], -b[2], b[3]
-    vx = w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2
-    vy = w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2
-    vz = w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2
-    w = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2
-    return math.degrees(2 * math.atan2(math.sqrt(vx * vx + vy * vy + vz * vz), abs(w)))
 
 
 def rd(path):
@@ -190,10 +180,10 @@ def main():
     for r in sent:
         n = int(r["frame"])
         row = dict(n=n, ts=int(r["ts_ns"]), t_boundary=fl(r["t_boundary"]), t_enc0=fl(r["t_encode_start"]), enc_ms=fl(r["encode_ms"]),
-                   t_send=fl(r["t_send"]), hold=fl(r["hold_ms"]))
+                   t_send=fl(r["t_send"]))
         sent_rows.append(row)
         if n in F:
-            F[n].update(t_boundary=row["t_boundary"], t_enc0=row["t_enc0"], enc_ms=row["enc_ms"], t_send=row["t_send"], hold_ms=row["hold"], sent=1)
+            F[n].update(t_boundary=row["t_boundary"], t_enc0=row["t_enc0"], enc_ms=row["enc_ms"], t_send=row["t_send"], sent=1)
     # ---- D: client, matched to the sent rows in order (the stream keeps its order)
     C = [dict(ts=int(r["ts_ns"]), arr=int(r["arrival_ns"]) * 1e-9, dec=int(r["decoded_ns"]) * 1e-9 if r.get("decoded_ns") not in (None, "", "0") else float("nan"),
               qdrop=int(r.get("queue_dropped") or 0), yaw=fl(r.get("yaw")), yaw_near=fl(r.get("yaw_near")), shown_est=r.get("shown_est")) for r in cf]
@@ -445,7 +435,7 @@ def main():
     lines_pose = (["-- follow the pose (hops compared by timestamp; a hop that changes the pose by more than a constant is where it goes wrong)"] + pose_report) if pose_report else []
     # ---- table
     cols = ["n", "slot", "ts", "ts_exact", "predicted", "repeated", "tg", "t_release", "t_read", "t_arrive", "t_submit", "t_publish", "t_host_arrive", "t_picked",
-            "fate", "t_boundary", "t_enc0", "enc_ms", "t_send", "hold_ms", "t_c_arr", "t_c_dec", "qdrop", "t_shown", "app_yaw", "client_yaw", "yaw_err",
+            "fate", "t_boundary", "t_enc0", "enc_ms", "t_send", "t_c_arr", "t_c_dec", "qdrop", "t_shown", "app_yaw", "client_yaw", "yaw_err",
             "dec_id", "marker_err_px", "marker_app_err_px", "pose_err_deg", "head_speed", "warp_deg"]
     with open(d / "frames_table.csv", "w", newline="") as fo:
         w = csv.writer(fo)
@@ -502,7 +492,7 @@ def main():
     dur("G release -> pose read", "t_release", "t_read")
     dur("R submit -> published (GPU)", "t_submit", "t_publish")
     dur("E published -> picked (queue wait)", "t_publish", "t_picked")
-    dur("E picked -> sent (encode+hold)", "t_picked", "t_send")
+    dur("E picked -> sent (encode)", "t_picked", "t_send")
     dur("D sent -> received", "t_send", "t_c_arr")
     dur("D received -> decoded", "t_c_arr", "t_c_dec")
     dur("D decoded -> shown", "t_c_dec", "t_shown")

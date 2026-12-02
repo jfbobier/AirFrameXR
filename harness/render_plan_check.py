@@ -5,10 +5,10 @@ Builds uitest.exe on the builder and runs --render-plan-selftest.
 
     python3 harness/render_plan_check.py
 """
-import json, math, sys, tempfile, time
+import json, math, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import uicheck
 
 
 def even64(v):
@@ -68,18 +68,11 @@ def main(argv):
     # the figures the owner was shown
     o = oracle(CASES[1])
     print("oracle, owner at 100 %:", o["p4p"], round(o["chosenpct"], 1), "% ; saving", round(o["saving"], 1), "%;", "floor", oracle(CASES[0])["floor"], "saving", round(oracle(CASES[0])["saving"], 1), "%")
-    rid = f"plan_{time.strftime('%H%M%S')}"
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10]))
-        return 2
-    loc = Path(tempfile.mkdtemp(prefix="plan_"))
-    (loc / "cases.json").write_text(json.dumps({"cases": CASES}))
-    lib.b_put(loc / "cases.json", f"runs/{rid}/cases.json")
-    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --render-plan-selftest runs\\{rid}\\cases.json --out runs\\{rid}")
-    lib.b_get(f"runs/{rid}/render_plan.txt", loc / "render_plan.txt")
+    rid = uicheck.build(f"plan_{time.strftime('%H%M%S')}")
+    cases_file = uicheck.put_json(rid, "cases.json", {"cases": CASES})
+    lines = uicheck.run(rid, f"--render-plan-selftest {cases_file} --out runs\\{rid}", "render_plan.txt") or []
     got = {}
-    for line in (loc / "render_plan.txt").read_text(errors="replace").splitlines():
+    for line in lines:
         n, v = line.split("|", 1); got[n] = v
     fails = []
     for c in CASES:
@@ -108,7 +101,7 @@ def main(argv):
         fails.append(("owner_floor", "the floor is not about 1628 x 1264 (what the shim logged): " + fl))
     for f in fails[:20]:
         print("  MISMATCH", f[0], f[1])
-    print("CHECK", "PASS" if not fails else "FAIL", f"render plan: {len(CASES)} cases, {len(fails)} mismatches ({loc})")
+    print("CHECK", "PASS" if not fails else "FAIL", f"render plan: {len(CASES)} cases, {len(fails)} mismatches (runs\\{rid} on the builder)")
     return 0 if not fails else 1
 
 

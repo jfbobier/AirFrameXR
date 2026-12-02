@@ -62,13 +62,26 @@ Put "$repo\tools\mock_client\src\main.rs" "$repo\_tmp\mock_client\src\main.rs"
 Get-ChildItem "$repo\ovrshim" -File | ForEach-Object { Put $_.FullName "$repo\_tmp\ovrshim\$($_.Name)" }
 Get-ChildItem "$repo\tools\gui\*.cs", "$repo\tools\gui\app.manifest", "$repo\tools\gui\app.stub.manifest", "$repo\tools\gui\app.exe.config" | ForEach-Object { Put $_.FullName "$repo\_tmp\gui\$($_.Name)" }
 Get-ChildItem "$repo\profiles\*.json" | ForEach-Object { Put $_.FullName "$repo\_tmp\install\profiles\$($_.Name)" }
-foreach ($f in 'airframexr.ico', 'logo_640.png', 'chroma_passthrough.png') { Put "$repo\tools\gui\res\$f" "$repo\_tmp\gui\res\$f" }
-foreach ($f in 'register_openxr_runtime.ps1', 'session.default.json', 'README.txt') {
+foreach ($f in 'airframexr.ico', 'logo_640.png') { Put "$repo\tools\gui\res\$f" "$repo\_tmp\gui\res\$f" }
+foreach ($f in 'register_openxr_runtime.ps1', 'session.default.json', 'README.txt', 'fovgrid.bat') {
     Put "$repo\tools\install\$f" "$repo\_tmp\install\$f"
 }
 Put "$repo\THIRD_PARTY_NOTICES.md" "$repo\_tmp\install\THIRD_PARTY_NOTICES.md"
 Put "$repo\LICENSE" "$repo\_tmp\install\LICENSE.txt"
 Get-ChildItem "$repo\third_party\licenses\*.txt" | ForEach-Object { Put $_.FullName "$repo\_tmp\install\licenses\$($_.Name)" }
+# the package ships exactly the licence texts the repo lists: stage13_package.ps1 reads their names from licenses.txt
+Set-Content -Path "$repo\_tmp\install\licenses.txt" -Value @(Get-ChildItem "$repo\third_party\licenses\*.txt" | ForEach-Object { $_.Name })
+# OpenComposite (GPLv3, AirFrameXR's fork): its two DLLs, SOURCE.txt and the source archive it names ship in opencomposite\
+Get-ChildItem "$repo\third_party\opencomposite" -File | ForEach-Object { Put $_.FullName "$repo\_tmp\install\opencomposite\$($_.Name)" }
+# the bench scene's music (the scene itself: below)
+Put "$repo\tools\bench_scene\sakura_breeze.mp3" "$repo\bench\sakura_breeze.mp3"
+# the zip's name, and what harness\run.py writes for a build that is not the owner's personal one: empty, so that a personal file an earlier
+# harness build left in _tmp\install cannot ship
+Set-Content -Path "$repo\_tmp\install\version.txt" -Value $verLine.Matches[0].Groups[1].Value -NoNewline
+Set-Content -Path "$repo\_tmp\install\version_suffix.txt" -Value '' -NoNewline
+Set-Content -Path "$repo\_tmp\install\airframexr.personal.json" -Value '{}' -NoNewline
+Set-Content -Path "$repo\_tmp\install\user_fov_profiles.personal.json" -Value '{}' -NoNewline
+Set-Content -Path "$repo\_tmp\install\personal_files.txt" -Value '' -NoNewline
 Put "$repo\tools\probe\xr_probe.cpp" "$repo\_tmp\xr_probe.cpp"
 Put "$repo\tools\probe\xr_tool.h" "$repo\_tmp\xr_tool.h"
 Put "$repo\tools\probe\xr_modsim.cpp" "$repo\_tmp\xr_modsim.cpp"

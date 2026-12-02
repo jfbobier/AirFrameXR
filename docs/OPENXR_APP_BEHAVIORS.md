@@ -42,5 +42,5 @@ effects (GPU-bound queues, bursts of pose reads), not a different frame loop.
 
 `xr_modsim` (mod mimic: `MODSIM_DUP`, `MODSIM_OFXR`, `MODSIM_STROBE`; call shapes `MODSIM_ARRAY`, `MODSIM_MSAA`, `MODSIM_DUP_RELEASE`, `MODSIM_QUAD`,
 `MODSIM_PAUSE_S`, with the app's truth per submit), the frame-identity matrix `harness/scenarios/identity/` (`run.py identity`), the real OFXR layer scenarios
-`e2e_ofxr_tokyo_{off,on,on_compat}` (now in `scenarios/identity/`) and `harness/ofxr_report.py`, `e2e_modsim_control_ts` (clean-stream control),
+`e2e_ofxr_tokyo_{off,on,on_compat}` (in `scenarios/identity/` only) and `harness/ofxr_report.py`, `e2e_modsim_control_ts` (clean-stream control),
 `xr_probe` array / MSAA / resubmit modes (`e2e_probe_array*`, `e2e_probe_msaa`).

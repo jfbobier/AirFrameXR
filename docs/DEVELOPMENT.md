@@ -24,7 +24,7 @@ only checks for an NVIDIA GPU and NVENC API >= 12.2.
 ```powershell
 git clone https://github.com/jfbobier/AirFrameXR.git
 cd AirFrameXR
-powershell -ExecutionPolicy Bypass -File build.ps1              # everything: vdxr host shim gui package
+powershell -ExecutionPolicy Bypass -File build.ps1              # everything: vdxr host shim mirrordesktop gui package
 powershell -ExecutionPolicy Bypass -File build.ps1 host gui     # only some parts afterwards
 ```
 - The first run checks the tools, clones ALVR v20.14.1 and VirtualDesktop-OpenXR (with its submodules) at the commits pinned
@@ -32,6 +32,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1 host gui     # only some part
   (`tools/remote/setup_builder.ps1`). Measured on an RTX 3080 Ti laptop: 10 minutes with Rust crates already cached, longer
   on a first-ever Rust build or a slow connection; about 6 GB on disk. Later builds take minutes.
 - Output: `out\dist\AirFrameXR\` (the portable folder) and `out\dist\AirFrameXR-<version>.zip`. Logs: `logs\build_<step>.txt`.
+- `build.ps1` copies into `_tmp\` what the stage scripts read; the harness uploads the same files from `harness/build_manifest.json`. After changing
+  either list: `python3 harness/build_manifest_check.py` (in WSL, no builder) fails when they differ (`harness/README.md`, Build manifest).
 - Nothing outside the checkout is changed: no registry, no OpenXR runtime registration (that is the launcher's runtime switch (`register_openxr_runtime.ps1`),
   run by hand from the built folder).
 - The benchmark scene (`bench\littlest_tokyo.vab`) is generated, not committed. `build.ps1` takes it from the published release
@@ -97,7 +99,7 @@ analysis (`harness/frames.py`) needs a debug build. A debug package carries `bin
 A release zip is built in the release flavour.
 
 0. **A release is one public zip** (`python3 harness/bundle.py`: the release build and package, the personal package, then a debug build of the host and shim so the builder is left as the lab expects; the zips are fetched to `build/bundle/`): `AirFrameXR-<version>-streamer.zip`, the stock release package. Publish it; never the personal one, `AirFrameXR-<version>-streamer-personal.zip`, which is the owner's own. (1.5.1 to 1.5.3 also published `AirFrameXR-<version>-blackbox.zip`, the Black Box, retired in 1.5.4.) The steps below are what the bundle runs.
-1. `python3 harness/run.py build nvenc vdxr client host shim probe gui package --release` (`build` alone is client + host only), then
+1. `python3 harness/run.py build vdxr neural host shim probe mirrordesktop gui package --release` (the list in `harness/bundle.py`; `build` alone is client + host only), then
    `AIRFRAMEXR_PERSONAL=1 python3 harness/run.py build package --release` for the personal zip.
 2. Check the zip before publishing: `bin\flavour.txt` says release, no personal settings in the generic zip (no headset address in
    `config\airframexr.json`), the personal zip carrying its extra files and `config\user_fov_profiles.json` (from `private/personal_files/user_fov_profiles.json`; `harness/run.py package` fails a personal build when that file is missing or invalid, a generic zip ships none).

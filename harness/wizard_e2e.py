@@ -11,7 +11,7 @@ import live, lib
 U = live.PC_USER
 wd = rf"C:\Users\{U}\wizard_e2e"
 # --template <folder>: the unzipped package used as the base (default C:\Users\<u>\AirFrameXR_0.3test)
-# --local-profile <file>: a headset profile file copied to config\profiles\ so the mock headset ("Windows PC", 3552x3200, 100 Hz) matches it
+# --local-profile <file>: a headset profile file (the sample: harness/wizard_e2e_profile.json) copied to config\profiles\ so the mock headset ("Windows PC", 3552x3200, 100 Hz) matches it
 tmpl = sys.argv[sys.argv.index("--template") + 1] if "--template" in sys.argv else rf"C:\Users\{U}\AirFrameXR_0.3test"
 local_profile = sys.argv[sys.argv.index("--local-profile") + 1] if "--local-profile" in sys.argv else None
 # --mode profile|manual|existing: which of the three options of the wizard's step 2 the unattended run takes (default profile)
@@ -46,11 +46,7 @@ loop = ["@echo off", "set ALVR_BIND_IP=127.0.0.2", ":loop",
         "goto loop"]
 wiz = ["@echo off", f'"{wd}\\bin\\configure.exe" --auto --headset-ip 127.0.0.2 --headset-host {host} --auto-mode {mode} --report {wd}\\report.json']
 for name, lines in (("va_mock", loop), ("va_wiz", wiz)):
-    f = live.SCRATCH / f"{name}.cmd"
-    live.SCRATCH.mkdir(parents=True, exist_ok=True)
-    f.write_bytes(("\r\n".join(lines) + "\r\n").encode())
-    live.put(f, f"{wd.replace(chr(92), '/')}/{name}.cmd")
-    live.ps(f"schtasks /create /tn {name} /tr 'cmd /c {wd}\\{name}.cmd' /sc once /st 00:00 /rl LIMITED /it /f | Out-Null")
+    live.task(name, lines, wd, echo_off=False, run=False)   # registered here (the lines carry their own @echo off), started below
 live.log("starting the mock headset, then the wizard")
 live.ps("schtasks /run /tn va_mock | Out-Null")
 time.sleep(4)

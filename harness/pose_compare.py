@@ -11,16 +11,8 @@ is searched (slerp between samples) for the time whose pose is closest, and the 
 import csv, math, sys
 from pathlib import Path
 import numpy as np
-
-
-def qang(a, b):
-    x1, y1, z1, w1 = a
-    x2, y2, z2, w2 = -b[0], -b[1], -b[2], b[3]
-    vx = w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2
-    vy = w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2
-    vz = w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2
-    w = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2
-    return math.degrees(2 * math.atan2(math.sqrt(vx * vx + vy * vy + vz * vz), abs(w)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mathutil import pct, qang   # nearest-rank percentile (nan when empty), angle (deg) between two orientations
 
 
 def slerp(a, b, f):
@@ -32,11 +24,6 @@ def slerp(a, b, f):
         return q / np.linalg.norm(q)
     th = math.acos(min(1, d))
     return (math.sin((1 - f) * th) * a + math.sin(f * th) * b) / math.sin(th)
-
-
-def pct(v, p):
-    v = sorted(v)
-    return v[min(len(v) - 1, int(p * len(v)))] if v else float("nan")
 
 
 def stats(v):

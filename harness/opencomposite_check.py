@@ -4,10 +4,10 @@ OpenVR runtime path, in a temporary folder on the builder (a vrpath file of its 
 
     python3 harness/opencomposite_check.py
 """
-import hashlib, re, sys, tempfile, time
+import hashlib, re, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 
 BUNDLE = lib.ROOT / "third_party/opencomposite"
 
@@ -17,18 +17,11 @@ def main():
     stated = dict(re.findall(r"(vrclient(?:_x64)?\.dll)\s+sha256 ([0-9a-f]{64})", src))
     tar = next(BUNDLE.glob("OpenOVR-*.tar.gz"))
     tar_stated = re.search(r"sha256 ([0-9a-f]{64})\s*\n\s*\nAirFrameXR", src)
-    rid = f"oc_{time.strftime('%H%M%S')}"
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10]))
-        return 2
+    rid = uicheck.build(f"oc_{time.strftime('%H%M%S')}")
     lib.b_run(f"mkdir runs\\{rid}\\bundle")
     for n in ("vrclient.dll", "vrclient_x64.dll"):
         lib.b_put(BUNDLE / n, f"runs/{rid}/bundle/{n}")
-    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --opencomposite-selftest runs\\{rid}")
-    loc = Path(tempfile.mkdtemp(prefix="oc_"))
-    lib.b_get(f"runs/{rid}/opencomposite.txt", loc / "oc.txt")
-    L = {l.split("|")[0]: l for l in (loc / "oc.txt").read_text(errors="replace").splitlines()}
+    L = {l.split("|")[0]: l for l in uicheck.run(rid, f"--opencomposite-selftest runs\\{rid}", "opencomposite.txt") or []}
     for l in L.values():
         print(" ", l)
     steam = "C:\\Steam\\SteamVR"

@@ -1,5 +1,5 @@
 """docs/PLAN_1_4_FOUNDATION.md F3 / F4 / F5: the launcher's real SessionCompiler (uitest.exe --session-compile-selftest) writes the encoder's mask (video.encode_mask,
-polygon_uv_v1) and the session's foveation flag, on this PC (WSL interop, no builder): build the GUIs first with tools/wsl/check_gui.sh.
+polygon_uv_v1) and the session's foveation flag, on this PC (WSL interop, no builder). Builds the GUIs first (tools/wsl/check_gui.sh).
 
     python3 harness/mask_compile_check.py        one line per case, PASS when the written mask equals this file's port of FovMask.Polygon + MaskEncoding.ToUv
 
@@ -12,7 +12,7 @@ compiled foveation numbers read-only.
 import json, shutil, subprocess, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from density_check import DEFAULT, V, setp, getp, windows_temp
+from density_check import DEFAULT, V, setp, getp, windows_temp, build_gui
 
 ROOT = Path(__file__).resolve().parent.parent
 AVP_BOX_AT_FOV1 = [1.7909, 1.02175, 1.2211, 1.02175]   # PipelineModel.StreamDensity.AvpBoxAtFov1
@@ -157,6 +157,7 @@ def same_poly(got, want, tol=2e-4):
 
 
 def main():
+    build_gui()
     work = Path(tempfile.mkdtemp(prefix="maskcheck_", dir=windows_temp()))
     rows, ok_all = [], True
     tan = FIT["tan"]

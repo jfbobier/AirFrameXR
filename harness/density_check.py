@@ -1,5 +1,5 @@
 """docs/FOV_CONTRACT_PLAN.md phase 0: the launcher's real SessionCompiler (uitest.exe --session-compile-selftest) against harness/fov_contract_model.py for the
-Faster / Sharper stream sizes, on this PC (WSL interop, no builder): build the GUIs first with tools/wsl/check_gui.sh.
+Faster / Sharper stream sizes, on this PC (WSL interop, no builder). Builds the GUIs first (tools/wsl/check_gui.sh).
 
     python3 harness/density_check.py        prints one line per case, PASS when the stream size, the encoded size and the foveation equal the model's
 
@@ -36,6 +36,15 @@ def windows_temp():
     return users[0] / "AppData/Local/Temp"
 
 
+def build_gui():
+    """uitest.exe of this checkout in the Windows temp folder (tools/wsl/check_gui.sh), built before every run: the folder is shared by every checkout on
+    this PC, and the check must not pass on the exe another tree left there. Exits 2 (could not run) when the GUIs do not compile."""
+    p = subprocess.run(["bash", str(ROOT / "tools/wsl/check_gui.sh")], capture_output=True, text=True)
+    if p.returncode != 0:
+        print("the GUIs do not build (tools/wsl/check_gui.sh):\n" + (p.stdout or "")[-1500:])
+        sys.exit(2)
+
+
 def compile_case(work, mode, box, window, golden=(3648, 3200), mbps=275, fps=100):
     root = work / f"case_{mode}_{len(list(work.iterdir()))}"
     (root / "bin").mkdir(parents=True); (root / "config").mkdir(); (root / "profiles").mkdir()
@@ -61,6 +70,7 @@ def compile_case(work, mode, box, window, golden=(3648, 3200), mbps=275, fps=100
 
 
 def main():
+    build_gui()
     rm = m.load_ratemap(); F = m.AVP_FRUSTUM; W = m.QUALITY_WINDOW
     work = windows_temp() / ("airframexr_density_" + next(tempfile._get_candidate_names()))
     work.mkdir()

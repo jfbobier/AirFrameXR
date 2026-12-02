@@ -207,7 +207,7 @@ unchanged if the host keeps fixed centres (same maths as upstream's `align_fovea
 | `tools/mock_client` (945 lines, uses `alvr_client_core`) | `ClientCapabilities` (+`platform`, +`max_view_resolution`, −`prefer_full_range`), `ClientCoreContext::new(caps, vec![])`, `send_tracking(TrackingData { poll_timestamp, device_motions, hand_skeletons, face, body })`, `send_active_interaction_profile(.., input_ids)`, `report_compositor_start -> Option<VideoFrameMetadata>`, `StreamingStarted(Box<ClientStreamConfig>)`; it announces over mDNS. Or adopt upstream `alvr/client_mock` if it covers `--views-tan` and the loopback bind. **M** |
 | `harness/lib.py:112-131, 947-957`, `live.py:183-210`, `run.py:312` | `openvr_config` → the host-owned stream file; key renames. **S** |
 | `harness/find_headset_e2e.py:39-48` | builds the 56-byte UDP announce in PowerShell; v21 clients announce over mDNS only. Rewrite with an mDNS announce (the mock client can do it). **S** |
-| `tools/alvr_pcap_report.py` | 18-byte big-endian shard prefix → 14-byte little-endian (`u16 stream_id, u32 packet_index, u32 shards_count, u32 shard_index`), bincode 2 varints in headers. **S** |
+| `tools/alvr_pcap_report.py` (removed in the 1.5.4 cleanup with `tools/remote/pktmon_capture.ps1`; in git history) | 18-byte big-endian shard prefix → 14-byte little-endian (`u16 stream_id, u32 packet_index, u32 shards_count, u32 shard_index`), bincode 2 varints in headers. **S** |
 | Stock baselines (`stock.py`, `steamvr_baseline.py`) | drive an installed stock ALVR v20.14.1 + SteamVR; keep as the v20 reference until a stock v21 exists. none |
 | New check | every session key we write exists in the v21 schema (R9). **S** |
 

@@ -14,17 +14,14 @@ The scale is emulated (see the header of tools/gui/UiTest.cs): the real laptop's
 import json, re, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 
 ROOT = lib.ROOT
 args = sys.argv[1:]
 def opt(k):
     return args[args.index(k) + 1] if k in args else None
 
-rid = "uimatrix_" + time.strftime("%Y%m%d_%H%M%S")   # a folder per run: the builder wrapper refuses delete commands
-errs = uibuild.build(rid)
-if errs:
-    print("uitest.exe does not build:\n" + "\n".join(errs[:10])); sys.exit(2)
+rid = uicheck.build("uimatrix_" + time.strftime("%Y%m%d_%H%M%S"))   # a folder per run: the builder wrapper refuses delete commands
 
 extra = (f" --matrix {opt('--matrix')}" if opt("--matrix") else "") + (f" --only {opt('--only')}" if opt("--only") else "")
 body = f"_tmp\\uitest\\run\\uitest.exe --out runs\\{rid}\\out{extra} > runs\\{rid}\\uitest.txt 2>&1\r\n"

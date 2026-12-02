@@ -13,7 +13,7 @@ Builds uitest.exe on the builder (harness/uibuild.py) and runs its --vr-guard-se
 import copy, json, sys, tempfile, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 
 FIX = lib.ROOT / "harness" / "fixtures" / "vr_guard"
 
@@ -112,21 +112,14 @@ def cases():
 
 def main():
     cs = cases()
-    rid = f"vg_{time.strftime('%H%M%S')}"
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10]))
-        return 2
+    rid = uicheck.build(f"vg_{time.strftime('%H%M%S')}")
     loc = Path(tempfile.mkdtemp(prefix="vg_"))
-    (loc / "cases.json").write_text(json.dumps({"cases": [{k: v for k, v in c.items() if not k.startswith("want")} for c in cs]}))
-    lib.b_put(loc / "cases.json", f"runs/{rid}/cases.json")
-    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --vr-guard-selftest runs\\{rid}\\cases.json --out runs\\{rid}")
-    lib.b_get(f"runs/{rid}/vr_guard.txt", loc / "vr_guard.txt")
+    cases_file = uicheck.put_json(rid, "cases.json", {"cases": [{k: v for k, v in c.items() if not k.startswith("want")} for c in cs]})
+    lines = uicheck.run(rid, f"--vr-guard-selftest {cases_file} --out runs\\{rid}", "vr_guard.txt") or []
     got = {}
-    if (loc / "vr_guard.txt").exists():
-        for line in (loc / "vr_guard.txt").read_text(errors="replace").splitlines():
-            f = line.split("|")
-            got[f[0]] = dict(x.split("=", 1) for x in f[1:])
+    for line in lines:
+        f = line.split("|")
+        got[f[0]] = dict(x.split("=", 1) for x in f[1:])
     fails = []
     for c in cs:
         g = got.get(c["name"])

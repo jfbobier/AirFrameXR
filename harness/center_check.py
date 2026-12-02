@@ -7,12 +7,9 @@ Builds uitest.exe on the builder and runs it in the interactive session (the win
 import subprocess, sys, tempfile, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 
-rid = "center_" + time.strftime("%Y%m%d_%H%M%S")
-errs = uibuild.build(rid)
-if errs:
-    print("uitest.exe does not build:\n" + "\n".join(errs[:10])); sys.exit(2)
+rid = uicheck.build("center_" + time.strftime("%Y%m%d_%H%M%S"))
 body = f"_tmp\\uitest\\run\\uitest.exe --center-selftest --out runs\\{rid} > runs\\{rid}\\uitest.txt 2>&1\r\n"
 proc = lib.start_limited(rid, "va_center", "center.bat", body, "rc.txt")
 try:

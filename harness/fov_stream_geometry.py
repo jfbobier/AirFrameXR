@@ -254,7 +254,7 @@ def model(declared, rect=None, eye=EYE, reference_eye=None, reference_fov=None, 
     return out
 
 
-# ---- foveation from Apple's rasterization rate map (docs/PICTURE_EDGES_DESIGN.md section 5b) -------------------------------------------------
+# ---- foveation from Apple's rasterization rate map (the picture-edges design, archived with the 1.4 research line: docs/permanent_record/1.4_research_line.md; its section 5b) -------------------------------------------------
 # Orientation, read from ALVR's shaders: the compress pass draws a full-screen quad whose uv.y = 0 is the TOP of the frame
 # (d3d-render-utils/QuadVertexShader.hlsl: position.y = -(uv.y - 0.5) * 2), and TextureToEyeUV mirrors x for the right eye, so in eye uv
 # x = 0 is the outer edge and y = 0 the upper edge, for both eyes. center_shift_y > 0 moves the band DOWN.
@@ -391,36 +391,6 @@ def zero_loss_geometry(view, eye, rm, m=1.0):
         best[axis] = cand
     g = (best[0][1], best[1][1], best[0][2], best[1][2], best[0][3], best[1][3])
     return g, {"contour_x": best[0][4], "contour_y": best[1][4]}
-
-
-def encoded_px(view, eye, rm, m=1.0):
-    """encoded pixels (both eyes side by side) of the zero-loss geometry for this view at this per-eye size"""
-    g, _ = zero_loss_geometry(tuple(view), tuple(eye), rm, m)
-    return assess(tuple(view), tuple(eye), g, rm, m)["encoded"][0] * assess(tuple(view), tuple(eye), g, rm, m)["encoded"][1]
-
-
-def choose_eye(view, rm, budget_px, cap=NVENC_MAX_EYE):
-    """The stream size for a pixel budget (bitrate / (fps x bits per pixel)): the per-eye size at the density d (px per tangent, equal on both axes, never above Apple's own
-    full-rate density, 32-aligned, within NVENC's cap) whose zero-loss encoded frame is the budget; the cap's density when the budget is more than it takes (the surplus
-    bits make the picture cleaner), the floor density when it is less."""
-    span = (view[0] + view[1], view[2] + view[3])
-
-    def eye_at(d):
-        return (max(256, min(cap[0], align32(d * span[0]))), max(256, min(cap[1], align32(d * span[1]))))
-
-    hi = max(rm["density"])
-    lo = 600.0
-    if encoded_px(view, eye_at(hi), rm) <= budget_px:
-        return eye_at(hi)
-    if encoded_px(view, eye_at(lo), rm) >= budget_px:
-        return eye_at(lo)
-    for _ in range(20):
-        mid = (lo + hi) / 2
-        if encoded_px(view, eye_at(mid), rm) <= budget_px:
-            lo = mid
-        else:
-            hi = mid
-    return eye_at(lo)
 
 
 def density_eye(view, rm, fraction=1.0, cap=NVENC_MAX_EYE, fits=None):

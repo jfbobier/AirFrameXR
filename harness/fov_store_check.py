@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The user's field-of-view profiles (config\\user_fov_profiles.json) and the check of four typed numbers (tools/gui/UserFovProfiles.cs): red for numbers that cannot
-be a field of view, yellow for valid but strange ones, the store's add / rename / remove / corrupt-file behaviour. Run python3 harness/ui_matrix.py first (it builds uitest.exe).
+be a field of view, yellow for valid but strange ones, the store's add / rename / remove / corrupt-file behaviour. Builds uitest.exe on the builder first (harness/uicheck.py).
 
     python3 harness/fov_store_check.py
 """
-import sys, tempfile, time
+import sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib
+import uicheck
 
 WANT = [
     "parse=0.96|1.05|nan|nan|nan",
@@ -42,12 +42,8 @@ WANT = [
     "set_aside=True override=False kept=True | back=True override=True outer=0.97 kept=False",   # 1.5.2: the restriction is the Vision Pro's
 ]
 
-rid = f"fovs_{time.strftime('%H%M%S')}"
-lib.b_run(f"if not exist runs\\{rid} mkdir runs\\{rid}")
-lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --fov-store-selftest 1 --out runs\\{rid}")
-loc = Path(tempfile.mkdtemp(prefix="fovs_"))
-lib.b_get(f"runs/{rid}/fovstore.txt", loc / "fovstore.txt")
-got = (loc / "fovstore.txt").read_text(errors="replace").splitlines() if (loc / "fovstore.txt").exists() else []
+rid = uicheck.build(f"fovs_{time.strftime('%H%M%S')}")
+got = uicheck.run(rid, f"--fov-store-selftest 1 --out runs\\{rid}", "fovstore.txt") or []
 bad = 0
 for i, w in enumerate(WANT):
     g = got[i] if i < len(got) else "(missing)"

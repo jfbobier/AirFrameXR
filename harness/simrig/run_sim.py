@@ -87,18 +87,6 @@ def host_cmd(rd, env, seconds):
     return lines
 
 
-def task(name, lines, rd, elevated=False):
-    live.SCRATCH.mkdir(parents=True, exist_ok=True)
-    f = live.SCRATCH / f"{name}.cmd"
-    f.write_bytes(("\r\n".join(lines) + "\r\n").encode())
-    live.put(f, f"{rd.replace(chr(92), '/')}/{name}.cmd")
-    live.ps(f"""
-schtasks /delete /tn {name} /f 2>$null | Out-Null
-schtasks /create /tn {name} /tr 'cmd /c {rd}\\{name}.cmd' /sc once /st 00:00 /rl {'HIGHEST' if elevated else 'LIMITED'} /it /f | Out-Null
-schtasks /run /tn {name} | Out-Null
-""")
-
-
 def set_stream(eye, fps):
     """Encode smaller/slower samples on a weak encoder (the laptop 3080 Ti): per-eye size WxH and refresh rate, written into the install's
     session.json by text replacement (the pristine copy is kept as session.json.simrig-orig and restored with `--eye default`)."""
@@ -180,13 +168,13 @@ def run_one(name, seconds, extra):
     kill()
     ok = False
     try:
-        task("simrig_host", host_cmd(rd, env, seconds), rd, elevated=True)
+        live.task("simrig_host", host_cmd(rd, env, seconds), rd, elevated=True, echo_off=False)   # the lines carry their own @echo off
         time.sleep(8)
         probe_env = {"XR_PROBE_SCENE": "dots", "XR_PROBE_CPU_MS": "0", "XR_PROBE_LOAD": "steady", "XR_PROBE_MARKERS_CSV": f"{rd}\\app_markers.csv", "XR_PROBE_TIMING_CSV": f"{rd}\\app_timing.csv"}
         probe_env.update({k[6:]: v for k, v in env.items() if k.startswith("PROBE:")})   # scenario keys "PROBE:XR_PROBE_...": the app's load and scene
         probe = ["@echo off", f'set XR_RUNTIME_JSON={live.INSTALL}\\bin\\virtualdesktop-openxr.json'] + [f"set {k}={v}" for k, v in probe_env.items()] + [
                  f"cd /d {live.INSTALL}", f'"{live.CLONE}\\build\\probe\\xr_probe.exe" {rd}\\probe.log 200000 {seconds + 60} - - > {rd}\\probe_stdout.txt 2>&1']
-        task("simrig_probe", probe, rd)
+        live.task("simrig_probe", probe, rd, echo_off=False)
         t0 = time.time()
         while time.time() - t0 < seconds + 90:
             time.sleep(5)

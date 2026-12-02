@@ -4,12 +4,9 @@ LogExport.Write against the fixture's logs and game records; the checks are on t
 import sys, time, subprocess
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 
-rid = "export_logs_" + time.strftime("%Y%m%d_%H%M%S")
-errs = uibuild.build(rid)
-if errs:
-    print("uitest.exe does not build:\n" + "\n".join(errs[:10])); sys.exit(2)
+rid = uicheck.build("export_logs_" + time.strftime("%Y%m%d_%H%M%S"))
 lib.b_run(f"if not exist runs\\{rid}\\out mkdir runs\\{rid}\\out")
 proc = lib.start_limited(rid, "va_export_logs", "export.bat", f"_tmp\\uitest\\run\\uitest.exe --export-selftest runs\\{rid}\\export.zip --game Cyberpunk2077 --out runs\\{rid}\\out > runs\\{rid}\\uitest.txt 2>&1\r\n", "rc.txt")
 try:

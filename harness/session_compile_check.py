@@ -21,7 +21,7 @@ lays out one config\\ folder per case next to a copy of it, runs --session-compi
 import json, math, sys, tempfile, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 
 ROOT = lib.ROOT
 DEFAULT = json.loads((ROOT / "tools/install/session.default.json").read_text())
@@ -103,10 +103,7 @@ def main():
     cases.append(case("neural_sharp", golden(3648, 3200), vp_settings([1.20, 0.80, 0.70, 1.00], density="sharp"), views=AVP1, profile=True))
     quest = {"headset": {"name": "Meta Quest 3"}, "video": {"stream_reference_eye": [2064.0, 2208.0], "stream_size_manual": True}}
     cases.append(case("neural_quest", golden(2064, 2208), quest, views=[1.3764, 0.8391, 0.9657, 1.4281], profile=True))
-    rid = f"sc_{time.strftime('%H%M%S')}"
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10])); return 2
+    rid = uicheck.build(f"sc_{time.strftime('%H%M%S')}")
     loc = Path(tempfile.mkdtemp(prefix="sc_"))
     for c in cases:
         d = loc / c["name"]

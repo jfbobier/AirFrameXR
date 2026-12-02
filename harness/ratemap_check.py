@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Step D (docs/PICTURE_EDGES_DESIGN.md 5b): the launcher's C# rate-map foveation (tools/gui/PipelineModel.cs RateMapFoveation: rule geometry, zero-loss
+"""Step D (the picture-edges design, archived with the 1.4 research line: docs/permanent_record/1.4_research_line.md; its section 5b): the launcher's C# rate-map foveation (tools/gui/PipelineModel.cs RateMapFoveation: rule geometry, zero-loss
 geometry, density eye) against the Python oracle (fov_stream_geometry.py), over Apple's frustum, 0.8 x, 0.6 x, the author's fit and an asymmetric box, at three
 eye sizes. Builds uitest.exe on the builder and runs --ratemap-selftest. Geometry within 0.002 (the bisection stops at 22 steps), density eye equal.
 
     python3 harness/ratemap_check.py
 """
-import json, sys, tempfile, time
+import json, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 import fov_stream_geometry as geo
 
 
@@ -26,20 +26,13 @@ def cases():
 
 def main(argv):
     rm, cs = cases()
-    rid = f"rm_{time.strftime('%H%M%S')}"
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10]))
-        return 2
-    loc = Path(tempfile.mkdtemp(prefix="rm_"))
+    rid = uicheck.build(f"rm_{time.strftime('%H%M%S')}")
     prof = Path(geo.AVP_PROFILE)
-    (loc / "cases.json").write_text(json.dumps({"profile": f"runs\\{rid}\\profile.json", "cases": cs}))
-    lib.b_put(loc / "cases.json", f"runs/{rid}/cases.json")
+    cases_file = uicheck.put_json(rid, "cases.json", {"profile": f"runs\\{rid}\\profile.json", "cases": cs})
     lib.b_put(prof, f"runs/{rid}/profile.json")
-    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --ratemap-selftest runs\\{rid}\\cases.json --out runs\\{rid}")
-    lib.b_get(f"runs/{rid}/ratemap.txt", loc / "ratemap.txt")
+    lines = uicheck.run(rid, f"--ratemap-selftest {cases_file} --out runs\\{rid}", "ratemap.txt") or []
     got = {}
-    for line in (loc / "ratemap.txt").read_text(errors="replace").splitlines() if (loc / "ratemap.txt").exists() else []:
+    for line in lines:
         f = line.split("|")
         got[f[0]] = {k: v for k, v in (x.split("=", 1) for x in f[1:])}
     fails, n = [], 0
@@ -61,7 +54,7 @@ def main(argv):
             fails.append((c["name"], f"density: C# {g['density']} oracle {de}"))
     for f in fails[:30]:
         print("  MISMATCH", f[0], f[1])
-    print("CHECK", "PASS" if not fails and n == len(cs) else "FAIL", f"rate-map foveation: {n} of {len(cs)} cases compared, {len(fails)} mismatches ({loc})")
+    print("CHECK", "PASS" if not fails and n == len(cs) else "FAIL", f"rate-map foveation: {n} of {len(cs)} cases compared, {len(fails)} mismatches (runs\\{rid} on the builder)")
     return 0 if not fails and n == len(cs) else 1
 
 

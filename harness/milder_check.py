@@ -4,10 +4,10 @@ and with a restriction window the centre covers that window. Builds uitest.exe o
 
     python3 harness/milder_check.py
 """
-import json, sys, tempfile, time
+import json, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uibuild
+import lib, uicheck
 import fov_stream_geometry as geo
 
 STD_CS, STD_ER = (0.45 * 1.05, 0.40 * 1.05), (4.0 * 0.9, 5.0 * 0.9)   # strictly milder than ALVR's 0.45 x 0.40, 4 / 5
@@ -64,19 +64,12 @@ def shader_degenerate(size, cs, sh, er):
 def main(argv):
     rm = geo.load_ratemap()
     cs = cases(rm)
-    rid = f"mild_{time.strftime('%H%M%S')}"
-    errs = uibuild.build(rid)
-    if errs:
-        print("uitest.exe does not build:\n" + "\n".join(errs[:10]))
-        return 2
-    loc = Path(tempfile.mkdtemp(prefix="mild_"))
-    (loc / "cases.json").write_text(json.dumps({"profile": f"runs\\{rid}\\profile.json", "cases": cs}))
-    lib.b_put(loc / "cases.json", f"runs/{rid}/cases.json")
+    rid = uicheck.build(f"mild_{time.strftime('%H%M%S')}")
+    cases_file = uicheck.put_json(rid, "cases.json", {"profile": f"runs\\{rid}\\profile.json", "cases": cs})
     lib.b_put(Path(geo.AVP_PROFILE), f"runs/{rid}/profile.json")
-    lib.b_run(f"_tmp\\uitest\\run\\uitest.exe --milder-selftest runs\\{rid}\\cases.json --out runs\\{rid}")
-    lib.b_get(f"runs/{rid}/milder.txt", loc / "milder.txt")
+    lines = uicheck.run(rid, f"--milder-selftest {cases_file} --out runs\\{rid}", "milder.txt") or []
     got = {}
-    for line in (loc / "milder.txt").read_text(errors="replace").splitlines() if (loc / "milder.txt").exists() else []:
+    for line in lines:
         n, v = line.split("|")
         got[n] = [float(x) for x in v.split(",")]
     fails = []
@@ -105,7 +98,7 @@ def main(argv):
                 centre = 0.5 + sh_ * 0 + 0  # kept informative only: the coverage is checked by the oracle of the geometry, not here
     for f in fails:
         print("  FAIL", f[0], f[1])
-    print("CHECK", "PASS" if not fails else "FAIL", f"milder foveation: {len(cs)} cases, {len(fails)} failures ({loc})")
+    print("CHECK", "PASS" if not fails else "FAIL", f"milder foveation: {len(cs)} cases, {len(fails)} failures (runs\\{rid} on the builder)")
     return 0 if not fails else 1
 
 

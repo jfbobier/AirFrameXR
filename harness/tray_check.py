@@ -61,10 +61,7 @@ live.put(f, f"{wdf}/config/session.base.json")
 live.put(live.ROOT / "harness/tray_check.ps1", f"{wdf}/tray_check.ps1")
 
 # the tray needs a desktop (a notification icon): an interactive task, like the GUIs in find_headset_e2e
-cmd = live.SCRATCH / "va_tray.cmd"
-cmd.write_bytes((f'@echo off\r\nset AIRFRAMEXR_TRAY_COOLDOWN={COOLDOWN}\r\n' + (f'set AIRFRAMEXR_TRAY_DISCOVERY_SECONDS={EXPIRY}\r\n' if EXPIRY else '') + f'"{wd}\\bin\\tray.exe"\r\n').encode())
-live.put(cmd, f"{wdf}/va_tray.cmd")
-live.ps(f"schtasks /create /tn va_tray /tr 'cmd /c {wd}\\va_tray.cmd' /sc once /st 00:00 /rl LIMITED /it /f | Out-Null; schtasks /run /tn va_tray | Out-Null")
+live.task("va_tray", [f"set AIRFRAMEXR_TRAY_COOLDOWN={COOLDOWN}"] + ([f"set AIRFRAMEXR_TRAY_DISCOVERY_SECONDS={EXPIRY}"] if EXPIRY else []) + [f'"{wd}\\bin\\tray.exe"'], wd)
 
 out = live.ps(f"& '{wd}\\tray_check.ps1' -wd '{wd}' -hostname '{HOST}' -proto {proto} -cooldown {COOLDOWN} -limit {EXPIRY}", timeout=400)
 print(out.strip()[-600:])

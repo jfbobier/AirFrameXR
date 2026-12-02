@@ -28,15 +28,7 @@ def main():
     sb.kill_all()
     try:
         sb.edit_stock_session(max_pred, hmd=True)
-        log("starting the ALVR dashboard (it starts SteamVR)")
-        sb.task("sbase_dash", [f'cd /d "{sb.ALVR}"', 'start "" "ALVR Dashboard.exe"'], rd)
-        t0 = time.time()
-        while time.time() - t0 < 120:
-            out = live.ps("(Get-Process vrserver -ErrorAction SilentlyContinue | Measure-Object).Count; (netstat -ano | Select-String ':9943').Count")
-            n = [x.strip() for x in out.split() if x.strip().isdigit()]
-            if len(n) >= 2 and int(n[0]) > 0 and int(n[1]) > 0:
-                break
-            time.sleep(4)
+        sb.start_dashboard("sbase_dash", sb.ALVR, rd, timeout=120)
         log(">>> SteamVR + ALVR are up: OPEN THE ALVR APP ON THE HEADSET NOW (waiting up to 6 minutes for the connection)")
         base = live.ps(f"(Get-Content '{sb.ALVR}\\\\session_log.txt' | Measure-Object -Line).Lines").strip()
         n0 = int(base) if base.isdigit() else 0
@@ -53,7 +45,7 @@ def main():
             return
         log("headset connected; waiting 15 s for the stream to settle, then starting the probe")
         time.sleep(15)
-        sb.task("sbase_probe", [f'set "XR_RUNTIME_JSON={sb.STEAMXR}"', "set XR_PROBE_SCENE=bench\\littlest_tokyo.vab", "set XR_PROBE_CPU_MS=0", "set XR_PROBE_LOAD=steady",
+        live.task("sbase_probe", [f'set "XR_RUNTIME_JSON={sb.STEAMXR}"', "set XR_PROBE_SCENE=bench\\littlest_tokyo.vab", "set XR_PROBE_CPU_MS=0", "set XR_PROBE_LOAD=steady",
               f"set XR_PROBE_MARKERS_CSV={rd}\\app_markers.csv", f"set XR_PROBE_TIMING_CSV={rd}\\app_timing.csv", f"cd /d {sb.HOME}",
               f"{sb.PROBE} {rd}\\app.log 200000 {seconds + 30} {rd}\\app_pose.csv - > {rd}\\app_stdout.txt 2>&1"], rd)
         log(f">>> the probe is running for {seconds} s: look at the room, still for 20 s, then move your head as before")

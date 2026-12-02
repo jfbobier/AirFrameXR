@@ -1,5 +1,5 @@
 {
-  "description": "OFXR LAB (real layer, V551 build in D:\\_ofxr, see docs): xr_probe with the Littlest Tokyo scene and a CPU cost of 22 ms per frame (a game at about half the 90 Hz display, the case OFXR is made for) through the full chain to the mock Vision Pro display (90 Hz). OFXR loaded as an explicit API layer (frame generation 2X), maximum OpenXR compatibility mode (drop_duplicate_frames) OFF.",
+  "description": "OFXR LAB (real layer, V551 build in C:\\_ofxr, see docs): xr_probe with the Littlest Tokyo scene and a CPU cost of 22 ms per frame (a game at about half the 90 Hz display, the case OFXR is made for) through the full chain to the mock Vision Pro display (90 Hz). OFXR loaded as an explicit API layer (frame generation 2X), maximum OpenXR compatibility mode (drop_duplicate_frames) OFF.",
   "topology": {
     "host": "builder",
     "client": "builder",
@@ -75,7 +75,7 @@
     "env": {
       "XR_PROBE_SCENE": "bench\\littlest_tokyo.vab",
       "XR_PROBE_CPU_MS": "22",
-      "XR_API_LAYER_PATH": "D:\\_ofxr\\lab",
+      "XR_API_LAYER_PATH": "C:\\_ofxr\\lab",
       "XR_ENABLE_API_LAYERS": "XR_APILAYER_XRFrameBridge_diagnostic"
     }
   },

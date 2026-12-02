@@ -4,7 +4,7 @@
 The Apple Vision Pro keeps its ALVR connection while the streamer restarts (the client reconnects by itself), so a
 sweep of host/shim settings can run without anyone in the headset: each variant starts the host in the PC's
 interactive session, optionally launches a game (or uses the host's synthetic 90 fps source), streams for N seconds,
-stops everything, fetches the debug session and scores it with the same KPIs as tools/pipeline_report.py.
+stops everything, fetches the debug session and scores it (`score`: the KPIs of a debug session folder).
 
     python3 harness/live.py check                       # PC reachable, headset paired, Steam/game paths
     python3 harness/live.py build host|shim|all         # upload the working tree's sources and build on the PC
@@ -17,8 +17,12 @@ Variants (JSON): {"name": ..., "game": "synthetic"|"none"|"dead_space"|"cyberpun
 Results: harness/results/live/<timestamp>_<name>.json and a summary table at the end.
 Stdlib only; needs key-based ssh to the PC (see PC below).
 """
-import csv, json, os, statistics, subprocess, sys, time, glob
+import csv, json, os, statistics, subprocess, sys, time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import buildmanifest
+from mathutil import pct   # nearest-rank percentile, nan when empty
 
 ROOT = Path(__file__).resolve().parent.parent
 def _local_env():
@@ -89,6 +93,20 @@ def put(local, remote):
     p.check_returncode()
 
 
+def task(name, lines, rd, elevated=False, echo_off=True, run=True):
+    """cmd.exe lines on the PC in the interactive desktop session, through a scheduled task (a .cmd copied into `rd`: paths with spaces and quotes survive); not
+    elevated unless `elevated`. What the stock, SteamVR-baseline, simrig and GUI end-to-end runners start their processes with (the builder's twin is
+    lib.start_limited). run=False only registers the task (start it with `schtasks /run /tn <name>`)."""
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    f = SCRATCH / f"{name}.cmd"
+    f.write_bytes(("\r\n".join((["@echo off"] if echo_off else []) + lines) + "\r\n").encode())
+    put(f, f"{rd.replace(chr(92), '/')}/{name}.cmd")
+    ps(f"""
+schtasks /delete /tn {name} /f 2>$null | Out-Null
+schtasks /create /tn {name} /tr 'cmd /c {rd}\\{name}.cmd' /sc once /st 00:00 /rl {'HIGHEST' if elevated else 'LIMITED'} /it /f | Out-Null
+""" + (f"schtasks /run /tn {name} | Out-Null\n" if run else ""))
+
+
 def get_dir(remote, local):
     Path(local).mkdir(parents=True, exist_ok=True)
     _retry(["scp", "-o", "BatchMode=yes", *MUX, "-q", "-r", f"{PC}:{remote}/*", str(local) + "/"], timeout=600)
@@ -110,26 +128,22 @@ def check():
 
 
 def build(what, simrig=False, release=False):
+    # what each target reads is harness/build_manifest.json, the list `harness/run.py build` uploads (the scene and its music stay out: build.ps1 on the PC
+    # gets them itself); the files go to the same place in the PC's checkout, with build.ps1 and the stage scripts that run there
+    def reads(*targets):
+        fs = dict.fromkeys(f for t in targets for f in buildmanifest.sources(t, skip_flags=("same_size",)))
+        return [(f, f.rsplit("/", 1)[0] + "/" if "/" in f else "") for f in fs]
+    driver = [("build.ps1", "")] + [(f"tools/remote/{p.name}", "tools/remote/") for p in sorted((ROOT / "tools/remote").glob("*.ps1"))]
     files = {
-        "host": [(f"tools/host/src/{m}", "tools/host/src/") for m in sorted(p.name for p in (ROOT / "tools/host/src").glob("*.rs"))]
-                + [(f"nvenc/hostlib/{p.name}", "nvenc/hostlib/") for p in sorted((ROOT / "nvenc/hostlib").iterdir()) if p.is_file()]
-                + [(f"third_party/nvof/{p.name}", "third_party/nvof/") for p in sorted((ROOT / "third_party/nvof").glob("*.h"))]
-                + [("tools/host/build.rs", "tools/host/"), ("tools/host/Cargo.toml", "tools/host/"),
-                   ("ovrshim/ipc.h", "ovrshim/"), ("ovrshim/ipc_win.h", "ovrshim/"), ("build.ps1", "")]
-                + [(f"tools/patches/{p.name}", "tools/patches/") for p in (ROOT / "tools/patches").glob("*.patch")]
-                + [(f"tools/remote/{p.name}", "tools/remote/") for p in (ROOT / "tools/remote").glob("*.ps1")],
-        "shim": [(f, "ovrshim/") for f in sorted(glob.glob(str(ROOT / "ovrshim" / "*"))) if Path(f).is_file()],
+        "host": reads("alvr_patch", "host") + driver,
+        "shim": reads("shim"),
         # the OpenXR test app (harness/simrig scenes): rebuilt from the working tree like the others
-        "probe": [("tools/probe/xr_probe.cpp", "tools/probe/"), ("nvenc/hostlib/bench_scene.h", "nvenc/hostlib/"), ("build.ps1", "")]
-                 + [(f"tools/remote/{p.name}", "tools/remote/") for p in (ROOT / "tools/remote").glob("*.ps1")],
+        "probe": reads("probe") + driver,
         # the desktop mirror, an OpenXR app (tools/mirrordesktop)
-        "mirrordesktop": [(f"tools/mirrordesktop/{p.name}", "tools/mirrordesktop/") for p in sorted((ROOT / "tools/mirrordesktop").iterdir()) if p.suffix in (".cpp", ".h")]
-                         + [("build.ps1", "")] + [(f"tools/remote/{p.name}", "tools/remote/") for p in (ROOT / "tools/remote").glob("*.ps1")],
+        "mirrordesktop": reads("mirrordesktop") + driver,
         # the launcher / wizard (C#): a compile check of GUI changes
-        "gui": [(f"tools/gui/{p.name}", "tools/gui/") for p in sorted((ROOT / "tools/gui").iterdir()) if p.is_file()]
-               + [(f"tools/gui/res/{p.name}", "tools/gui/res/") for p in sorted((ROOT / "tools/gui/res").iterdir()) if p.is_file()]
-               + [(f"profiles/{p.name}", "profiles/") for p in sorted((ROOT / "profiles").glob("*.json"))] + [("build.ps1", "")]
-               + [(f"tools/remote/{p.name}", "tools/remote/") for p in (ROOT / "tools/remote").glob("*.ps1")],
+        "gui": reads("gui") + [(f"tools/gui/res/{p.name}", "tools/gui/res/") for p in sorted((ROOT / "tools/gui/res").iterdir()) if p.is_file()]
+               + [(f"profiles/{p.name}", "profiles/") for p in sorted((ROOT / "profiles").glob("*.json"))] + driver,
     }
     targets = ["host", "shim"] if what == "all" else [what]
     for t in targets:
@@ -293,19 +307,11 @@ def rows(path):
     return out
 
 
-def pct(v, q):
-    if not v:
-        return float("nan")
-    s = sorted(v)
-    return s[min(len(s) - 1, int(q * len(s)))]
-
-
 def score(session_dir):
     """KPIs of a debug session folder (the numbers that separate SteamVR + ALVR from us)."""
     d = Path(session_dir)
     hf = rows(d / "host_frames.csv")
     cf = rows(d / "client_frames.csv")
-    tr = rows(d / "tracking.csv")
     k = {"session": d.name, "host_frames": len(hf), "client_reports": len(cf)}
     if hf:
         hf = hf[90:] if len(hf) > 180 else hf  # skip the connection settling
@@ -318,9 +324,9 @@ def score(session_dir):
         dup = sum(1 for a, b in zip(ts, ts[1:]) if b == a)
         k["dup_pct"] = round(100 * dup / max(1, len(ts)), 1)
         if "t_boundary" in hf[0]:
-            # pipeline: send phase after the compositor boundary (flat = regular arrival at the headset), hold before sending
+            # pipeline: send phase after the compositor boundary (flat = regular arrival at the headset)
             ph = [(r["t_send"] - r["t_boundary"]) * 1000 for r in hf if r["t_boundary"] > 0]
-            k.update(phase_p50=round(pct(ph, .5), 2), phase_p95=round(pct(ph, .95), 2), hold_p50=round(pct([r["hold_ms"] for r in hf], .5), 2))
+            k.update(phase_p50=round(pct(ph, .5), 2), phase_p95=round(pct(ph, .95), 2))
     if cf and "frame_interval_ms" in cf[0]:
         fi = [r["frame_interval_ms"] for r in cf]
         k["client_repeats_pct"] = round(100 * sum(1 for x in fi if x > 16.5) / len(fi), 1)
@@ -330,10 +336,6 @@ def score(session_dir):
         shown = [int(r["ts_ns"]) for r in cf]
         steps = [round((b - a) / 11.111e6) for a, b in zip(shown, shown[1:])]
         k["client_skip_pct"] = round(100 * sum(1 for s in steps if s >= 2) / max(1, len(steps)), 1)
-    if tr:
-        t = [r["t_arrival"] for r in tr]
-        g = [(b - a) * 1000 for a, b in zip(t, t[1:]) if 0 < b - a < 0.2]
-        k.update(tracking_p50=round(pct(g, .5), 2), tracking_p95=round(pct(g, .95), 2), tracking_bunched_pct=round(100 * sum(1 for x in g if x < 8) / max(1, len(g)), 1))
     # host_events window stats: slot counters
     ev = d / "host_events.jsonl"
     if ev.exists():
@@ -353,7 +355,7 @@ def score(session_dir):
         k["same_ts_frames"] = same_ts
         if last_pipeline:
             # cumulative counters of the staged pipeline (the last window carries the totals)
-            for key in ("slots_filled", "slots_empty", "superseded", "encoder_overruns", "send_late"):
+            for key in ("slots_filled", "slots_empty", "superseded", "encoder_overruns"):
                 k[key] = last_pipeline.get(key)
             sh = last_pipeline.get("shim") or {}
             k.update(app_frame_ms=sh.get("app_frame_ms"), releases_late=sh.get("releases_late"), slot_busy_waits=sh.get("slot_busy_waits"))
@@ -361,8 +363,8 @@ def score(session_dir):
 
 
 SUMMARY_COLS = ["name", "game", "send_fps", "send_p95", "send_gaps_pct", "phase_p50", "phase_p95", "slots_filled", "slots_empty", "superseded",
-                "encoder_overruns", "send_late", "releases_late", "app_frame_ms", "client_repeats_pct", "client_skip_pct", "dwell_p05", "dwell_p50",
-                "dwell_p95", "total_p50", "encode_p95", "tracking_p95", "gpu_sched"]
+                "encoder_overruns", "releases_late", "app_frame_ms", "client_repeats_pct", "client_skip_pct", "dwell_p05", "dwell_p50",
+                "dwell_p95", "total_p50", "encode_p95", "gpu_sched"]
 
 
 def run(variants_file, only=None, seconds=None):

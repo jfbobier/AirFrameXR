@@ -1,0 +1,91 @@
+{
+ "_about": [
+  "What each build target reads from the repository, and where the build stages (tools/remote/stage*.ps1) expect it under the builder's root.",
+  "One list for the three ways a build is fed: harness/run.py build (uploads to the builder), harness/live.py build (overlays the PC's checkout, then runs",
+  "build.ps1 there) and build.ps1 (copies inside a Windows checkout; it has no Python, so it keeps its own Put lines: harness/build_manifest_check.py",
+  "compares them with this file and fails on drift).",
+  "An entry is [from, to] or [from, to, flags]. `from` is relative to the repository; a pattern takes every match, sorted. `to` is relative to the",
+  "builder's root; ending in / it keeps the file name. Flags: tree = the folder with everything under it; optional = skipped when the checkout has",
+  "no such file; same_size = not uploaded again when the builder already holds a file of that size (large files whose name or origin pins their",
+  "content: the scene, its music, the OpenComposite source archive named after its commit; never a binary that a rebuild can change at the same size).",
+  "`generated` names the files the build writes itself next to these (harness/run.py computes them; build.ps1 must write the same ones).",
+  "Not in this file: the GUI's resources (tools/gui/res), listed in harness/run.py (build gui) and build.ps1."
+ ],
+ "targets": {
+  "setup": [
+   ["deps.lock.json", "_tmp/deps.lock.json"]
+  ],
+  "alvr_patch": [
+   ["tools/patches/*.patch", "_tmp/"]
+  ],
+  "host": [
+   ["tools/host/Cargo.toml", "_tmp/host/Cargo.toml"],
+   ["tools/host/build.rs", "_tmp/host/build.rs"],
+   ["tools/host/src/*.rs", "_tmp/host/src/"],
+   ["nvenc", "nvenc", ["tree"]],
+   ["ovrshim", "ovrshim", ["tree"]],
+   ["third_party/stb/stb_image.h", "third_party/stb/stb_image.h"],
+   ["third_party/nvof/*.h", "third_party/nvof/"],
+   ["build/bench/littlest_tokyo.vab", "bench/littlest_tokyo.vab", ["optional", "same_size"]],
+   ["tools/bench_scene/sakura_breeze.mp3", "bench/sakura_breeze.mp3", ["same_size"]]
+  ],
+  "client": [
+   ["tools/mock_client/Cargo.toml", "_tmp/mock_client/Cargo.toml"],
+   ["tools/mock_client/src/main.rs", "_tmp/mock_client/src/main.rs"]
+  ],
+  "vdxr": [
+   ["deps.lock.json", "_tmp/deps.lock.json"]
+  ],
+  "shim": [
+   ["ovrshim/*", "_tmp/ovrshim/"]
+  ],
+  "nvenc": [
+   ["nvenc", "nvenc", ["tree"]]
+  ],
+  "neural": [
+   ["nvenc/rife/*", "nvenc/rife/"]
+  ],
+  "probe": [
+   ["tools/probe/xr_probe.cpp", "_tmp/xr_probe.cpp"],
+   ["tools/probe/xr_tool.h", "_tmp/xr_tool.h"],
+   ["tools/probe/xr_modsim.cpp", "_tmp/xr_modsim.cpp"],
+   ["nvenc/hostlib/bench_scene.h", "nvenc/hostlib/bench_scene.h"],
+   ["third_party/stb/stb_image.h", "third_party/stb/stb_image.h"],
+   ["build/bench/littlest_tokyo.vab", "bench/littlest_tokyo.vab", ["optional", "same_size"]],
+   ["tools/bench_scene/sakura_breeze.mp3", "bench/sakura_breeze.mp3", ["same_size"]]
+  ],
+  "mirrordesktop": [
+   ["tools/common/*", "tools/common/"],
+   ["tools/mirrordesktop/*.cpp", "tools/mirrordesktop/"],
+   ["tools/mirrordesktop/*.h", "tools/mirrordesktop/"]
+  ],
+  "ballast": [
+   ["tools/stability/vram_ballast.cpp", "_tmp/vram_ballast.cpp"]
+  ],
+  "gui": [
+   ["tools/gui/*.cs", "_tmp/gui/"],
+   ["tools/gui/app.manifest", "_tmp/gui/app.manifest"],
+   ["tools/gui/app.stub.manifest", "_tmp/gui/app.stub.manifest"],
+   ["tools/gui/app.exe.config", "_tmp/gui/app.exe.config"]
+  ],
+  "package": [
+   ["tools/install/register_openxr_runtime.ps1", "_tmp/install/register_openxr_runtime.ps1"],
+   ["tools/install/session.default.json", "_tmp/install/session.default.json"],
+   ["tools/install/README.txt", "_tmp/install/README.txt"],
+   ["tools/install/fovgrid.bat", "_tmp/install/fovgrid.bat"],
+   ["tools/bench_scene/sakura_breeze.mp3", "bench/sakura_breeze.mp3", ["same_size"]],
+   ["profiles/*.json", "_tmp/install/profiles/"],
+   ["THIRD_PARTY_NOTICES.md", "_tmp/install/THIRD_PARTY_NOTICES.md"],
+   ["LICENSE", "_tmp/install/LICENSE.txt", ["optional"]],
+   ["third_party/opencomposite/SOURCE.txt", "_tmp/install/opencomposite/SOURCE.txt"],
+   ["third_party/opencomposite/*.dll", "_tmp/install/opencomposite/"],
+   ["third_party/opencomposite/OpenOVR-*.tar.gz", "_tmp/install/opencomposite/", ["same_size"]],
+   ["third_party/licenses/*.txt", "_tmp/install/licenses/"]
+  ]
+ },
+ "generated": {
+  "all": ["_tmp/flavour.txt"],
+  "package": ["_tmp/install/licenses.txt", "_tmp/install/version.txt", "_tmp/install/version_suffix.txt", "_tmp/install/airframexr.personal.json",
+              "_tmp/install/user_fov_profiles.personal.json", "_tmp/install/personal_files.txt"]
+ }
+}

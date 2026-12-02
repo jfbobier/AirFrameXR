@@ -88,7 +88,7 @@ the 3 x spread rule). The pass saves less than the hidden share (27 % against 41
 
 ## How we measure
 
-`harness/` (live, frames, pose_compare, stamp_check, baseline), `harness/simrig` (headset-less rig and judge), the debug session logs (`logs\debug\<time>`: `host_events.jsonl`, `client_frames.csv`, `client_graph.csv`, `gpu.csv`, shim logs), `tools/pacing_table.py`, `tools/pipeline_report.py`. Stock reference stats via ALVR's websocket (port 8082, header `X-ALVR: true`). See [DEVELOPMENT.md](DEVELOPMENT.md) for the telemetry build flag.
+`harness/` (live, frames, pose_compare, stamp_check, baseline), `harness/simrig` (headset-less rig and judge), the debug session logs (`logs\debug\<time>`: `host_events.jsonl`, `client_frames.csv`, `client_graph.csv`, `gpu.csv`, shim logs); `tools/pacing_table.py` and `tools/pipeline_report.py` read fields the host no longer writes and were removed in the 1.5.4 cleanup. Stock reference stats via ALVR's websocket (port 8082, header `X-ALVR: true`). See [DEVELOPMENT.md](DEVELOPMENT.md) for the telemetry build flag.
 
 ## Still open
 
