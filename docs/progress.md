@@ -13,6 +13,13 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **Constant bitrate only (2026-12-02, branch `refactor`):** ALVR's adaptive bitrate is gone from `alvr/server_core` (252 -> about 60 lines: the
+  setting and the nominal frame rate to the encoder, once per connection and when the setting changes); the host rewrites a session in the adaptive
+  mode to the constant one at start and says so. What NVENC already does is unchanged: CBR, VBV and initial delay of 1.1 frames, endless GOP, an IDR
+  only on the headset's request and no bigger than a frame (`lowDelayKeyFrameScale` 1), the rate fill loop on top. **built**; laptop **tested-pass**:
+  host unit tests 52/52 (three flavours), the server core's bitrate test, `loopback_test.sh` (connected, every frame with its exact pose). **Not run**
+  on a GPU or a headset. Not built (each a measurement): sending a frame's packets spread over 1-2 ms, intra refresh instead of an IDR after a loss,
+  a drop policy at the socket (the parked second video queue belongs to it).
 - **Foveation by the QP map only, for the lab (2026-12-02, branch `refactor`; the owner: "foveation is all about accepting that the edges get less
   mbps"):** encode profile `qp-map` (`--encode-profile qp-map`, or `video.encode_profile` in `airframexr.json`; no window offers it): the whole frame
   without ALVR's warp, the QP delta map on (-3 in the sharp region, +6 outside) and the mask kept (hidden blocks to +51 across the band, filled black).

@@ -129,7 +129,7 @@ pub(crate) struct LiveCtx {
     pub(crate) cb_ns: u128,     // time spent inside on_packet (server_core hand-off)
     pub(crate) params_ns: u128, // time spent inside on_params
     pub(crate) bitrate_override: u64, // network benchmark: this bitrate instead of server_core's (0 = server_core decides)
-    /// the rate fill loop (constant bitrate only; None = server_core's bitrate as is: adaptive bitrate, off by env)
+    /// the rate fill loop (None = the setting as it is: switched off by env)
     fill: Option<RateFill>,
     base_bps: u64,  // server_core's last bitrate (the user's setting with a constant bitrate)
     base_fps: f32,  // and its frame rate (the per-frame budget is base_bps / base_fps)
@@ -232,7 +232,7 @@ pub(crate) extern "C" fn on_params(user: *mut std::ffi::c_void, bitrate: *mut u6
 /// frames produces less than its target on most game content (medians 0.76-0.78 at 275 Mbps / 100 Hz in three games) and about all of it on harder
 /// content (the bench scene: 0.96-1.00): once a second the average non-IDR frame of the window is compared with the setting's per-frame budget and
 /// NVENC's target factor k moves halfway (in log) towards setting / produced, within [1, max], until produced is within 2 % of the setting. NVENC is
-/// reconfigured without an IDR, as ALVR's adaptive bitrate does every second.
+/// reconfigured without an IDR.
 pub(crate) struct RateFill {
     pub(crate) max: f64,
     pub(crate) k: f64,
@@ -291,16 +291,14 @@ impl RateFill {
     }
 }
 
-/// The rate fill loop for this session's bitrate: with a constant bitrate and nvidia_profile::rate_fill() above 1; none with ALVR's adaptive one
-/// (its own loop sizes the bitrate from the link).
-pub(crate) fn session_rate_fill(session: &Path) -> Option<RateFill> {
-    let s = session::load(session).unwrap_or_default();
+/// The rate fill loop for the session's bitrate (always a constant one: nvidia_profile::apply_to_session): on when nvidia_profile::rate_fill()
+/// is above 1.
+pub(crate) fn session_rate_fill() -> Option<RateFill> {
     let max = nvidia_profile::rate_fill();
-    let constant = s["session_settings"]["video"]["bitrate"]["mode"]["variant"].as_str() == Some("ConstantMbps");
     if let Some(k) = std::env::var("AIRFRAMEXR_RATE_FILL_FIXED").ok().and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite() && *v >= 1.0) {
-        return constant.then(|| RateFill::fixed(k.min(2.0)));   // lab A/B: the factor without the loop
+        return Some(RateFill::fixed(k.min(2.0)));   // lab A/B: the factor without the loop
     }
-    (constant && max > 1.0).then(|| RateFill::new(max))
+    (max > 1.0).then(|| RateFill::new(max))
 }
 
 /// `--bench <frames>`: the encoder-only benchmark: back-to-back frames of the test pattern, nothing connected, at the session's bitrate (or

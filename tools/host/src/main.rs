@@ -376,7 +376,7 @@ fn main() {
             (args.width.unwrap_or(w), args.height.unwrap_or(h))
         };
         enc_size = (w, h);
-        let mut l = Box::new(LiveCtx::new(Arc::clone(&ctx), Arc::clone(&shared), !args.shim, session_rate_fill(&layout.session()), args.fps as f32));
+        let mut l = Box::new(LiveCtx::new(Arc::clone(&ctx), Arc::clone(&shared), !args.shim, session_rate_fill(), args.fps as f32));
         let mut err = [0 as std::ffi::c_char; 256];
         enc_handle = unsafe {
             nvh::nvh_create(w, h, args.noise, on_packet, on_params, &mut *l as *mut LiveCtx as *mut _, err.as_mut_ptr(), 256)

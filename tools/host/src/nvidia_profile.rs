@@ -1,6 +1,11 @@
 //! Hardcoded NVIDIA encoder profile. This project targets NVENC only, so every "video encoder" parameter ALVR would normally
-//! interpret from the session is fixed here; everything else in the session (bitrate, buffering, foveation geometry, controllers,
-//! network, ...) is still read from session.json and handled by ALVR's server_core as usual.
+//! interpret from the session is fixed here; everything else in the session (the bitrate's number, buffering, foveation geometry,
+//! controllers, network, ...) is still read from session.json and handled by the server core (alvr/) as usual.
+//!
+//! The bitrate is constant by construction (the refactor after 1.5.4 removed ALVR's adaptive bitrate): NVENC runs CBR with a VBV of 1.1
+//! frames (no frame much above the per-frame budget, key frames included: lowDelayKeyFrameScale 1, an endless GOP, an IDR only when the
+//! headset asks for one), and the rate fill loop (encoder.rs RateFill) raises NVENC's target when the content leaves the setting
+//! unfilled. A session that asks for ALVR's adaptive mode is rewritten to the constant one here (`apply_to_session`).
 //!
 //! The profile is applied in two places so server_core (which negotiates codec/bit depth/range with the client) and the NVENC
 //! code (which reads `openvr_config`-style numeric keys) always agree:
@@ -46,7 +51,26 @@ fn session_profile() -> Vec<(&'static str, Value)> {
         ("encoder_config.nvenc.rc_average_bitrate", json!(-1)),
         ("encoder_config.nvenc.enable_weighted_prediction", json!(false)),
         ("encoder_config.software.force_software_encoding", json!(false)),
+        // a constant bitrate at the stream's nominal rate (the mode itself: `constant_bitrate`, below)
+        ("bitrate.adapt_to_framerate.enabled", json!(false)),
     ]
+}
+
+/// The session's bitrate mode made constant: a session that says `Adaptive` (imported ALVR settings, a hand edit) is given the constant
+/// mode at its maximum throughput when that is set, else at its own constant value. Returns the line to log when it changed something.
+fn constant_bitrate(video: &mut Value) -> Option<String> {
+    let mode = &mut video["bitrate"]["mode"];
+    if mode["variant"].as_str() != Some("Adaptive") {
+        return None;
+    }
+    let max = &mode["Adaptive"]["max_throughput_mbps"];
+    let (mbps, from) = match (max["enabled"].as_bool(), max["content"].as_u64()) {
+        (Some(true), Some(m)) if m > 0 => (m, "its maximum throughput"),
+        _ => (mode["ConstantMbps"].as_u64().filter(|m| *m > 0).unwrap_or(100), "its constant value"),
+    };
+    mode["variant"] = json!("ConstantMbps");
+    mode["ConstantMbps"] = json!(mbps);
+    Some(format!("bitrate.mode: session=Adaptive forced=ConstantMbps {mbps} ({from}; AirFrameXR streams at a constant bitrate)"))
 }
 
 /// Numeric keys for the NVENC code (same names as ALVR's `openvr_config`). Booleans are 0/1.
@@ -97,7 +121,7 @@ pub const MASK_QP_BAND: f64 = 0.10;
 /// about 77 % of its target in games: the medians of the 10 s windows at 275 Mbps / 100 Hz on the 5090 were 0.78 (Gears of War E-Day, 2026-11-21),
 /// 0.77 (SWGR, 11-14), 0.76 (AC Black Flag, 10-30), windows 0.53-0.99; the bench scene fills 0.96-1.00 (1920 x 2368 per eye, 100-357 Mbps). With a
 /// constant bitrate the loop gives NVENC the setting x k, k in [1, RATE_FILL], so the stream averages the setting; content that already fills it
-/// gets k = 1 (no overshoot). Not applied to ALVR's adaptive bitrate (its own loop measures the link) nor to the benchmarks (their bitrate is the
+/// gets k = 1 (no overshoot). Not applied to the benchmarks (their bitrate is the
 /// measurement). Lab A/B: env AIRFRAMEXR_RATE_FILL=<cap> (1 = off).
 pub const RATE_FILL: f64 = 1.30;
 
@@ -189,6 +213,9 @@ pub fn apply_to_session(path: &Path) -> Result<Vec<String>, String> {
             node[last] = v;
         }
     }
+    if let Some(line) = constant_bitrate(&mut s["session_settings"]["video"]) {
+        changed.push(line);
+    }
     if !changed.is_empty() {
         std::fs::write(path, serde_json::to_string_pretty(&s).unwrap()).map_err(|e| e.to_string())?;
     }
@@ -206,6 +233,16 @@ mod tests {
         }
         assert_eq!(EncodeProfile::parse("qp_map").unwrap(), EncodeProfile::QpMap);
         assert!(EncodeProfile::parse("qp").is_err());
+    }
+
+    #[test]
+    fn an_adaptive_session_becomes_constant_at_its_maximum_or_its_constant_value() {
+        let mut v = json!({"bitrate": {"mode": {"variant": "Adaptive", "ConstantMbps": 30, "Adaptive": {"max_throughput_mbps": {"enabled": true, "content": 150}}}}});
+        assert!(constant_bitrate(&mut v).unwrap().contains("ConstantMbps 150 (its maximum throughput"));
+        assert_eq!((v["bitrate"]["mode"]["variant"].as_str(), v["bitrate"]["mode"]["ConstantMbps"].as_u64()), (Some("ConstantMbps"), Some(150)));
+        assert!(constant_bitrate(&mut v).is_none(), "a constant session is left alone");
+        let mut v = json!({"bitrate": {"mode": {"variant": "Adaptive", "ConstantMbps": 275, "Adaptive": {"max_throughput_mbps": {"enabled": false, "content": 100}}}}});
+        assert!(constant_bitrate(&mut v).unwrap().contains("ConstantMbps 275 (its constant value"));
     }
 
     #[test]

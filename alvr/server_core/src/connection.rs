@@ -748,8 +748,7 @@ fn connection_pipeline(
         },
     ));
 
-    *ctx.bitrate_manager.lock() =
-        BitrateManager::new(initial_settings.video.bitrate.history_size, fps);
+    *ctx.bitrate_manager.lock() = BitrateManager::new(fps);
 
     let stream_protocol = if wired {
         SocketProtocol::Tcp
@@ -960,17 +959,7 @@ fn connection_pipeline(
                 };
 
                 if let Some(stats) = &mut *ctx.statistics_manager.write() {
-                    let timestamp = client_stats.target_timestamp;
-                    let decoder_latency = client_stats.video_decode;
-                    let (network_latency, _game_latency) = stats.report_statistics(client_stats);
-
-                    let session_manager_lock = SESSION_MANAGER.read();
-                    ctx.bitrate_manager.lock().report_frame_latencies(
-                        &session_manager_lock.settings().video.bitrate.mode,
-                        timestamp,
-                        network_latency,
-                        decoder_latency,
-                    );
+                    stats.report_statistics(client_stats);
                 }
             }
         }

@@ -142,7 +142,7 @@ impl ServerCoreContext {
         let connection_context = Arc::new(ConnectionContext {
             events_sender,
             statistics_manager: RwLock::new(Some(stats)),
-            bitrate_manager: Mutex::new(BitrateManager::new(256, 60.0)),
+            bitrate_manager: Mutex::new(BitrateManager::new(60.0)),
             tracking_manager: RwLock::new(TrackingManager::new(
                 initial_settings.connection.statistics_history_size,
             )),
@@ -288,12 +288,7 @@ impl ServerCoreContext {
             }
 
             if let Some(stats) = &mut *self.connection_context.statistics_manager.write() {
-                let encoder_latency = stats.report_frame_encoded(target_timestamp, buffer_size);
-
-                self.connection_context
-                    .bitrate_manager
-                    .lock()
-                    .report_frame_encoded(target_timestamp, encoder_latency, buffer_size);
+                stats.report_frame_encoded(target_timestamp, buffer_size);
             }
         }
     }
@@ -334,18 +329,6 @@ impl ServerCoreContext {
         if let Some(stats) = &mut *self.connection_context.statistics_manager.write() {
             stats.report_frame_present(target_timestamp, offset);
         }
-
-        let session_manager_lock = SESSION_MANAGER.read();
-        self.connection_context
-            .bitrate_manager
-            .lock()
-            .report_frame_present(
-                &session_manager_lock
-                    .settings()
-                    .video
-                    .bitrate
-                    .adapt_to_framerate,
-            );
     }
 
     pub fn duration_until_next_vsync(&self) -> Option<Duration> {

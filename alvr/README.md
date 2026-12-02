@@ -108,5 +108,13 @@ Behaviour that did change, on the PC only:
   `headset.controllers.hand_tracking_interaction` (hand gestures as controller buttons), `extra.capture.startup_video_recording`
   and `extra.capture.rolling_video_files` (recording the stream to a file). They were off in every session AirFrameXR writes and
   no window offers them.
+- **The adaptive bitrate (third step, 2026-12-02).** `server_core/src/bitrate.rs` was ALVR's bitrate manager: a throughput estimate from
+  the headset's network latency with encoder and decoder latency limiters, and a frame-rate follower. AirFrameXR streams at a constant
+  bitrate (NVENC's CBR with a VBV of 1.1 frames, the host's rate fill loop on top), no window ever wrote the adaptive mode, and the host
+  rewrites a session that asks for it to the constant mode at start (`tools/host/src/nvidia_profile.rs`: its maximum throughput when set,
+  else its constant value; the change is logged). The file now hands the encoder the setting and the stream's nominal frame rate, once per
+  connection and when the setting changes. `video.bitrate.mode.Adaptive`, `adapt_to_framerate`, `history_size` and
+  `image_corruption_fix` stay in the schema; nothing reads them. The headset is not told the bitrate mode's result in any packet: it
+  sees the stream.
 
 Later changes are in this repository's history.
