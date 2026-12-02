@@ -36,7 +36,7 @@
 #include "FFR.h"
 #include "alvr_server/Settings.h"
 #include "ALVR-common/exception.h"
-#include "shim.h"
+#include "alvr_stubs.h"
 #include "nvh.h"
 #include "framegen.h"
 
@@ -580,7 +580,7 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         rc.close();
         g_nvh_recon_ptr = nullptr; g_nvh_recon_enable = 0;
         if (enc) { try { enc->Shutdown(); } catch (...) {} enc.reset(); }
-        g_shim.packet_cb = nullptr; g_shim.params_cb = nullptr;
+        g_stubs.packet_cb = nullptr; g_stubs.params_cb = nullptr;
     };
     try {
         S.m_renderWidth = (uint32_t)c->eye_w * 2; S.m_renderHeight = (uint32_t)c->eye_h;
@@ -610,9 +610,9 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         ffr.Initialize(cand->resolved.Get());
         nvh_build_qp_map(encW, encH);
         g_tally = {}; g_bitrate = (uint64_t)(c->bitrate_mbps * 1e6); g_fps = c->fps; g_paramsSent = false;
-        g_shim.user = nullptr;
-        g_shim.packet_cb = [](void*, const unsigned char* d, int l, unsigned long long, bool) { g_tally.bytes += l; g_tally.packets++; g_tally.slices += CountVcl(d, l); };
-        g_shim.params_cb = [](void*, unsigned long long* br, float* fr) -> bool { if (g_paramsSent) return false; g_paramsSent = true; *br = g_bitrate; *fr = g_fps; return true; };
+        g_stubs.user = nullptr;
+        g_stubs.packet_cb = [](void*, const unsigned char* d, int l, unsigned long long, bool) { g_tally.bytes += l; g_tally.packets++; g_tally.slices += CountVcl(d, l); };
+        g_stubs.params_cb = [](void*, unsigned long long* br, float* fr) -> bool { if (g_paramsSent) return false; g_paramsSent = true; *br = g_bitrate; *fr = g_fps; return true; };
         // the encoder, with reconstructed-frame output when the quality is measured (retried without it if NVENC refuses the
         // combination, e.g. with split encode: timing and size are still worth having)
         g_nvh_recon_enable = c->measure_quality ? 1 : 0;

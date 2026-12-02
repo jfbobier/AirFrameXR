@@ -315,12 +315,12 @@ int nvh_qpmap_dump(const char* path) {
 }
 
 void* nvh_create(int W, int H, int noise, nvh_packet_cb pcb, nvh_params_cb qcb, void* user, char* err, int errlen) {
-    g_shim.packet_cb = (decltype(g_shim.packet_cb))nullptr;
-    g_shim.user = user;
+    g_stubs.packet_cb = (decltype(g_stubs.packet_cb))nullptr;
+    g_stubs.user = user;
     static nvh_packet_cb s_pcb; static nvh_params_cb s_qcb;
     s_pcb = pcb; s_qcb = qcb;
-    g_shim.packet_cb = [](void* u, const unsigned char* d, int l, unsigned long long ts, bool idr) { s_pcb(u, d, l, ts, idr ? 1 : 0); };
-    g_shim.params_cb = [](void* u, unsigned long long* br, float* fr) -> bool { uint64_t b = 0; float f = 0; int r = s_qcb ? s_qcb(u, &b, &f) : 0; *br = b; *fr = f; return r != 0; };
+    g_stubs.packet_cb = [](void* u, const unsigned char* d, int l, unsigned long long ts, bool idr) { s_pcb(u, d, l, ts, idr ? 1 : 0); };
+    g_stubs.params_cb = [](void* u, unsigned long long* br, float* fr) -> bool { uint64_t b = 0; float f = 0; int r = s_qcb ? s_qcb(u, &b, &f) : 0; *br = b; *fr = f; return r != 0; };
 
     auto* n = new Nvh();
     n->w = W; n->h = H; n->bits = Settings::Instance().m_use10bitEncoder ? 10 : 8;

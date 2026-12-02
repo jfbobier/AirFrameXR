@@ -3,7 +3,7 @@
 #define NOMINMAX
 #include "VideoEncoderNVENC.h"
 #include "alvr_server/Settings.h"
-#include "shim.h"
+#include "alvr_stubs.h"
 #include "ALVR-common/exception.h"
 #include <dxgi.h>
 #include <chrono>
@@ -23,13 +23,13 @@ int main(int argc, char** argv) {
         if (a == "--out") out = nx(); else if (a == "--w") W = atoi(nx()); else if (a == "--h") H = atoi(nx());
         else if (a == "--frames") frames = atoi(nx()); else if (a == "--fps") fps = atoi(nx());
         else if (a == "--bits") bits = atoi(nx()); else if (a == "--mbps") mbps = atoi(nx());
-        else if (a == "--codec") codec = nx(); else if (a == "--idr-at") idrAt = atoi(nx()); else if (a == "-v") g_shim.verbose = true;
+        else if (a == "--codec") codec = nx(); else if (a == "--idr-at") idrAt = atoi(nx()); else if (a == "-v") g_stubs.verbose = true;
     }
     auto& S = Settings::Instance();
     S.m_refreshRate = fps; S.m_use10bitEncoder = bits == 10; S.m_codec = codec == "h264" ? ALVR_CODEC_H264 : ALVR_CODEC_HEVC;
-    g_shim.bitrateBps = (unsigned long long)mbps * 1000000ULL; g_shim.framerate = (float)fps;
-    g_shim.out = fopen(out.c_str(), "wb");
-    if (!g_shim.out) { fprintf(stderr, "cannot open %s\n", out.c_str()); return 2; }
+    g_stubs.bitrateBps = (unsigned long long)mbps * 1000000ULL; g_stubs.framerate = (float)fps;
+    g_stubs.out = fopen(out.c_str(), "wb");
+    if (!g_stubs.out) { fprintf(stderr, "cannot open %s\n", out.c_str()); return 2; }
 
     // pick the NVIDIA adapter
     IDXGIFactory1* fac; CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&fac);
@@ -77,17 +77,17 @@ int main(int argc, char** argv) {
     }
     double totalMs = nowMs() - t0;
     enc->Shutdown();
-    fclose(g_shim.out);
+    fclose(g_stubs.out);
 
     size_t bytes = 0, idrs = 0, idrBytes = 0; size_t maxP = 0;
-    for (auto& p : g_shim.packets) { bytes += p.len; if (p.idr) { idrs++; idrBytes += p.len; } else maxP = std::max(maxP, p.len); }
+    for (auto& p : g_stubs.packets) { bytes += p.len; if (p.idr) { idrs++; idrBytes += p.len; } else maxP = std::max(maxP, p.len); }
     auto sorted = encMs; std::sort(sorted.begin(), sorted.end());
     double avg = std::accumulate(encMs.begin(), encMs.end(), 0.0) / encMs.size();
     printf("{\"w\":%d,\"h\":%d,\"bits\":%d,\"codec\":\"%s\",\"target_mbps\":%d,\"fps\":%d,\"frames_in\":%d,\"packets_out\":%zu,"
            "\"bytes\":%zu,\"idr_packets\":%zu,\"idr_bytes\":%zu,\"max_non_idr_bytes\":%zu,\"avg_mbps_at_target_fps\":%.1f,"
            "\"first_packet_bytes\":%zu,\"encode_ms_avg\":%.2f,\"encode_ms_p50\":%.2f,\"encode_ms_p95\":%.2f,\"encode_ms_max\":%.2f,\"wall_ms\":%.0f}\n",
-           W, H, bits, codec.c_str(), mbps, fps, frames, g_shim.packets.size(), bytes, idrs, idrBytes, maxP,
-           bytes * 8.0 * fps / frames / 1e6, g_shim.packets.empty() ? 0 : g_shim.packets[0].len,
+           W, H, bits, codec.c_str(), mbps, fps, frames, g_stubs.packets.size(), bytes, idrs, idrBytes, maxP,
+           bytes * 8.0 * fps / frames / 1e6, g_stubs.packets.empty() ? 0 : g_stubs.packets[0].len,
            avg, sorted[sorted.size() / 2], sorted[(size_t)(sorted.size() * 0.95)], sorted.back(), totalMs);
-    return g_shim.packets.size() == (size_t)frames ? 0 : 5;
+    return g_stubs.packets.size() == (size_t)frames ? 0 : 5;
 }

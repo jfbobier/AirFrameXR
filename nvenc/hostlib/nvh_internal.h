@@ -6,7 +6,7 @@
 #include "VideoEncoderNVENC.h"
 #include "alvr_server/Settings.h"
 #include "ALVR-common/exception.h"
-#include "shim.h"
+#include "alvr_stubs.h"
 #include "ipc_win.h"
 #include "FFR.h"
 #include "framegen.h"

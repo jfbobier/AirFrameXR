@@ -1,5 +1,5 @@
 param([string]$Sub = 'all')
-# Builds nvenc/ (unmodified ALVR NVENC files + shims) on the builder and runs the standalone encode tests.
+# Builds nvenc/ (unmodified ALVR NVENC files + our stubs for its Settings / Logger / FFI) on the builder and runs the standalone encode tests.
 $ErrorActionPreference = 'Continue'
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
 $n = "$root\nvenc"
@@ -7,12 +7,12 @@ $bd = "$root\build\nvenc"
 New-Item -ItemType Directory -Force $bd, "$root\logs", "$root\out\nvenc" | Out-Null
 . "$PSScriptRoot\vs.ps1"
 $u = "$n\upstream"
-$srcs = "$n\nvenc_test.cpp $n\shim\shim.cpp $u\platform\win32\VideoEncoderNVENC.cpp $u\platform\win32\NvEncoder.cpp $u\platform\win32\NvEncoderD3D11.cpp $u\platform\win32\shared\d3drender.cpp $u\ALVR-common\exception.cpp"
+$srcs = "$n\nvenc_test.cpp $n\alvr_stubs\alvr_stubs.cpp $u\platform\win32\VideoEncoderNVENC.cpp $u\platform\win32\NvEncoder.cpp $u\platform\win32\NvEncoderD3D11.cpp $u\platform\win32\shared\d3drender.cpp $u\ALVR-common\exception.cpp"
 @"
 @echo off
 call "$vcvars" >nul
 cd /d "$bd"
-cl /nologo /EHsc /MD /O2 /std:c++17 /DNOMINMAX /I"$n\shim" /I"$u" /I"$u\platform\win32" /I"$n" $srcs /Fe:nvenc_test.exe /link d3d11.lib dxgi.lib user32.lib advapi32.lib
+cl /nologo /EHsc /MD /O2 /std:c++17 /DNOMINMAX /I"$n\alvr_stubs" /I"$u" /I"$u\platform\win32" /I"$n" $srcs /Fe:nvenc_test.exe /link d3d11.lib dxgi.lib user32.lib advapi32.lib
 "@ | Set-Content -Encoding ASCII "$bd\build.cmd"
 cmd /c "$bd\build.cmd" 2>&1 | Out-File -Encoding utf8 "$root\logs\nvenc_build.log"
 Get-Content "$root\logs\nvenc_build.log" | Select-String -Pattern 'error|fatal' | Select-Object -First 25
@@ -28,7 +28,7 @@ $srcs2 = $srcs.Replace("$u\platform\win32\NvEncoderD3D11.cpp", $pat)
 @echo off
 call "$vcvars" >nul
 cd /d "$bd"
-cl /nologo /EHsc /MD /O2 /std:c++17 /DNOMINMAX /I"$n\shim" /I"$u" /I"$u\platform\win32" /I"$n" $srcs2 /Fe:nvenc_test_fix10.exe /link d3d11.lib dxgi.lib user32.lib advapi32.lib
+cl /nologo /EHsc /MD /O2 /std:c++17 /DNOMINMAX /I"$n\alvr_stubs" /I"$u" /I"$u\platform\win32" /I"$n" $srcs2 /Fe:nvenc_test_fix10.exe /link d3d11.lib dxgi.lib user32.lib advapi32.lib
 "@ | Set-Content -Encoding ASCII "$bd\build2.cmd"
 cmd /c "$bd\build2.cmd" 2>&1 | Out-File -Encoding utf8 "$root\logs\nvenc_build2.log"
 if (-not (Test-Path "$bd\nvenc_test_fix10.exe")) { Write-Host "RESULT: BLOCKED (patched build failed)"; exit 1 }

@@ -46,7 +46,7 @@
       "tag": "n12.2.72.0",
       "url": "https://github.com/FFmpeg/nv-codec-headers (include/ffnvcodec/nvEncodeAPI.h, MIT, NVIDIA SDK 12.2 header)",
       "sha256": "4677a397e3ec5300a6b38bf49cba42bb63a922ab26f24bc63a05ed08857cba16",
-      "used_as": "nvenc/shim122/alvr_server/nvEncodeAPI.h (host build only; shadows ALVR's bundled SDK 12.0 header; needed for splitEncodeMode)"
+      "used_as": "nvenc/nvenc_sdk_12_2/alvr_server/nvEncodeAPI.h (host build only; shadows ALVR's bundled SDK 12.0 header; needed for splitEncodeMode)"
     }
   }
 }

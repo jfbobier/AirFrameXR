@@ -1,4 +1,4 @@
-// Compiles the unmodified ALVR NVENC sources + our shims/wrapper (nvenc/ in the harness repo, on the builder
+// Compiles the unmodified ALVR NVENC sources + our stubs and wrapper (nvenc/ in the harness repo, on the builder
 // at %USERPROFILE%\openxr\nvenc) into a static library linked into alvr_host.
 // NvEncoderD3D11.cpp is compiled from a build-time copy with ABGR10 -> DXGI_FORMAT_R10G10B10A2_UNORM
 // (upstream maps it to R8G8B8A8_UNORM, which makes 10-bit encodes black; see docs/permanent_record/progress-log-2026-10-07_to_10-28.md).
@@ -216,8 +216,8 @@ void FFR::RenderTo(ID3D11Texture2D* target) {\n\
         .flag("/EHsc")
         .define("NOMINMAX", None)
         .include(&out)
-        .include(nvenc.join("shim122")) // NVENC SDK 12.2 header first (needs the compat patches above)
-        .include(nvenc.join("shim"))
+        .include(nvenc.join("nvenc_sdk_12_2")) // NVENC SDK 12.2 header first (needs the compat patches above)
+        .include(nvenc.join("alvr_stubs"))
         .include(&up)
         .include(up.join("platform/win32/d3d-render-utils"))
         .include(up.join("platform/win32"))
@@ -235,7 +235,7 @@ void FFR::RenderTo(ID3D11Texture2D* target) {\n\
         .file(nvenc.join("hostlib/framegen.cpp"))
         .file(nvenc.join("hostlib/neural.cpp"))
         .file(nvenc.join("hostlib/bench.cpp"))
-        .file(nvenc.join("shim/shim.cpp"))
+        .file(nvenc.join("alvr_stubs/alvr_stubs.cpp"))
         .file(&enc_cpp_path)
         .file(&nv_path)
         .file(&patched_path)
