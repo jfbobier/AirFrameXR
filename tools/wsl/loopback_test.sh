@@ -7,6 +7,8 @@
 #
 #   tools/wsl/loopback_test.sh [<file.hevc>]      default: harness/cache/hevc10_30_fix10.hevc (the encoder test's 30 Mbps stream, cached by a lab run; the file must start with an IDR)
 # Prints the two reports' key numbers and "loopback_test: OK" when the client connected and received frames with tracked timestamps.
+# LOOPBACK_HOST_ARGS="..." adds host arguments. (Not the encode profiles: the host applies them only with an encoder, --live / --shim,
+# so the replay negotiates whatever the session says.)
 R=$(cd "$(dirname "$0")/../.." && pwd); D=$R/external/_wslcheck
 B=$R/build/wsl_link; mkdir -p "$B/bin"
 SRC=${1:-$(ls "$R"/harness/cache/hevc10_30_fix10.hevc "$R"/../openxr/harness/cache/hevc10_30_fix10.hevc 2>/dev/null | head -1)}
@@ -43,7 +45,7 @@ lib.derive_session(sc, lib.Path(sys.argv[2]), (sys.argv[3], "127.0.0.2"))
 PY
 W() { wslpath -w "$1"; }
 timeout 90 ./alvr_host.exe --config-dir "$(W "$WT/host_cfg")" --session "$(W "$WT/session.json")" --file "$(W "$WT/source.hevc")" --report "$(W "$WT/host_report.json")" \
-  --fps 90 --seconds 12 --connect-timeout 45 --min-frames 600 > host_stdout.txt 2>&1 &
+  --fps 90 --seconds 12 --connect-timeout 45 --min-frames 600 $LOOPBACK_HOST_ARGS > host_stdout.txt 2>&1 &
 sleep 3
 ALVR_BIND_IP=127.0.0.2 WSLENV=ALVR_BIND_IP timeout 80 ./alvr_client_headless.exe --report "$(W "$WT/client_report.json")" --frames-csv "$(W "$WT/frames.csv")" \
   --out "$(W "$WT/client.hevc")" --seconds 10 --connect-timeout 45 --min-frames 500 --yaw-amp 0.5 --yaw-hz 0.25 > client_stdout.txt 2>&1
@@ -59,6 +61,8 @@ keep_h = ["client_connected", "frames_sent", "codec", "frames_before_first_track
 keep_c = ["connected", "frames_received", "frames_decoded", "codec", "stream_width", "stream_height", "fps", "duplicate_timestamps", "unknown_timestamps", "pose_match_ratio", "idr_requests"]
 print("host  (exit %s):" % hrc, {k: h.get(k) for k in keep_h if k in h} or list(h)[:12])
 print("client (exit %s):" % crc, {k: c.get(k) for k in keep_c if k in c} or list(c)[:12])
+nc = c.get("negotiated_config") or {}
+print("negotiated:", {k: nc.get(k) for k in ("enable_foveated_encoding", "view_resolution", "refresh_rate_hint", "use_full_range", "encoding_gamma") if k in nc} or str(nc)[:300])
 sent = h.get("frames_sent") or 0; got = c.get("frames_received") or c.get("frames") or 0
 ok = (h.get("client_connected") or c.get("connected")) and sent > 0 and got > 0
 print("loopback_test: %s (host sent %s frames, client received %s; files in %s)" % ("OK" if ok else "FAILED", sent, got, d))

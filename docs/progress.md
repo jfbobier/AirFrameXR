@@ -13,6 +13,14 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **Foveation by the QP map only, for the lab (2026-12-02, branch `refactor`; the owner: "foveation is all about accepting that the edges get less
+  mbps"):** encode profile `qp-map` (`--encode-profile qp-map`, or `video.encode_profile` in `airframexr.json`; no window offers it): the whole frame
+  without ALVR's warp, the QP delta map on (-3 in the sharp region, +6 outside) and the mask kept (hidden blocks to +51 across the band, filled black).
+  No new encoder code: the map builder already followed the session's centre size and shift without the warp. **built**; on the laptop **tested-pass**:
+  the maps of the profile at 3520x1600, 7296x3200 and 2496x1120 with and without the lab mask equal the harness's Python port (0 blocks differ;
+  `tools/wsl/check_msvc.sh`, which also links the whole host C++ library with MSVC), host unit tests 51/51. **Not run:** the lab scenario
+  `e2e_qpmap_only` (the whole chain: needs the GPU), a headset. Open: what the full frame costs in encode and decode time against the warp (compare with
+  `e2e_qpmap_mask_fill`), and whether +6 at the edges is enough without the warp's pixel saving.
 - **ALVR's code is ours (2026-12-02, branch `refactor`, on top of the refactor below; no feature, the v20 wire protocol unchanged):** the ALVR crates the
   streamer uses live in `alvr/` (12,326 lines after removing what neither the host nor the lab's mock headset reaches; no clone, no patches at build
   time; `tools/host` and `tools/mock_client` build in place), the NVENC encoder in `nvenc/encoder/` (the 23 build-time text patches are in the sources,

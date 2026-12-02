@@ -121,20 +121,36 @@ pub fn rate_fill() -> f64 {
 ///  * `full-split`: the whole 2 x eye frame, no foveation warp, no QP map, NVENC split-frame encoding forced to 3 strips (the
 ///    5090 has 3 engines). Costs NVENC pixels (~3.2x at 3552x3200/eye) and bitrate per pixel, and the headset decodes the full
 ///    7104x3200; split encode should absorb the encode time. Foveation stays off in the session until `foveated` is used.
+///  * `qp-map`: foveation by the encoder's QP alone (owner 2026-12-02: "foveation is all about accepting that the edges get less mbps,
+///    exactly how doesn't matter so much"): the whole 2 x eye frame like `full-split` (no warp, 3 strips), with the QP delta map on (its
+///    ramp around the sharp region the session's foveation centre size and shift describe: nvh_build_qp_map follows them without the warp)
+///    and the encode mask kept (the hidden blocks climb to +51 across the band and are filled black, as with the warp). The headset
+///    decodes the full frame; only the bits move. For the lab: no window offers it yet (docs/EXPERIMENTAL_SWITCHES.md).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum EncodeProfile {
     Session,
     Foveated,
     FullSplit,
+    QpMap,
 }
 
 impl EncodeProfile {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Session => "session",
+            Self::Foveated => "foveated",
+            Self::FullSplit => "full-split",
+            Self::QpMap => "qp-map",
+        }
+    }
+
     pub fn parse(s: &str) -> Result<Self, String> {
         match s {
             "session" => Ok(Self::Session),
             "foveated" => Ok(Self::Foveated),
             "full-split" | "full_split" => Ok(Self::FullSplit),
-            o => Err(format!("--encode-profile session|foveated|full-split, got {o}")),
+            "qp-map" | "qp_map" => Ok(Self::QpMap),
+            o => Err(format!("--encode-profile session|foveated|full-split|qp-map, got {o}")),
         }
     }
 }
@@ -144,7 +160,7 @@ pub fn apply_encode_profile(path: &Path, profile: EncodeProfile) -> Result<Vec<S
     let want = match profile {
         EncodeProfile::Session => return Ok(vec![]),
         EncodeProfile::Foveated => true,
-        EncodeProfile::FullSplit => false,
+        EncodeProfile::FullSplit | EncodeProfile::QpMap => false,
     };
     let mut s = crate::session::load(path).map_err(|e| e.to_string())?;
     let node = &mut s["session_settings"]["video"]["foveated_encoding"]["enabled"];
@@ -177,4 +193,31 @@ pub fn apply_to_session(path: &Path) -> Result<Vec<String>, String> {
         std::fs::write(path, serde_json::to_string_pretty(&s).unwrap()).map_err(|e| e.to_string())?;
     }
     Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_profile_parses_from_its_name() {
+        for p in [EncodeProfile::Session, EncodeProfile::Foveated, EncodeProfile::FullSplit, EncodeProfile::QpMap] {
+            assert_eq!(EncodeProfile::parse(p.name()).unwrap(), p);
+        }
+        assert_eq!(EncodeProfile::parse("qp_map").unwrap(), EncodeProfile::QpMap);
+        assert!(EncodeProfile::parse("qp").is_err());
+    }
+
+    #[test]
+    fn the_qp_map_profile_turns_the_warp_off_in_the_session() {
+        let p = std::env::temp_dir().join(format!("afx_profile_{}.json", std::process::id()));
+        std::fs::write(&p, serde_json::to_string(&json!({"session_settings": {"video": {"foveated_encoding": {"enabled": true}}}})).unwrap()).unwrap();
+        let changed = apply_encode_profile(&p, EncodeProfile::QpMap).unwrap();
+        assert_eq!(changed.len(), 1);
+        let s: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        assert_eq!(s["session_settings"]["video"]["foveated_encoding"]["enabled"], json!(false));
+        assert!(apply_encode_profile(&p, EncodeProfile::QpMap).unwrap().is_empty(), "a second start changes nothing");
+        assert!(apply_encode_profile(&p, EncodeProfile::Session).unwrap().is_empty());
+        std::fs::remove_file(&p).ok();
+    }
 }

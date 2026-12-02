@@ -530,6 +530,16 @@ pub(crate) fn apply_settings(a: &mut Args, st: &settings::Settings) {
             a.encode_mask = None;
         }
     }
+    if a.encode_profile == nvidia_profile::EncodeProfile::QpMap {
+        // the whole frame, foveated by the QP map alone: the map on (an explicit --qp-map off still wins: then only the mask's QP is left),
+        // 3 strips like full-split, and the mask kept (it travels in the same map)
+        if a.qp_map.is_none() {
+            a.qp_map = Some(true);
+        }
+        if !a.split_explicit {
+            a.split_encode = 3;
+        }
+    }
 }
 
 /// "r,g,b" (0-255 each) or "RRGGBB" -> 0xRRGGBB

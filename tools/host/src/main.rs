@@ -265,13 +265,20 @@ fn main() {
                 let session_on = session::load(&args.config_dir.join("session.json")).ok().and_then(|v| v["session_settings"]["video"]["foveated_encoding"]["enabled"].as_bool());
                 let source = match profile_to_session {
                     nvidia_profile::EncodeProfile::Session => "the session".to_string(),
-                    p => format!("the encode profile {}", if p == nvidia_profile::EncodeProfile::Foveated { "foveated" } else { "full-split" }),
+                    p => format!("the encode profile {}", p.name()),
                 };
+                let qp_only = args.encode_profile == nvidia_profile::EncodeProfile::QpMap && session_on == Some(false);
                 let mask = match (&args.encode_mask, session_on) {
                     (Some(m), Some(true)) => format!(", from the mask of the profile '{}'", m.profile),
+                    (Some(m), _) if qp_only => format!(", with the mask of the profile '{}'", m.profile),
                     _ => String::new(),
                 };
-                logs::general("INFO", &format!("foveation {} ({source}{mask})", match session_on { Some(true) => "on", Some(false) => "off (full frame)", None => "unknown" }));
+                logs::general("INFO", &format!("foveation {} ({source}{mask})", match session_on {
+                    Some(true) => "on",
+                    Some(false) if qp_only => "by the QP map only (full frame, no warp)",
+                    Some(false) => "off (full frame)",
+                    None => "unknown",
+                }));
                 if !changed.is_empty() {
                     logs::general("WARN", &format!("the session disagreed with {source}, which wins: {}", changed.join("; ")));
                 }

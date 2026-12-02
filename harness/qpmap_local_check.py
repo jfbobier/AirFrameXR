@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""The encoder's QP map against the harness's Python port, on this PC, without a GPU and without the builder.
+
+tools/wsl/check_msvc.sh builds nvenc/qpmap_test.exe (the host's C++ library with the real MSVC compiler) and calls this script twice:
+  qpmap_local_check.py cases <cases.txt>      writes the cases the program reads
+  qpmap_local_check.py compare <dump dir>     compares each dumped map with lib.qp_map_expected (the port the lab scenarios use)
+
+The cases are what the encode profiles produce (tools/host/src/nvidia_profile.rs): `qp-map` (the whole frame, no warp, the QP ramp around
+the sharp region and the mask's band to +51) at the lab's and the Vision Pro's eye sizes, with and without a mask; and, as controls, the
+`foveated` profile's map through the warp with the same mask and a plain ramp. A map passes like in the lab (lib_evaluate qpmap_matches_oracle):
+at most 0.5 % of the blocks differ, and the hidden-block counts agree. Exit 0 = every case passes."""
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+import lib
+
+OCTAGON = {"left": [[0, 0], [0.6, 0], [1, 0.4], [1, 0.6], [0.6, 1], [0.4, 1], [0, 0.6]],
+           "right": [[0.4, 0], [0.6, 0], [1, 0.4], [1, 0.6], [0.6, 1], [0.4, 1], [0, 0.6], [0, 0.4]]}   # the lab's mask (e2e_qpmap_mask_fill)
+C, E, T, BAND = -3, 6, 1.0, 0.10   # nvidia_profile.rs QP_MAP_CENTER_DELTA, QP_MAP_EDGE_DELTA, QP_MAP_TRANSITION, MASK_QP_BAND
+FIX = dict(cs=(0.45, 0.4), sh=(0.4, 0.1), er=(4.0, 5.0))   # harness/fixtures/session.user.json's foveation numbers
+CASES = [
+    # name, eye, foveated, mask
+    ("qp_map_profile_lab_mask", (1760, 1600), False, OCTAGON),
+    ("qp_map_profile_lab_nomask", (1760, 1600), False, None),
+    ("qp_map_profile_avp_mask", (3648, 3200), False, OCTAGON),
+    ("qp_map_profile_small_mask", (1248, 1120), False, OCTAGON),
+    ("foveated_profile_mask", (3552, 3200), True, OCTAGON),
+    ("foveated_profile_nomask", (3552, 3200), True, None),
+]
+
+
+def cfg_of(eye):
+    return {"eye_resolution_width": eye[0], "eye_resolution_height": eye[1],
+            "foveation_center_size_x": FIX["cs"][0], "foveation_center_size_y": FIX["cs"][1],
+            "foveation_center_shift_x": FIX["sh"][0], "foveation_center_shift_y": FIX["sh"][1],
+            "foveation_edge_ratio_x": FIX["er"][0], "foveation_edge_ratio_y": FIX["er"][1]}
+
+
+def main(argv):
+    if len(argv) == 3 and argv[1] == "cases":
+        lines = []
+        for name, eye, fov, mask in CASES:
+            pts = lambda p: f"{len(p)} " + " ".join(f"{v}" for q in p for v in q) if p else "0"
+            lines.append(f"{name} {eye[0]} {eye[1]} {int(fov)} {FIX['cs'][0]} {FIX['cs'][1]} {FIX['sh'][0]} {FIX['sh'][1]} {FIX['er'][0]} {FIX['er'][1]} "
+                         f"{C} {E} {T} {BAND} {pts(mask and mask['left'])} {pts(mask and mask['right'])}")
+        Path(argv[2]).write_text("\n".join(lines) + "\n")
+        return 0
+    if len(argv) == 3 and argv[1] == "compare":
+        bad = 0
+        for name, eye, fov, mask in CASES:
+            p = Path(argv[2]) / f"{name}.json"
+            if not p.exists():
+                print(f"CHECK FAIL {name}: no dump"); bad += 1; continue
+            d = json.loads(p.read_text())
+            hid = []
+            cols, rows, exp = lib.qp_map_expected(cfg_of(eye), d["w"], d["h"], fov, C, E, T, mask=mask, ramp=True, band=BAND if mask else 0.0, hidden_out=hid)
+            got = d["data"]
+            dims = (cols, rows) == (d["cols"], d["rows"]) and len(got) == len(exp)
+            mism = sum(1 for x, y in zip(exp, got) if x != y) if dims else len(exp)
+            eh = sum(hid) if mask else 0
+            et = sum(1 for f, v in zip(hid, exp) if f and v >= 51) if mask else 0
+            ok = (dims and mism <= max(1, int(0.005 * len(got))) and bool(d["foveated"]) == fov
+                  and abs(d["mask_hidden"] - eh) <= max(1, int(0.005 * len(got))) and abs(d["mask_top"] - et) <= max(1, int(0.005 * len(got))))
+            hist = {v: got.count(v) for v in sorted(set(got))}
+            print(f"CHECK {'PASS' if ok else 'FAIL'} {name}: frame {d['w']}x{d['h']} ({'warp' if d['foveated'] else 'no warp'}), {len(got)} blocks, {mism} differ from the port; "
+                  f"hidden {d['mask_hidden']} (port {eh}), at +51 {d['mask_top']} (port {et}); QP values {min(got)}..{max(got)}, "
+                  f"{hist.get(C, 0)} blocks at {C}, {sum(n for v, n in hist.items() if v >= E and v < 51)} at +{E}..+50")
+            bad += 0 if ok else 1
+        print(f"qpmap_local_check: {'PASS' if not bad else 'FAIL'} ({len(CASES) - bad}/{len(CASES)})")
+        return 1 if bad else 0
+    print(__doc__)
+    return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

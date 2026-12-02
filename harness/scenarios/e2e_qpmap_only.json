@@ -1,0 +1,180 @@
+{
+ "description": "FOVEATION BY THE QP MAP ONLY (--encode-profile qp-map, owner 2026-12-02): the whole frame, no warp, through the whole OpenXR chain (the probe's fovgrid scene). The host turns ALVR's foveated encoding off in the session, keeps the QP delta map on (centre -3, edge +6 around the sharp region the session's foveation centre size and shift describe) and keeps the mask (the lab octagon of e2e_qpmap_mask_fill: its hidden blocks climb to +51 across the band and are filled black). Checked: the stream is the full 2 x eye frame (3520x1600 at the lab's 1760x1600 eye) and the headset is told no foveation; NVENC runs the delta mode; the C++ map equals the Python port without the warp; the hidden share and the band are there; the filled blocks decode black and the visible ones keep the scene. Compare its encode time and bitrate fill with e2e_qpmap_mask_fill (the same mask through the warp) in the two results' host reports. On a 1-engine GPU the 3 strips degrade to 1.",
+ "topology": {
+  "host": "builder",
+  "client": "builder",
+  "client_bind_ip": "127.0.0.2",
+  "host_launch": "interactive"
+ },
+ "session_overrides": {
+  "openvr_config.eye_resolution_width": 1760,
+  "openvr_config.eye_resolution_height": 1600,
+  "openvr_config.target_eye_resolution_width": 1760,
+  "openvr_config.target_eye_resolution_height": 1600,
+  "session_settings.connection.client_recv_buffer_bytes": {
+   "variant": "Custom",
+   "Custom": 16777216
+  },
+  "session_settings.connection.server_send_buffer_bytes": {
+   "variant": "Custom",
+   "Custom": 16777216
+  },
+  "session_settings.video.transcoding_view_resolution": {
+   "Scale": 1.0,
+   "Absolute": {
+    "width": 1760,
+    "height": {
+     "set": true,
+     "content": 1600
+    }
+   },
+   "variant": "Absolute"
+  },
+  "session_settings.video.emulated_headset_view_resolution": {
+   "Scale": 1.0,
+   "Absolute": {
+    "width": 1760,
+    "height": {
+     "set": true,
+     "content": 1600
+    }
+   },
+   "variant": "Absolute"
+  }
+ },
+ "host": {
+  "shim": true,
+  "fps": 90,
+  "seconds": 60,
+  "connect_timeout": 45,
+  "gpu_keepalive": 90,
+  "exit_after_frames": 420,
+  "dump_qpmap": true,
+  "encode_mask": {
+   "kind": "polygon_uv_v1",
+   "profile": "lab octagon",
+   "left": [
+    [
+     0,
+     0
+    ],
+    [
+     0.6,
+     0
+    ],
+    [
+     1,
+     0.4
+    ],
+    [
+     1,
+     0.6
+    ],
+    [
+     0.6,
+     1
+    ],
+    [
+     0.4,
+     1
+    ],
+    [
+     0,
+     0.6
+    ]
+   ],
+   "right": [
+    [
+     0.4,
+     0
+    ],
+    [
+     0.6,
+     0
+    ],
+    [
+     1,
+     0.4
+    ],
+    [
+     1,
+     0.6
+    ],
+    [
+     0.6,
+     1
+    ],
+    [
+     0.4,
+     1
+    ],
+    [
+     0,
+     0.6
+    ],
+    [
+     0,
+     0.4
+    ]
+   ]
+  },
+  "mask_fill": "on",
+  "encode_profile": "qp-map"
+ },
+ "client": {
+  "seconds": 55,
+  "connect_timeout": 45,
+  "yaw_amp": 0.5,
+  "yaw_hz": 0.25
+ },
+ "client_env": {
+  "RUST_LOG": "warn"
+ },
+ "app": {
+  "frames": 420,
+  "timeout_s": 60,
+  "env": {
+   "XR_PROBE_SCENE": "fovgrid"
+  }
+ },
+ "gpu_sample": true,
+ "timeout_s": 200,
+ "checks": {
+  "host_min_frames": 250,
+  "client_min_frames": 200,
+  "timestamps_monotonic": true,
+  "max_duplicate_timestamps": 400,
+  "min_delivery_ratio": 0.7,
+  "codec": "Hevc",
+  "stream": {
+   "codec_name": "hevc",
+   "profile": "Main 10",
+   "pix_fmt": "yuv420p10le",
+   "color_range": "pc",
+   "width": 3520,
+   "height": 1600
+  },
+  "decode": true,
+  "decode_frame_slack": 60,
+  "app_min_frames": 300,
+  "refresh_hz": 90,
+  "negotiated": {
+   "use_full_range": true,
+   "enable_foveated_encoding": false
+  },
+  "foveation": false,
+  "qpmap": {
+   "on": true,
+   "center": -3,
+   "edge": 6,
+   "transition": 1.0,
+   "mask_min_hidden_share": 0.05,
+   "mask_luma": {
+    "fill": true,
+    "frame": 150,
+    "max_hidden_p99": 4
+   },
+   "mask_min_band_share": 0.5
+  }
+ }
+}
