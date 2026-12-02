@@ -8,7 +8,6 @@ members = [
     "common",
     "events",
     "filesystem",
-    "graphics",
     "packets",
     "server_core",
     "server_io",
@@ -32,7 +31,6 @@ alvr_client_core = { path = "client_core" }
 alvr_common = { path = "common" }
 alvr_events = { path = "events" }
 alvr_filesystem = { path = "filesystem" }
-alvr_graphics = { path = "graphics" }
 alvr_packets = { path = "packets" }
 alvr_server_core = { path = "server_core"}
 alvr_server_io = { path = "server_io" }

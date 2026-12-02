@@ -1,25 +1,19 @@
 mod bitrate;
 mod connection;
-mod hand_gestures;
 mod haptics;
 mod input_mapping;
-mod logging_backend;
 mod sockets;
 mod statistics;
 mod tracking;
 
-pub use logging_backend::init_logging;
-pub use tracking::HandType;
-
 use crate::connection::VideoPacket;
 use alvr_common::{
-    dbg_server_core, error,
+    dbg_server_core,
     glam::Vec2,
     once_cell::sync::Lazy,
     parking_lot::{Mutex, RwLock},
     settings_schema::Switch,
-    warn, ConnectionState, DeviceMotion, Fov, LifecycleState, Pose, RelaxedAtomic,
-    DEVICE_ID_TO_PATH,
+    warn, ConnectionState, DeviceMotion, Fov, LifecycleState, Pose, DEVICE_ID_TO_PATH,
 };
 use alvr_events::{EventType, HapticsEvent};
 use alvr_filesystem as afs;
@@ -28,24 +22,21 @@ use alvr_packets::{
     VideoPacketHeader,
 };
 use alvr_server_io::ServerSessionManager;
-use alvr_session::{CodecType, OpenvrProperty, Settings};
+use alvr_session::{CodecType, OpenvrProperty};
 use alvr_sockets::StreamSender;
 use bitrate::{BitrateManager, DynamicEncoderParams};
 use statistics::StatisticsManager;
 use std::{
     collections::HashSet,
     env,
-    fs::File,
-    io::Write,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, SyncSender, TrySendError},
         Arc, OnceLock,
     },
     thread::{self, JoinHandle},
-    time::{Duration, Instant},
+    time::Duration,
 };
-use tokio::sync::broadcast;
 use tracking::TrackingManager;
 
 static FILESYSTEM_LAYOUT: OnceLock<afs::Layout> = OnceLock::new();
@@ -89,10 +80,6 @@ pub enum ServerCoreEvent {
     },
     Buttons(Vec<ButtonEntry>), // Note: this is after mapping
     RequestIDR,
-    CaptureFrame,
-    GameRenderLatencyFeedback(Duration), // only used for SteamVR
-    ShutdownPending,
-    RestartPending,
 }
 
 pub struct ConnectionContext {
@@ -101,44 +88,10 @@ pub struct ConnectionContext {
     bitrate_manager: Mutex<BitrateManager>,
     tracking_manager: RwLock<TrackingManager>,
     decoder_config: Mutex<Option<DecoderInitializationConfig>>,
-    video_mirror_sender: Mutex<Option<broadcast::Sender<Vec<u8>>>>,
-    video_recording_file: Mutex<Option<File>>,
     connection_threads: Mutex<Vec<JoinHandle<()>>>,
     clients_to_be_removed: Mutex<HashSet<String>>,
     video_channel_sender: Mutex<Option<SyncSender<VideoPacket>>>,
     haptics_sender: Mutex<Option<StreamSender<Haptics>>>,
-}
-
-pub fn create_recording_file(connection_context: &ConnectionContext, settings: &Settings) {
-    let codec = settings.video.preferred_codec;
-    let ext = match codec {
-        CodecType::H264 => "h264",
-        CodecType::Hevc => "h265",
-        CodecType::AV1 => "av1",
-    };
-
-    let path = FILESYSTEM_LAYOUT.get().unwrap().log_dir.join(format!(
-        "recording.{}.{ext}",
-        chrono::Local::now().format("%F.%H-%M-%S")
-    ));
-
-    match File::create(path) {
-        Ok(mut file) => {
-            if let Some(config) = &*connection_context.decoder_config.lock() {
-                file.write_all(&config.config_buffer).ok();
-            }
-
-            *connection_context.video_recording_file.lock() = Some(file);
-
-            connection_context
-                .events_sender
-                .send(ServerCoreEvent::RequestIDR)
-                .ok();
-        }
-        Err(e) => {
-            error!("Failed to record video on disk: {e}");
-        }
-    }
 }
 
 /// AirFrameXR (tools/patches/headset-view-message.patch): the one JSON line the host wants every connected client to have
@@ -150,22 +103,8 @@ pub fn set_headset_view_message(message: Option<String>) {
     *HEADSET_VIEW_MESSAGE.lock() = message;
 }
 
-pub fn settings() -> Settings {
-    SESSION_MANAGER.read().settings().clone()
-}
-
-pub fn registered_button_set() -> HashSet<u64> {
-    let session_manager = SESSION_MANAGER.read();
-    if let Switch::Enabled(input_mapping) = &session_manager.settings().headset.controllers {
-        input_mapping::registered_button_set(&input_mapping.emulation_mode)
-    } else {
-        HashSet::new()
-    }
-}
-
 pub struct ServerCoreContext {
     lifecycle_state: Arc<RwLock<LifecycleState>>,
-    is_restarting: RelaxedAtomic,
     connection_context: Arc<ConnectionContext>,
     connection_thread: Arc<RwLock<Option<JoinHandle<()>>>>,
 }
@@ -208,8 +147,6 @@ impl ServerCoreContext {
                 initial_settings.connection.statistics_history_size,
             )),
             decoder_config: Mutex::new(None),
-            video_mirror_sender: Mutex::new(None),
-            video_recording_file: Mutex::new(None),
             connection_threads: Mutex::new(Vec::new()),
             clients_to_be_removed: Mutex::new(HashSet::new()),
             video_channel_sender: Mutex::new(None),
@@ -219,7 +156,6 @@ impl ServerCoreContext {
         (
             Self {
                 lifecycle_state: Arc::new(RwLock::new(LifecycleState::StartingUp)),
-                is_restarting: RelaxedAtomic::new(false),
                 connection_context,
 
                 connection_thread: Arc::new(RwLock::new(None)),
@@ -252,33 +188,6 @@ impl ServerCoreContext {
             .tracking_manager
             .read()
             .get_device_motion(device_id, sample_timestamp)
-    }
-
-    pub fn get_hand_skeleton(
-        &self,
-        hand_type: HandType,
-        timestamp: Duration,
-    ) -> Option<[Pose; 26]> {
-        dbg_server_core!("get_hand_skeleton: hand={hand_type:?} ts={timestamp:?}");
-
-        self.connection_context
-            .tracking_manager
-            .read()
-            .get_hand_skeleton(hand_type, timestamp)
-            .copied()
-    }
-
-    pub fn get_motion_to_photon_latency(&self) -> Duration {
-        dbg_server_core!("get_total_pipeline_latency");
-
-        // self.connection_context
-        //     .statistics_manager
-        //     .read()
-        //     .as_ref()
-        //     .map(|stats| stats.motion_to_photon_latency_average())
-        //     .unwrap_or_default()
-
-        Duration::from_millis(0)
     }
 
     pub fn get_tracker_pose_time_offset(&self) -> Duration {
@@ -331,14 +240,6 @@ impl ServerCoreContext {
     pub fn set_video_config_nals(&self, config_buffer: Vec<u8>, codec: CodecType) {
         dbg_server_core!("set_video_config_nals");
 
-        if let Some(sender) = &*self.connection_context.video_mirror_sender.lock() {
-            sender.send(config_buffer.clone()).ok();
-        }
-
-        if let Some(file) = &mut *self.connection_context.video_recording_file.lock() {
-            file.write_all(&config_buffer).ok();
-        }
-
         *self.connection_context.decoder_config.lock() = Some(DecoderInitializationConfig {
             codec,
             config_buffer,
@@ -350,38 +251,12 @@ impl ServerCoreContext {
 
         // start in the corrupts state, the client didn't receive the initial IDR yet.
         static STREAM_CORRUPTED: AtomicBool = AtomicBool::new(true);
-        static LAST_IDR_INSTANT: Lazy<Mutex<Instant>> = Lazy::new(|| Mutex::new(Instant::now()));
 
         if let Some(sender) = &*self.connection_context.video_channel_sender.lock() {
             let buffer_size = nal_buffer.len();
 
             if is_idr {
                 STREAM_CORRUPTED.store(false, Ordering::SeqCst);
-            }
-
-            if let Switch::Enabled(config) = &SESSION_MANAGER
-                .read()
-                .settings()
-                .extra
-                .capture
-                .rolling_video_files
-            {
-                if Instant::now()
-                    > *LAST_IDR_INSTANT.lock() + Duration::from_secs(config.duration_s)
-                {
-                    self.connection_context
-                        .events_sender
-                        .send(ServerCoreEvent::RequestIDR)
-                        .ok();
-
-                    if is_idr {
-                        create_recording_file(
-                            &self.connection_context,
-                            SESSION_MANAGER.read().settings(),
-                        );
-                        *LAST_IDR_INSTANT.lock() = Instant::now();
-                    }
-                }
             }
 
             if !STREAM_CORRUPTED.load(Ordering::SeqCst)
@@ -391,14 +266,6 @@ impl ServerCoreContext {
                     .connection
                     .avoid_video_glitching
             {
-                if let Some(sender) = &*self.connection_context.video_mirror_sender.lock() {
-                    sender.send(nal_buffer.clone()).ok();
-                }
-
-                if let Some(file) = &mut *self.connection_context.video_recording_file.lock() {
-                    file.write_all(&nal_buffer).ok();
-                }
-
                 if matches!(
                     sender.try_send(VideoPacket {
                         header: VideoPacketHeader {
@@ -489,14 +356,6 @@ impl ServerCoreContext {
             .write()
             .as_mut()
             .map(|stats| stats.duration_until_next_vsync())
-    }
-
-    pub fn restart(self) {
-        dbg_server_core!("restart");
-
-        self.is_restarting.set(true);
-
-        // drop is called here for self
     }
 }
 

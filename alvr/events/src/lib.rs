@@ -1,8 +1,8 @@
-use alvr_common::{info, DeviceMotion, LogEntry, LogSeverity, Pose};
+use alvr_common::{info, DeviceMotion, Pose};
 use alvr_packets::ButtonValue;
 use alvr_session::SessionConfig;
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, time::Duration};
+use std::time::Duration;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct StatisticsSummary {
@@ -76,72 +76,18 @@ pub struct HapticsEvent {
     pub amplitude: f32,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-pub struct AdbEvent {
-    pub download_progress: f32,
-}
-
+// AirFrameXR: the events the streamer's code still produces (the host's logger reads them from the log lines `send_event` writes). The
+// variants only ALVR's dashboard, web server and logging backend produced (Log, DebugGroup, DriversList, ServerRequestsSelfRestart, Adb,
+// NewVersionFound) and the dashboard's `Event` wrapper are gone with them.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(tag = "id", content = "data")]
 pub enum EventType {
-    Log(LogEntry),
-    DebugGroup { group: String, message: String },
     Session(Box<SessionConfig>),
     StatisticsSummary(StatisticsSummary),
     GraphStatistics(GraphStatistics),
     Tracking(Box<TrackingEvent>),
     Buttons(Vec<ButtonEvent>),
     Haptics(HapticsEvent),
-    DriversList(Vec<PathBuf>),
-    ServerRequestsSelfRestart,
-    Adb(AdbEvent),
-    NewVersionFound { version: String, message: String },
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
-pub struct Event {
-    pub timestamp: String,
-    pub event_type: EventType,
-}
-
-impl Event {
-    pub fn event_type_string(&self) -> String {
-        match &self.event_type {
-            EventType::Log(entry) => match entry.severity {
-                LogSeverity::Error => "ERROR".into(),
-                LogSeverity::Warning => "WARNING".into(),
-                LogSeverity::Info => "INFO".into(),
-                LogSeverity::Debug => "DEBUG".into(),
-            },
-            EventType::DebugGroup { group, .. } => group.clone(),
-            EventType::Session(_) => "SESSION".to_string(),
-            EventType::StatisticsSummary(_) => "STATS".to_string(),
-            EventType::GraphStatistics(_) => "GRAPH".to_string(),
-            EventType::Tracking(_) => "TRACKING".to_string(),
-            EventType::Buttons(_) => "BUTTONS".to_string(),
-            EventType::Haptics(_) => "HAPTICS".to_string(),
-            EventType::DriversList(_) => "DRV LIST".to_string(),
-            EventType::ServerRequestsSelfRestart => "RESTART".to_string(),
-            EventType::Adb(_) => "ADB".to_string(),
-            EventType::NewVersionFound { .. } => "NEW VER".to_string(),
-        }
-    }
-
-    pub fn message(&self) -> String {
-        match &self.event_type {
-            EventType::Log(log_entry) => log_entry.content.clone(),
-            EventType::DebugGroup { message, .. } => message.clone(),
-            EventType::Session(_) => "Updated".into(),
-            EventType::StatisticsSummary(_) | EventType::GraphStatistics(_) => "".into(),
-            EventType::Tracking(tracking) => serde_json::to_string(tracking).unwrap(),
-            EventType::Buttons(buttons) => serde_json::to_string(buttons).unwrap(),
-            EventType::Haptics(haptics) => serde_json::to_string(haptics).unwrap(),
-            EventType::DriversList(drivers) => serde_json::to_string(drivers).unwrap(),
-            EventType::ServerRequestsSelfRestart => "Request for server restart".into(),
-            EventType::Adb(adb) => serde_json::to_string(adb).unwrap(),
-            EventType::NewVersionFound { version, .. } => version.clone(),
-        }
-    }
 }
 
 pub fn send_event(event_type: EventType) {

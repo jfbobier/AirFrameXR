@@ -1,6 +1,5 @@
 use crate::{
     bitrate::BitrateManager,
-    hand_gestures::HandGestureManager,
     input_mapping::ButtonMappingManager,
     sockets::WelcomeSocket,
     statistics::StatisticsManager,
@@ -644,11 +643,9 @@ fn connection_pipeline(
         initial_settings.video.preferred_codec
     };
 
-    #[cfg_attr(target_os = "linux", allow(unused_variables))]
     let game_audio_sample_rate = if let Switch::Enabled(game_audio_config) =
         &initial_settings.audio.game_audio
     {
-        #[cfg(not(target_os = "linux"))]
         {
             let game_audio_device =
                 alvr_audio::AudioDevice::new_output(game_audio_config.device.as_ref()).to_con()?;
@@ -682,8 +679,6 @@ fn connection_pipeline(
                 game_audio_device.input_sample_rate().to_con()?
             }
         }
-        #[cfg(target_os = "linux")]
-        44100
     } else {
         0
     };
@@ -810,7 +805,6 @@ fn connection_pipeline(
         }
     });
 
-    #[cfg_attr(target_os = "linux", allow(unused_variables))]
     let game_audio_thread = if let Switch::Enabled(config) =
         initial_settings.audio.game_audio.clone()
     {
@@ -820,20 +814,6 @@ fn connection_pipeline(
         let client_hostname = client_hostname.clone();
         thread::spawn(move || {
             while is_streaming(&client_hostname) {
-                #[cfg(target_os = "linux")]
-                if let Err(e) = alvr_audio::linux::record_audio_blocking_pipewire(
-                    Arc::new({
-                        let client_hostname = client_hostname.clone();
-                        move || is_streaming(&client_hostname)
-                    }),
-                    game_audio_sender.clone(),
-                    2,
-                    game_audio_sample_rate,
-                ) {
-                    error!("Audio record error: {e:?}");
-                }
-
-                #[cfg(not(target_os = "linux"))]
                 {
                     // AirFrameXR: capture the PC's audio with Windows' process loopback, no device involved (tools/patches/audio-process-loopback.patch)
                     if alvr_audio::process_loopback_enabled() {
@@ -914,7 +894,6 @@ fn connection_pipeline(
 
     let microphone_thread =
         if let Switch::Enabled(config) = initial_settings.audio.microphone.clone() {
-            #[cfg(not(target_os = "linux"))]
             #[allow(unused_variables)]
             let (sink, source) =
                 alvr_audio::AudioDevice::new_virtual_microphone_pair(config.devices).to_con()?;
@@ -934,24 +913,12 @@ fn connection_pipeline(
 
             let client_hostname = client_hostname.clone();
             thread::spawn(move || {
-                #[cfg(not(target_os = "linux"))]
                 alvr_common::show_err(alvr_audio::play_audio_loop(
                     {
                         let client_hostname = client_hostname.clone();
                         move || is_streaming(&client_hostname)
                     },
                     &sink,
-                    1,
-                    streaming_caps.microphone_sample_rate,
-                    config.buffering,
-                    &mut microphone_receiver,
-                ));
-                #[cfg(target_os = "linux")]
-                alvr_common::show_err(alvr_audio::linux::play_microphone_loop_pipewire(
-                    {
-                        let client_hostname = client_hostname.clone();
-                        move || is_streaming(&client_hostname)
-                    },
                     1,
                     streaming_caps.microphone_sample_rate,
                     config.buffering,
@@ -964,19 +931,14 @@ fn connection_pipeline(
 
     *ctx.tracking_manager.write() =
         TrackingManager::new(initial_settings.connection.statistics_history_size);
-    let hand_gesture_manager = Arc::new(Mutex::new(HandGestureManager::new()));
 
     let tracking_receive_thread = thread::spawn({
         let ctx = Arc::clone(&ctx);
-        let hand_gesture_manager = Arc::clone(&hand_gesture_manager);
-        let initial_settings = initial_settings.clone();
         let client_hostname = client_hostname.clone();
         move || {
             tracking::tracking_loop(
                 &ctx,
-                initial_settings,
                 streaming_caps.multimodal_protocol,
-                hand_gesture_manager,
                 tracking_receiver,
                 || is_streaming(&client_hostname),
             );
@@ -1000,11 +962,7 @@ fn connection_pipeline(
                 if let Some(stats) = &mut *ctx.statistics_manager.write() {
                     let timestamp = client_stats.target_timestamp;
                     let decoder_latency = client_stats.video_decode;
-                    let (network_latency, game_latency) = stats.report_statistics(client_stats);
-
-                    ctx.events_sender
-                        .send(ServerCoreEvent::GameRenderLatencyFeedback(game_latency))
-                        .ok();
+                    let (network_latency, _game_latency) = stats.report_statistics(client_stats);
 
                     let session_manager_lock = SESSION_MANAGER.read();
                     ctx.bitrate_manager.lock().report_frame_latencies(
@@ -1353,11 +1311,6 @@ fn connection_pipeline(
         }
     }
 
-    if initial_settings.extra.capture.startup_video_recording {
-        info!("Creating recording file");
-        crate::create_recording_file(&ctx, session_manager_lock.settings());
-    }
-
     session_manager_lock.update_client_list(
         client_hostname.clone(),
         ClientListAction::SetConnectionState(ConnectionState::Streaming),
@@ -1374,8 +1327,6 @@ fn connection_pipeline(
     // This requests shutdown from threads
     *ctx.video_channel_sender.lock() = None;
     *ctx.haptics_sender.lock() = None;
-
-    *ctx.video_recording_file.lock() = None;
 
     session_manager_lock.update_client_list(
         client_hostname,

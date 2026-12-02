@@ -31,9 +31,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[cfg(target_os = "android")]
-use crate::audio;
-#[cfg(not(target_os = "android"))]
 use alvr_audio as audio;
 
 const INITIAL_MESSAGE: &str = concat!(
@@ -454,9 +451,6 @@ fn connection_pipeline(
         move || {
             let mut keepalive_deadline = Instant::now();
 
-            #[cfg(target_os = "android")]
-            let mut battery_deadline = Instant::now();
-
             while is_streaming(&ctx) && *lifecycle_state.read() == LifecycleState::Resumed {
                 if let (Ok(packet), Some(sender)) = (
                     log_channel_receiver.recv_timeout(STREAMING_RECV_TIMEOUT),
@@ -476,22 +470,6 @@ fn connection_pipeline(
 
                         keepalive_deadline = Instant::now() + KEEPALIVE_INTERVAL;
                     }
-                }
-
-                #[cfg(target_os = "android")]
-                if Instant::now() > battery_deadline {
-                    let (gauge_value, is_plugged) = alvr_system_info::get_battery_status();
-                    if let Some(sender) = &mut *ctx.control_sender.lock() {
-                        sender
-                            .send(&ClientControlPacket::Battery(crate::BatteryInfo {
-                                device_id: *alvr_common::HEAD_ID,
-                                gauge_value,
-                                is_plugged,
-                            }))
-                            .ok();
-                    }
-
-                    battery_deadline = Instant::now() + Duration::from_secs(5);
                 }
             }
 

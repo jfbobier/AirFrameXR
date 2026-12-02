@@ -21,13 +21,11 @@
   "workspace": [
    ["alvr/Cargo.toml", "alvr/Cargo.toml"],
    ["alvr/Cargo.lock", "alvr/Cargo.lock"],
-   ["alvr/openvr", "alvr/openvr", ["tree"]],
    ["alvr/audio", "alvr/audio", ["tree"]],
    ["alvr/client_core", "alvr/client_core", ["tree"]],
    ["alvr/common", "alvr/common", ["tree"]],
    ["alvr/events", "alvr/events", ["tree"]],
    ["alvr/filesystem", "alvr/filesystem", ["tree"]],
-   ["alvr/graphics", "alvr/graphics", ["tree"]],
    ["alvr/packets", "alvr/packets", ["tree"]],
    ["alvr/server_core", "alvr/server_core", ["tree"]],
    ["alvr/server_io", "alvr/server_io", ["tree"]],

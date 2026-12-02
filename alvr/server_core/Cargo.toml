@@ -6,12 +6,6 @@ rust-version.workspace = true
 authors = ["alvr-org", "Valve Corporation"]
 license = "MIT"
 
-[lib]
-crate-type = ["rlib", "cdylib"]
-
-[features]
-trace-performance = ["profiling/profile-with-tracy"]
-
 [dependencies]
 alvr_audio.workspace = true
 alvr_common.workspace = true
@@ -22,23 +16,6 @@ alvr_server_io.workspace = true
 alvr_session.workspace = true
 alvr_sockets.workspace = true
 
-ash = "0.38"
-bincode = "1"
-bytes = "1"
-chrono = "0.4"
-fern = "0.7"
 flume = "0.11"
-futures = "0.3"
 mdns-sd = "0.13"
-profiling = { version = "1", optional = true }
-tokio = { version = "1", features = [
-    "rt-multi-thread",
-    "macros",
-    "process",
-    "io-util",
-    "net",
-    "fs",
-] }
-tokio-util = { version = "0.7", features = ["codec"] }
-serde = "1"
 serde_json = "1"

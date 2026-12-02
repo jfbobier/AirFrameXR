@@ -91,22 +91,6 @@ pub fn init_logging() {
         true
     }
 
-    #[cfg(target_os = "android")]
-    {
-        android_logger::init_once(
-            android_logger::Config::default()
-                .with_tag("[ALVR NATIVE-RUST]")
-                .format(|f, record| {
-                    if send_log(record) {
-                        writeln!(f, "{}", record.args())
-                    } else {
-                        Ok(())
-                    }
-                })
-                .with_max_level(alvr_common::log::LevelFilter::Info),
-        );
-    }
-    #[cfg(not(target_os = "android"))]
     {
         use std::io::Write;
         env_logger::builder()

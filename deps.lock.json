@@ -41,7 +41,7 @@
       "submodules": {
         "openvr": "4c85abcb7f7f1f02adaf3812018c99fc593bc341"
       },
-      "used_as": "alvr/ (the Rust crates the streamer and the lab's mock headset use, with our changes: alvr/README.md; the one OpenVR header the session crate's build reads is alvr/openvr/headers/openvr_driver.h). Where the code came from, not a pin: it is this repository's code since 2026-12-02 and is no longer synced with upstream."
+      "used_as": "alvr/ (the Rust crates the streamer and the lab's mock headset use, with our changes: alvr/README.md; the OpenVR property keys its build generated from the pinned openvr submodule's header are checked in as alvr/session/src/openvr_property_keys.rs). Where the code came from, not a pin: it is this repository's code since 2026-12-02 and is no longer synced with upstream."
     },
     "nv-codec-headers": {
       "tag": "n12.2.72.0",

@@ -18,30 +18,29 @@ it had in ALVR's `alvr/`:
 | Crate | Directory | Used by |
 |---|---|---|
 | `alvr_server_core` | `server_core/` | the streamer: connection, handshake, tracking, statistics, bitrate, audio, sockets |
-| `alvr_server_io` | `server_io/` | server_core: the session file (and ALVR's firewall and SteamVR driver registration helpers) |
+| `alvr_server_io` | `server_io/` | server_core: the session file |
 | `alvr_events` | `events/` | the streamer: ALVR's events (statistics, tracking, logs) |
 | `alvr_session` | `session/` | both: the session and settings schema |
 | `alvr_packets` | `packets/` | both: what goes over the wire |
 | `alvr_sockets` | `sockets/` | both: control and stream sockets |
 | `alvr_audio` | `audio/` | both: game audio capture and playback, the microphone |
 | `alvr_common` | `common/` | both |
-| `alvr_filesystem` | `filesystem/` | both (paths; the session crate's build script) |
+| `alvr_filesystem` | `filesystem/` | server_core: where the session file, the session log and the connect / disconnect scripts are |
 | `alvr_system_info` | `system_info/` | the session crate and client_core (the headset platform) |
 | `alvr_client_core` | `client_core/` | the mock headset only |
-| `alvr_graphics` | `graphics/` | client_core's C API only (the mock headset does not call it) |
 
 and two members that live outside this directory and are built in place:
 
 - `../tools/host` (package `alvr_host`): the streamer;
 - `../tools/mock_client` (package `alvr_client_headless`): the lab's mock headset.
 
-`openvr/headers/openvr_driver.h` is the one file of Valve's OpenVR SDK (1.16.8, commit `4c85abcb7f7f1f02adaf3812018c99fc593bc341`,
-the submodule ALVR v20.14.1 pins; BSD-3-Clause, `openvr/LICENSE`) that a build needs: `session/build.rs` reads the device property
-names from it to generate a part of the settings schema. It must stay this version: a newer header adds properties, which changes
-the schema.
+`session/src/openvr_property_keys.rs` is generated code, checked in: the device property names and numbers (`OpenvrPropKey`, a part
+of the settings schema) that ALVR's build script made from the header `openvr_driver.h` of Valve's OpenVR SDK (1.16.8, commit
+`4c85abcb7f7f1f02adaf3812018c99fc593bc341`, the submodule ALVR v20.14.1 pins; BSD-3-Clause, `session/OPENVR_LICENSE`). It is byte for
+byte what the script wrote; do not regenerate it from a newer header: more properties would change the schema.
 
 Not carried (ALVR's dashboard, launcher, SteamVR driver `server_openvr`, OpenXR client, `client_mock`, `xtask`, the Vulkan layer,
-the compositor wrapper, `adb`, `gui_common`): nothing here depends on them.
+the compositor wrapper, `adb`, `gui_common`, `graphics`): nothing here depends on them.
 
 ## Build
 
@@ -73,9 +72,41 @@ Then, when the crates were brought in (2026-12-02), with no change of behaviour:
 
 - the workspace manifest lists only the crates above and our two members; `Cargo.lock` was pruned by cargo to what remains (every
   version is the one upstream's lock file had);
-- `filesystem/src/lib.rs`: `workspace_dir()` is this directory (one level above the crate; upstream: two), which is where
-  `session/build.rs` finds `openvr/headers/openvr_driver.h`;
+- `filesystem/src/lib.rs`: `workspace_dir()` was this directory (one level above the crate; upstream: two), which is where
+  `session/build.rs` found `openvr/headers/openvr_driver.h` (both are gone since the second step, below);
 - files the trim patch had left on disk, no longer compiled, were deleted: `server_core/src/c_api.rs`, `server_core/src/web_server.rs`,
   `server_core/src/tracking/body.rs`, `face.rs`, `vmc.rs`, `server_core/cbindgen.toml`.
+
+## What was removed, and why a v20 headset sees no difference
+
+Second step (2026-12-02, the owner: "we keep only the ALVR code that serves our streamer"). Removed: code that neither the streamer
+(`tools/host`) nor the mock headset (`tools/mock_client`) can reach, and code for other operating systems. Nothing that is serialized
+was touched: `packets/`, `sockets/` and `session/src/settings.rs` are as they were (one line of `settings.rs` changed: where the
+property keys are included from), so are `SessionConfig` with its `openvr_config`, the handshake and keepalive order, and the
+workspace version `20.14.1` (the protocol id and the server version in the session come from it: do not change it).
+
+| Where | Removed | Why nothing changes on the wire |
+|---|---|---|
+| `client_core` | the C API (`c_api.rs`, `cbindgen.toml`), the Android decoder, audio and battery code, `build.rs`, the `staticlib` / `cdylib` outputs; with it the whole `graphics` crate (only the C API used it) | lab code: the mock headset calls the Rust API, which is unchanged |
+| `server_core` | `logging_backend.rs` (the host installs its own logger), the video mirror of the removed web server, recording the stream to a file (`create_recording_file`, rolling files), `hand_gestures.rs` and the hand-skeleton history, the API nothing calls (`get_hand_skeleton`, `get_motion_to_photon_latency`, `registered_button_set`, `settings()`, `restart()`, `init_logging`, `HandType`), the events `CaptureFrame`, `ShutdownPending`, `RestartPending`, `GameRenderLatencyFeedback`, the `cdylib` output, the Linux audio branches; dependencies tokio, tokio-util, futures, fern, chrono, bincode, bytes, serde, profiling, ash | all of it is on the PC side of the connection; what is sent and received is built by the same code as before |
+| `server_io` | `firewall.rs`, `openvr_drivers.rs`, `openvrpaths.rs`, `set_values`; dependencies runas, encoding_rs_io, dirs, cpal | ALVR's dashboard called them; the session manager that reads and writes `session.json` is unchanged |
+| `filesystem` | everything but `Layout` (the session file, the session log, the connect / disconnect scripts); `build.rs`; dependencies dirs, once_cell | paths on the PC only |
+| `events` | the variants nothing produces (`Log`, `DebugGroup`, `DriversList`, `ServerRequestsSelfRestart`, `Adb`, `NewVersionFound`) and the dashboard's `Event` wrapper | events are log lines on the PC, never sent to the headset |
+| `common` | the message boxes (dependency rfd) and the `show_*` helpers nothing calls | PC side |
+| `session` | `build.rs`, the OpenVR header, the regex and filesystem build-dependencies: the generated file is checked in (above) | the generated code is identical, so are the default session and the schema |
+| `audio`, `system_info` | `linux.rs` (PipeWire), `android.rs` (and the jni dependency) | other operating systems |
+
+Proof, made with a throwaway program linked against the crates before and after: the default session as JSON, the default settings,
+the settings schema and the serialized bytes of one instance of every packet of the handshake and of the stream are byte-identical;
+and the host replaying a stream to the mock headset over the real protocol negotiates the same configuration as before.
+
+Behaviour that did change, on the PC only:
+
+- **No message boxes.** A panic in ALVR's code is logged ("ALVR panicked: ..." with the backtrace) and no longer also opens an
+  "ALVR panicked" dialog; `show_err` (the microphone playback's error path) logs the error and no longer opens an "ALVR error" dialog.
+- **Settings that are now ignored.** They stay in the schema and in `session.json` (frozen), nothing reads them any more:
+  `headset.controllers.hand_tracking_interaction` (hand gestures as controller buttons), `extra.capture.startup_video_recording`
+  and `extra.capture.rolling_video_files` (recording the stream to a file). They were off in every session AirFrameXR writes and
+  no window offers them.
 
 Later changes are in this repository's history.

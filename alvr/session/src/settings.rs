@@ -10,7 +10,9 @@ use settings_schema::{
     VectorDefault,
 };
 
-include!(concat!(env!("OUT_DIR"), "/openvr_property_keys.rs"));
+// AirFrameXR: `OpenvrPropKey` and `openvr_prop_key_to_type`, as ALVR's build script generated them from the OpenVR SDK 1.16.8 header
+// (`openvr_driver.h`, commit 4c85abcb, the one ALVR v20.14.1 pins); checked in, byte for byte, so that the build needs neither the header nor the script
+include!("openvr_property_keys.rs");
 
 pub enum OpenvrPropType {
     Bool,

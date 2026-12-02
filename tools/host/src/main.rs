@@ -316,7 +316,7 @@ fn main() {
         }
     }
     for l in fov::guard_foveation_session(&layout.session()) { logs::general("WARN", &l); }   // before ALVR reads the session (the encoder and the headset get the same numbers)
-    alvr_server_core::initialize_environment(layout.clone()); // (logging: logs::init above replaces server_core's init_logging)
+    alvr_server_core::initialize_environment(layout.clone()); // (logging: logs::init above installed the logger ALVR's crates write to)
 
     let (ctx, events) = ServerCoreContext::new();
     let ctx = Arc::new(ctx);

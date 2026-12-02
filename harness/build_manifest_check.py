@@ -118,7 +118,7 @@ def main():
     chk("the manifest's workspace target keeps the repository's paths (built in place)", not moved, ", ".join(moved[:3]))
     lost = [f"alvr/{x}" for x in members if not x.startswith("../") and f"alvr/{x}" not in trees]
     lost += [f for x in outside for f in sorted(p.relative_to(ROOT).as_posix() for p in (ws / x).resolve().rglob("*") if p.is_file()) if f not in single]
-    lost += [f for f in ("alvr/Cargo.toml", "alvr/Cargo.lock") if f not in single] + [t for t in ("alvr/openvr",) if t not in trees]
+    lost += [f for f in ("alvr/Cargo.toml", "alvr/Cargo.lock") if f not in single]
     chk(f"the manifest's workspace target uploads the whole workspace ({len(trees)} trees, {len(single)} files)", not lost, ", ".join(lost[:5]))
     return 0 if ok else 1
 

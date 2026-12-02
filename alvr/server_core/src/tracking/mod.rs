@@ -1,12 +1,8 @@
 use crate::{
-    connection::STREAMING_RECV_TIMEOUT,
-    hand_gestures::{self, HandGestureManager, HAND_GESTURE_BUTTON_SET},
-    input_mapping::ButtonMappingManager,
-    ConnectionContext, ServerCoreEvent, SESSION_MANAGER,
+    connection::STREAMING_RECV_TIMEOUT, ConnectionContext, ServerCoreEvent, SESSION_MANAGER,
 };
 use alvr_common::{
     glam::{EulerRot, Quat, Vec3},
-    parking_lot::Mutex,
     ConnectionError, DeviceMotion, Pose, BODY_CHEST_ID, BODY_HIPS_ID, BODY_LEFT_ELBOW_ID,
     BODY_LEFT_FOOT_ID, BODY_LEFT_KNEE_ID, BODY_RIGHT_ELBOW_ID, BODY_RIGHT_FOOT_ID,
     BODY_RIGHT_KNEE_ID, DEVICE_ID_TO_PATH, HAND_LEFT_ID, HAND_RIGHT_ID, HEAD_ID,
@@ -15,24 +11,16 @@ use alvr_events::{EventType, TrackingEvent};
 use alvr_packets::{FaceData, Tracking};
 use alvr_session::{
     settings_schema::Switch, HeadsetConfig, PositionRecenteringMode, RotationRecenteringMode,
-    Settings,
 };
 use alvr_sockets::StreamReceiver;
 use std::{
     cmp::Ordering,
     collections::{HashMap, VecDeque},
     f32::consts::PI,
-    sync::Arc,
     time::Duration,
 };
 
 const DEG_TO_RAD: f32 = PI / 180.0;
-
-#[derive(Debug)]
-pub enum HandType {
-    Left = 0,
-    Right = 1,
-}
 
 // todo: Move this struct to Settings and use it for every tracked device
 #[derive(Default)]
@@ -47,7 +35,6 @@ pub struct TrackingManager {
     last_head_pose: Pose,             // client's reference space
     inverse_recentering_origin: Pose, // client's reference space
     device_motions_history: HashMap<u64, VecDeque<(Duration, DeviceMotion)>>,
-    hand_skeletons_history: [VecDeque<(Duration, [Pose; 26])>; 2],
     last_face_data: FaceData,
     max_history_size: usize,
 }
@@ -58,7 +45,6 @@ impl TrackingManager {
             last_head_pose: Pose::default(),
             inverse_recentering_origin: Pose::default(),
             device_motions_history: HashMap::new(),
-            hand_skeletons_history: [VecDeque::new(), VecDeque::new()],
             last_face_data: FaceData::default(),
             max_history_size,
         }
@@ -254,36 +240,6 @@ impl TrackingManager {
             })
     }
 
-    pub fn report_hand_skeleton(
-        &mut self,
-        hand_type: HandType,
-        timestamp: Duration,
-        mut skeleton: [Pose; 26],
-    ) {
-        for pose in &mut skeleton {
-            *pose = self.recenter_pose(*pose);
-        }
-
-        let skeleton_history = &mut self.hand_skeletons_history[hand_type as usize];
-
-        skeleton_history.push_back((timestamp, skeleton));
-
-        if skeleton_history.len() > self.max_history_size {
-            skeleton_history.pop_front();
-        }
-    }
-
-    pub fn get_hand_skeleton(
-        &self,
-        hand_type: HandType,
-        sample_timestamp: Duration,
-    ) -> Option<&[Pose; 26]> {
-        self.hand_skeletons_history[hand_type as usize]
-            .iter()
-            .find(|(timestamp, _)| *timestamp == sample_timestamp)
-            .map(|(_, skeleton)| skeleton)
-    }
-
     // todo: send eyes in head local space from client directly
     pub fn report_face_data(&mut self, mut face_data: FaceData) {
         face_data.eye_gazes = [
@@ -301,25 +257,10 @@ impl TrackingManager {
 
 pub fn tracking_loop(
     ctx: &ConnectionContext,
-    initial_settings: Settings,
     multimodal_protocol: bool,
-    hand_gesture_manager: Arc<Mutex<HandGestureManager>>,
     mut tracking_receiver: StreamReceiver<Tracking>,
     is_streaming: impl Fn() -> bool,
 ) {
-    let mut gestures_button_mapping_manager =
-        initial_settings
-            .headset
-            .controllers
-            .as_option()
-            .map(|config| {
-                ButtonMappingManager::new_automatic(
-                    &HAND_GESTURE_BUTTON_SET,
-                    &config.emulation_mode,
-                    &config.button_mapping_config,
-                )
-            });
-
     while is_streaming() {
         let data = match tracking_receiver.recv(STREAMING_RECV_TIMEOUT) {
             Ok(tracking) => tracking,
@@ -350,17 +291,7 @@ pub fn tracking_loop(
             }
         }
 
-        let controllers_config = {
-            let data_lock = SESSION_MANAGER.read();
-            data_lock
-                .settings()
-                .headset
-                .controllers
-                .clone()
-                .into_option()
-        };
-
-        let device_motion_keys = {
+        {
             let mut tracking_manager_lock = ctx.tracking_manager.write();
             let session_manager_lock = SESSION_MANAGER.read();
             let headset_config = &session_manager_lock.settings().headset;
@@ -376,13 +307,6 @@ pub fn tracking_loop(
                 timestamp,
                 &tracking.device_motions,
             );
-
-            if let Some(skeleton) = tracking.hand_skeletons[0] {
-                tracking_manager_lock.report_hand_skeleton(HandType::Left, timestamp, skeleton);
-            }
-            if let Some(skeleton) = tracking.hand_skeletons[1] {
-                tracking_manager_lock.report_hand_skeleton(HandType::Right, timestamp, skeleton);
-            }
 
             tracking_manager_lock.report_face_data(tracking.face_data);
 
@@ -409,55 +333,6 @@ pub fn tracking_loop(
                     htc_eye_expression: face_data.htc_eye_expression,
                     htc_lip_expression: face_data.htc_lip_expression,
                 })))
-            }
-
-            device_motion_keys
-        };
-
-        // Handle hand gestures
-        if let (Some(gestures_config), Some(gestures_button_mapping_manager)) = (
-            controllers_config
-                .as_ref()
-                .and_then(|c| c.hand_tracking_interaction.as_option()),
-            &mut gestures_button_mapping_manager,
-        ) {
-            let mut hand_gesture_manager_lock = hand_gesture_manager.lock();
-
-            if !device_motion_keys.contains(&*HAND_LEFT_ID) {
-                if let Some(hand_skeleton) = tracking.hand_skeletons[0] {
-                    ctx.events_sender
-                        .send(ServerCoreEvent::Buttons(
-                            hand_gestures::trigger_hand_gesture_actions(
-                                gestures_button_mapping_manager,
-                                *HAND_LEFT_ID,
-                                &hand_gesture_manager_lock.get_active_gestures(
-                                    &hand_skeleton,
-                                    gestures_config,
-                                    *HAND_LEFT_ID,
-                                ),
-                                gestures_config.only_touch,
-                            ),
-                        ))
-                        .ok();
-                }
-            }
-            if !device_motion_keys.contains(&*HAND_RIGHT_ID) {
-                if let Some(hand_skeleton) = tracking.hand_skeletons[1] {
-                    ctx.events_sender
-                        .send(ServerCoreEvent::Buttons(
-                            hand_gestures::trigger_hand_gesture_actions(
-                                gestures_button_mapping_manager,
-                                *HAND_RIGHT_ID,
-                                &hand_gesture_manager_lock.get_active_gestures(
-                                    &hand_skeleton,
-                                    gestures_config,
-                                    *HAND_RIGHT_ID,
-                                ),
-                                gestures_config.only_touch,
-                            ),
-                        ))
-                        .ok();
-                }
             }
         }
 

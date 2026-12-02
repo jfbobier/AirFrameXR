@@ -351,9 +351,6 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
                         "is_windows_default": default_id.as_deref() == Some(prop.value.as_str()),
                     }));
                 }
-                ServerCoreEvent::ShutdownPending | ServerCoreEvent::RestartPending => {
-                    event(origin, "shutdown_pending", json!(null))
-                }
                 _ => {}
             }
         }

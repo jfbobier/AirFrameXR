@@ -5,17 +5,11 @@
     clippy::unseparated_literal_suffix
 )]
 
-mod c_api;
 mod connection;
 mod logging_backend;
 mod sockets;
 mod statistics;
 mod storage;
-
-#[cfg(target_os = "android")]
-mod audio;
-
-pub mod video_decoder;
 
 use alvr_common::{
     dbg_client_core, error,
@@ -90,13 +84,6 @@ impl ClientCoreContext {
         if Config::load().protocol_id != alvr_common::protocol_id() {
             // NB: Config::default() sets the current protocol ID
             Config::default().store();
-        }
-
-        #[cfg(target_os = "android")]
-        {
-            dbg_client_core!("Getting permissions");
-            alvr_system_info::try_get_permission(alvr_system_info::MICROPHONE_PERMISSION);
-            alvr_system_info::set_wifi_lock(true);
         }
 
         let lifecycle_state = Arc::new(RwLock::new(LifecycleState::Idle));
@@ -418,9 +405,6 @@ impl Drop for ClientCoreContext {
         if let Some(thread) = self.connection_thread.lock().take() {
             thread.join().ok();
         }
-
-        #[cfg(target_os = "android")]
-        alvr_system_info::set_wifi_lock(false);
     }
 }
 

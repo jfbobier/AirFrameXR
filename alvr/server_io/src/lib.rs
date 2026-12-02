@@ -1,17 +1,6 @@
-mod firewall;
-mod openvr_drivers;
-mod openvrpaths;
-
-pub use firewall::*;
-pub use openvr_drivers::*;
-pub use openvrpaths::*;
-
-use alvr_common::{
-    anyhow::{bail, Result},
-    error, info, ConnectionState,
-};
+use alvr_common::{anyhow::Result, error, info, ConnectionState};
 use alvr_events::EventType;
-use alvr_packets::{ClientListAction, PathSegment, PathValuePair};
+use alvr_packets::ClientListAction;
 use alvr_session::{ClientConnectionConfig, SessionConfig, Settings};
 use serde_json as json;
 use std::{
@@ -139,7 +128,7 @@ impl ServerSessionManager {
         &self.session_config
     }
 
-    pub fn session_mut(&mut self) -> SessionLock {
+    pub fn session_mut(&mut self) -> SessionLock<'_> {
         SessionLock {
             session_desc: &mut self.session_config,
             session_path: self.session_path.as_deref(),
@@ -149,46 +138,6 @@ impl ServerSessionManager {
 
     pub fn settings(&self) -> &Settings {
         &self.settings
-    }
-
-    // Note: "value" can be any session subtree, in json format.
-    pub fn set_values(&mut self, descs: Vec<PathValuePair>) -> Result<()> {
-        let mut session_json = serde_json::to_value(self.session_config.clone()).unwrap();
-
-        for desc in descs {
-            let mut session_ref = &mut session_json;
-            for segment in &desc.path {
-                session_ref = match segment {
-                    PathSegment::Name(name) => {
-                        if let Some(name) = session_ref.get_mut(name) {
-                            name
-                        } else {
-                            bail!("From path {:?}: segment \"{name}\" not found", desc.path);
-                        }
-                    }
-                    PathSegment::Index(index) => {
-                        if let Some(index) = session_ref.get_mut(index) {
-                            index
-                        } else {
-                            bail!("From path {:?}: segment [{index}] not found", desc.path);
-                        }
-                    }
-                };
-            }
-            *session_ref = desc.value.clone();
-        }
-
-        // session_json has been updated
-        self.session_config = serde_json::from_value(session_json)?;
-        self.settings = self.session_config.to_settings();
-
-        if let Some(session_path) = &self.session_path {
-            save_session(&self.session_config, session_path)?;
-        }
-
-        alvr_events::send_event(EventType::Session(Box::new(self.session_config.clone())));
-
-        Ok(())
     }
 
     pub fn client_list(&self) -> &HashMap<String, ClientConnectionConfig> {
