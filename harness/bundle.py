@@ -56,7 +56,7 @@ dest.mkdir(parents=True, exist_ok=True)
 for kind, suffix in (("public", "streamer"), ("personal", "streamer-personal")):
     name = f"{stamp}-{suffix}"
     zipname = f"AirFrameXR-{VERSION}-{suffix}{'-' + TAG if TAG else ''}.zip"
-    out = ps_text(open(lib.ROOT / "tools/remote/stage24_bundle.ps1").read(), "stage24_bundle.ps1", f"{kind}_{stamp}", name, zipname)
+    out = ps_text(open(lib.ROOT / "tools/remote/bundle.ps1").read(), "bundle.ps1", f"{kind}_{stamp}", name, zipname)
     print(out.strip()[-400:])
     if "RESULT: OK" not in out:
         sys.exit(f"{suffix} zip failed")

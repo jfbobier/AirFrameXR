@@ -114,22 +114,22 @@ def build(what):
     flav.write_text("release" if release else "debug")
     lib.b_put(flav, "_tmp/flavour.txt")
     print("flavour:", "release (no telemetry)" if release else "debug (telemetry)")
-    stages = {"host": "tools/remote/stage8_host.ps1", "client": "tools/remote/stage7_mockclient.ps1"}
+    stages = {"host": "tools/remote/build_host.ps1", "client": "tools/remote/build_client.ps1"}
     if any(w in ("client", "host") for w in (what or ["client", "host"])):
-        put_target("alvr_patch")   # tools/patches/*.patch, applied to the builder's ALVR checkout by stage9_patch.ps1
-        r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage9_patch.ps1"], cwd=lib.ROOT, capture_output=True)
+        put_target("alvr_patch")   # tools/patches/*.patch, applied to the builder's ALVR checkout by patch_alvr.ps1
+        r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/patch_alvr.ps1"], cwd=lib.ROOT, capture_output=True)
         o = r.stdout.decode(errors="replace").replace("\x00", "")
         patched = r.returncode == 0 and "patch:" in o and "DOES NOT APPLY" not in o and "missing in _tmp" not in o
         print("patch:", "ok" if patched else "FAILED " + o[-300:])
         if not patched:
             return 2
     for w in what or ["client", "host"]:
-        if w == "vdxr":      # VDXR from the AirFrameXR fork at the commit pinned in deps.lock.json (tools/remote/stage15_vdxr.ps1)
+        if w == "vdxr":      # VDXR from the AirFrameXR fork at the commit pinned in deps.lock.json (tools/remote/build_vdxr.ps1)
             put_target("vdxr")
             # lab A/B: AIRFRAMEXR_VDXR_COMMIT=<full hash> builds another fork commit, AIRFRAMEXR_VDXR_UNPATCHED=1 stock upstream
             vargs = ["-Unpatched"] if os.environ.get("AIRFRAMEXR_VDXR_UNPATCHED") == "1" else \
                     ["-Commit", os.environ["AIRFRAMEXR_VDXR_COMMIT"]] if os.environ.get("AIRFRAMEXR_VDXR_COMMIT") else []
-            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage15_vdxr.ps1", *vargs], cwd=lib.ROOT, capture_output=True)
+            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/build_vdxr.ps1", *vargs], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             vline = next((l.strip() for l in o.splitlines() if l.startswith("vdxr: ")), "")
             dep = " deployed to out\\vdxr-shim" if "deployed: " in o else " NOT deployed (no out\\vdxr-shim yet: build shim)"
@@ -140,7 +140,7 @@ def build(what):
             continue
         if w == "shim":      # OVRShim: fork of VDXR's OVRNull (ovrshim/), built next to it in the builder's VDXR checkout
             put_target("shim")
-            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage11_ovrshim.ps1"], cwd=lib.ROOT, capture_output=True)
+            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/build_shim.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             print(f"build shim: {'ok' if 'RESULT: OK' in o else 'FAILED'}")
             if "RESULT: OK" not in o:
@@ -149,7 +149,7 @@ def build(what):
             continue
         if w == "ballast":   # the stability harness' VRAM / RAM ballast (tools/stability/vram_ballast.cpp)
             put_target("ballast")
-            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage21_ballast.ps1"], cwd=lib.ROOT, capture_output=True)
+            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/build_ballast.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             print(f"build ballast: {'ok' if 'RESULT: OK' in o else 'FAILED'}")
             if "RESULT: OK" not in o:
@@ -161,7 +161,7 @@ def build(what):
             put_target("gui")   # the sources; the resources are the list below
             for f in ("airframexr.ico", "logo_640.png"):
                 lib.b_put(lib.ROOT / "tools/gui/res" / f, f"_tmp/gui/res/{f}")
-            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage16_gui.ps1"], cwd=lib.ROOT, capture_output=True)
+            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/build_gui.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             print(f"build gui: {'ok' if 'RESULT: OK' in o else 'FAILED'}")
             if "RESULT: OK" not in o:
@@ -239,7 +239,7 @@ def build(what):
             # extractor's GPL text survived its removal that way, 0.6.1)
             (lib.CACHE / "licenses.txt").write_text("\n".join(f.name for f in lic))
             lib.b_put(lib.CACHE / "licenses.txt", "_tmp/install/licenses.txt")
-            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage13_package.ps1"], cwd=lib.ROOT, capture_output=True)
+            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/package.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             print(f"build package: {'ok' if 'RESULT: OK' in o else 'FAILED'}")
             if "RESULT: OK" not in o:
@@ -248,7 +248,7 @@ def build(what):
             continue
         if w == "mirrordesktop":   # the desktop mirror, an OpenXR app: tools/mirrordesktop/*.cpp|h compiled on the builder
             put_target("mirrordesktop")   # its sources and tools/common (aflog.h: the in-process log writer the mirror, and the shim's fallback, include)
-            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage20_mirrordesktop.ps1"], cwd=lib.ROOT, capture_output=True)
+            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/build_mirrordesktop.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             ok = "RESULT: OK" in o
             print(f"build mirrordesktop: {'ok' if ok else 'FAILED'}")
@@ -260,7 +260,7 @@ def build(what):
             # xr_probe (with xr_tool.h, the headset tool XR_PROBE_TOOL=fit|restrict), xr_modsim (the mod-loop mimic, e2e_modsim_*), the scene renderer's header,
             # stb_image, and the scene with its music (xr_probe plays it) when this checkout has build/bench/littlest_tokyo.vab
             put_target("probe")
-            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage12_probe_build.ps1"], cwd=lib.ROOT, capture_output=True)
+            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/build_probe.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             ok = "RESULT: OK" in o
             print(f"build probe: {'ok' if ok else 'FAILED'}")
@@ -270,7 +270,7 @@ def build(what):
             continue
         if w == "neural":    # the neural frame generation network: airframexr_rife.dll + rife44.afxw in out\\neural (nvenc/rife/build.ps1, docs/NEURAL_RIFE_CUDA.md)
             put_target("neural")
-            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage25_neural.ps1"], cwd=lib.ROOT, capture_output=True)
+            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/build_neural.ps1"], cwd=lib.ROOT, capture_output=True)
             o = r.stdout.decode(errors="replace").replace("\x00", "")
             print(f"build neural: {'ok' if 'RESULT: OK' in o else 'FAILED'}")
             if "RESULT: OK" not in o:
@@ -279,7 +279,7 @@ def build(what):
             continue
         if w == "nvenc":
             put_target("nvenc")
-            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage6_nvenc.ps1"], cwd=lib.ROOT)
+            r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/build_nvenc_test.ps1"], cwd=lib.ROOT)
             continue
         # host: every module of tools/host, the nvenc\\ and ovrshim\\ trees its build.rs compiles and includes, stb_image (bench.cpp decodes the benchmark scene's
         # textures), the Optical Flow SDK headers framegen.cpp includes (a root set up from scratch had none: the host failed to build there, 2026-11-20) and the
@@ -296,7 +296,7 @@ def build(what):
 
 
 def bench_quality(plan, qp=None, eye=None, mbps=None):
-    """Runs the quality sweep (tools/remote/stage17_bench_quality.ps1) and checks that it measured something real: the
+    """Runs the quality sweep (tools/remote/run_bench_quality.ps1) and checks that it measured something real: the
     reconstructed frame was used and matches the input's colour conversion, quality orders sensibly, proposals exist."""
     rid = f"bq_{plan}" + (f"_qp{qp}" if qp else "") + (f"_{eye}" if eye else "") + (f"_{mbps}mbps" if mbps else "")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -314,7 +314,7 @@ def bench_quality(plan, qp=None, eye=None, mbps=None):
         json.dump(d, open(sess, "w"), indent=1)
     lib.b_put(sess, f"runs/{rid}/session.json")
     frames = ["-Frames", "30", "-Warmup", "10", "-Every", "10"] if plan == "quick" else []
-    r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage17_bench_quality.ps1", "-Label", rid, "-Plan", plan, *frames, *(["-QpMap", qp] if qp else []), *(["-Mbps", str(mbps)] if mbps else [])],
+    r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/run_bench_quality.ps1", "-Label", rid, "-Plan", plan, *frames, *(["-QpMap", qp] if qp else []), *(["-Mbps", str(mbps)] if mbps else [])],
                        cwd=lib.ROOT, capture_output=True, timeout=900)
     o = r.stdout.decode(errors="replace").replace("\x00", "")
     for f in ("stdout.jsonl", "stderr.txt", "bq.json", "preview.png"):
@@ -393,7 +393,7 @@ def main(argv):
             return 2
         return 0 if extra else build(["nvenc", "vdxr", "client", "host", "shim", "probe", "mirrordesktop", "gui", "package"])
     if cmd == "test-zip":          # the shipped zip, unzipped into a fresh folder and run from there (no registry)
-        r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage18_zip_test.ps1"], cwd=lib.ROOT, capture_output=True, timeout=600)
+        r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/test_zip.ps1"], cwd=lib.ROOT, capture_output=True, timeout=600)
         out = r.stdout.decode(errors="replace").replace("\x00", "")
         for line in out.splitlines():
             if line.startswith(("CHECK", "RESULT", "folder")):

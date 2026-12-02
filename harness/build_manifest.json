@@ -1,6 +1,6 @@
 {
  "_about": [
-  "What each build target reads from the repository, and where the build stages (tools/remote/stage*.ps1) expect it under the builder's root.",
+  "What each build target reads from the repository, and where the build stages (tools/remote/build_*.ps1, package.ps1) expect it under the builder's root.",
   "One list for the three ways a build is fed: harness/run.py build (uploads to the builder), harness/live.py build (overlays the PC's checkout, then runs",
   "build.ps1 there) and build.ps1 (copies inside a Windows checkout; it has no Python, so it keeps its own Put lines: harness/build_manifest_check.py",
   "compares them with this file and fails on drift).",

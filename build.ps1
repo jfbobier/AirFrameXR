@@ -69,7 +69,7 @@ foreach ($f in 'register_openxr_runtime.ps1', 'session.default.json', 'README.tx
 Put "$repo\THIRD_PARTY_NOTICES.md" "$repo\_tmp\install\THIRD_PARTY_NOTICES.md"
 Put "$repo\LICENSE" "$repo\_tmp\install\LICENSE.txt"
 Get-ChildItem "$repo\third_party\licenses\*.txt" | ForEach-Object { Put $_.FullName "$repo\_tmp\install\licenses\$($_.Name)" }
-# the package ships exactly the licence texts the repo lists: stage13_package.ps1 reads their names from licenses.txt
+# the package ships exactly the licence texts the repo lists: package.ps1 reads their names from licenses.txt
 Set-Content -Path "$repo\_tmp\install\licenses.txt" -Value @(Get-ChildItem "$repo\third_party\licenses\*.txt" | ForEach-Object { $_.Name })
 # OpenComposite (GPLv3, AirFrameXR's fork): its two DLLs, SOURCE.txt and the source archive it names ship in opencomposite\
 Get-ChildItem "$repo\third_party\opencomposite" -File | ForEach-Object { Put $_.FullName "$repo\_tmp\install\opencomposite\$($_.Name)" }
@@ -111,16 +111,16 @@ $ready = (Test-Path "$repo\src\ALVR-v20.14.1\target\release\alvr_server_core.dll
 if (-not $ready) { Stage 'setup' 'setup_builder.ps1' 'RESULT: OK' }
 
 # ---- the builds, in dependency order
-if ($Targets -contains 'host' -or $Targets -contains 'client') { Stage 'alvr_patch' 'stage9_patch.ps1' 'applied' }
-if ($Targets -contains 'vdxr')    { Stage 'vdxr'    'stage15_vdxr.ps1'       'RESULT: OK' }
-if ($Targets -contains 'host')    { Stage 'host'    'stage8_host.ps1'        'Finished' }
-if ($Targets -contains 'client')  { Stage 'client'  'stage7_mockclient.ps1'  'Finished' }
-if ($Targets -contains 'shim')    { Stage 'shim'    'stage11_ovrshim.ps1'    'RESULT: OK' }
-if ($Targets -contains 'mirrordesktop') { Stage 'mirrordesktop' 'stage20_mirrordesktop.ps1' 'RESULT: OK' }
-if ($Targets -contains 'neural')  { Stage 'neural'  'stage25_neural.ps1'      'RESULT: OK' }   # needs the CUDA toolkit 13.5 (docs/NEURAL_RIFE_CUDA.md)
-if ($Targets -contains 'probe')   { Stage 'probe'   'stage12_probe_build.ps1' 'RESULT: OK' }
-if ($Targets -contains 'gui')     { Stage 'gui'     'stage16_gui.ps1'        'RESULT: OK' }
-if ($Targets -contains 'package') { Stage 'package' 'stage13_package.ps1'    'RESULT: OK' }
+if ($Targets -contains 'host' -or $Targets -contains 'client') { Stage 'alvr_patch' 'patch_alvr.ps1' 'applied' }
+if ($Targets -contains 'vdxr')    { Stage 'vdxr'    'build_vdxr.ps1'       'RESULT: OK' }
+if ($Targets -contains 'host')    { Stage 'host'    'build_host.ps1'        'Finished' }
+if ($Targets -contains 'client')  { Stage 'client'  'build_client.ps1'  'Finished' }
+if ($Targets -contains 'shim')    { Stage 'shim'    'build_shim.ps1'    'RESULT: OK' }
+if ($Targets -contains 'mirrordesktop') { Stage 'mirrordesktop' 'build_mirrordesktop.ps1' 'RESULT: OK' }
+if ($Targets -contains 'neural')  { Stage 'neural'  'build_neural.ps1'      'RESULT: OK' }   # needs the CUDA toolkit 13.5 (docs/NEURAL_RIFE_CUDA.md)
+if ($Targets -contains 'probe')   { Stage 'probe'   'build_probe.ps1' 'RESULT: OK' }
+if ($Targets -contains 'gui')     { Stage 'gui'     'build_gui.ps1'        'RESULT: OK' }
+if ($Targets -contains 'package') { Stage 'package' 'package.ps1'    'RESULT: OK' }
 Write-Host "RESULT: OK ($($Targets -join ' '))"
 if ($Targets -contains 'package') { Write-Host "package: $repo\out\dist\AirFrameXR (+ zip)" }
 # AirFrameXR build script: see docs/DEVELOPMENT.md

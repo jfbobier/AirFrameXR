@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compiles the C# GUIs with the Windows Roslyn compiler through WSL interop (sources read over \\wsl.localhost, output in a
-# Windows temp folder), the same flags as tools/remote/stage16_gui.ps1. A compile check only: the exes are not deployed.
+# Windows temp folder), the same flags as tools/remote/build_gui.ps1. A compile check only: the exes are not deployed.
 R=$(cd "$(dirname "$0")/../.." && pwd)
 CSC=$(ls "/mnt/c/Program Files (x86)/Microsoft Visual Studio/"*/BuildTools/MSBuild/Current/Bin/Roslyn/csc.exe 2>/dev/null | head -1)
 [ -n "$CSC" ] || { echo "csc.exe not found under /mnt/c"; exit 1; }
@@ -9,7 +9,7 @@ T="/mnt/c/Users/$WUSER/AppData/Local/Temp/airframexr_gui"; mkdir -p "$T" || exit
 FW='C:\Windows\Microsoft.NET\Framework64\v4.0.30319'; SRC=$(wslpath -w "$R/tools/gui"); OUT=$(wslpath -w "$T")
 REFS=(); for r in System.dll System.Core.dll System.Drawing.dll System.Windows.Forms.dll System.Web.Extensions.dll System.IO.Compression.dll System.IO.Compression.FileSystem.dll; do REFS+=("/r:$FW\\$r"); done
 rc=0
-# exe:sources, the lists of tools/remote/stage16_gui.ps1 (uitest.exe: the list of harness/uibuild.py)
+# exe:sources, the lists of tools/remote/build_gui.ps1 (uitest.exe: the list of harness/uibuild.py)
 TARGETS=(
   "streamer.exe:Common.cs Ui.cs Settings.cs Host.cs OpenXr.cs Firewall.cs GameRecords.cs PipelineModel.cs SessionCompiler.cs FovFit.cs UserFovProfiles.cs AirFrameXR.cs FindHeadset.cs AudioRoute.cs VrGuard.cs Thresholds.cs"
   "configure.exe:Common.cs Ui.cs Settings.cs Host.cs OpenXr.cs Firewall.cs GameRecords.cs PipelineModel.cs SessionCompiler.cs AudioRoute.cs FovFit.cs UserFovProfiles.cs FovCard.cs FovPanel.cs Advanced.cs Configure.cs SettingsPanel.cs SettingsValues.cs WizardModel.cs TestRunner.cs Wizard.cs Profiles.cs Verdict.cs Advice.cs Thresholds.cs"

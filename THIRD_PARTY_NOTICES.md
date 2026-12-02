@@ -18,7 +18,7 @@ Versions, sources and checksums: `third_party/README.md`, `deps.lock.json`.
 - **VirtualDesktop-OpenXR** (MIT, Copyright (c) Matthieu Bucchianeri, github.com/mbucchia/VirtualDesktop-OpenXR), through our fork
   github.com/jfbobier/VirtualDesktop-OpenXR (branch `airframexr`: upstream plus our commits, `docs/UPSTREAM.md`) at the commit in
   `deps.lock.json`, with its submodules (OpenXR SDK: Apache-2.0; LibOVR; FidelityFX; fmt; cJSON; ...): the OpenXR runtime DLL is
-  built from it (`tools/remote/stage15_vdxr.ps1`).
+  built from it (`tools/remote/build_vdxr.ps1`).
 - **Draco 1.5.7** (Apache-2.0) and the *Littlest Tokyo* GLB: only for the offline scene converter (`tools/bench_scene/build.sh`).
 - Neural frame generation (lab branch `fg-neural`, not in the release zip yet; `nvenc/rife/build.ps1`, docs/NEURAL_RIFE_CUDA.md):
   **CUTLASS 4.8.1** (BSD-3-Clause, Copyright (c) 2017-2026 NVIDIA Corporation & affiliates: `third_party/licenses/CUTLASS-LICENSE.txt`), headers

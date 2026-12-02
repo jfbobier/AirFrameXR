@@ -14,7 +14,7 @@ D: drive (exFAT) behind the junction `%USERPROFILE%\VisionALVR_vdxrfork` (scp th
 
 | # | Item | Engine area | State | Test |
 |---|---|---|---|---|
-| **V1** | VDXR from our fork, pin `46deebb` (the five old patches as commits, upstream `6da20fe` merged) | fork, `stage15_vdxr.ps1` | merged here | fork lab R1-R6 (`docs/PLAN_VDXR_FORK_LAB.md`), R5 + 1.4's FoV scenarios |
+| **V1** | VDXR from our fork, pin `46deebb` (the five old patches as commits, upstream `6da20fe` merged) | fork, `build_vdxr.ps1` | merged here | fork lab R1-R6 (`docs/PLAN_VDXR_FORK_LAB.md`), R5 + 1.4's FoV scenarios |
 | **V2** | The fork's dirty gate: no slice copy, no commit when the app released nothing | fork `06a8a9e` | in the pin | R3 (`e2e_probe_array_resubmit`) |
 | **V3** | The per-frame facts VDXR -> shim (`ovrshim_Trace`), debug line `app frames (VDXR)` (diagnostic only, no decision uses it) | fork `46deebb`, `ovrshim/driver.cpp` | merged here | R2-R4 `vdxr_trace` checks |
 | **S1** | Texture-array swapchains: an array view per image, the compose shaders sample `Texture2DArray` at the layer's slice (suspected broken before: a plain 2D view of an array texture) | `ovrshim/` | merged here | R1 (base build: expected to fail at swapchain creation), R2, R4 |

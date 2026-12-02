@@ -80,17 +80,17 @@ sources (syntax only, NuGet packages stubbed). The follow-the-frames
 analysis (`harness/frames.py`) needs a debug build. A debug package carries `bin\flavour.txt`, its zip name ends in `-debug` and the windows show "(debug build)" after the version. The release package must stay free of telemetry, and the package test keeps checking that (the host and shim of a release package contain no telemetry file name). The Black Box programs of 1.3 to 1.5.3 (`blackbox_recorder.exe`, `blackbox_analyzer.exe`, `perfcore.dll`, `perfreport.exe`) are moved out of a package folder an older build left them in, and the bundle refuses a zip that would carry one.
 
 ## How the build fits together
-- `alvr_host` is a member of ALVR's own Rust workspace (`tools/remote/stage8_host.ps1` copies `tools/host` to
+- `alvr_host` is a member of ALVR's own Rust workspace (`tools/remote/build_host.ps1` copies `tools/host` to
   `src\ALVR-v20.14.1\alvr\host_harness`), so it links ALVR's crates exactly as ALVR's server does.
 - ALVR's encoder C++ files are vendored unmodified in `nvenc/upstream/` (checksums: `nvenc/upstream.sha256`).
   `tools/host/build.rs` makes build-time copies with small, asserted text patches (10-bit formats, SDK 12.2 fields, split
   encode, QP map, reconstructed-frame output) and compiles them with `nvenc/hostlib/` into a static library.
-- ALVR's sources get the patches in `tools/patches/`, applied by `tools/remote/stage9_patch.ps1` in the order it lists (what each does:
+- ALVR's sources get the patches in `tools/patches/`, applied by `tools/remote/patch_alvr.ps1` in the order it lists (what each does:
   its header and `docs/UPSTREAM.md`). A new patch goes in that list, in `build.ps1` and in `harness/run.py` (`build`).
-- VDXR is built from our fork at the commit pinned in `deps.lock.json` (`tools/remote/stage15_vdxr.ps1` checks it out in the builder's `src\VDXR` and builds it; `-Unpatched` builds stock upstream at `upstream_hash` for an A/B; what the fork changes: `docs/UPSTREAM.md`). A VDXR change is a commit on the fork's `airframexr` branch, pushed, then its hash in `deps.lock.json`; OVRShim is built from VDXR's OVRNull project
-  with the files of `ovrshim/` (`stage11_ovrshim.ps1`).
-- GUIs: compiled with Visual Studio's Roslyn `csc` against the .NET Framework assemblies (`stage16_gui.ps1`), no .NET SDK.
-- Package: `stage13_package.ps1` assembles `out\dist\AirFrameXR` and the zip from an explicit list of files.
+- VDXR is built from our fork at the commit pinned in `deps.lock.json` (`tools/remote/build_vdxr.ps1` checks it out in the builder's `src\VDXR` and builds it; `-Unpatched` builds stock upstream at `upstream_hash` for an A/B; what the fork changes: `docs/UPSTREAM.md`). A VDXR change is a commit on the fork's `airframexr` branch, pushed, then its hash in `deps.lock.json`; OVRShim is built from VDXR's OVRNull project
+  with the files of `ovrshim/` (`build_shim.ps1`).
+- GUIs: compiled with Visual Studio's Roslyn `csc` against the .NET Framework assemblies (`build_gui.ps1`), no .NET SDK.
+- Package: `package.ps1` assembles `out\dist\AirFrameXR` and the zip from an explicit list of files.
 - The `tools/remote/stage*.ps1` scripts work in `%AIRFRAMEXR_ROOT%` (set by `build.ps1` to the checkout; the harness uses
   `%USERPROFILE%\openxr`).
 
@@ -159,7 +159,7 @@ Scenario `ideal` is the null test (must be CLEAN) and `inject` validates the jud
 | `tools/mock_client/` | headless ALVR client (Rust, ALVR's client_core) used by the harness |
 | `tools/probe/` | `xr_probe`: OpenXR test app (layers, input, pacing) |
 | `tools/bench_scene/` | offline converter of the benchmark scene (glTF + Draco -> `.vab`) |
-| `tools/patches/`, `tools/remote/` | the ALVR patches (list and order: `tools/remote/stage9_patch.ps1`), PowerShell build/test stages run on the builder |
+| `tools/patches/`, `tools/remote/` | the ALVR patches (list and order: `tools/remote/patch_alvr.ps1`), PowerShell build/test stages run on the builder |
 | `tools/check_firewall_rules.bat` | prompt-driven firewall check and clean-up for `alvr_host.exe` rules (not shipped in the zip) |
 | `harness/` | test harness (Python, stdlib only): scenarios, checks, builder orchestration, and the GUI / desktop harnesses |
 | `third_party/` | vendored headers (cgltf, stb_image) and licence texts |

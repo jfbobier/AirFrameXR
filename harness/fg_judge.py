@@ -41,7 +41,7 @@ def run_on_builder():
     if views:
         lib.b_run(f"if not exist runs\\{rid}\\cfg mkdir runs\\{rid}\\cfg")
         lib.b_put(Path(views), f"runs/{rid}/cfg/airframexr_views.json")
-    r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/stage22_fg_judge.ps1", "-Label", rid, "-Eye", eye, "-Starts", starts, "-Gaps", gaps.replace(",", "+"), "-Speeds", speeds.replace(",", "+")]
+    r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/run_fg_judge.ps1", "-Label", rid, "-Eye", eye, "-Starts", starts, "-Gaps", gaps.replace(",", "+"), "-Speeds", speeds.replace(",", "+")]
                        + (["-Pans", pans.replace(",", "+"), "-PanWarm", warm] if pans else []) + (["-Walks", walks.replace(",", "+")] if walks else []) + (["-OutT", tt] if tt else [])
                        + (["-FgEnv", env] if env else []),
                        cwd=lib.ROOT, capture_output=True, timeout=1800)

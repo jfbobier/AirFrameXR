@@ -441,7 +441,7 @@ the previous frame is predicted done, minus the app's CPU time) was built for ex
 is the next candidate, now that a release is a frame start (the 0.6 plan, archived).
 
 Verified with the patched DLL and the registry at stock: gpu_fg 70 copies 42.1 / 51.0 ms, gpu 70 copies 36.6 / 46.0 ms, xrWaitFrame returning
-at the release in both. Shipped as VDXR patch 5 (`tools/remote/stage15_vdxr.ps1`): running start off by default; `ovrshim_vdxr_running_start` = 1 in the same registry
+at the release in both. Shipped as VDXR patch 5 (`tools/remote/build_vdxr.ps1`): running start off by default; `ovrshim_vdxr_running_start` = 1 in the same registry
 key restores VDXR's behaviour for an A/B. Metrics script of the A/B: the shim's per-frame CSV (`t_release`, `t_submit`, `t_publish`) joined with
 the probe's `app_timing.csv` on the display time.
 

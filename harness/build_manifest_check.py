@@ -7,7 +7,7 @@ build.ps1 builds inside a Windows checkout without Python, so it keeps its own l
 harness/run.py and harness/live.py read the manifest. This check expands both lists on this checkout and fails when they differ: a file the manifest
 stages that build.ps1 does not (1.5.3: OpenComposite, licenses.txt, fovgrid.bat and the scene's music were missing, so `build.ps1 package` could not
 pass), a file build.ps1 stages that the manifest does not know, a generated file build.ps1 does not write, a patch in tools/patches that
-tools/remote/stage9_patch.ps1 does not name, and the GUI resources of harness/run.py against build.ps1's.
+tools/remote/patch_alvr.ps1 does not name, and the GUI resources of harness/run.py against build.ps1's.
 """
 import re, sys
 from pathlib import Path
@@ -100,9 +100,9 @@ def main():
     else:
         print("SKIP  GUI resources: the list in harness/run.py (build gui) is not in the form this check reads; compare it with build.ps1 by hand")
 
-    stage9 = (ROOT / "tools" / "remote" / "stage9_patch.ps1").read_text()
+    stage9 = (ROOT / "tools" / "remote" / "patch_alvr.ps1").read_text()
     unnamed = [p.name for p in sorted((ROOT / "tools" / "patches").glob("*.patch")) if p.name not in stage9]
-    chk("tools/remote/stage9_patch.ps1 names every patch of tools/patches", not unnamed, ", ".join(unnamed))
+    chk("tools/remote/patch_alvr.ps1 names every patch of tools/patches", not unnamed, ", ".join(unnamed))
     return 0 if ok else 1
 
 

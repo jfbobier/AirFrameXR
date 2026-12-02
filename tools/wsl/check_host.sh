@@ -3,7 +3,7 @@
 # dependencies' C code against the Windows SDK headers; our own C++ (nvenc/) is skipped (NVH_SKIP_CC) and checked by check_cpp.sh.
 #
 # The check runs in its own copy of the ALVR workspace, build/alvr_check (not committed): a clone of external/ALVR-v20.14.1 with the
-# patches of tools/patches applied in the order tools/remote/stage9_patch.ps1 applies them on the builder, and this checkout's
+# patches of tools/patches applied in the order tools/remote/patch_alvr.ps1 applies them on the builder, and this checkout's
 # tools/host linked in as the workspace member alvr/host_harness. (Until the refactor after 1.5.4 the check ran inside
 # external/ALVR-v20.14.1, whose host_harness link points at one fixed checkout and which carried only the patches that checkout had
 # applied: a git worktree checked the other checkout's host without saying so.)
@@ -19,7 +19,7 @@ if [ ! -d "$W/alvr" ]; then
   [ -e "$SRC/.git" ] || { echo "check_host: $SRC is not there (tools/wsl/setup.sh)"; exit 2; }
   mkdir -p "$R/build" && git clone -q --no-hardlinks "$SRC" "$W" 2>/dev/null || { echo "check_host: cannot clone $SRC"; exit 2; }
   cp -r "$SRC/openvr/." "$W/openvr/" 2>/dev/null   # the OpenVR header the session crate parses (a submodule: not in the clone)
-  order=$(python3 -I - "$R/tools/remote/stage9_patch.ps1" <<'PY'
+  order=$(python3 -I - "$R/tools/remote/patch_alvr.ps1" <<'PY'
 import re, sys
 m = re.search(r"foreach \(\$name in ([^)]*)\)", open(sys.argv[1]).read())
 print(" ".join(re.findall(r"'([^']+\.patch)'", m.group(1))))

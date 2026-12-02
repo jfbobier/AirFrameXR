@@ -1,5 +1,5 @@
 # Builds tools/stability/vram_ballast.cpp -> build\stability\vram_ballast.exe (the stability harness' VRAM / RAM ballast).
-#   builder.sh put tools/stability/vram_ballast.cpp _tmp/vram_ballast.cpp ; builder.sh ps tools/remote/stage21_ballast.ps1
+#   builder.sh put tools/stability/vram_ballast.cpp _tmp/vram_ballast.cpp ; builder.sh ps tools/remote/build_ballast.ps1
 $ErrorActionPreference = 'Continue'
 $start = Get-Date
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }

@@ -1,5 +1,5 @@
 {
-  "_comment": "The pins of the AirFrameXR build. builder_sources is what the build reads (tools/remote/setup_builder.ps1, stage15_vdxr.ps1, tools/vdxr_upstream_check.sh); toolchain_builder and vendored are records.",
+  "_comment": "The pins of the AirFrameXR build. builder_sources is what the build reads (tools/remote/setup_builder.ps1, build_vdxr.ps1, tools/vdxr_upstream_check.sh); toolchain_builder and vendored are records.",
   "builder_sources": {
     "ALVR-v20.14.1": {
       "tag": "v20.14.1",

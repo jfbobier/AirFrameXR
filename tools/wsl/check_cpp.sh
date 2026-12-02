@@ -6,7 +6,7 @@ B=$D/shim; mkdir -p "$B" "$D/nvhinc"
 W="/imsvc $D/win/msvc /imsvc $D/win/ucrt /imsvc $D/win/um /imsvc $D/win/shared /imsvc $D/win/winrt /imsvc $D/win/cppwinrt"
 NOWARN="-Wno-microsoft-include -Wno-unknown-pragmas -Wno-pragma-pack -Wno-ignored-attributes -Wno-ignored-pragma-intrinsic -Wno-nonportable-include-path -Wno-deprecated-enum-enum-conversion -Wno-deprecated-anon-enum-enum-conversion -Wno-switch"
 rc=0
-# --- shim: OVRNull sources + our overrides (as tools/remote/stage11_ovrshim.ps1 assembles them), stub shader headers
+# --- shim: OVRNull sources + our overrides (as tools/remote/build_shim.ps1 assembles them), stub shader headers
 rsync -a --exclude 'OVRNull.vcxproj*' --exclude bin --exclude obj "$R/external/VDXR/OVRNull/" "$B/"
 cp -r "$R/ovrshim/"* "$B/"
 for n in ReprojectVS ReprojectPS LayerVS LayerPS LayerCubePS; do printf '#pragma once\nconst unsigned char k_%s[] = {0, 1, 2, 3};\n' "$n" > "$B/$n.h"; done

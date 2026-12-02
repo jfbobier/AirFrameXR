@@ -3,7 +3,7 @@
 #  2. clones ALVR v20.14.1 and VDXR (the AirFrameXR fork of VirtualDesktop-OpenXR) at the commits pinned in deps.lock.json
 #     (<root>\_tmp\deps.lock.json) into <Src> (default <root>\src; root = $env:AIRFRAMEXR_ROOT or %USERPROFILE%\openxr) and verifies
 #     them (existing clones are verified, never changed; an existing VDXR clone at another commit is only reported: build vdxr,
-#     tools/remote/stage15_vdxr.ps1, moves it to the pin),
+#     tools/remote/build_vdxr.ps1, moves it to the pin),
 #  3. builds what the later stages expect: VDXR (+ out\vdxr-null), the OpenXR loader (build\oxr-sdk), ALVR's
 #     server_core once (fetches the crates).
 # -CloneOnly stops after step 2 (used to test the clone step into another folder).

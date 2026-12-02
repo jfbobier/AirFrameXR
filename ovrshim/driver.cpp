@@ -52,7 +52,7 @@ using namespace airframexr_ipc;
 // (harness), else shim_<exe>_<pid>.log in the host's debug session folder, which the shim learns through the IPC block; lines
 // logged before that are kept in memory and written once the folder is known.
 // Compile-time telemetry flag: the per-frame trace (shim_frames.csv), the pose-match diagnostics and the bookkeeping behind them cost CPU
-// on every frame. Release builds define AIRFRAMEXR_RELEASE (tools/remote/stage11_ovrshim.ps1 via CL, run.py build --release) and drop them.
+// on every frame. Release builds define AIRFRAMEXR_RELEASE (tools/remote/build_shim.ps1 via CL, run.py build --release) and drop them.
 #ifndef AIRFRAMEXR_RELEASE
 #define AIRFRAMEXR_TELEMETRY 1
 #endif
@@ -2908,7 +2908,7 @@ namespace ovrnull::driver {
 // only sizeof(pointer) bytes), the lookup failed every frame ("[XR] GetAduioDeviceGUIDFromIDString Failed.") and its
 // failure path corrupted the heap after a while (Unity games crashing in UnityOpenXR -> MMDevAPI -> PropVariantClear).
 // The headset's audio is ALVR's capture of the Windows default output, so that endpoint is the right answer; the default
-// input is the one ALVR's microphone feeds. stage11 removes OVRNull's versions of these two functions.
+// input is the one ALVR's microphone feeds. tools/remote/build_shim.ps1 removes OVRNull's versions of these two functions.
 namespace {
     struct EndpointIdCache {
         std::mutex mutex;

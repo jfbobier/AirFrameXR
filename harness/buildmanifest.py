@@ -1,5 +1,5 @@
 """The build manifest (harness/build_manifest.json): what each build target reads from the repository and where the build stages
-(tools/remote/stage*.ps1) expect it under the builder's root. Read by harness/run.py build (uploads to the builder), harness/live.py build
+(tools/remote/build_*.ps1, package.ps1) expect it under the builder's root. Read by harness/run.py build (uploads to the builder), harness/live.py build
 (overlays the PC's checkout) and harness/build_manifest_check.py (compares build.ps1's own list with it). Stdlib only, no builder access."""
 import json
 from pathlib import Path

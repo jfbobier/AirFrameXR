@@ -32,7 +32,7 @@ VDXR `tools/wsl/check_vdxr.sh` (syntax with stubs). Nothing built, linked or run
    system), where the root lives (junction or C:) and what it holds, the fork branches on GitHub. It creates nothing. `airframexr-slices`
    is on GitHub (pushed 2026-11-18, `dffe237`).
 3. Fallback when no dedicated root fits: use the existing root (`AIRFRAMEXR_BUILDER_ROOT=VisionALVR`) and tell the other session:
-   `build vdxr` moves that root's `src\VDXR` to the fork; the 1.3.11 tree's old `stage15_vdxr.ps1` still builds there (its five patches report
+   `build vdxr` moves that root's `src\VDXR` to the fork; the 1.3.11 tree's old `build_vdxr.ps1` still builds there (its five patches report
    "already patched", HAS_CUBE_LAYERS is defined twice: warning C4005, no /WX) but then ships the fork's VDXR. Back to 1.3.11's VDXR:
    `bash tools/builder.sh run "git -C src\VDXR checkout -f 1a83fec8b5c565b14b06ffa8e1eb7e4768057573"`, then `build vdxr` from the 1.3.11 tree.
 4. A fresh root: `python3 harness/run.py setup` (on the 3080 Ti after step 1, so it lands on D:), then the preflight again.
