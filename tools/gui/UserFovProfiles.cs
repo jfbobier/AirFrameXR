@@ -100,7 +100,8 @@ namespace AirFrameXR
     {
         public static string FilePath => Path.Combine(Paths.Config, "user_fov_profiles.json");
 
-        /// Newest first. A file that cannot be read gives an empty list (Json.Load logs it) and is never overwritten by a read.
+        /// Newest first. A file that cannot be read gives an empty list (Json.Load logs it) and is never overwritten by a read; the first save after it keeps
+        /// the unreadable file aside (<name>.bad-<date>-<time>, Json.Save).
         public static List<UserFov> Load(string path = null)
         {
             var root = Json.Load(path ?? FilePath);

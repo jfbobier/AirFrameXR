@@ -17,6 +17,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows.Forms;
+using J = AirFrameXR.Json;   // inside UiTest, `Json` is the matrix's result list
 
 namespace AirFrameXR
 {
@@ -192,6 +193,330 @@ namespace AirFrameXR
             return fails == 0 ? 0 : 1;
         }
 
+        // harness/settings_save_check.py: a save never destroys what it does not own. (1) A settings file that cannot be read (a typing mistake after a hand edit) is
+        // kept aside, every byte, before the first save over it, and said once; no file is not an error. (2) Two windows that each change a key of airframexr.json
+        // both keep theirs (AppSettings.Change / Update). (3) An encode profile the forms do not offer (the lab's qp-map) survives a save, and is the whole frame
+        // with the mask. It writes broken files into the config\ next to this exe: only in a folder made for it (the wrapper's), never where settings exist.
+        static int SettingsSaveSelfTest(string outDir)
+        {
+            var o = new StringBuilder(); int fails = 0;
+            void check(string name, bool ok, string detail = "") { if (!ok) fails++; o.AppendLine($"CHECK {(ok ? "PASS" : "FAIL")} {name}" + (ok || detail.Length == 0 ? "" : ": " + detail)); }
+            int done() { File.WriteAllText(Path.Combine(outDir, "settings_save.txt"), o.ToString()); return fails == 0 ? 0 : 1; }
+            var fovFile = UserFovStore.FilePath;
+            var three = new[] { Paths.Settings, Paths.SessionBase, fovFile };
+            if (three.Any(File.Exists) || File.Exists(Paths.Session))
+            {
+                check("not run: config\\ already holds settings (this self-test writes broken files: run it from a folder made for it, harness/settings_save_check.py)", false);
+                return done();
+            }
+            Directory.CreateDirectory(Paths.Config);
+            string[] Bad(string file) => Directory.GetFiles(Paths.Config, Path.GetFileName(file) + ".bad-*").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray();
+            bool SameBytes(string file, byte[] want) { try { return File.ReadAllBytes(file).SequenceEqual(want); } catch { return false; } }
+            var utf8 = new UTF8Encoding(false);
+
+            // ---- no file: not an error, nothing kept aside
+            var st0 = new AppSettings(); var s0 = Session.Load(); var f0 = UserFovStore.Load();
+            check("no file: nothing is unreadable", !three.Any(J.LoadFailed) && J.TakeUnreadable().Count == 0);
+            AppSettings.Update(x => x.Debug = true); Session.Save(s0); UserFovStore.Save(f0);
+            check("no file: a save writes the file and keeps nothing aside", three.All(File.Exists) && three.All(f => Bad(f).Length == 0), string.Join(", ", three.Select(f => Path.GetFileName(f) + ":" + File.Exists(f) + "/" + Bad(f).Length)));
+            foreach (var f in three) File.Delete(f);
+
+            // ---- the three files broken by hand
+            var broken = new Dictionary<string, byte[]>
+            {
+                // a comma missing between two sections (and a name with an accent: the copy must have every byte)
+                [Paths.Settings] = utf8.GetBytes("{\r\n  \"headset\": { \"name\": \"Apple Vision Pro de René\", \"ip\": \"192.168.1.50\" }\r\n  \"video\": { \"frame_gen\": true, \"encode_profile\": \"qp-map\" }\r\n}\r\n"),
+                // cut in the middle (the pairing)
+                [Paths.SessionBase] = utf8.GetBytes("{\n \"client_connections\": {\n  \"1234.client.alvr\": { \"display_name\": \"Apple Vision Pro\", \"current_ip\": \"192.168.1.50\", \"trusted\": true"),
+                // a comma missing in a list (a calibration)
+                [fovFile] = utf8.GetBytes("{ \"version\": 2.0, \"profiles\": [ { \"id\": \"mine\", \"name\": \"My calibration\", \"source\": \"calibrated\", \"tan\": [0.97, 0.71 0.69, 0.63] } ] }"),
+            };
+            foreach (var kv in broken) File.WriteAllBytes(kv.Key, kv.Value);
+            var st = new AppSettings(); var s = Session.Load(); var fov = UserFovStore.Load();
+            check("broken files: each load is seen as failed", three.All(J.LoadFailed), string.Join(", ", three.Where(f => !J.LoadFailed(f)).Select(Path.GetFileName)));
+            check("broken files: the programs continue from the defaults", st.Root.Count == 0 && s.Count == 0 && fov.Count == 0 && st.EncodeProfile == "foveated" && Session.Headset(s) == null);
+            var tell = J.TakeUnreadable();
+            check("broken files: the three are handed to the window that tells the user", tell.Count == 3 && three.All(f => tell.Any(t => string.Equals(t.Key, Path.GetFullPath(f), StringComparison.OrdinalIgnoreCase))), string.Join(", ", tell.Select(t => t.Key)));
+            check("broken files: told once", J.TakeUnreadable().Count == 0);
+            var text = Ui.UnreadableText(tell);
+            check("the message names each file and says why", three.All(f => text.Contains("config\\" + Path.GetFileName(f))) && tell.All(t => t.Value.Length > 0 && text.Contains(t.Value)), text.Replace("\n", " / "));
+            check("the message of one file", Ui.UnreadableText(tell.Take(1).ToList()).StartsWith("config\\" + Path.GetFileName(tell[0].Key) + " could not be read"));
+            check("a load alone changes nothing on disk", three.All(f => SameBytes(f, broken[f]) && Bad(f).Length == 0));
+            // the save paths the windows use: one change to the settings, a pairing, a profile added
+            AppSettings.Update(x => x.Debug = true);
+            Session.Pair(s, "5678.client.alvr", "Apple Vision Pro", "192.168.1.60"); Session.Save(s);
+            UserFovStore.Add(new UserFov { Id = "new", Name = "Added after", Tan = new[] { 0.9, 0.7, 0.6, 0.6 }, Created = "2026-12-02T10:00:00" });
+            foreach (var f in three)
+            {
+                var b = Bad(f); var n = Path.GetFileName(f);
+                check($"{n}: one copy kept aside before the first save", b.Length == 1, b.Length + " copies");
+                check($"{n}: the copy has the original bytes", b.Length == 1 && SameBytes(b[0], broken[f]));
+                check($"{n}: the copy is named <name>.bad-<yyyyMMdd-HHmmss>", b.Length == 1 && System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(b[0]), "^" + System.Text.RegularExpressions.Regex.Escape(n) + @"\.bad-\d{8}-\d{6}$"), b.Length == 1 ? Path.GetFileName(b[0]) : "");
+            }
+            var st2 = new AppSettings(); var s2 = Session.Load(); var fov2 = UserFovStore.Load();
+            check("after the save the files read again, with what was saved", !three.Any(J.LoadFailed) && st2.Debug && Session.Headset(s2)?.Item1 == "5678.client.alvr" && fov2.Count == 1 && fov2[0].Id == "new");
+            AppSettings.Update(x => x.Debug = false); Session.Save(s2); UserFovStore.Add(new UserFov { Id = "new2", Name = "Second", Tan = new[] { 0.9, 0.7, 0.6, 0.6 } });
+            check("a second save keeps nothing more aside", three.All(f => Bad(f).Length == 1), string.Join(", ", three.Select(f => Bad(f).Length)));
+            global::AirFrameXR.Log.Flush();
+            string general = ""; try { using (var fs = new FileStream(Path.Combine(Paths.Logs, "AirFrameXR.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var sr = new StreamReader(fs)) general = sr.ReadToEnd(); } catch { }
+            check("the general log has one warning per file that names the copy", three.All(f => general.Split('\n').Count(l => l.Contains(" WARN ") && l.Contains("kept as") && l.Contains(Path.GetFileName(Bad(f)[0]))) == 1));
+
+            // ---- at most five copies per file: the oldest go
+            for (int i = 0; i < 6; i++) File.WriteAllText(Paths.Settings + ".bad-2025010" + (i + 1) + "-000000", "old " + i);
+            var again = utf8.GetBytes("{ \"debug\": tru }");
+            File.WriteAllBytes(Paths.Settings, again);
+            System.Threading.Thread.Sleep(1100);   // the copies are named to the second
+            var st3 = new AppSettings(); AppSettings.Update(x => x.Debug = true);
+            var kept = Bad(Paths.Settings);
+            check("five copies stay, the newest ones", kept.Length == J.BadCopiesKept && SameBytes(kept[kept.Length - 1], again) && SameBytes(kept[kept.Length - 2], broken[Paths.Settings]) && !kept.Any(k => k.EndsWith("20250101-000000") || k.EndsWith("20250103-000000")),
+                string.Join(", ", kept.Select(Path.GetFileName)));
+            J.TakeUnreadable();
+
+            // ---- what is not a broken settings file
+            File.WriteAllText(Paths.Settings, "");
+            var empty = new AppSettings();
+            check("an empty file is not an error", !J.LoadFailed(Paths.Settings));
+            File.WriteAllText(Paths.Settings, "[1, 2]");
+            var list = new AppSettings();
+            check("a file that is not an object is unreadable", J.LoadFailed(Paths.Settings));
+            File.WriteAllText(Paths.Settings, "{ \"debug\": true }");
+            var repaired = new AppSettings(); int before = Bad(Paths.Settings).Length;
+            AppSettings.Update(x => x.FrameGen = true);
+            check("a file repaired before the next load is not kept aside", !J.LoadFailed(Paths.Settings) && Bad(Paths.Settings).Length == before && new AppSettings().Debug);
+            var other = Path.Combine(outDir, "not_a_settings_file.json"); File.WriteAllText(other, "{ nope");
+            J.Load(other);
+            check("an unreadable file outside config\\ is not told to the user, and is kept aside all the same", J.LoadFailed(other) && J.TakeUnreadable().Count == 0);
+            J.Save(other, new Dictionary<string, object> { ["a"] = 1 });
+            check("its copy", Directory.GetFiles(outDir, "not_a_settings_file.json.bad-*").Length == 1);
+
+            // ---- two windows, one file (AppSettings.Change): each changes a key, both survive
+            File.WriteAllText(Paths.Settings, "{ \"video\": { \"frame_gen\": false, \"gpu_keepalive\": 0.0 }, \"debug\": false }");
+            var winA = new AppSettings(); var winB = new AppSettings();
+            winA.Change(x => x.FrameGen = true);
+            winB.Change(x => x.Debug = true);
+            var both = new AppSettings();
+            check("two windows change a key each through Change: both keys are in the file", both.FrameGen && both.Debug);
+            check("each window's copy has its own change", winA.FrameGen && winB.Debug && !winB.FrameGen);
+            winA.FrameGenRate = "third"; winA.Save(); winB.GpuKeepalive = 90; winB.Save();
+            var lost = new AppSettings();
+            check("(why: the plain Save of a copy read earlier puts the other window's key back)", lost.GpuKeepalive == 90 && lost.FrameGenRate == "half" && !lost.FrameGen);
+            // the settings form (SettingsValues.Save): its copy is from when it opened
+            File.WriteAllText(Paths.Settings, "{ \"audio\": { \"mute_pc\": true } }");
+            var form = new AppSettings();
+            AppSettings.Update(x => x.GpuKeepalive = 90);   // another window, meanwhile
+            var vals = SettingsValues.Load(form, Session.Load()); vals.Mute = false; vals.Bitrate = 180;
+            var err = vals.Save(form, SettingsValues.SettingsWindow);
+            var after = new AppSettings();
+            check("the settings form's save keeps a key another window wrote since it opened", err == null && after.GpuKeepalive == 90 && !after.MuteSpeakers && J.Num(Session.Load(), "session_settings.video.bitrate.mode.ConstantMbps", 0) == 180, err ?? J.Serialize(after.Root));
+            check("the form's copy is what was saved", form.GpuKeepalive == 90 && !form.MuteSpeakers);
+
+            // ---- an encode profile the forms do not offer (the lab's qp-map)
+            check("qp-map: the whole frame, with the mask; full-split: the whole frame, no mask; foveated: the warp, with the mask",
+                EncodeProfiles.FullFrame("qp-map") && EncodeProfiles.Masked("qp-map") && EncodeProfiles.FullFrame("full-split") && !EncodeProfiles.Masked("full-split") && !EncodeProfiles.FullFrame("foveated") && EncodeProfiles.Masked("foveated")
+                && EncodeProfiles.FullFrame("qp_map") && !EncodeProfiles.Offered("qp-map") && !EncodeProfiles.Offered("session") && EncodeProfiles.Offered("full-split"));
+            foreach (var lab in new[] { "qp-map", "session" })
+            {
+                AppSettings.Update(x => x.EncodeProfile = lab);
+                var gm = Session.Load(); J.Set(gm, "session_settings.video.foveated_encoding.enabled", true); Session.Save(gm);
+                var fm = new AppSettings();
+                var v = SettingsValues.Load(fm, Session.Load());
+                check($"{lab}: read as a lab profile", v.LabProfile == lab && v.Foveated == !EncodeProfiles.FullFrame(lab));
+                v.Bitrate = 200;
+                var e1 = v.Save(fm, SettingsValues.SettingsWindow);
+                check($"{lab}: a save that did not touch the choice keeps it, and the session's foveation flag", e1 == null && new AppSettings().EncodeProfile == lab && J.Bool(Session.Load(), "session_settings.video.foveated_encoding.enabled", false) && J.Num(Session.Load(), "session_settings.video.bitrate.mode.ConstantMbps", 0) == 200, e1 ?? new AppSettings().EncodeProfile);
+                v.LabProfile = null; v.Foveated = false;
+                var e2 = v.Save(fm, SettingsValues.SettingsWindow);
+                check($"{lab}: choosing one of the two replaces it", e2 == null && new AppSettings().EncodeProfile == "full-split" && !J.Bool(Session.Load(), "session_settings.video.foveated_encoding.enabled", true), e2 ?? new AppSettings().EncodeProfile);
+            }
+            // the pipeline model and the compile: geometry like full-split, the mask as for foveated
+            var prof = new UserFov { Id = "p1", Name = "Fit", Tan = new[] { 0.97, 0.71, 0.69, 0.63 }, MaskLeft = new[] { 0.8, 0.8, 0.8, 0.8 }, MaskRight = new[] { 0.8, 0.8, 0.8, 0.8 } };
+            var store = new List<UserFov> { prof };
+            var view = new[] { 1.0, 0.75, 0.72, 0.66 };
+            foreach (var name in new[] { "foveated", "full-split", "qp-map" })
+            {
+                var sc = new AppSettings(); sc.Root = new Dictionary<string, object>();
+                sc.EncodeProfile = name; UserFovStore.Apply(prof, sc, null, "Apple Vision Pro");
+                var ses = new Dictionary<string, object>(); J.Set(ses, "session_settings.video.foveated_encoding.enabled", name != "foveated");   // the compile must set it
+                var line = PipelineModel.MaskEncoding.Apply(sc, ses, view, store);
+                bool warp = J.Bool(ses, "session_settings.video.foveated_encoding.enabled", name != "foveated"), warp2 = J.Bool(ses, "openvr_config.enable_foveated_encoding", name != "foveated");
+                bool mask = J.Get(sc.Root, PipelineModel.MaskEncoding.Key) != null;
+                var inp = new PipelineModel.Inputs(); J.Set(ses, "session_settings.video.foveated_encoding.enabled", true); sc.SplitEncode = false;
+                PipelineModel.ReadEncoder(sc, ses, inp);
+                bool wantWarp = name == "foveated", wantMask = name != "full-split";
+                check($"compile, {name}: the warp {(wantWarp ? "on" : "off")}, the mask {(wantMask ? "compiled" : "none")}", warp == wantWarp && warp2 == wantWarp && mask == wantMask, $"warp {warp}/{warp2} mask {mask}: {line}");
+                check($"pipeline model, {name}: {(wantWarp ? "foveated" : "the full frame in 3 strips")}", inp.Foveated == wantWarp && inp.SplitMode == (wantWarp ? 15 : 3), $"foveated {inp.Foveated} split {inp.SplitMode}");
+                check($"compile, {name}: the log line says it", name == "foveated" ? line.StartsWith("encoding: foveated from the mask of 'Fit'") : name == "full-split" ? line == "encoding: no foveation (full frame)" : line.StartsWith("encoding: full frame, foveated by the encoder's QP map only (lab profile qp-map) from the mask of 'Fit'"), line);
+            }
+            // the form: neither radio checked, a line names the profile, a save keeps it; a click on one of the two replaces it
+            AppSettings.Update(x => x.EncodeProfile = "qp-map");
+            using (var panel = new SettingsPanel(new AppSettings()))
+            {
+                panel.Load();
+                Label Line(Control c) { foreach (Control k in c.Controls) { if (k is Label l && (l.Text.StartsWith("Lab profile") || l.Text.StartsWith("This choice replaces"))) return l; var r = Line(k); if (r != null) return r; } return null; }
+                var note = Line(panel);
+                check("the form: neither Encoding radio is checked and a line names the lab profile", !panel.ProfFov.Checked && !panel.ProfFull.Checked && note != null && note.Visible && note.Text.StartsWith("Lab profile: qp-map"), note?.Text ?? "no line");
+                var ok1 = panel.Save(out var pe1);
+                check("the form: its save keeps the lab profile", ok1 && new AppSettings().EncodeProfile == "qp-map", pe1 ?? new AppSettings().EncodeProfile);
+                panel.ProfFov.Checked = true;
+                check("the form: a choice says it replaces the lab profile", note != null && note.Text.StartsWith("This choice replaces the lab profile qp-map"), note?.Text ?? "");
+                var ok2 = panel.Save(out var pe2);
+                check("the form: a choice replaces it, and the line goes", ok2 && new AppSettings().EncodeProfile == "foveated" && note != null && !note.Visible, pe2 ?? new AppSettings().EncodeProfile);
+            }
+            AppSettings.Update(x => x.EncodeProfile = "foveated");
+            using (var panel = new SettingsPanel(new AppSettings()))
+            {
+                panel.Load();
+                check("the form, an offered profile: the radio is checked as before", panel.ProfFov.Checked && !panel.ProfFull.Checked);
+            }
+            return done();
+        }
+        // harness/host_errors_check.py: what the host writes to its error output reaches the general log as "[host] ERROR" and the window that started it (HostProcess,
+        // SystemCheck). The host is this exe under the name bin\alvr_host.exe (the wrapper copies it): it answers the two command lines below and ends by itself.
+        static readonly string[] ChildSays = { "cannot apply the encode profile to session.json: the file is locked", "", "thread 'main' panicked at src\\main.rs:404:13:", "cannot open the OVRShim IPC objects", "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace" };
+        static int HostErrorsChild(string[] args)
+        {
+            if (args.Contains("--system-check")) { Console.Error.WriteLine("NVML: the driver did not answer"); Console.Out.WriteLine("{\"event\":\"system_check\",\"data\":{\"ok\":false,\"reason\":\"no NVIDIA GPU\"}}"); return 0; }
+            Console.Out.WriteLine("{\"event\":\"setup_error\",\"data\":{\"message\":\"stand-in\"}}");
+            foreach (var l in ChildSays) Console.Error.WriteLine(l);
+            return 3;
+        }
+
+        static int HostErrorsSelfTest(string outDir)
+        {
+            var o = new StringBuilder(); int fails = 0;
+            void check(string name, bool ok, string detail = "") { if (!ok) fails++; o.AppendLine($"CHECK {(ok ? "PASS" : "FAIL")} {name}" + (ok || detail.Length == 0 ? "" : ": " + detail)); }
+            int done() { File.WriteAllText(Path.Combine(outDir, "host_errors.txt"), o.ToString()); return fails == 0 ? 0 : 1; }
+            bool standIn = false;
+            try { standIn = File.Exists(Paths.Host) && new FileInfo(Paths.Host).Length == new FileInfo(Application.ExecutablePath).Length; } catch { }
+            if (!standIn) { check("not run: bin\\alvr_host.exe is not this exe's copy (run it from the folder harness/host_errors_check.py makes)", false); return done(); }
+            var h = new HostProcess();
+            int code = -99; string ev = null; var said = new List<string>();
+            var exited = new System.Threading.ManualResetEvent(false);
+            h.OnEvent += (n, d) => ev = n;
+            h.OnStderr += l => { lock (said) said.Add(l); };
+            h.OnExit += c => { code = c; exited.Set(); };
+            var err = h.Start("--host-errors-child");   // started here and waited for: nothing is left running when the self-test ends
+            check("the stand-in host starts", err == null, err ?? "");
+            check("its exit is raised", exited.WaitOne(20000) && code == 3, "code " + code);
+            var want = ChildSays.Where(l => l.Length > 0).ToArray();
+            check("the window that listens gets every line", said.Count >= want.Length && want.All(said.Contains), string.Join(" | ", said));
+            check("the last line that says something is kept for the window's message (not the note about backtraces)", h.LastError == "cannot open the OVRShim IPC objects", h.LastError ?? "null");
+            for (int i = 0; i < 40 && ev == null; i++) System.Threading.Thread.Sleep(50);   // the standard output is read on its own thread: its last event can follow the exit
+            check("its events are still read", ev == "setup_error", ev ?? "none");
+            var chk = SystemCheck.Run();
+            check("the system check still reads its answer", chk != null && chk.TryGetValue("reason", out var why) && (why as string) == "no NVIDIA GPU");
+            global::AirFrameXR.Log.Flush();
+            string general = ""; try { using (var fs = new FileStream(Path.Combine(Paths.Logs, "AirFrameXR.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var sr = new StreamReader(fs)) general = sr.ReadToEnd(); } catch { }
+            var hostLines = general.Split('\n').Where(l => l.Contains(" [host] ERROR ")).Select(l => l.Trim()).ToList();
+            foreach (var l in want) check("general log: [host] ERROR " + l, hostLines.Count(x => x.EndsWith(" [host] ERROR " + l)) == 1, hostLines.Count + " host lines");
+            check("general log: the system check's error output too", hostLines.Count(x => x.EndsWith(" [host] ERROR NVML: the driver did not answer")) == 1);
+            check("general log: nothing else under [host], no empty line", hostLines.Count == want.Length + 1, string.Join(" | ", hostLines));
+            return done();
+        }
+
+        // harness/settings_parity_check.py: the windows and the host read config\airframexr.json with the same key names and the same defaults. The fixture
+        // (harness/fixtures/settings_parity.json) is the host's side: {"settings": an airframexr.json in which every key the host reads has a valid value that is not
+        // its default, "host_defaults": {"<dotted.key>": the host's default, null = absent}, "notes": {"<dotted.key>": why the windows' default differs on purpose}}.
+        // The table below is the windows' side: every key AppSettings has a typed property for, and that property.
+        sealed class ParityKey
+        {
+            public Func<AppSettings, object> Get;
+            /// the file's value (null = absent) as the property gives it, where the property is not the file's value itself (a text read as a switch, a number kept inside limits, 0 for "not set")
+            public Func<object, object> AsProperty = v => v;
+        }
+        static ParityKey K(Func<AppSettings, object> get, Func<object, object> asProperty = null) { var k = new ParityKey { Get = get }; if (asProperty != null) k.AsProperty = asProperty; return k; }
+        static double Dn(object v) => Convert.ToDouble(v, CultureInfo.InvariantCulture);
+        static object NotSet0(object v) => v ?? (object)0.0;
+        static object Two(object v) { var a = v as System.Collections.IList; if (a == null || a.Count < 2) return null; var r = new[] { (int)Dn(a[0]), (int)Dn(a[1]) }; return r[0] > 0 && r[1] > 0 ? r : null; }
+        static readonly Dictionary<string, ParityKey> ParityKeys = new Dictionary<string, ParityKey>
+        {
+            ["headset.hostname"] = K(s => s.HeadsetHost), ["headset.name"] = K(s => s.HeadsetName), ["headset.ip"] = K(s => s.HeadsetIp),
+            ["headset.height_m"] = K(s => s.Height),
+            ["video.encode_profile"] = K(s => s.EncodeProfile),
+            ["video.split_encode"] = K(s => s.SplitEncode, v => v == null ? null : (object)(Convert.ToString(v, CultureInfo.InvariantCulture) != "off")),   // "3" | "off" in the file, a switch in the windows
+            ["video.idle_rgb"] = K(s => s.IdleRgb),
+            ["video.frame_gen"] = K(s => s.FrameGen), ["video.frame_gen_rate"] = K(s => s.FrameGenRate), ["video.frame_gen_synthesis"] = K(s => s.FrameGenSynthesis),
+            ["video.frame_gen_cap_fps"] = K(s => s.FrameGenCapFps), ["video.frame_gen_recommended"] = K(s => s.FrameGenRecommended),
+            ["video.fov_override"] = K(s => s.FovOverride),
+            // the tangents: the property's 0 is "not set" (AppSettings.FovOuter), which is the host's absent value
+            ["video.fov_outer"] = K(s => s.FovOuter, NotSet0), ["video.fov_inner"] = K(s => s.FovInner, NotSet0), ["video.fov_upper"] = K(s => s.FovUpper, NotSet0), ["video.fov_lower"] = K(s => s.FovLower, NotSet0),
+            ["video.fov_for"] = K(s => s.FovFor), ["video.fov_for_headset"] = K(s => s.FovForHeadset),
+            ["video.fov_render_quality"] = K(s => s.FovRenderQuality, v => v == null ? null : (object)Math.Max(0, Math.Min(1, Dn(v)))),
+            ["video.foveation_manual"] = K(s => s.FoveationManual), ["video.stream_size_manual"] = K(s => s.StreamSizeManual),
+            ["video.render_reference_eye"] = K(s => s.RenderReferenceEye, Two), ["video.render_spend_pct"] = K(s => s.RenderSpendPct), ["video.render_allow_above"] = K(s => s.RenderAboveStream),
+            ["video.stream_keep_panel_size"] = K(s => s.StreamKeepPanelSize), ["video.stream_fit_window"] = K(s => s.StreamFitWindow),
+            ["video.stream_reference_eye"] = K(s => s.StreamReferenceEye, Two), ["video.stream_reference_fov"] = K(s => s.StreamReferenceFov),
+            ["video.gpu_keepalive"] = K(s => s.GpuKeepalive, v => v == null ? null : (object)(int)Dn(v)),
+            ["system.power_plan"] = K(s => s.PowerPlan),
+            ["audio.mute_pc"] = K(s => s.MuteSpeakers), ["audio.capture"] = K(s => s.AudioCapture, v => v == null ? null : (object)(v as string == "device" ? "device" : "process")),
+            ["debug"] = K(s => s.Debug),
+            ["display.gamma"] = K(s => s.Gamma), ["display.brightness"] = K(s => s.Brightness), ["display.contrast"] = K(s => s.Contrast), ["display.saturation"] = K(s => s.Saturation),
+            ["display.sharpening"] = K(s => s.Sharpening), ["display.height_mode"] = K(s => s.HeightMode), ["display.mirror_desktop"] = K(s => s.MirrorDesktop),
+            ["controls.recenter_key"] = K(s => s.RecenterKey), ["chroma.asked"] = K(s => s.ChromaAsked), ["logs.auto_delete_uninstalled"] = K(s => s.AutoDeleteGameLogs),
+        };
+
+        /// the same value: numbers by value, lists element by element, null only with null
+        static bool SameValue(object a, object b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            if (a is bool || b is bool) return a is bool x && b is bool y && x == y;
+            if (a is string || b is string) return a is string p && b is string q && p == q;
+            if (a is System.Collections.IEnumerable ea && b is System.Collections.IEnumerable eb)
+            {
+                var la = ea.Cast<object>().ToList(); var lb = eb.Cast<object>().ToList();
+                return la.Count == lb.Count && Enumerable.Range(0, la.Count).All(i => SameValue(la[i], lb[i]));
+            }
+            if (a is System.Collections.IEnumerable || b is System.Collections.IEnumerable || a is Dictionary<string, object> || b is Dictionary<string, object>) return false;
+            try { return Math.Abs(Dn(a) - Dn(b)) <= 1e-9; } catch { return false; }
+        }
+        static string Show(object v) { try { return J.Serialize(v); } catch { return Convert.ToString(v, CultureInfo.InvariantCulture); } }
+
+        static int SettingsParitySelfTest(string fixture, string outDir)
+        {
+            var o = new StringBuilder(); int fails = 0, checkedKeys = 0;
+            void check(string name, bool ok, string detail = "") { if (!ok) fails++; o.AppendLine($"CHECK {(ok ? "PASS" : "FAIL")} {name}" + (ok || detail.Length == 0 ? "" : ": " + detail)); }
+            int done() { File.WriteAllText(Path.Combine(outDir, "settings_parity.txt"), o.ToString()); return fails == 0 ? 0 : 1; }
+            Dictionary<string, object> root;
+            try { root = J.Parse(File.ReadAllText(fixture)); } catch (Exception e) { check("the fixture reads", false, e.Message); return done(); }
+            var settings = J.Obj(root, "settings"); var defaults = J.Obj(root, "host_defaults"); var notes = J.Obj(root, "notes") ?? new Dictionary<string, object>();
+            check("the fixture has \"settings\" and \"host_defaults\"", settings != null && defaults != null);
+            if (settings == null || defaults == null) return done();
+            var given = new AppSettings { Root = settings };                              // the windows over the fixture's file
+            var none = new AppSettings { Root = new Dictionary<string, object>() };       // the windows over an empty file
+            foreach (var kv in ParityKeys.OrderBy(k => k.Key, StringComparer.Ordinal))
+            {
+                var key = kv.Key; var inFile = J.Get(settings, key);
+                if (inFile == null) { o.AppendLine($"INFO {key}: a window property, not in the fixture's settings (the host does not read it, or the fixture leaves it out)"); continue; }
+                checkedKeys++;
+                object got, want;
+                try { got = kv.Value.Get(given); want = kv.Value.AsProperty(inFile); } catch (Exception e) { check($"{key}: the fixture's value through the window's property", false, e.Message); continue; }
+                check($"{key}: the windows read the fixture's value", SameValue(got, want), $"the windows read {Show(got)}, the file has {Show(inFile)}" + (SameValue(kv.Value.Get(none), got) ? " (the windows' default: another key name?)" : ""));
+                if (!defaults.ContainsKey(key)) { o.AppendLine($"INFO {key}: no host default in the fixture (not compared)"); continue; }
+                object mine, host;
+                try { mine = kv.Value.Get(none); host = kv.Value.AsProperty(defaults[key]); } catch (Exception e) { check($"{key}: the defaults", false, e.Message); continue; }
+                bool same = SameValue(mine, host);
+                if (!same && notes.ContainsKey(key)) o.AppendLine($"INFO {key}: the windows' default {Show(mine)}, the host's {Show(defaults[key])}: {notes[key]}");
+                else check($"{key}: the same default with no file" + (same && notes.ContainsKey(key) ? " (the fixture's note is not needed: the windows' " + Show(mine) + " is the host's default)" : ""), same, $"the windows {Show(mine)}, the host {Show(defaults[key])} (a note in the fixture says when that is on purpose)");
+            }
+            // what the fixture has and no window property reads: listed, not failed (the windows read some keys straight from the tree, and some are the host's alone)
+            var leaves = new List<string>();
+            void Walk(Dictionary<string, object> d, string prefix)
+            {
+                foreach (var kv in d)
+                {
+                    var key = prefix + kv.Key;
+                    if (ParityKeys.ContainsKey(key)) continue;
+                    if (kv.Value is Dictionary<string, object> sub && sub.Count > 0 && !defaults.ContainsKey(key)) Walk(sub, key + "."); else leaves.Add(key);
+                }
+            }
+            Walk(settings, "");
+            foreach (var key in leaves.OrderBy(k => k, StringComparer.Ordinal)) o.AppendLine($"INFO {key}: no window property (not compared)");
+            foreach (var key in notes.Keys.Where(k => !ParityKeys.ContainsKey(k)).OrderBy(k => k, StringComparer.Ordinal)) o.AppendLine($"INFO {key}: a note in the fixture, no window property");
+            check("the fixture holds keys the windows have a property for", checkedKeys > 0, "none of the " + ParityKeys.Count + " keys of the table is in the fixture's settings");
+            o.AppendLine($"INFO {checkedKeys} of the {ParityKeys.Count} window properties compared, {leaves.Count} fixture keys without one");
+            return done();
+        }
+
         static FwReport DemoFirewall()
         {
             var r = new FwReport { State = FirewallState.Allowed, Headline = "Windows Firewall lets this folder's alvr_host.exe in. 3 leftover rule(s) can be removed." };
@@ -280,6 +605,8 @@ namespace AirFrameXR
         [STAThread]
         static int Main(string[] args)
         {
+            if (args.Contains("--host-errors-child") || (args.Contains("--system-check") && string.Equals(Path.GetFileName(Application.ExecutablePath), "alvr_host.exe", StringComparison.OrdinalIgnoreCase))) return HostErrorsChild(args);   // this exe as the stand-in host of --host-errors-selftest
+            Ui.Quiet = true;   // no message box of the windows' own accord: nobody is there to close it
             global::AirFrameXR.Log.Component = "uitest";   // the UI log (logs\\ui\\<time>-uitest.log) carries one line per case and per finding; harness/ui_matrix.py fetches it
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -297,6 +624,10 @@ namespace AirFrameXR
             Directory.CreateDirectory(outDir);
             var only = Arg("--only");
             if (args.Contains("--advice-selftest")) return AdviceSelfTest(outDir);
+            if (args.Contains("--settings-save-selftest")) return SettingsSaveSelfTest(outDir);
+            if (args.Contains("--host-errors-selftest")) return HostErrorsSelfTest(outDir);
+            var parity = Arg("--settings-parity-selftest");   // harness/settings_parity_check.py: the fixture's path
+            if (parity != null) return SettingsParitySelfTest(parity, outDir);
             if (args.Contains("--center-selftest")) return CenterSelfTest(outDir);
             var rmCases = Arg("--ratemap-selftest");   // harness/ratemap_check.py: the C# rate-map foveation (PipelineModel.RateMapFoveation) against the Python oracle
             if (rmCases != null)

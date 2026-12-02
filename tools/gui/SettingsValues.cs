@@ -30,6 +30,9 @@ namespace AirFrameXR
         public int Fps;
         /// ALVR's foveated encoding (the "foveated" encode profile) or the full frame with split encoding ("full-split")
         public bool Foveated;
+        /// an encode profile the forms do not offer (the lab's "qp-map", "session": video.encode_profile set by hand), as the file has it: shown read-only, and kept
+        /// by Save (the profile and the session's foveation flag are not written). null = one of the two above, or the user chose one of them since
+        public string LabProfile;
         /// centre size x, y, centre shift x, y, edge ratio x, y
         public double[] Foveation = new double[6];
         /// the six numbers are computed at every streamer start (a mask profile in force on a Vision Pro, MaskChoice): shown as the last start compiled them, never saved
@@ -76,7 +79,8 @@ namespace AirFrameXR
                 EyeH = Json.Num(s, V + "transcoding_view_resolution.Absolute.height.content", 3200),
                 Fps = (int)Json.Num(s, V + "preferred_fps", 90),
                 Bitrate = Json.Num(s, V + "bitrate.mode.ConstantMbps", 250),
-                Foveated = settings.EncodeProfile != "full-split",
+                Foveated = !EncodeProfiles.FullFrame(settings.EncodeProfile),
+                LabProfile = EncodeProfiles.Offered(settings.EncodeProfile) ? null : settings.EncodeProfile,
                 Split = settings.SplitEncode, FrameGen = settings.FrameGen,
                 ChromaOn = Chroma.Enabled(s), IdleRgb = Chroma.Rgb(s),
                 Audio = Json.Bool(s, "session_settings.audio.game_audio.enabled", true),
@@ -99,6 +103,7 @@ namespace AirFrameXR
         public void Take(Proposal p)
         {
             EyeW = p.EyeW; EyeH = p.EyeH; Fps = (int)p.Fps; Bitrate = p.BitrateMbps; Foveated = p.Foveated; Audio = p.Audio;
+            LabProfile = null;   // a proposal is a choice of one of the two
             Split = true;   // on by default: a GPU with one engine simply ignores it
         }
 
@@ -122,9 +127,12 @@ namespace AirFrameXR
         }
 
         /// Writes the values into the golden master and the settings, by the form's rules. Returns null when saved, else what to tell the user (nothing was saved).
-        public string Save(AppSettings settings, Rules rules)
+        /// Both files are read again first, so only what the form owns changes: the session keeps anything edited meanwhile (e.g. pairing), and airframexr.json the
+        /// keys another window saved since this form opened (`form` is the form's copy from then: it takes what was saved).
+        public string Save(AppSettings form, Rules rules)
         {
-            var s = Session.Load();   // keep anything edited meanwhile (e.g. pairing)
+            var s = Session.Load();
+            var settings = new AppSettings();
             int w = (int)EyeW / 32 * 32, h = (int)EyeH;   // ALVR aligns widths to 32
             var tooBig = Nvenc.CheckEye(w, h);
             if (tooBig != null) return tooBig;
@@ -141,7 +149,8 @@ namespace AirFrameXR
             Json.Set(s, V + "preferred_fps", (double)Fps);
             Json.Set(s, V + "bitrate.mode.variant", "ConstantMbps");
             Json.Set(s, V + "bitrate.mode.ConstantMbps", (int)Bitrate);
-            Json.Set(s, V + "foveated_encoding.enabled", Foveated);
+            bool keepProfile = LabProfile != null;   // neither of the two was chosen: the profile set by hand stays, and so does the session's flag (the "session" profile reads it)
+            if (!keepProfile) Json.Set(s, V + "foveated_encoding.enabled", Foveated);
             if (!FoveationComputed)   // the compiled numbers shown with a mask are never the user's, and the golden master never takes them
             {
                 if (rules.ChangedFoveationIsManual && Enumerable.Range(0, 6).Any(k => Math.Abs(Json.Num(s, Fe + FoveationKeys[k], FoveationDefaults[k]) - Foveation[k]) > 0.0005))
@@ -150,7 +159,7 @@ namespace AirFrameXR
             }
             // ALVR's negotiated-stream cache (the eye size is written with the size above): rewritten at every connection, but the encoder tests (no headset) read it as it is
             Json.Set(s, "openvr_config.refresh_rate", Fps);
-            Json.Set(s, "openvr_config.enable_foveated_encoding", Foveated);
+            if (!keepProfile) Json.Set(s, "openvr_config.enable_foveated_encoding", Foveated);
             Json.Set(s, "session_settings.audio.game_audio.enabled", Audio);
             Json.Set(s, "session_settings.audio.microphone.enabled", Mic);
             Json.Set(s, "session_settings.connection.stream_protocol.variant", Protocol);
@@ -159,10 +168,10 @@ namespace AirFrameXR
             Chroma.Apply(s, settings, ChromaOn, IdleRgb);
             try { Session.Save(s); }
             catch (Exception e) { return "Cannot write config\\session.base.json: " + e.Message; }
-            settings.EncodeProfile = Foveated ? "foveated" : "full-split";
+            if (!keepProfile) settings.EncodeProfile = Foveated ? "foveated" : "full-split";
             if (rules.WizardKeys)
             {
-                settings.SplitEncode = Split || !Foveated;   // the full-frame profile forces 3 strips whatever this says
+                settings.SplitEncode = Split || (!keepProfile && !Foveated);   // the full-frame profile forces 3 strips whatever this says
                 settings.FrameGen = FrameGen;
                 settings.RecenterKey = (RecenterKey ?? "").Trim().Length > 0 ? RecenterKey.Trim() : "End";
             }
@@ -170,6 +179,7 @@ namespace AirFrameXR
             settings.AudioCapture = AudioCapture == "device" ? "device" : "process";
             if (PowerPlan != null) settings.PowerPlan = PowerPlan;
             settings.Save();
+            form.Root = settings.Root;
             if (rules.RecomputeStream) PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);   // a new bitrate or rate resizes the stream (and its foveation) now, as it will at the next start; hand-set sizes stay
             Log.Write("INFO", string.Format(CultureInfo.InvariantCulture, "settings saved: {0}x{1}/eye @ {2} Hz, {3:0.##} Mbps, {4}, split {5}, frame generation {6}, idle #{7}, audio {8}, {9}, debug {10}",
                 w, h, Fps, Bitrate, settings.EncodeProfile, settings.SplitEncode, settings.FrameGen, settings.IdleRgb, Audio, Protocol, settings.Debug));
@@ -216,6 +226,41 @@ namespace AirFrameXR
             fov.Text = u != null ? $"Foveated from the mask of '{u.Name}' (recommended)" : fovText;
             full.Text = u != null ? "No foveation (full frame + split encode)" : fullText;
             foreach (var n in six) n.Enabled = !computed;
+        }
+    }
+
+    /// The Encoding choice of the two settings forms when video.encode_profile is not one of the two they offer (SettingsValues.LabProfile): neither radio is
+    /// checked and a line under them names the profile; a save keeps it unless the user chooses one of the two.
+    public sealed class LabProfileLine
+    {
+        public readonly Label Label = new Label { AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 2, 3, 3), MaximumSize = new Size(520, 0), Visible = false };
+        readonly RadioButton fov, full;
+        string lab;
+        public LabProfileLine(RadioButton fov, RadioButton full)
+        {
+            this.fov = fov; this.full = full;
+            fov.CheckedChanged += (s, e) => Show(); full.CheckedChanged += (s, e) => Show();
+        }
+
+        /// the loaded choice into the radios and the line
+        public void Put(SettingsValues v)
+        {
+            lab = v.LabProfile;
+            if (lab != null) { fov.Checked = false; full.Checked = false; } else (v.Foveated ? fov : full).Checked = true;
+            Show();
+        }
+
+        /// the profile a save keeps: the one set by hand, while neither of the two was chosen; null = the radios decide
+        public string Kept => lab != null && !fov.Checked && !full.Checked ? lab : null;
+
+        /// after a save: a profile the choice replaced is gone from the file, and from the line
+        public void Saved() { if (Kept == null) { lab = null; Show(); } }
+
+        void Show()
+        {
+            Label.Visible = lab != null;
+            if (lab != null) Label.Text = Kept != null ? $"Lab profile: {lab} (set in config\\airframexr.json). A save keeps it; choosing one of the two above replaces it."
+                                                       : $"This choice replaces the lab profile {lab} at the next save.";
         }
     }
 

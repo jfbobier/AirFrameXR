@@ -114,7 +114,7 @@ namespace AirFrameXR
             {
                 var settings = new AppSettings();
                 var facts = LogFacts.Read(Paths.Logs, Games.Dir);
-                p.Controls.Add(Advice.Panel(Advice.From(r, hs, ctxFps, settings.Debug, facts, () => { settings.Debug = false; settings.Save(); }), 3));
+                p.Controls.Add(Advice.Panel(Advice.From(r, hs, ctxFps, settings.Debug, facts, () => AppSettings.Update(st => st.Debug = false)), 3));
             }
             catch (Exception e) { Log.Write("WARN", "suggestions: " + e.Message); }
             var note = Ui.Line("Targets are rules of thumb from ALVR's documentation and forum guidance (about 0.13 bits per encoded pixel as the minimum, 0.18 comfortable; encoder 5-10 ms; network about 10 ms), scaled to your stream. They tell you whether this setup is likely fine, not whether it is perfect.");

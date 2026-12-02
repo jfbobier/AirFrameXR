@@ -276,7 +276,8 @@ namespace AirFrameXR
         void Delete()
         {
             var u = Selected; if (u == null) return;
-            bool inUse = settings.FovOverride && Enumerable.Range(0, 4).All(k => Math.Abs(new[] { settings.FovOuter, settings.FovInner, settings.FovUpper, settings.FovLower }[k] - u.Tan[k]) < 0.006);
+            var now = new AppSettings();   // as the file is now: the restriction is ticked in another panel (the FOV card's own copy is from when it opened)
+            bool inUse = now.FovOverride && Enumerable.Range(0, 4).All(k => Math.Abs(new[] { now.FovOuter, now.FovInner, now.FovUpper, now.FovLower }[k] - u.Tan[k]) < 0.006);
             var ask = $"Delete \"{u.Name}\"?" + (inUse ? "\n\nIt is the field of view in use now: the restriction is switched off (it needs a streamer restart to apply)." : "");
             if (MessageBox.Show(FindForm(), ask, "Field of view profiles", MessageBoxButtons.YesNo, inUse ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
             UserFovStore.Remove(u.Id, storePath);
@@ -352,7 +353,7 @@ namespace AirFrameXR
             if (t == null) { note.Text = "Select a profile, or type four usable values, first."; return; }
             var bat = Path.Combine(Paths.Dir, "bench", "fovgrid.bat");
             if (!File.Exists(bat)) { MessageBox.Show(FindForm(), "bench\\fovgrid.bat is missing from this package.", "Field of view profiles", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            if (settings.FovOverride && MessageBox.Show(FindForm(), "The field of view restriction is on. The outline is only readable with it off (with it on, the game's view is this rectangle and the outline falls on the edge of the picture): untick it in the main window and restart the streamer first.\n\nShow the grid anyway?", "Field of view profiles", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            if (new AppSettings().FovOverride && MessageBox.Show(FindForm(), "The field of view restriction is on. The outline is only readable with it off (with it on, the game's view is this rectangle and the outline falls on the edge of the picture): untick it in the main window and restart the streamer first.\n\nShow the grid anyway?", "Field of view profiles", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             try
             {
                 if (!StreamerProc.Running && File.Exists(Paths.Runtime))

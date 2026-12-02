@@ -192,8 +192,7 @@ namespace AirFrameXR
                     if (string.IsNullOrEmpty(chosenIp)) { MessageBox.Show(this, "Select a headset first (open the headset app), or add its IP address.", Text); return; }
                     Session.Pair(session, chosenHost, chosenName, chosenIp);
                     Session.Save(session);
-                    settings.HeadsetHost = chosenHost; settings.HeadsetName = chosenName; settings.HeadsetIp = chosenIp;
-                    settings.Save();
+                    settings.Change(st => { st.HeadsetHost = chosenHost; st.HeadsetName = chosenName; st.HeadsetIp = chosenIp; });
                     Log.Write("INFO", $"paired headset {chosenName} ({chosenHost}) at {chosenIp}");
                     // The handshake's host (next page) and the tests read config\session.json, which only a streamer start compiled from the golden master: with
                     // another headset trusted there (a Vision Pro, then a Quest: 2026-11-27) the handshake waited for the old one. Compile it now, as a streamer start would.
@@ -382,7 +381,7 @@ namespace AirFrameXR
                     {
                         dlg.ShowDialog(this);   // closing the window with its cross keeps the recommended answer (yes, #00FF00, for the Vision Pro and the Quest alike): passthrough is on unless the user ticks No
                         chromaChoice = Tuple.Create(dlg.Transparent, dlg.Rgb);
-                        settings.ChromaAsked = true; settings.Save();
+                        settings.Change(st => st.ChromaAsked = true);
                         Log.Write("INFO", $"wizard: chroma-key passthrough {(dlg.Transparent ? "on, key #" + dlg.Rgb : "off")}");
                     }
                 else if (!demo && !auto && chromaChoice == null) { var cs = Session.Load(); chromaChoice = Tuple.Create(Chroma.Enabled(cs), Chroma.Rgb(cs)); }   // asked in an earlier run: that answer stays
@@ -546,7 +545,7 @@ namespace AirFrameXR
                 session = Session.Load();
                 const string V = "session_settings.video.";
                 var mbps = Json.Num(session, V + "bitrate.mode.ConstantMbps", 0);
-                modePanel.Controls.Add(Ui.Line("Your current settings (config\\session.json and airframexr.json) are used exactly as they are: the tests check them on this PC and your link, and nothing is changed or searched."));
+                modePanel.Controls.Add(Ui.Line("Your current settings (config\\session.base.json and airframexr.json) are used exactly as they are: the tests check them on this PC and your link, and nothing is changed or searched."));
                 modePanel.Controls.Add(Ui.Line($"Now: {(int)Json.Num(session, V + "preferred_fps", 90)} Hz, {(mbps > 0 ? mbps.ToString("0", CultureInfo.InvariantCulture) + " Mbps" : "no bitrate set")}, encoding '{settings.EncodeProfile}'. At the end you can still change anything."));
                 var imp = new Button { Text = "Import my working ALVR session.json...", AutoSize = true };
                 imp.Click += (s, e) => { if (AlvrImport.Run(this)) RenderMode(real); };
@@ -661,7 +660,7 @@ namespace AirFrameXR
             else if (modeExisting != null && modeExisting.Checked)
             {
                 ctxFps = Json.Num(session, "session_settings.video.preferred_fps", DefaultRate());
-                ctxScale = 1.0; ctxFoveation = settings.EncodeProfile != "full-split";
+                ctxScale = 1.0; ctxFoveation = !EncodeProfiles.FullFrame(settings.EncodeProfile);
             }
             else
             {
@@ -709,8 +708,7 @@ namespace AirFrameXR
         {
             if (chromaChoice == null) return;
             var s = Session.Load();
-            Chroma.Apply(s, settings, chromaChoice.Item1, chromaChoice.Item2);
-            try { Session.Save(s); settings.Save(); session = s; } catch (Exception e) { Log.Write("WARN", "chroma choice not saved: " + e.Message); }
+            try { settings.Change(st => Chroma.Apply(s, st, chromaChoice.Item1, chromaChoice.Item2)); Session.Save(s); session = s; } catch (Exception e) { Log.Write("WARN", "chroma choice not saved: " + e.Message); }
         }
 
         void StartTests()
@@ -749,8 +747,8 @@ namespace AirFrameXR
                 var err = SettingsValues.Write(settings, cand);
                 if (err != null) { testStatus.Text = err; testStatus.ForeColor = Color.Firebrick; }
                 else HmdProfiles.ApplySessionOverrides(profile);   // the field of view is chosen at the Field of view step
-                settings.FrameGenSynthesis = "neural";   // the scene test's frame generation part measures the default synthesis; the result decides (SaveConfig)
-                try { settings.Save(); } catch (Exception e) { Log.Write("WARN", "wizard: synthesis for the scene test not saved: " + e.Message); }
+                // the scene test's frame generation part measures the default synthesis; the result decides (SaveConfig)
+                try { settings.Change(st => st.FrameGenSynthesis = "neural"); } catch (Exception e) { Log.Write("WARN", "wizard: synthesis for the scene test not saved: " + e.Message); }
                 ApplyChromaChoice();
             }
             steps = demo ? DemoSteps() : Tests.Build(ctx);
@@ -929,15 +927,15 @@ namespace AirFrameXR
             try
             {
                 if (fovHeadsetOwn) { Log.Write("INFO", "wizard: the headset's own field of view (no restriction for this headset)"); return; }   // a Vision Pro restriction stays set aside, kept for it
-                if (fovNone != null && fovNone.Checked) { Json.Remove(settings.Root, "video.fov_override"); Log.Write("INFO", "wizard: no field of view restriction"); }
+                if (fovNone != null && fovNone.Checked) { settings.Change(st => Json.Remove(st.Root, "video.fov_override")); Log.Write("INFO", "wizard: no field of view restriction"); }
                 else if (fovCard != null)
                 {
                     var u = fovCard.Selected ?? fovCard.AddTypedNow();
                     if (u == null) return;
-                    UserFovStore.Apply(u, settings, AppSettings.ReadClientFov(), string.IsNullOrEmpty(hs?.DisplayName) ? settings.HeadsetName : hs.DisplayName);
+                    var box = AppSettings.ReadClientFov(); var made = string.IsNullOrEmpty(hs?.DisplayName) ? settings.HeadsetName : hs.DisplayName;
+                    settings.Change(st => UserFovStore.Apply(u, st, box, made));
                     Log.Write("INFO", $"wizard: field of view '{u.Name}' ({string.Join(" / ", u.Tan.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture)))}), needs a streamer start");
                 }
-                settings.Save();
             }
             catch (Exception e) { Log.Write("WARN", "wizard: field of view not saved: " + e.Message); }
         }
@@ -951,9 +949,9 @@ namespace AirFrameXR
             if (autoconfig && r != null && r.FgRan && r.FgSynthesis == "neural")
             {
                 // neural stays the synthesis only where the scene test's frame generation part held the rate with it; otherwise edge (Advanced to change)
-                settings.FrameGenSynthesis = r.FgHolds ? "neural" : "edge";
-                Log.Write("INFO", $"wizard: frame generation synthesis {settings.FrameGenSynthesis} (scene test x2: {r.FgStreamFps:0.0} of {ctxFps:0} fps streamed, neural {r.FgNeuralMs:0.0} ms a run)");
-                try { settings.Save(); } catch (Exception e) { Log.Write("WARN", "wizard: frame generation synthesis not saved: " + e.Message); }
+                var synthesis = r.FgHolds ? "neural" : "edge";
+                Log.Write("INFO", $"wizard: frame generation synthesis {synthesis} (scene test x2: {r.FgStreamFps:0.0} of {ctxFps:0} fps streamed, neural {r.FgNeuralMs:0.0} ms a run)");
+                try { settings.Change(st => st.FrameGenSynthesis = synthesis); } catch (Exception e) { Log.Write("WARN", "wizard: frame generation synthesis not saved: " + e.Message); }
             }
             ApplyChromaChoice();   // the profile's overrides carry passthrough off (the Vision Pro's): the user's answer comes last
             return true;

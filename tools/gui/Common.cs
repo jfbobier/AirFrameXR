@@ -46,6 +46,8 @@ namespace AirFrameXR
         public static string SessionBase => Path.Combine(Config, "session.base.json");
         public static string SessionDefault => Path.Combine(Config, "session.default.json");
         public static string Settings => Path.Combine(Config, "airframexr.json");
+        /// The files of config\ a person may edit by hand and the windows write back whole: when one cannot be read, the user is told (Json.TakeUnreadable, Ui.TellUnreadable).
+        public static readonly string[] HandEdited = { "airframexr.json", "session.base.json", "user_fov_profiles.json" };
         // before 1.0 the project was called VisionALVR (config\visionalvr.json): a folder carried over keeps its settings, the old file stays as a backup
         static Paths() { try { var old = Path.Combine(Config, "visionalvr.json"); if (!File.Exists(Settings) && File.Exists(old)) File.Copy(old, Settings); } catch { } }
         public static string Host => Path.Combine(Bin, "alvr_host.exe");
@@ -102,15 +104,90 @@ namespace AirFrameXR
 
         public static Dictionary<string, object> Parse(string text) => Ser.DeserializeObject(text) as Dictionary<string, object> ?? new Dictionary<string, object>();
 
+        /// The file as a tree; an empty one when there is no file (not an error) and when the file cannot be read. The second case is remembered (LoadFailed): the
+        /// caller continues from its defaults, and the first Save over that file keeps it aside first (KeepUnreadable), so a typing mistake in a hand-edited file
+        /// costs nothing. Until 1.5.4 the two cases were the same, and the next save wrote the defaults over the settings, the pairing or the calibrations.
         public static Dictionary<string, object> Load(string path)
         {
-            try { return File.Exists(path) ? Parse(File.ReadAllText(path)) : new Dictionary<string, object>(); }
-            catch (Exception e) { Log.Write("WARN", $"cannot read {path}: {e.Message}"); return new Dictionary<string, object>(); }
+            string why = null;
+            for (int attempt = 0; attempt < 2; attempt++)   // a file caught while an editor was writing it is read once more
+            {
+                string text = null;
+                try
+                {
+                    if (!File.Exists(path)) { Forget(path); return new Dictionary<string, object>(); }
+                    text = File.ReadAllText(path);
+                    if (text.Trim().Length == 0) { Forget(path); return new Dictionary<string, object>(); }   // an empty file holds nothing to lose
+                    if (Ser.DeserializeObject(text) is Dictionary<string, object> d) { Forget(path); return d; }
+                    why = "it is not a JSON object ({ ... })";
+                }
+                catch (Exception e) { why = Why(e.Message, text); }
+                if (attempt == 0) Thread.Sleep(60);
+            }
+            Log.Write("WARN", $"cannot read {path}: {why}");
+            lock (failed) failed[Key(path)] = why;
+            return new Dictionary<string, object>();
+        }
+
+        /// The parser's message as one short line: it ends with the place as a character count and the whole rest of the file ("... expected. (81): { ..."), which
+        /// becomes the line number; the file's content stays out of the log and the message box.
+        static string Why(string message, string text)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(message ?? "", @"^(.*?) \((\d+)\): ", System.Text.RegularExpressions.RegexOptions.Singleline);
+            if (m.Success && text != null && int.TryParse(m.Groups[2].Value, out int at))
+                return m.Groups[1].Value.Trim() + " (line " + (text.Substring(0, Math.Min(at, text.Length)).Count(c => c == '\n') + 1) + ")";
+            var one = (message ?? "").Split('\r', '\n')[0].Trim();
+            return one.Length > 200 ? one.Substring(0, 200) + "..." : one;
+        }
+
+        // ---- files a load could not read: full path -> why. A load that reads the file again (repaired, or gone) forgets it.
+        static readonly Dictionary<string, string> failed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> told = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static string Key(string path) { try { return Path.GetFullPath(path); } catch { return path; } }
+        static void Forget(string path) { lock (failed) { if (failed.Count > 0) failed.Remove(Key(path)); } }
+        /// the last load of this file could not read it (the file is there): what the caller holds is its defaults, not the file
+        public static bool LoadFailed(string path) { lock (failed) return failed.ContainsKey(Key(path)); }
+
+        /// The hand-edited settings files (Paths.HandEdited) that could not be read and were not handed out yet, as (path, why): each once per process, for the
+        /// window that tells the user (Ui.TellUnreadable).
+        public static List<KeyValuePair<string, string>> TakeUnreadable()
+        {
+            var r = new List<KeyValuePair<string, string>>();
+            string config; try { config = Path.GetFullPath(Paths.Config); } catch { return r; }
+            lock (failed)
+                foreach (var kv in failed)
+                {
+                    if (!string.Equals(Path.GetDirectoryName(kv.Key), config, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!Paths.HandEdited.Contains(Path.GetFileName(kv.Key), StringComparer.OrdinalIgnoreCase)) continue;
+                    if (told.Add(kv.Key)) r.Add(kv);
+                }
+            return r;
+        }
+
+        public const int BadCopiesKept = 5;
+        /// Before a save over a file the last load could not read: the file is copied next to itself as <name>.bad-<yyyyMMdd-HHmmss> (every byte; the newest
+        /// BadCopiesKept per file stay) and one warning names the copy. Returns the copy's path; null when the file was read, or is gone.
+        static string KeepUnreadable(string path)
+        {
+            string why;
+            lock (failed) { if (!failed.TryGetValue(Key(path), out why)) return null; failed.Remove(Key(path)); }
+            try
+            {
+                if (!File.Exists(path)) return null;
+                var copy = path + ".bad-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+                File.Copy(path, copy, true);
+                var all = Directory.GetFiles(Path.GetDirectoryName(Key(path)), Path.GetFileName(path) + ".bad-*").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+                for (int i = 0; i + BadCopiesKept < all.Count; i++) { try { File.Delete(all[i]); } catch { } }
+                Log.Write("WARN", $"{path} could not be read ({why}): kept as {copy} before it is written again from the defaults");
+                return copy;
+            }
+            catch (Exception e) { Log.Write("ERROR", $"{path} could not be read ({why}) and could not be copied aside before it is written again: {e.Message}"); return null; }
         }
 
         public static void Save(string path, Dictionary<string, object> root)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
+            KeepUnreadable(path);
             var sb = new StringBuilder();
             Write(sb, root, 0);
             var tmp = path + ".tmp";
@@ -324,16 +401,17 @@ namespace AirFrameXR
         public static int UiLevel = 2;   // 0 error, 1 warn, 2 info, 3 verbose, 4 debug
         static readonly string[] Names = { "ERROR", "WARN", "INFO", "VERB", "DEBUG" };
 
-        public static void Write(string level, string msg)
+        /// A line of the general log. `as`: the component the line is written for when it is not this program's own (the host's error output, read by the window that started it: "host").
+        public static void Write(string level, string msg, string @as = null)
         {
             try
             {
                 lock (Lock)
                 {
                     if (general == null) { Directory.CreateDirectory(Paths.Logs); general = new LogWriter(Path.Combine(Paths.Logs, "AirFrameXR.log"), true); }
-                    general.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{Component}] {level,-5} {msg}\r\n");
+                    general.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{@as ?? Component}] {level,-5} {msg}\r\n");
                 }
-                if (level == "WARN" || level == "ERROR") Ui(level, msg);   // the trail of the UI log has the warnings and errors of the general one
+                if (level == "WARN" || level == "ERROR") Ui(level, @as == null ? msg : "[" + @as + "] " + msg);   // the trail of the UI log has the warnings and errors of the general one
             }
             catch { }
         }

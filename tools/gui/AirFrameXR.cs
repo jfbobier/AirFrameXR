@@ -41,7 +41,7 @@ namespace AirFrameXR
         // the Streaming box shows live numbers while a game runs and, once it has ended, the run's record and what will be proposed next time
         readonly GroupBox statsBox = new GroupBox { Text = "Streaming (updated every 10 s)", AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(8), Font = Ui.Bold };
         // display controls: (label, min, max, default, settings getter/setter), values x100 on the track bars
-        class Knob { public string Name; public TrackBar Bar; public Label Value; public double Def; public Func<double> Get; public Action<double> Set; }
+        class Knob { public string Name; public TrackBar Bar; public Label Value; public double Def; public Func<double> Get; public Action<AppSettings, double> Set; }
         readonly List<Knob> knobs = new List<Knob>();
         readonly CheckBox debug = new CheckBox { Text = "Debug logging", AutoSize = true, Font = Ui.Body };
         readonly ToggleSwitch frameGen = new ToggleSwitch { Margin = new Padding(3, 6, 10, 3), AccessibleName = "Frame generation" };
@@ -122,7 +122,7 @@ namespace AirFrameXR
             body.Controls.Add(box);
 
             // Components, top to bottom (docs/UI_SPEC.md): Streaming (above), Frame generation, Position, Picture, Desktop mirror, then the debug row. Everything applies live.
-            if (!settings.HasDisplay) { settings.Gamma = AppSettings.DefaultGamma; settings.Save(); } // the streamer reads it at start
+            if (!settings.HasDisplay) settings.Change(st => st.Gamma = AppSettings.DefaultGamma); // the streamer reads it at start
             GroupBox Group(string title, Control content)
             {
                 var g2 = new GroupBox { Text = title, AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(8), Font = Ui.Bold };
@@ -179,11 +179,11 @@ namespace AirFrameXR
             // Picture: the two settings people touch, stacked; the rest behind Advanced
             var pic = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Font = Ui.Body, Margin = new Padding(0) };
             var adv = new TableLayoutPanel { AutoSize = true, ColumnCount = 6, Font = Ui.Body };
-            AddKnob(pic, "Gamma", 50, 200, AppSettings.DefaultGamma, () => settings.Gamma, v => settings.Gamma = v, "Above 1 is brighter.");
-            AddKnob(pic, "Sharpening", 0, 100, 0, () => settings.Sharpening, v => settings.Sharpening = v);
-            AddKnob(adv, "Brightness", -30, 30, 0, () => settings.Brightness, v => settings.Brightness = v);
-            AddKnob(adv, "Contrast", -30, 30, 0, () => settings.Contrast, v => settings.Contrast = v);
-            AddKnob(adv, "Saturation", -50, 50, 0, () => settings.Saturation, v => settings.Saturation = v, "Below 0: less vivid.");
+            AddKnob(pic, "Gamma", 50, 200, AppSettings.DefaultGamma, () => settings.Gamma, (st, v) => st.Gamma = v, "Above 1 is brighter.");
+            AddKnob(pic, "Sharpening", 0, 100, 0, () => settings.Sharpening, (st, v) => st.Sharpening = v);
+            AddKnob(adv, "Brightness", -30, 30, 0, () => settings.Brightness, (st, v) => st.Brightness = v);
+            AddKnob(adv, "Contrast", -30, 30, 0, () => settings.Contrast, (st, v) => st.Contrast = v);
+            AddKnob(adv, "Saturation", -50, 50, 0, () => settings.Saturation, (st, v) => st.Saturation = v, "Below 0: less vivid.");
             var reset = new Button { Text = "Defaults", AutoSize = true, Margin = new Padding(3, 4, 3, 3) };
             reset.Click += (s, e) => { foreach (var k in knobs) k.Bar.Value = (int)Math.Round(k.Def * 100); };
             tips.SetToolTip(reset, "Gamma 1.2, the rest neutral.");
@@ -261,27 +261,28 @@ namespace AirFrameXR
             debug.CheckedChanged += (s, e) =>
             {
                 host.Send("debug " + (debug.Checked ? "on" : "off"));
-                settings.Debug = debug.Checked;
-                settings.Save();
+                bool dbg = debug.Checked;
+                settings.Change(st => st.Debug = dbg);
             };
             heightBox.Value = (decimal)Math.Max(0.5, Math.Min(2.2, settings.Height > 0 ? settings.Height : AppSettings.DefaultHeight));
             UpdateHeightUi();
             heightMode.ValueChanged += (s, e) =>
             {
                 if (heightUiFromCode) return;
-                settings.HeightMode = heightMode.Value == 0 ? "auto" : "manual"; settings.Save();
+                var hm = heightMode.Value == 0 ? "auto" : "manual";
+                settings.Change(st => st.HeightMode = hm);
                 Log.Write("INFO", "eye height " + settings.HeightMode);
                 UpdateHeightUi(); SendDisplay();
             };
-            heightBox.ValueChanged += (s, e) => { settings.Height = (double)heightBox.Value; settings.Save(); if (!HeightAuto) SendDisplay(); };
+            heightBox.ValueChanged += (s, e) => { var hv = (double)heightBox.Value; settings.Change(st => st.Height = hv); if (!HeightAuto) SendDisplay(); };
             mirrorTimer.Tick += (s, e) => MirrorStart();
             frameGen.Checked = settings.FrameGen;
             mirror.Checked = settings.MirrorDesktop;
             mirror.CheckedChanged += (s, e) =>
             {
-                settings.MirrorDesktop = mirror.Checked;
+                bool mir = mirror.Checked;
                 MirrorSync();
-                settings.Save();
+                settings.Change(st => st.MirrorDesktop = mir);
                 Log.Write("INFO", "desktop mirror " + (mirror.Checked ? "on" : "off"));
             };
             Action fgEnable = () => { fgRate.Enabled = frameGen.Checked && !(fgRecommend.Checked && recommendationApplied); fgRecommend.Enabled = frameGen.Checked; };
@@ -289,8 +290,8 @@ namespace AirFrameXR
             frameGen.CheckedChanged += (s, e) =>
             {
                 host.Send("frame_gen " + (frameGen.Checked ? "on" : "off"));   // the running streamer switches at the next boundary; the setting is read at start too
-                settings.FrameGen = frameGen.Checked;
-                settings.Save();
+                bool fg = frameGen.Checked;
+                settings.Change(st => st.FrameGen = fg);
                 fgEnable();
                 Log.Write("INFO", "frame generation " + (frameGen.Checked ? "on" : "off"));
             };
@@ -305,15 +306,14 @@ namespace AirFrameXR
                 fgRateText.Text = FgRateText[fgRate.Value];
                 if (fgRateFromHost || rate == settings.FrameGenRate) return;
                 host.Send("frame_gen_rate " + rate);
-                settings.FrameGenRate = rate;
-                settings.Save();
+                settings.Change(st => st.FrameGenRate = rate);
                 Log.Write("INFO", "frame generation rate " + rate);
             };
             ConfigWatchStart();
             fgRecommend.CheckedChanged += (s, e) =>
             {
-                settings.FrameGenRecommended = fgRecommend.Checked;
-                settings.Save();
+                bool rec = fgRecommend.Checked;
+                settings.Change(st => st.FrameGenRecommended = rec);
                 Log.Write("INFO", "recommended rate " + (fgRecommend.Checked ? "on" : "off"));
                 ApplyRecommendation(fgRecommend.Checked);
             };
@@ -381,6 +381,7 @@ namespace AirFrameXR
                 if (w == configSeen) return;
                 configSeen = w;
                 settings.Root = Json.Load(Paths.Settings);
+                Ui.TellUnreadable(this);   // broken by a hand edit while the streamer runs: said once; the defaults apply until it is repaired (the file is kept aside before any save)
                 ForwardConfigChanges();
             };
             configWatch.Start();
@@ -476,7 +477,7 @@ namespace AirFrameXR
             });
         }
 
-        void AddKnob(TableLayoutPanel t, string name, int min, int max, double def, Func<double> get, Action<double> set, string tip = null)
+        void AddKnob(TableLayoutPanel t, string name, int min, int max, double def, Func<double> get, Action<AppSettings, double> set, string tip = null)
         {
             var k = new Knob { Name = name, Def = def, Get = get, Set = set, Value = Ui.Line("0.00"),
                                Bar = new TrackBar { Minimum = min, Maximum = max, TickStyle = TickStyle.None, SmallChange = 5, LargeChange = 10, Width = 170, AutoSize = false, Height = 26, AccessibleName = name } };
@@ -486,8 +487,7 @@ namespace AirFrameXR
             {
                 var v = k.Bar.Value / 100.0;
                 k.Value.Text = v.ToString("0.00", CultureInfo.InvariantCulture);
-                k.Set(v);
-                settings.Save();
+                settings.Change(st => k.Set(st, v));
                 SendDisplay();
             };
             var label = Ui.Line(name + ":");
@@ -725,8 +725,8 @@ namespace AirFrameXR
                         var session = Session.Load();
                         Session.Pair(session, dlg.ChosenHost, dlg.ChosenName, dlg.ChosenIp);
                         Session.Save(session);
-                        settings.HeadsetHost = dlg.ChosenHost; settings.HeadsetName = dlg.ChosenName; settings.HeadsetIp = dlg.ChosenIp;
-                        settings.Save();
+                        string ch = dlg.ChosenHost, cn = dlg.ChosenName, ci = dlg.ChosenIp;
+                        settings.Change(st => { st.HeadsetHost = ch; st.HeadsetName = cn; st.HeadsetIp = ci; });
                         Log.Write("INFO", $"find headset: paired {dlg.ChosenName} ({dlg.ChosenHost}) at {dlg.ChosenIp}");
                     }
                     else Log.Write("INFO", "find headset: cancelled");
@@ -748,7 +748,7 @@ namespace AirFrameXR
             if (code == 7)   // setup problem (e.g. config\session.json missing or broken): say what to do, do not restart
             {
                 headset.Text = "Setup problem: the streamer cannot start";
-                footer.Text = setupError ?? "The streamer reported a setup problem. Check logs\\AirFrameXR.log.";
+                footer.Text = setupError ?? host.LastError ?? "The streamer reported a setup problem. Check logs\\AirFrameXR.log.";
                 footer.ForeColor = Color.Firebrick;
                 return;
             }
@@ -759,7 +759,7 @@ namespace AirFrameXR
                 t.Tick += (s, e) => { t.Stop(); t.Dispose(); StartHost(); };
                 t.Start();
             }
-            else footer.Text = $"The streamer exited (code {code}) several times. Check logs\\AirFrameXR.log.";
+            else footer.Text = $"The streamer exited (code {code}) several times" + (host.LastError != null ? $", saying: {host.LastError}" : "") + ". Check logs\\AirFrameXR.log.";
         }
 
         static string F(double v, string fmt) => double.IsNaN(v) ? "  -" : v.ToString(fmt, CultureInfo.InvariantCulture);
@@ -778,7 +778,7 @@ namespace AirFrameXR
                     SetLink(Link.Green, $"Headset: connected - {(n.Length > 0 ? n : pairedName)} ({(ip.Length > 0 ? ip : pairedIp)})");
                     NeedFind(false);
                     headsetConnected = true; MirrorSync();
-                    if (ip.Length > 0 && ip != settings.HeadsetIp) { settings.HeadsetIp = ip; settings.Save(); }
+                    if (ip.Length > 0 && ip != settings.HeadsetIp) settings.Change(st => st.HeadsetIp = ip);
                     break;
                 case "views_config":   // the box the headset declares (8 tangents): with the stream fit on, the session's stream size follows the saved density
                     if (d != null && d.TryGetValue("fov_tan", out var ft) && ft is object[] fa && fa.Length >= 8)
@@ -808,7 +808,7 @@ namespace AirFrameXR
                         var seenName = Json.Text(d, "hostname"); var seenIp = Json.Text(d, "ip");
                         var paired = pairedName.Length > 0 && (seenName == settings.HeadsetHost || seenIp == pairedIp);
                         SetLink(Link.Orange, paired ? $"Headset: detected - {pairedName} seen at {seenIp}, waiting to connect" : $"Headset: detected - {seenName} at {seenIp}, not paired");
-                        if (paired && seenIp.Length > 0 && seenIp != settings.HeadsetIp) { settings.HeadsetIp = seenIp; settings.Save(); pairedIp = seenIp; }
+                        if (paired && seenIp.Length > 0 && seenIp != settings.HeadsetIp) { settings.Change(st => st.HeadsetIp = seenIp); pairedIp = seenIp; }
                     }
                     break;
                 case "game_started":
@@ -1081,14 +1081,12 @@ namespace AirFrameXR
             if (key == VrGuardRules.StreamEyeKey && value is string wh && wh.Split('x') is string[] p && p.Length == 2 && int.TryParse(p[0], out int w) && int.TryParse(p[1], out int h))
             {
                 var s = Session.Load();   // as the Settings panel saves a typed size
-                PipelineModel.SaveTypedEye(s, settings, w, h);
+                settings.Root = AppSettings.Update(st => PipelineModel.SaveTypedEye(s, st, w, h)).Root;   // the keys of a typed size into the file as it is now (not a Change: the size is typed into `s` once)
                 Session.Save(s);
-                settings.Save();
                 PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);
                 return $"Saved: {w} x {h} per eye from the next streamer start.";
             }
-            Json.Set(settings.Root, key, value);
-            settings.Save();
+            settings.Change(st => Json.Set(st.Root, key, value));
             return "Saved: it takes effect at the next streamer start.";
         }
 
@@ -1109,7 +1107,7 @@ namespace AirFrameXR
             catch (Exception e) { Log.Write("WARN", "VR guard notification: " + e.Message); }
         }
 
-        public void DemoDebugOn() { debug.Checked = true; settings.Debug = false; settings.Save(); exportStatus.Text = "Saved to C:\\Users\\someone\\Documents\\AirFrameXR-logs-20261020-1200.zip"; exportStatus.ForeColor = Color.SeaGreen; exportStatus.Visible = exportLink.Visible = true; }
+        public void DemoDebugOn() { debug.Checked = true; settings.Change(st => st.Debug = false); exportStatus.Text = "Saved to C:\\Users\\someone\\Documents\\AirFrameXR-logs-20261020-1200.zip"; exportStatus.ForeColor = Color.SeaGreen; exportStatus.Visible = exportLink.Visible = true; }
 
         public void ApplyDemoState(bool worstCase = true)
         {
@@ -1170,7 +1168,9 @@ namespace AirFrameXR
                     if (q == DialogResult.Yes && !OpenXr.Register(null))
                         MessageBox.Show("Registration did not take effect. Use the OpenXR runtime button of the launcher (AirFrameXR.exe).", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
-                if (Session.Headset(Session.Load()) == null && !testing)
+                var paired = Session.Headset(Session.Load()) != null;
+                if (!testing) Ui.TellUnreadable(null);   // a session file that could not be read comes before "no headset is paired", which it causes
+                if (!paired && !testing)
                 {
                     if (MessageBox.Show("No headset is paired yet. Open configure.exe to set up and pair your headset? (Or answer No and use Find headset in the window.)", "AirFrameXR", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     {

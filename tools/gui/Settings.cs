@@ -19,7 +19,21 @@ namespace AirFrameXR
         public static string FromHost(string host) => host.EndsWith(".client.alvr") ? "Apple Vision Pro" : host.EndsWith(".client") ? "Headset (Quest or other ALVR client)" : host;
     }
 
-    /// config\airframexr.json: AirFrameXR's own settings (the ALVR ones stay in session.json).
+    /// The encode profiles (video.encode_profile; tools/host/src/nvidia_profile.rs). The Settings forms offer two: "foveated" (ALVR's foveation warp, the mask of the
+    /// profile in use) and "full-split" (the whole frame, 3 strips, no mask). Set by hand in airframexr.json: "qp-map" (the lab's: the whole frame like full-split,
+    /// foveated by the encoder's QP map alone, the mask kept) and "session" (whatever the session says). Two questions, asked apart: the frame's geometry, and the mask.
+    public static class EncodeProfiles
+    {
+        static string Name(string p) => (p ?? "").Replace('_', '-');   // the host takes full_split and qp_map too
+        /// one of the two the Settings forms offer; anything else is shown as it is and kept by a save
+        public static bool Offered(string p) => p == "foveated" || p == "full-split";
+        /// geometry: the whole frame goes to the encoder (no foveation warp, 3 strips): full-split and qp-map
+        public static bool FullFrame(string p) => Name(p) == "full-split" || Name(p) == "qp-map";
+        /// the encoder takes the mask of the profile in use: every profile but full-split
+        public static bool Masked(string p) => Name(p) != "full-split";
+    }
+
+    /// config\airframexr.json: AirFrameXR's own settings (the ALVR ones stay in session.base.json).
     public class AppSettings
     {
         /// settings that were removed in 1.0.1 (they measured no benefit): dropped from the file at the next save
@@ -180,7 +194,27 @@ namespace AirFrameXR
             get { var m = Json.Str(Root, "display.height_mode", ""); return m == "auto" || m == "manual" ? m : (Json.Get(Root, "headset.height_m") == null || Json.Num(Root, "headset.height_m", 0) <= 0 ? "auto" : "manual"); }
             set => Json.Set(Root, "display.height_mode", value);
         }
+        /// Writes this whole tree (atomic). Right for a tree loaded just before; a window that kept its copy since it opened saves through Change, or another
+        /// window's keys go back to what they were then.
         public void Save() => Json.Save(Paths.Settings, Root);
+
+        /// One change to the file as it is now: loaded, changed by `mutate`, saved (atomic). Only the keys `mutate` writes change, whatever the other windows
+        /// saved since the caller read the file (the streamer, the Settings window, Advanced and the FOV card are open together). Returns what was saved.
+        public static AppSettings Update(Action<AppSettings> mutate)
+        {
+            var st = new AppSettings();
+            mutate(st);
+            st.Save();
+            return st;
+        }
+
+        /// The same for a window that keeps a copy for what it shows: the change goes into this copy and, alone, into the file (Update). `mutate` runs twice, on
+        /// two trees: it only sets keys.
+        public void Change(Action<AppSettings> mutate)
+        {
+            mutate(this);
+            Update(mutate);
+        }
     }
 
     public static class Session

@@ -1,4 +1,5 @@
-// alvr_host.exe as a child process of a window: its events (HostProcess), the headset discovery (Discovery), the system check (SystemCheck), and the Quest over USB hint.
+// alvr_host.exe as a child process of a window: its events (HostProcess) and its error output (HostErrors), the headset discovery (Discovery), the system check
+// (SystemCheck), and the Quest over USB hint.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -6,10 +7,52 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace AirFrameXR
 {
+    /// What alvr_host.exe writes to its error output: a refused argument, a setup problem, an encoder that failed, a panic. Several of its fatal exits say why only
+    /// there, and until 1.5.4 no window read it. Every line goes to the general log as "[host] ERROR"; the last few are kept for the window's own message.
+    public sealed class HostErrors
+    {
+        const int Kept = 5, MaxLogged = 200;
+        readonly Queue<string> last = new Queue<string>();
+        readonly ManualResetEvent ended = new ManualResetEvent(false);
+        int count;
+
+        /// a line of the error output; null = its end
+        public void Line(string line)
+        {
+            if (line == null) { ended.Set(); return; }
+            line = line.Trim();
+            if (line.Length == 0) return;
+            int n;
+            lock (last) { last.Enqueue(line); while (last.Count > Kept) last.Dequeue(); n = ++count; }
+            if (n <= MaxLogged) Log.Write("ERROR", line, "host");
+            else if (n == MaxLogged + 1) Log.Write("ERROR", $"more error output follows (not logged after {MaxLogged} lines)", "host");
+        }
+
+        /// Waits, half a second at most, until the error output was read to its end: the process's exit is raised before its last lines are, and the window
+        /// that says why it stopped wants them.
+        public void WaitEnd(int ms = 500) { try { ended.WaitOne(ms); } catch { } }
+
+        /// the last lines, oldest first
+        public string[] Last { get { lock (last) return last.ToArray(); } }
+
+        /// The last line that says something (a panic ends with a "note:" about backtraces), 200 characters at most; null when there was none.
+        public string LastLine
+        {
+            get
+            {
+                var l = Last;
+                for (int i = l.Length - 1; i >= 0; i--)
+                    if (!l[i].StartsWith("note:", StringComparison.OrdinalIgnoreCase)) return l[i].Length > 200 ? l[i].Substring(0, 200) + "..." : l[i];
+                return null;
+            }
+        }
+    }
+
     /// alvr_host.exe as a child process: JSON events from its stdout, commands to its stdin (end of stdin = it quits).
     public class HostProcess
     {
@@ -17,7 +60,11 @@ namespace AirFrameXR
         public event Action<int> OnExit;
         public event Action<string> OnStderr;
         Process p;
+        HostErrors errors;
+        volatile bool stopping;   // Stop() asked it to quit: nobody waits for its last words
         public bool Running => p != null && !p.HasExited;
+        /// the last line the host wrote to its error output since its last start (HostErrors.LastLine); null = none
+        public string LastError => errors?.LastLine;
 
         public string Start(string args)
         {
@@ -25,7 +72,7 @@ namespace AirFrameXR
             var psi = new ProcessStartInfo(Paths.Host, args)
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                RedirectStandardInput = true, WorkingDirectory = Paths.Dir, StandardOutputEncoding = Encoding.UTF8,
+                RedirectStandardInput = true, WorkingDirectory = Paths.Dir, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             };
             p = new Process { StartInfo = psi, EnableRaisingEvents = true };
             p.OutputDataReceived += (s, e) =>
@@ -38,8 +85,15 @@ namespace AirFrameXR
                 }
                 catch { }
             };
-            p.ErrorDataReceived += (s, e) => { if (e.Data != null) OnStderr?.Invoke(e.Data); };
-            p.Exited += (s, e) => OnExit?.Invoke(SafeExitCode());
+            var err = errors = new HostErrors();   // this start's: the general log gets every line, whoever started the host (the streamer window, a test, the discovery)
+            p.ErrorDataReceived += (s, e) => { err.Line(e.Data); if (e.Data != null) OnStderr?.Invoke(e.Data); };
+            stopping = false;
+            p.Exited += (s, e) =>
+            {
+                if (!stopping) err.WaitEnd();   // an exit nobody asked for: its last lines first, the window shows them
+                try { OnExit?.Invoke(SafeExitCode()); }
+                catch (InvalidOperationException) { }   // the window that listened closed during the wait above (its BeginInvoke has no handle any more)
+            };
             try { p.Start(); } catch (Exception e) { return "cannot start alvr_host.exe: " + e.Message; }
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
@@ -55,6 +109,7 @@ namespace AirFrameXR
         public void Stop(int timeoutMs = 6000)
         {
             if (!Running) return;
+            stopping = true;
             Send("quit");
             try { p.StandardInput.Close(); } catch { }
             if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } }
@@ -98,11 +153,14 @@ namespace AirFrameXR
         {
             try
             {
-                var psi = new ProcessStartInfo(Paths.Host, "--system-check") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+                var psi = new ProcessStartInfo(Paths.Host, "--system-check") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8 };
                 using (var p = Process.Start(psi))
                 {
+                    var err = new HostErrors();   // its error output into the general log (read on the side: the answer is on the standard output)
+                    p.ErrorDataReceived += (s, e) => err.Line(e.Data);
+                    p.BeginErrorReadLine();
                     var outp = p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(15000);
+                    if (p.WaitForExit(15000)) err.WaitEnd();
                     foreach (var line in outp.Split('\n'))
                     {
                         if (!line.TrimStart().StartsWith("{")) continue;

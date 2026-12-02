@@ -73,6 +73,8 @@ namespace AirFrameXR
             Ui.Exclusive(ProfFov, ProfFull);
             prof.Controls.Add(ProfFov);
             prof.Controls.Add(ProfFull);
+            labProfile = new LabProfileLine(ProfFov, ProfFull);
+            prof.Controls.Add(labProfile.Label);
             row("Encoding", prof, ProfFov);
             row("Split encoding", Split, Split);
             row("Frame generation", FrameGen, FrameGen);
@@ -118,7 +120,7 @@ namespace AirFrameXR
             planNote.ForeColor = Color.DimGray;
             note(planNote);
 
-            var more = Ui.Line("Everything else (ALVR's advanced options) stays in config\\session.json.");
+            var more = Ui.Line("Everything else (ALVR's advanced options) stays in config\\session.base.json.");
             more.ForeColor = Color.DimGray;
             note(more);
             Controls.Add(g);
@@ -155,6 +157,7 @@ namespace AirFrameXR
 
         NumericUpDown[] Six => new[] { Fcx, Fcy, Fsx, Fsy, Frx, Fry };
         bool foveationComputed;
+        readonly LabProfileLine labProfile;
 
         /// the values into the controls (each inside its box's limits)
         void Put(SettingsValues v)
@@ -165,7 +168,7 @@ namespace AirFrameXR
             if (!Fps.Items.Contains(f)) Fps.Items.Add(f);
             Fps.SelectedItem = f;
             Bitrate.Value = Clamp(Bitrate, v.Bitrate);
-            (v.Foveated ? ProfFov : ProfFull).Checked = true;
+            labProfile.Put(v);
             Split.Checked = v.Split;
             FrameGen.Checked = v.FrameGen;
             var six = Six;
@@ -187,7 +190,7 @@ namespace AirFrameXR
         SettingsValues Get() => new SettingsValues
         {
             EyeW = (double)EyeW.Value, EyeH = (double)EyeH.Value, Fps = int.Parse((string)Fps.SelectedItem, CultureInfo.InvariantCulture), Bitrate = (double)Bitrate.Value,
-            Foveated = ProfFov.Checked, Split = Split.Checked, FrameGen = FrameGen.Checked,
+            Foveated = ProfFov.Checked, LabProfile = labProfile.Kept, Split = Split.Checked, FrameGen = FrameGen.Checked,
             Foveation = Six.Select(n => (double)n.Value).ToArray(), FoveationComputed = foveationComputed,
             ChromaOn = ChromaOn.Checked, IdleRgb = $"{idle.BackColor.R:x2}{idle.BackColor.G:x2}{idle.BackColor.B:x2}",
             Audio = Audio.Checked, Mic = Mic.Checked, Mute = Mute.Checked, AudioCapture = CaptureBox.SelectedIndex == 1 ? "device" : "process",
@@ -227,6 +230,7 @@ namespace AirFrameXR
         public bool Save(out string error)
         {
             error = Get().Save(settings, SettingsValues.Wizard);
+            if (error == null) labProfile.Saved();
             return error == null;
         }
     }

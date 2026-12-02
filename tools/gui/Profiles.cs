@@ -258,7 +258,7 @@ namespace AirFrameXR
             const string V = "session_settings.video.";
             int w = (int)N(V + "transcoding_view_resolution.Absolute.width", 3648), h = (int)N(V + "transcoding_view_resolution.Absolute.height.content", 3200);
             double fps = N(V + "preferred_fps", 90), mbps = N(V + "bitrate.mode.ConstantMbps", 150);
-            bool fov = Json.Bool(s, V + "foveated_encoding.enabled", false);
+            bool fov = Json.Bool(s, V + "foveated_encoding.enabled", false) && !EncodeProfiles.FullFrame(settings.EncodeProfile);   // the frame as it is encoded: the lab's qp-map is the whole frame
             var proto = Json.Str(s, "session_settings.connection.stream_protocol.variant", "Udp").ToLowerInvariant();
             var slug = new string((hs.DisplayName.Length > 0 ? hs.DisplayName : "headset").ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
             var rates = hs.Rates.Select(x => (object)x).ToList();
@@ -285,7 +285,7 @@ namespace AirFrameXR
                 ["match"] = new Dictionary<string, object> { ["name_contains"] = new List<object> { hs.DisplayName }, ["default_view_resolution"] = new List<object> { hs.PanelW, hs.PanelH }, ["supported_refresh_rates_include"] = rates },
                 ["stream"] = new Dictionary<string, object> {
                     ["eye_resolution"] = new List<object> { w, h }, ["fps"] = fps, ["codec"] = "hevc", ["bit_depth"] = Json.Bool(s, V + "encoder_config.use_10bit", hs.Enc10) ? 10 : 8,
-                    ["full_range"] = hs.PreferFull, ["encoding_gamma"] = hs.Gamma, ["foveated"] = fov, ["split_encode"] = !fov && settings.EncodeProfile == "full-split" ? 3 : 0, ["protocol"] = proto },
+                    ["full_range"] = hs.PreferFull, ["encoding_gamma"] = hs.Gamma, ["foveated"] = fov, ["split_encode"] = !fov && EncodeProfiles.FullFrame(settings.EncodeProfile) ? 3 : 0, ["protocol"] = proto },
                 ["network"] = new Dictionary<string, object> { ["default"] = "mine", ["variants"] = new List<object> { new Dictionary<string, object> { ["id"] = "mine", ["label"] = networkLabel.Length > 0 ? networkLabel : "the network this was tested on", ["bitrate_mbps"] = mbps } } },
                 ["session_overrides"] = TunedSettings(s, Json.Load(Paths.SessionDefault)),
                 ["notes"] = new List<object>(),

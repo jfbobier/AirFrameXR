@@ -116,6 +116,8 @@ namespace AirFrameXR
             Ui.Exclusive(profFov, profFull);
             prof.Controls.Add(profFov);
             prof.Controls.Add(profFull);
+            labProfile = new LabProfileLine(profFov, profFull);
+            prof.Controls.Add(labProfile.Label);
             row("Encoding", prof);
             row("Foveation center size", flow(fcx, fcy));
             row("Foveation center shift", flow(fsx, fsy));
@@ -156,7 +158,7 @@ namespace AirFrameXR
             row("Packet size (bytes)", packet);
             row("Haptics strength", haptics);
 
-            var note = Ui.Line("Everything else (ALVR's advanced options) stays in config\\session.json.");
+            var note = Ui.Line("Everything else (ALVR's advanced options) stays in config\\session.base.json.");
             note.ForeColor = Color.DimGray;
             g.Controls.Add(new Label()); g.Controls.Add(note);
             t.Controls.Add(g);
@@ -171,7 +173,7 @@ namespace AirFrameXR
         /// the stream size follows the bitrate again (the foveation numbers and the render choice are recomputed for it)
         void SizeAutomatic()
         {
-            settings.StreamSizeManual = false; settings.Save();
+            settings.Change(st => st.StreamSizeManual = false);
             PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, true);
             session = Session.Load(); LoadSettings();
         }
@@ -187,6 +189,7 @@ namespace AirFrameXR
 
         NumericUpDown[] Six => new[] { fcx, fcy, fsx, fsy, frx, fry };
         bool foveationComputed;   // 1.4-foundation F4 (MaskChoice)
+        LabProfileLine labProfile;   // an encode profile set by hand in airframexr.json (the lab's qp-map): shown, and kept by a save
 
         /// the values (SettingsValues: the golden master and the settings) into this tab's controls
         void LoadSettings()
@@ -201,7 +204,7 @@ namespace AirFrameXR
             var f = v.Fps.ToString(CultureInfo.InvariantCulture);
             fps.SelectedItem = fps.Items.Contains(f) ? f : "90";
             bitrate.Value = Clamp(bitrate, v.Bitrate);
-            (v.Foveated ? profFov : profFull).Checked = true;
+            labProfile.Put(v);
             var six = Six;
             for (int k = 0; k < 6; k++) six[k].Value = Clamp(six[k], v.Foveation[k]);
             // 1.4-foundation F4: with a mask profile in force, the mask's foveation or none; on the Vision Pro the numbers are the compiled ones, read-only
@@ -227,7 +230,7 @@ namespace AirFrameXR
         SettingsValues Typed() => new SettingsValues
         {
             EyeW = (double)eyeW.Value, EyeH = (double)eyeH.Value, Fps = int.Parse((string)fps.SelectedItem, CultureInfo.InvariantCulture), Bitrate = (double)bitrate.Value,
-            Foveated = profFov.Checked, Foveation = Six.Select(n => (double)n.Value).ToArray(), FoveationComputed = foveationComputed,
+            Foveated = profFov.Checked, LabProfile = labProfile.Kept, Foveation = Six.Select(n => (double)n.Value).ToArray(), FoveationComputed = foveationComputed,
             ChromaOn = chromaOn.Checked, IdleRgb = $"{idle.BackColor.R:x2}{idle.BackColor.G:x2}{idle.BackColor.B:x2}",
             Audio = audio.Checked, Mic = mic.Checked, Mute = mute.Checked, AudioCapture = captureBox.SelectedIndex == 1 ? "device" : "process",
             PowerPlan = plan.Value, Protocol = (string)proto.SelectedItem, PacketSize = (double)packet.Value, Haptics = (double)haptics.Value,
@@ -239,6 +242,7 @@ namespace AirFrameXR
             var err = Typed().Save(settings, SettingsValues.SettingsWindow);
             session = Session.Load();   // what was written (and anything edited meanwhile, e.g. pairing)
             if (err != null) { MessageBox.Show(this, err, Text); return false; }
+            labProfile.Saved();
             if (confirm) MessageBox.Show(this, "Saved. The changes apply the next time AirFrameXR starts.", Text);
             return true;
         }
@@ -304,6 +308,9 @@ namespace AirFrameXR
             try { System.Diagnostics.Process.Start(Application.ExecutablePath, arg); Close(); }
             catch (Exception e) { MessageBox.Show(this, "Cannot start the wizard: " + e.Message, Text); }
         }
+
+        /// the last line of the test host's error output, for a test that ended without a result
+        string Said() => bench?.LastError != null ? ": " + bench.LastError : "";
 
         bool BenchBusy() { if (bench != null && bench.Running) { MessageBox.Show(this, "A test is already running.", Text); return true; } return false; }
 
@@ -379,7 +386,7 @@ namespace AirFrameXR
                     case "setup_error": benchStatus.Text = $"Quality benchmark failed: {HostTests.Message(d, "")}"; break;
                 }
             }));
-            bench.OnExit += c => BeginInvoke((Action)(() => { if (c != 0 && !benchStatus.Text.StartsWith("Quality benchmark failed")) benchStatus.Text = $"Quality benchmark ended (code {c}) - see logs"; }));
+            bench.OnExit += c => BeginInvoke((Action)(() => { if (c != 0 && !benchStatus.Text.StartsWith("Quality benchmark failed")) benchStatus.Text = $"Quality benchmark ended (code {c}) - see logs" + Said(); }));
             var r = bench.Start(HostTests.QualityArgs);
             if (r != null) benchStatus.Text = r;
         }
@@ -422,8 +429,8 @@ namespace AirFrameXR
                         break;
                 }
             }));
-            bench.OnExit += c => BeginInvoke((Action)(() => { if (!applyBitrate.Enabled && !benchStatus.Text.StartsWith("No step") && !benchStatus.Text.StartsWith("Network test failed")) benchStatus.Text = $"Network test ended (code {c}) - see logs"; }));
-            var err = bench.Start(HostTests.NetworkArgs(list, (int)stepSecs.Value, profFull.Checked ? "full-split" : "foveated"));
+            bench.OnExit += c => BeginInvoke((Action)(() => { if (!applyBitrate.Enabled && !benchStatus.Text.StartsWith("No step") && !benchStatus.Text.StartsWith("Network test failed")) benchStatus.Text = $"Network test ended (code {c}) - see logs" + Said(); }));
+            var err = bench.Start(HostTests.NetworkArgs(list, (int)stepSecs.Value, labProfile.Kept ?? (profFull.Checked ? "full-split" : "foveated")));   // the encoding just saved
             if (err != null) benchStatus.Text = err;
         }
 

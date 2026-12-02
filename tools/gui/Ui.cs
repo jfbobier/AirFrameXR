@@ -19,6 +19,30 @@ namespace AirFrameXR
                 me.CheckedChanged += (s, e) => { if (me.Checked) foreach (var o in group) if (o != me) o.Checked = false; };
             }
         }
+        /// Test harness only (uitest.exe): no message box of the windows' own accord (TellUnreadable).
+        public static bool Quiet;
+
+        /// A settings file that could not be read (a typing mistake after a hand edit) is said once, by the first window that opens after it happened, and by the
+        /// streamer when its reload meets one: the programs continue from the defaults, and the file is kept aside before it is written again (Json.Load, Json.Save).
+        public static void TellUnreadable(IWin32Window owner)
+        {
+            var bad = Json.TakeUnreadable();
+            if (bad.Count == 0 || Quiet || ScreenshotPath() != null) return;
+            MessageBox.Show(owner, UnreadableText(bad), "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        /// what TellUnreadable says for these (path, why) pairs
+        public static string UnreadableText(System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>> bad)
+        {
+            string name(string path) => "config\\" + System.IO.Path.GetFileName(path);
+            var kept = "Nothing is lost: the file stays as it is until a setting is saved, and it is then kept next to the new one with .bad-<date>-<time> added to its name. " +
+                       "To get your settings back, close AirFrameXR, repair the file (or that copy, renamed back) and start again.";
+            if (bad.Count == 1)
+                return $"{name(bad[0].Key)} could not be read, so AirFrameXR continues from the defaults for what it held.\n\n{bad[0].Value}\n\n{kept}";
+            return "These settings files could not be read, so AirFrameXR continues from the defaults for what they held:\n\n" +
+                   string.Join("\n", bad.Select(b => name(b.Key) + ": " + b.Value)) + "\n\n" + kept.Replace("the file stays", "each file stays");
+        }
+
         /// Test harness only (uitest.exe): pretend the display is this many dpi. 0 = the real one.
         public static int DpiOverride;
         /// Test harness only: the pretend work area (device pixels) the window-fitting code uses instead of the real screen's.
@@ -241,6 +265,11 @@ namespace AirFrameXR
             ResumeLayout(false);
             PerformLayout();
             base.OnLoad(e);
+        }
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            try { BeginInvoke((Action)(() => { if (!IsDisposed) Ui.TellUnreadable(this); })); } catch { }   // once the window is drawn
         }
     }
 
