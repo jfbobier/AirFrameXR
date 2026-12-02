@@ -13,6 +13,17 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **ALVR's code is ours (2026-12-02, branch `refactor`, on top of the refactor below; no feature, the v20 wire protocol unchanged):** the ALVR crates the
+  streamer uses live in `alvr/` (12,326 lines after removing what neither the host nor the lab's mock headset reaches; no clone, no patches at build
+  time; `tools/host` and `tools/mock_client` build in place), the NVENC encoder in `nvenc/encoder/` (the 23 build-time text patches are in the sources,
+  the two foveation shaders have their HLSL beside the bytecode, the foveation pass no longer makes a texture the streamer never reads). The host's
+  Windows build is 99 crates (148). Ignored from now on: `hand_tracking_interaction`, the two video recording settings; no ALVR message box.
+  Laptop checks, all **tested-pass**: `tools/wsl/test_host.sh` (the host linked from WSL, unit tests 49/49 in the debug, release and sim-rig flavours),
+  `tools/wsl/loopback_test.sh` (host `--file` -> mock headset over the real protocol: connected, HEVC, 991 frames sent / 913 received, the negotiated
+  stream equal before and after the removals), `tools/wsl/check_msvc.sh` (every C++ file compiled by MSVC 14.44, `nvenc_test.exe` linked), the wire
+  proof (default session, settings schema and 36 serialized packets identical to the state before the removals). **Not built or run on the builder,
+  on a GPU or on a headset**: the renamed and rewritten build scripts, the encoder at run time, the microphone path. Open (a decision or a measurement
+  each): the bitrate manager's adaptive modes, the second video queue behind the host's sender, the statistics manager, a QP-map-only foveation.
 - **Refactor after 1.5.4 (2026-12-02, branch `refactor` from `release-1.5.4` df3cb7f, local, 11 commits; no feature, no setting):** dead code left by the
   1.5 simplifications removed in the engine, the windows and the lab; `main.rs`, `nvh.cpp`, `Common.cs` and `harness/lib.py` split by area; one
   `session.json` loader; the build stages named by what they do (`tools/remote/build_host.ps1`, `package.ps1`...); `nvenc/shim` is `nvenc/alvr_stubs`. Fixes
