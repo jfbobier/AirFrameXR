@@ -1,0 +1,183 @@
+// alvr_host.exe as a child process of a window: its events (HostProcess), the headset discovery (Discovery), the system check (SystemCheck), and the Quest over USB hint.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Windows.Forms;
+
+namespace AirFrameXR
+{
+    /// alvr_host.exe as a child process: JSON events from its stdout, commands to its stdin (end of stdin = it quits).
+    public class HostProcess
+    {
+        public event Action<string, Dictionary<string, object>> OnEvent;
+        public event Action<int> OnExit;
+        public event Action<string> OnStderr;
+        Process p;
+        public bool Running => p != null && !p.HasExited;
+
+        public string Start(string args)
+        {
+            if (!File.Exists(Paths.Host)) return "alvr_host.exe is missing from " + Paths.Dir;
+            var psi = new ProcessStartInfo(Paths.Host, args)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                RedirectStandardInput = true, WorkingDirectory = Paths.Dir, StandardOutputEncoding = Encoding.UTF8,
+            };
+            p = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            p.OutputDataReceived += (s, e) =>
+            {
+                if (e.Data == null || !e.Data.StartsWith("{")) return;
+                try
+                {
+                    var d = Json.Parse(e.Data);
+                    OnEvent?.Invoke(d.TryGetValue("event", out var n) ? n as string : "", d.TryGetValue("data", out var x) ? x as Dictionary<string, object> : null);
+                }
+                catch { }
+            };
+            p.ErrorDataReceived += (s, e) => { if (e.Data != null) OnStderr?.Invoke(e.Data); };
+            p.Exited += (s, e) => OnExit?.Invoke(SafeExitCode());
+            try { p.Start(); } catch (Exception e) { return "cannot start alvr_host.exe: " + e.Message; }
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            return null;
+        }
+
+        int SafeExitCode() { try { return p.ExitCode; } catch { return -1; } }
+
+        public event Action<string> OnSend;   // every command, running or not (harness/streamer_events.py)
+        public void Send(string line) { Log.Ui("INFO", "host command: " + line); OnSend?.Invoke(line); try { if (Running) { p.StandardInput.WriteLine(line); p.StandardInput.Flush(); } } catch { } }
+
+        /// Asks the host to quit (it un-mutes the PC speakers on the way out); kills it after the timeout.
+        public void Stop(int timeoutMs = 6000)
+        {
+            if (!Running) return;
+            Send("quit");
+            try { p.StandardInput.Close(); } catch { }
+            if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } }
+        }
+    }
+
+    /// Headset discovery, done by alvr_host.exe (`--discover`, ALVR's own code: mDNS/Bonjour for the Vision Pro, which never
+    /// broadcasts on UDP 9943, and the UDP 9943 broadcast of Quest-style clients). The GUI only shows the `headset_seen` events.
+    public class Discovery : IDisposable
+    {
+        public class Found { public string Hostname, Ip, Protocol, ServerProtocol, Via; public bool Compatible; public DateTime Seen; }
+        public event Action<Found> OnFound;
+        public event Action<string> OnError;
+        public event Action OnExit;   // the discovery process ended (its time ran out or it failed)
+        HostProcess host;
+
+        public string Start(double seconds = 3600)
+        {
+            host = new HostProcess();
+            host.OnEvent += (name, d) =>
+            {
+                if (name == "headset_seen" && d != null)
+                    OnFound?.Invoke(new Found
+                    {
+                        Hostname = Json.Text(d, "hostname"), Ip = Json.Text(d, "ip"), Protocol = Json.Text(d, "protocol"), ServerProtocol = Json.Text(d, "server_protocol"),
+                        Via = Json.Text(d, "via"), Compatible = d.TryGetValue("compatible", out var c) && c is bool b && b, Seen = DateTime.Now,
+                    });
+                else if (name == "discovery_error" && d != null) OnError?.Invoke(Json.Text(d, "message"));
+            };
+            host.OnExit += code => OnExit?.Invoke();
+            return host.Start($"--install-dir \"{Paths.Dir}\" --discover {seconds.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        public void Dispose() { try { host?.Stop(1000); } catch { } }
+    }
+
+    /// `alvr_host --system-check`: the GPU (NVML architecture: Ada = 8, Blackwell = 10) and ALVR's protocol id.
+    public static class SystemCheck
+    {
+        public static Dictionary<string, object> Run()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(Paths.Host, "--system-check") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+                using (var p = Process.Start(psi))
+                {
+                    var outp = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(15000);
+                    foreach (var line in outp.Split('\n'))
+                    {
+                        if (!line.TrimStart().StartsWith("{")) continue;
+                        var d = Json.Parse(line);
+                        if (d.TryGetValue("data", out var x) && x is Dictionary<string, object> data) return data;
+                    }
+                }
+            }
+            catch (Exception e) { Log.Write("ERROR", "system check failed: " + e.Message); }
+            return null;
+        }
+    }
+
+    /// "Meta Quest over USB": pure UI. A Quest on a USB cable is not on the network; ADBForwarder (ALVR's console app) forwards the ALVR ports to it
+    /// through adb, and the Quest then reaches the PC as 127.0.0.1 (nothing is broadcast, so it has to be entered by address). Nothing here touches adb.
+    public static class QuestUsb
+    {
+        public const string Address = "127.0.0.1";
+        public const string DownloadUrl = "https://github.com/alvr-org/ADBForwarder";
+
+        /// A small dialog with the steps and the download link; true when the user chose to use 127.0.0.1 as the headset address.
+        /// The "Meta Quest on a USB cable?" link for the bottom of a headset page: hidden, shown by `Arm` when nothing was found after a few seconds.
+        public static LinkLabel Hint(Action onClick)
+        {
+            var l = new LinkLabel { Text = "Meta Quest on a USB cable?", AutoSize = true, Font = Ui.Body, Margin = new Padding(3, 8, 3, 3), Visible = false };
+            l.LinkClicked += (s, e) => onClick();
+            return l;
+        }
+
+        /// Shows `hint` after `seconds` unless `seen()` says a headset was found by then.
+        public static void Arm(LinkLabel hint, Func<bool> seen, int seconds = 8)
+        {
+            hint.Visible = false;
+            var t = new System.Windows.Forms.Timer { Interval = seconds * 1000 };
+            t.Tick += (s, e) => { t.Stop(); t.Dispose(); if (!hint.IsDisposed) hint.Visible = !seen(); };
+            t.Start();
+        }
+
+        public static bool Ask(IWin32Window owner)
+        {
+            using (var f = new DpiForm())
+            {
+                f.Text = "AirFrameXR \u2013 Meta Quest over USB";
+                f.Icon = Ui.AppIcon();
+                f.AutoScaleDimensions = new SizeF(96F, 96F);
+                f.AutoScaleMode = AutoScaleMode.Dpi;
+                f.Font = Ui.Body;
+                f.BackColor = Color.White;
+                f.FormBorderStyle = FormBorderStyle.FixedDialog;
+                f.MaximizeBox = f.MinimizeBox = false;
+                f.ShowInTaskbar = false;
+                f.StartPosition = FormStartPosition.CenterParent;
+                f.AutoSize = true;
+                f.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(12) };
+                var title = Ui.Line("Meta Quest over a USB cable", Ui.Big);
+                title.ForeColor = Ui.Accent;
+                p.Controls.Add(title);
+                p.Controls.Add(Ui.Line("A Quest on a USB cable is not on the network, so it is not found by itself. Two ways:"));
+                p.Controls.Add(Ui.Line("1. USB tethering (Quest: Settings, Network). The headset then has a network address like any other: use Search again."));
+                p.Controls.Add(Ui.Line("2. ADBForwarder (a small program from the ALVR project): download it, run it with the Quest plugged in and Developer Mode on, " +
+                                       "open the headset app, then use " + Address + " as the headset address (button below)."));
+                var link = new LinkLabel { Text = DownloadUrl, AutoSize = true, Font = Ui.Body, Margin = new Padding(3) };
+                link.LinkClicked += (s, e) => { try { System.Diagnostics.Process.Start(DownloadUrl); } catch { } };
+                p.Controls.Add(link);
+                var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 0) };
+                var cancel = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.Cancel };
+                var use = new Button { Text = "Use " + Address + " as the headset address", AutoSize = true, Font = Ui.Bold, DialogResult = DialogResult.OK };
+                buttons.Controls.Add(cancel);
+                buttons.Controls.Add(use);
+                p.Controls.Add(buttons);
+                f.Controls.Add(p);
+                f.CancelButton = cancel;
+                return f.ShowDialog(owner) == DialogResult.OK;
+            }
+        }
+    }
+}

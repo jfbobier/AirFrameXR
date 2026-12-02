@@ -229,26 +229,19 @@ namespace AirFrameXR
         // the user may go on ticking, and starts it by hand when done.
         readonly List<Label> closeWarnings = new List<Label>();
         Timer closeWarnTimer;
-        static bool StreamerRunning() => Process.GetProcessesByName("streamer").Length > 0;
 
         Label CloseWarning()
         {
-            var l = new Label { Text = "\u26A0 streamer will be closed", AutoSize = true, ForeColor = Color.Firebrick, Font = Ui.Bold, Margin = new Padding(8, 5, 3, 0), Visible = StreamerRunning() };
+            var l = new Label { Text = "\u26A0 streamer will be closed", AutoSize = true, ForeColor = Color.Firebrick, Font = Ui.Bold, Margin = new Padding(8, 5, 3, 0), Visible = StreamerProc.Running };
             closeWarnings.Add(l);
             if (closeWarnTimer == null)
             {
                 closeWarnTimer = new Timer { Interval = 2000 };
-                closeWarnTimer.Tick += (s, e) => { var on = StreamerRunning(); foreach (var w in closeWarnings) w.Visible = on; };
+                closeWarnTimer.Tick += (s, e) => { var on = StreamerProc.Running; foreach (var w in closeWarnings) w.Visible = on; };
                 closeWarnTimer.Start();
                 Disposed += (s, e) => closeWarnTimer.Dispose();
             }
             return l;
-        }
-
-        /// The same graceful close the launcher uses before a tool that needs the streamer stopped.
-        static void CloseStreamer()
-        {
-            foreach (var p in Process.GetProcessesByName("streamer")) { try { p.CloseMainWindow(); p.WaitForExit(10000); } catch { } }
         }
 
         void AddKnob(FlowLayoutPanel body, Knob k)
@@ -323,18 +316,27 @@ namespace AirFrameXR
             try { st.Save(); }
             catch (Exception e) { status.Text = "Cannot write config\\airframexr.json: " + e.Message; status.ForeColor = Color.Firebrick; return; }
             Log.Write("INFO", "advanced: " + what + " (" + when + ")");
-            var running = StreamerRunning();
-            string closed = null;
+            var running = StreamerProc.Running;
+            void Say(string closed)
+            {
+                status.Text = "Saved: " + what + ". " + (when == Live ? (running ? "The running streamer takes it within a couple of seconds." : "It takes effect when the streamer starts.") : closed ?? (when == Restart ? "It takes effect when the streamer starts." : "It takes effect after a streamer restart."));
+                status.ForeColor = Color.SeaGreen;
+            }
             if (when == Restart && running)
             {
+                // the same graceful close the launcher uses before a tool that needs the streamer stopped, off this window's thread (it can take seconds)
                 UseWaitCursor = true;
-                try { CloseStreamer(); } finally { UseWaitCursor = false; }
-                closed = StreamerRunning() ? "The streamer did not close: close it yourself." : "The streamer was closed; start it again when you are done.";
-                Log.Write("INFO", "advanced: streamer closed for '" + what + "'");
-                foreach (var w in closeWarnings) w.Visible = StreamerRunning();
+                Say("Closing the streamer...");
+                StreamerProc.CloseThen(this, still =>
+                {
+                    UseWaitCursor = false;
+                    Log.Write("INFO", "advanced: streamer closed for '" + what + "'");
+                    foreach (var w in closeWarnings) w.Visible = still;
+                    Say(still ? "The streamer did not close: close it yourself." : "The streamer was closed; start it again when you are done.");
+                });
+                return;
             }
-            status.Text = "Saved: " + what + ". " + (when == Live ? (running ? "The running streamer takes it within a couple of seconds." : "It takes effect when the streamer starts.") : closed ?? (when == Restart ? "It takes effect when the streamer starts." : "It takes effect after a streamer restart."));
-            status.ForeColor = Color.SeaGreen;
+            Say(null);
         }
 
         void ResetAll()

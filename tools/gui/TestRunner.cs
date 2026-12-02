@@ -18,7 +18,6 @@ namespace AirFrameXR
     public class TestStep
     {
         public string Name;
-        public bool NeedsHeadset;
         public TestState State = TestState.Pending;
         public string Note = "";
         public Func<TestContext, TestStep, Task<string>> Run;   // returns the note; may call Warn(); throws TestFailed / TestSkipped
@@ -56,22 +55,34 @@ namespace AirFrameXR
         public CancellationToken Ct;
     }
 
+    /// alvr_host.exe's test modes as the wizard's tests (Tests, below) and the Settings window's single tests (Configure.cs) both start and read them: the
+    /// command lines and the pieces of the events they share. What each window makes of an event (a checklist note here, a list row there) stays its own.
+    public static class HostTests
+    {
+        static string Base => $"--install-dir \"{Paths.Dir}\" ";
+        /// the encoder alone on generated frames: one `bench` event (p50_ms, p95_ms, fits, width, height, fps, nvenc_engines, ...)
+        public static string EncoderArgs(string encodeProfile) => Base + $"--live --bench 300 --noise-temporal --encode-profile {encodeProfile}";
+        /// the benchmark scene through foveation and NVENC at about 30 settings: `bq_result` per configuration, `bq_summary` with the three proposals at the end
+        public static string QualityArgs => Base + "--benchmark-quality";
+        /// random frames to the headset at each bitrate of `mbps` ("100,150,200" or one value): `bench_step` per step, `bench_result` (recommended_mbps, steps) at the end
+        public static string NetworkArgs(string mbps, int stepSeconds, string encodeProfile) => Base + $"--benchmark-network {mbps} --bench-step-s {stepSeconds} --connect-timeout 120 --seconds 900 --encode-profile {encodeProfile}";
+
+        /// a true flag of an event ("fits", "realtime", "ok")
+        public static bool Flag(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v is bool b && b;
+        /// the text of a `setup_error` / `bq_error` event; `def` when it carries none
+        public static string Message(Dictionary<string, object> d, string def) => d != null && d.TryGetValue("message", out var m) ? m as string : def;
+        /// one of the quality benchmark's proposals ("lowest_latency", "recommended", "best_quality") in its `bq_summary`: label, psnr.weighted, encode_ms.p95, eye; null when there is none
+        public static Dictionary<string, object> Proposal(Dictionary<string, object> summary, string which) => Json.Obj(Json.Obj(summary, "proposals"), which);
+        /// the GPU clock changed during the quality benchmark (its `bq_summary`): the numbers are not comparable (a laptop on battery, another GPU app)
+        public static bool GpuClockChanged(Dictionary<string, object> summary) => Json.Obj(summary, "gpu_clocks") is Dictionary<string, object> clk && clk.TryGetValue("stable", out var s) && s is bool sb && !sb;
+        /// the per-step verdicts of a `bench_result`, in the order of the steps
+        public static Dictionary<string, object>[] Steps(Dictionary<string, object> result) => result != null && result.TryGetValue("steps", out var s) && s is object[] a ? a.Select(x => x as Dictionary<string, object>).ToArray() : new Dictionary<string, object>[0];
+        /// why a step failed (its `why` list), as texts
+        public static List<string> Why(Dictionary<string, object> step) => step != null && step.TryGetValue("why", out var w) && w is object[] a ? a.Select(x => x?.ToString() ?? "").ToList() : new List<string>();
+    }
+
     public static class Tests
     {
-        static string Fmt(Dictionary<string, object> d, string k, string f)
-        {
-            try { return d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v, CultureInfo.InvariantCulture).ToString(f, CultureInfo.InvariantCulture) : "-"; }
-            catch { return "-"; }
-        }
-
-        static double Num(Dictionary<string, object> d, string k)
-        {
-            try { return d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v, CultureInfo.InvariantCulture) : 0; }
-            catch { return 0; }
-        }
-
-        static Dictionary<string, object> Sub(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) ? v as Dictionary<string, object> : null;
-
         /// Runs alvr_host.exe with `args`, handing its events to `on`; completes with the exit code (-1 on timeout / cancel).
         public static Task<int> Host(TestContext c, string args, Action<string, Dictionary<string, object>> on, int timeoutMs)
         {
@@ -86,8 +97,6 @@ namespace AirFrameXR
             return tcs.Task.ContinueWith(t => { reg.Dispose(); return t.Result; });
         }
 
-        static string Base => $"--install-dir \"{Paths.Dir}\" ";
-
         public static List<TestStep> Build(TestContext c)
         {
             var steps = new List<TestStep>();
@@ -99,11 +108,11 @@ namespace AirFrameXR
                 {
                     await Task.Yield();
                     var chk = ctx.Check;
-                    var gpu = Sub(chk, "gpu");
+                    var gpu = Json.Obj(chk, "gpu");
                     ctx.R.GpuName = gpu != null && gpu.TryGetValue("name", out var n) ? n as string ?? "" : "";
                     ctx.R.GpuArch = gpu != null && gpu.TryGetValue("arch_name", out var a) ? a as string ?? "" : "";
                     ctx.R.Driver = gpu != null && gpu.TryGetValue("driver", out var d) ? d as string ?? "" : "";
-                    ctx.R.VramMb = (int)Num(gpu, "vram_mb");
+                    ctx.R.VramMb = (int)Json.Val(gpu, "vram_mb", 0);
                     var ok = chk != null && chk.TryGetValue("ok", out var o) && o is bool ob && ob;
                     if (!ok) throw new TestFailed(chk != null && chk.TryGetValue("reason", out var r) ? r as string : "the system check did not run");
                     var nvenc = chk.TryGetValue("nvenc_api", out var nv) ? nv as string ?? "" : "";
@@ -118,15 +127,15 @@ namespace AirFrameXR
                 {
                     string result = null; string error = null;
                     ctx.Status("Encoding test frames with the hardware encoder...");
-                    await Host(ctx, Base + $"--live --bench 300 --noise-temporal --encode-profile {ctx.EncodeProfileArg}", (n, d) =>
+                    await Host(ctx, HostTests.EncoderArgs(ctx.EncodeProfileArg), (n, d) =>
                     {
-                        if (n == "setup_error") error = d != null && d.TryGetValue("message", out var m) ? m as string : "setup error";
+                        if (n == "setup_error") error = HostTests.Message(d, "setup error");
                         if (n != "bench" || d == null) return;
                         var r = ctx.R;
-                        r.EncodeP50 = Num(d, "p50_ms"); r.EncodeP95 = Num(d, "p95_ms"); r.BudgetMs = Num(d, "budget_ms");
-                        r.EncodeFits = d.TryGetValue("fits", out var f) && f is bool fb && fb;
-                        r.EncW = (int)Num(d, "width"); r.EncH = (int)Num(d, "height"); r.Engines = (int)Num(d, "nvenc_engines");
-                        r.SplitMode = (int)Num(d, "split_encode_mode"); r.Slices = Num(d, "slices_per_frame");
+                        r.EncodeP50 = Json.Val(d, "p50_ms", 0); r.EncodeP95 = Json.Val(d, "p95_ms", 0); r.BudgetMs = Json.Val(d, "budget_ms", 0);
+                        r.EncodeFits = HostTests.Flag(d, "fits");
+                        r.EncW = (int)Json.Val(d, "width", 0); r.EncH = (int)Json.Val(d, "height", 0); r.Engines = (int)Json.Val(d, "nvenc_engines", 0);
+                        r.SplitMode = (int)Json.Val(d, "split_encode_mode", 0); r.Slices = Json.Val(d, "slices_per_frame", 0);
                         result = $"{r.EncW}x{r.EncH} encoded: p50 {r.EncodeP50:0.0} ms, p95 {r.EncodeP95:0.0} ms of {r.BudgetMs:0.0} ms per frame; {r.Engines} NVENC engine(s)";
                     }, 120000);
                     if (error != null) throw new TestFailed(error);
@@ -152,25 +161,24 @@ namespace AirFrameXR
                     if (ctx.Fixed) throw new TestSkipped(ctx.Existing ? "not needed: your configuration is used as it is" : "not needed: the profile gives the stream settings");
                     string error = null; int n = 0; string line = null;
                     ctx.Status("Quality benchmark: starting...");
-                    await Host(ctx, Base + "--benchmark-quality", (ev, d) =>
+                    await Host(ctx, HostTests.QualityArgs, (ev, d) =>
                     {
                         switch (ev)
                         {
                             case "bq_result": n++; ctx.Status($"Quality benchmark: {n} configurations measured..."); break;
                             case "bq_error":
-                            case "setup_error": error = d != null && d.TryGetValue("message", out var m) ? m as string : ev; break;
+                            case "setup_error": error = HostTests.Message(d, ev); break;
                             case "bq_summary":
-                                var rec = Sub(Sub(d, "proposals"), "recommended");
+                                var rec = HostTests.Proposal(d, "recommended");
                                 if (rec != null)
                                 {
                                     ctx.R.QualityLabel = rec.TryGetValue("label", out var l) ? l as string ?? "" : "";
-                                    ctx.R.QualityPsnr = Num(Sub(rec, "psnr"), "weighted");
+                                    ctx.R.QualityPsnr = Json.Val(Json.Obj(rec, "psnr"), "weighted", 0);
                                     if (rec.TryGetValue("eye", out var eye) && eye is object[] ea && ea.Length == 2) { ctx.R.QualityEyeW = (int)Convert.ToDouble(ea[0], CultureInfo.InvariantCulture); ctx.R.QualityEyeH = (int)Convert.ToDouble(ea[1], CultureInfo.InvariantCulture); }
-                                    ctx.R.QualityEncodeP95 = Num(Sub(rec, "encode_ms"), "p95");
+                                    ctx.R.QualityEncodeP95 = Json.Val(Json.Obj(rec, "encode_ms"), "p95", 0);
                                     line = $"recommended: {ctx.R.QualityLabel} ({ctx.R.QualityPsnr:0.0} dB, encode p95 {ctx.R.QualityEncodeP95:0.0} ms)";
                                 }
-                                var clk = Sub(d, "gpu_clocks");
-                                if (clk != null && clk.TryGetValue("stable", out var s) && s is bool sb && !sb) { st.Warn(); line += " - the GPU clock changed during the test (laptop on battery?)"; }
+                                if (HostTests.GpuClockChanged(d)) { st.Warn(); line += " - the GPU clock changed during the test (laptop on battery?)"; }
                                 break;
                         }
                     }, 360000);
@@ -182,7 +190,6 @@ namespace AirFrameXR
             steps.Add(new TestStep
             {
                 Name = "Network test with the headset",
-                NeedsHeadset = true,
                 Run = async (ctx, st) =>
                 {
                     if (!ctx.HeadsetAvailable) throw new TestSkipped("needs the headset connected");
@@ -192,18 +199,17 @@ namespace AirFrameXR
                         string perr = null, verdict = null; bool ok = false; var why = new List<string>(); var plost = new List<double>();
                         var mbps = Math.Max(30, (int)Math.Round(ctx.ConfigMbps));
                         ctx.Status($"Network check at {mbps} Mbps: waiting for the headset (open the headset app)...");
-                        await Host(ctx, Base + $"--benchmark-network {mbps} --bench-step-s {Math.Max(ctx.StepSecs, 10)} --connect-timeout 120 --seconds 900 --encode-profile {ctx.EncodeProfileArg}", (n, d) =>
+                        await Host(ctx, HostTests.NetworkArgs(mbps.ToString(CultureInfo.InvariantCulture), Math.Max(ctx.StepSecs, 10), ctx.EncodeProfileArg), (n, d) =>
                         {
                             switch (n)
                             {
                                 case "client_connected": ctx.Status($"Network check: headset connected, streaming {mbps} Mbps..."); break;
-                                case "setup_error": perr = d != null && d.TryGetValue("message", out var m) ? m as string : "setup error"; break;
-                                case "bench_step": plost.Add(Num(d, "packets_lost_per_s")); break;
+                                case "setup_error": perr = HostTests.Message(d, "setup error"); break;
+                                case "bench_step": plost.Add(Json.Val(d, "packets_lost_per_s", 0)); break;
                                 case "bench_result":
-                                    var steps0 = d != null && d.TryGetValue("steps", out var ss) ? ss as object[] : null;
-                                    var s0 = steps0 != null && steps0.Length > 0 ? steps0[0] as Dictionary<string, object> : null;
-                                    ok = s0 != null && s0.TryGetValue("ok", out var okv) && okv is bool okb && okb;
-                                    if (s0 != null && s0.TryGetValue("why", out var wv) && wv is object[] wa) why.AddRange(wa.Select(x => x?.ToString() ?? ""));
+                                    var s0 = HostTests.Steps(d).FirstOrDefault();
+                                    ok = HostTests.Flag(s0, "ok");
+                                    why.AddRange(HostTests.Why(s0));
                                     verdict = "done";
                                     break;
                             }
@@ -221,19 +227,19 @@ namespace AirFrameXR
                     async Task Ramp(string list, string label)
                     {
                         note = null;
-                        await Host(ctx, Base + $"--benchmark-network {list} --bench-step-s {ctx.StepSecs} --connect-timeout 120 --seconds 900 --encode-profile foveated", (n, d) =>
+                        await Host(ctx, HostTests.NetworkArgs(list, ctx.StepSecs, "foveated"), (n, d) =>
                         {
                             switch (n)
                             {
                                 case "client_connected": ctx.Status($"Network test{label}: headset connected, testing..."); break;
-                                case "setup_error": error = d != null && d.TryGetValue("message", out var m) ? m as string : "setup error"; break;
+                                case "setup_error": error = HostTests.Message(d, "setup error"); break;
                                 case "bench_step_start": ctx.Status($"Network test{label}: {d?["target_mbps"]} Mbps..."); break;
                                 case "bench_step":
-                                    lost.Add(Num(d, "packets_lost_per_s")); lastTarget = Num(d, "target_mbps"); lastNet = Num(d, "network_ms");
-                                    lastOk = d != null && d.TryGetValue("ok", out var ov) && ov is bool ob && ob;
+                                    lost.Add(Json.Val(d, "packets_lost_per_s", 0)); lastTarget = Json.Val(d, "target_mbps", 0); lastNet = Json.Val(d, "network_ms", 0);
+                                    lastOk = HostTests.Flag(d, "ok");
                                     break;
                                 case "bench_result":
-                                    rec = Math.Max(rec, (int)Num(d, "recommended_mbps"));
+                                    rec = Math.Max(rec, (int)Json.Val(d, "recommended_mbps", 0));
                                     note = "done";
                                     break;
                             }
@@ -266,7 +272,6 @@ namespace AirFrameXR
             steps.Add(new TestStep
             {
                 Name = "Scene test: Littlest Tokyo through the real pipeline (head tracking, frames, latency), then 30 s with frame generation",
-                NeedsHeadset = true,
                 Run = async (ctx, st) =>
                 {
                     if (!ctx.HeadsetAvailable) throw new TestSkipped("needs the headset connected");
@@ -281,7 +286,7 @@ namespace AirFrameXR
                     string error = null; bool connected = false, gameOn = false, gameDone = false;
                     DateTime gameStart = DateTime.MinValue;
                     double frames = 0, fpsW = 0, sameTs = 0, trkN = 0, gapP95 = 0, slices = 0, encMs = 0;
-                    double w = 0, total = 0, game = 0, enc = 0, net = 0, dec = 0, dq = 0, vq = 0, cf = 0, df = 0, mbps = 0;
+                    double w = 0, total = 0, enc = 0, net = 0, dec = 0, dq = 0, vq = 0, df = 0;
                     // the last 30 seconds: frame generation x2 switched on live (the streamer's stdin), measured after 6 s of settling
                     bool fgOn = false; DateTime fgStart = DateTime.MinValue;
                     double fFrames = 0, fFpsW = 0, fW = 0, fTotal = 0, fDisp = 0;
@@ -293,32 +298,32 @@ namespace AirFrameXR
                         try
                         {
                             if (n == "client_connected") connected = true;
-                            else if (n == "setup_error") error = d != null && d.TryGetValue("message", out var m) ? m as string : "setup error";
+                            else if (n == "setup_error") error = HostTests.Message(d, "setup error");
                             else if (n == "game_started") { gameOn = true; gameStart = DateTime.UtcNow; }
                             else if (n == "game_ended") gameDone = true;
                             else if (n == "encoder_stats" && fgOn && !gameDone && (DateTime.UtcNow - fgStart).TotalSeconds > 6 && d != null)
                             {
-                                var f = Math.Max(1, Num(d, "frames"));
-                                fFrames += f; fFpsW += f * Num(d, "fps");
-                                var cl = Sub(d, "client");
-                                if (cl != null) { var sm = Math.Max(1, Num(cl, "samples")); fW += sm; fTotal += sm * Num(cl, "total_latency_ms"); fDisp += sm * Num(cl, "displayed_fps"); }
+                                var f = Math.Max(1, Json.Val(d, "frames", 0));
+                                fFrames += f; fFpsW += f * Json.Val(d, "fps", 0);
+                                var cl = Json.Obj(d, "client");
+                                if (cl != null) { var sm = Math.Max(1, Json.Val(cl, "samples", 0)); fW += sm; fTotal += sm * Json.Val(cl, "total_latency_ms", 0); fDisp += sm * Json.Val(cl, "displayed_fps", 0); }
                             }
                             else if (n == "fg_perf" && fgOn && !gameDone && (DateTime.UtcNow - fgStart).TotalSeconds > 12 && d != null) fgWin.Add(d);
                             else if (n == "encoder_stats" && gameOn && !fgOn && !gameDone && (DateTime.UtcNow - gameStart).TotalSeconds > 5 && d != null)
                             {
                                 // the first seconds (scene loading, the encoder settling) are left out
-                                var f = Math.Max(1, Num(d, "frames"));
-                                frames += f; fpsW += f * Num(d, "fps"); sameTs += Num(d, "same_ts_frames"); encMs += f * Num(d, "encode_ms_avg");
-                                slices += f * Num(d, "slices_per_packet");
-                                var gap = Sub(d, "tracking_gap_ms");
-                                trkN += Num(gap, "n"); gapP95 = Math.Max(gapP95, Num(gap, "p95"));
-                                var cl = Sub(d, "client");
+                                var f = Math.Max(1, Json.Val(d, "frames", 0));
+                                frames += f; fpsW += f * Json.Val(d, "fps", 0); sameTs += Json.Val(d, "same_ts_frames", 0); encMs += f * Json.Val(d, "encode_ms_avg", 0);
+                                slices += f * Json.Val(d, "slices_per_packet", 0);
+                                var gap = Json.Obj(d, "tracking_gap_ms");
+                                trkN += Json.Val(gap, "n", 0); gapP95 = Math.Max(gapP95, Json.Val(gap, "p95", 0));
+                                var cl = Json.Obj(d, "client");
                                 if (cl != null)
                                 {
-                                    var sm = Math.Max(1, Num(cl, "samples"));
-                                    w += sm; total += sm * Num(cl, "total_latency_ms"); game += sm * Num(cl, "game_ms"); enc += sm * Num(cl, "encode_ms"); net += sm * Num(cl, "network_ms");
-                                    dec += sm * Num(cl, "decode_ms"); dq += sm * Num(cl, "decoder_queue_ms"); vq += sm * Num(cl, "vsync_queue_ms");
-                                    cf += sm * Num(cl, "client_fps"); df += sm * Num(cl, "displayed_fps"); mbps += sm * Num(cl, "bitrate_mbps");
+                                    var sm = Math.Max(1, Json.Val(cl, "samples", 0));
+                                    w += sm; total += sm * Json.Val(cl, "total_latency_ms", 0); enc += sm * Json.Val(cl, "encode_ms", 0); net += sm * Json.Val(cl, "network_ms", 0);
+                                    dec += sm * Json.Val(cl, "decode_ms", 0); dq += sm * Json.Val(cl, "decoder_queue_ms", 0); vq += sm * Json.Val(cl, "vsync_queue_ms", 0);
+                                    df += sm * Json.Val(cl, "displayed_fps", 0);
                                 }
                             }
                         }
@@ -349,8 +354,8 @@ namespace AirFrameXR
                         {
                             for (int i = 0; i < 40 && !ctx.Ct.IsCancellationRequested; i++) System.Threading.Thread.Sleep(200);
                             if (app.HasExited) return;
-                            var err = ProcessLoopbackMeter.Measure(4, out var pk, out var rm);
-                            ctx.R.AudioError = err; if (err == null) { ctx.R.AudioPeak = pk; ctx.R.AudioRms = rm; }
+                            var err = ProcessLoopbackMeter.Measure(4, out var pk, out _);
+                            ctx.R.AudioError = err; if (err == null) ctx.R.AudioPeak = pk;
                         });
                         await Task.Run(() =>
                         {
@@ -405,8 +410,8 @@ namespace AirFrameXR
                     r.HeadMoveCm = 100 * Math.Max(xs.Max() - xs.Min(), Math.Max(ys.Max() - ys.Min(), zs.Max() - zs.Min()));
                     if (w > 0)
                     {
-                        r.TotalMs = total / w; r.GameMs = game / w; r.EncoderMs = enc / w; r.NetworkMs = net / w; r.DecodeMs = dec / w; r.DecoderQueueMs = dq / w; r.VsyncQueueMs = vq / w;
-                        r.ClientFps = cf / w; r.DisplayedFps = df / w; r.StreamedMbps = mbps / w;
+                        r.TotalMs = total / w; r.EncoderMs = enc / w; r.NetworkMs = net / w; r.DecodeMs = dec / w; r.DecoderQueueMs = dq / w; r.VsyncQueueMs = vq / w;
+                        r.DisplayedFps = df / w;
                     }
                     // the frame generation part: what the stream kept of the rate, at what latency, with which synthesis and at what cost
                     if (fFrames > 0)
@@ -416,21 +421,21 @@ namespace AirFrameXR
                         if (fW > 0) { r.FgTotalMs = fTotal / fW; r.FgDisplayedFps = fDisp / fW; }
                         if (fgWin.Count > 0)
                         {
-                            var apps = fgWin.Select(x => Num(x, "app_fps")).OrderBy(x => x).ToList();
+                            var apps = fgWin.Select(x => Json.Val(x, "app_fps", 0)).OrderBy(x => x).ToList();
                             r.FgAppFps = apps[apps.Count / 2];
-                            var gen = Sub(fgWin[fgWin.Count - 1], "gen");
-                            var nn = Sub(gen, "neural");
+                            var gen = Json.Obj(fgWin[fgWin.Count - 1], "gen");
+                            var nn = Json.Obj(gen, "neural");
                             var info = gen != null && gen.TryGetValue("info", out var iv) ? iv as string ?? "" : "";
-                            r.FgSynthesis = info.Contains("synthesis neural") && nn != null && Num(nn, "on") == 1 ? "neural" : "edge";
-                            if (nn != null) { r.FgNeuralMs = Num(nn, "ms_avg"); r.FgNeuralFailures = (int)Num(nn, "failures"); }
+                            r.FgSynthesis = info.Contains("synthesis neural") && nn != null && Json.Val(nn, "on", 0) == 1 ? "neural" : "edge";
+                            if (nn != null) { r.FgNeuralMs = Json.Val(nn, "ms_avg", 0); r.FgNeuralFailures = (int)Json.Val(nn, "failures", 0); }
                         }
-                        r.FgHolds = r.FgStreamFps >= 0.95 * ctx.Fps && r.FgNeuralFailures == 0;
+                        r.FgHolds = r.FgStreamFps >= WizardTargets.FrameGenHoldsShare * ctx.Fps && r.FgNeuralFailures == 0;
                     }
-                    var moved = r.HeadYawRangeDeg >= 5 || r.HeadMoveCm >= 3;
+                    var moved = r.HeadYawRangeDeg >= WizardTargets.HeadTurnDeg || r.HeadMoveCm >= WizardTargets.HeadMoveCm;
                     var problems = new List<string>();
-                    if (r.HeadSamplesPerS < 0.8 * ctx.Fps) problems.Add($"head tracking arrives at only {r.HeadSamplesPerS:0}/s (expected about {ctx.Fps:0})");
+                    if (r.HeadSamplesPerS < WizardTargets.HeadSampleShare * ctx.Fps) problems.Add($"head tracking arrives at only {r.HeadSamplesPerS:0}/s (expected about {ctx.Fps:0})");
                     if (!moved) problems.Add("no head movement was seen: look around during the test to verify tracking");
-                    if (w > 0 && Reference.Latency(r.TotalMs, Targets.For(Math.Max(1, r.EncW), Math.Max(1, r.EncH), ctx.Fps)) == Rating.Poor) problems.Add("high latency");
+                    if (w > 0 && Reference.Latency(r.TotalMs) == Rating.Poor) problems.Add("high latency");
                     if (r.FgRan && !r.FgHolds) problems.Add(r.FgSynthesis == "neural" ? "neural frame generation does not hold the rate on this PC at this size: the configuration will use edge"
                                                                                          : "frame generation does not hold the rate at this size");
                     if (problems.Count > 0) st.Warn();

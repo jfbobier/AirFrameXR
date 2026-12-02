@@ -1,0 +1,255 @@
+// The settings AirFrameXR actually uses, as plain values: read from the golden master (config\session.base.json) and config\airframexr.json, written back to them.
+// One read and one write for the two forms that show them: the Settings window's first tab (Configure.cs) and the wizard's "Your configuration" step
+// (SettingsPanel.cs). Each form keeps its own controls and copies the values in and out; the wizard also writes a configuration nobody looks at (a Quest's first
+// size, the candidate its tests run at, the interim proposal) straight from the values. Everything else (ALVR's advanced options) stays in the session file.
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace AirFrameXR
+{
+    public class SettingsValues
+    {
+        const string V = "session_settings.video.";
+        const string Fe = V + "foveated_encoding.content.";
+        static readonly string[] FoveationKeys = { "center_size_x", "center_size_y", "center_shift_x", "center_shift_y", "edge_ratio_x", "edge_ratio_y" };
+        static readonly double[] FoveationDefaults = { 0.45, 0.4, 0.4, 0.1, 4, 5 };
+        /// what the fields take (the forms' number boxes use the same limits; the per-eye size is at least 256 in the wizard and 1024 in the Settings window)
+        public const int WizardMinEye = 256, WindowMinEye = 1024, MinBitrate = 10, MaxBitrate = 1000, MinPacket = 500, MaxPacket = 4000;
+        public static readonly double[] FoveationMin = { 0.1, 0.1, -1, -1, 1, 1 }, FoveationMax = { 1, 1, 1, 1, 10, 10 };
+        public const double MaxHaptics = 5;
+
+        /// the stream's per-eye size (the golden master's: what the user chose), the refresh rate, the constant bitrate in Mbps
+        public double EyeW, EyeH, Bitrate;
+        public int Fps;
+        /// ALVR's foveated encoding (the "foveated" encode profile) or the full frame with split encoding ("full-split")
+        public bool Foveated;
+        /// centre size x, y, centre shift x, y, edge ratio x, y
+        public double[] Foveation = new double[6];
+        /// the six numbers are computed at every streamer start (a mask profile in force on a Vision Pro, MaskChoice): shown as the last start compiled them, never saved
+        public bool FoveationComputed;
+        public bool ChromaOn;
+        /// the key colour, "rrggbb"
+        public string IdleRgb = Chroma.DefaultRgb;
+        public bool Audio, Mic, Mute;
+        /// "process" or "device" (AppSettings.AudioCapture)
+        public string AudioCapture = "process";
+        /// the power plan's GUID, "" = leave the plan alone; null = not chosen in this form (the setting stays as it is)
+        public string PowerPlan;
+        /// "Udp" or "Tcp"
+        public string Protocol = "Udp";
+        public double PacketSize, Haptics;
+        /// the wizard's step only (Rules.WizardKeys): split encoding, frame generation, the recenter key
+        public bool Split, FrameGen;
+        public string RecenterKey = "End";
+        /// the Settings window only: the paired headset's address as typed; null = not shown, empty or unchanged = nothing to do
+        public string HeadsetIp;
+
+        /// Where the two forms' saves differ. Kept as each form did it before the two implementations became one (1.5.4): whether they should differ is the owner's call.
+        public sealed class Rules
+        {
+            /// a size that differs from the expected one is the user's own: it is kept whatever the bitrate (video.stream_size_manual) and becomes the declared
+            /// resolution of the render choice (PipelineModel.SaveTypedEye); false: the size is the density reference only (SaveEyeChoice)
+            public bool TypedSizeIsManual;
+            /// foveation numbers that differ from the session's are the user's own (video.foveation_manual): the passive recompute leaves them alone
+            public bool ChangedFoveationIsManual;
+            /// after the save the stream size and the foveation are computed again for the new bitrate and rate (PictureEdgesFoveation.ApplyToFiles)
+            public bool RecomputeStream;
+            /// split encoding, frame generation and the recenter key are part of the form
+            public bool WizardKeys;
+        }
+        public static readonly Rules SettingsWindow = new Rules { TypedSizeIsManual = true, ChangedFoveationIsManual = true, RecomputeStream = true, WizardKeys = false };
+        public static readonly Rules Wizard = new Rules { TypedSizeIsManual = false, ChangedFoveationIsManual = false, RecomputeStream = false, WizardKeys = true };
+
+        /// The current values: the session given (the golden master) and the settings.
+        public static SettingsValues Load(AppSettings settings, Dictionary<string, object> s)
+        {
+            var v = new SettingsValues
+            {
+                EyeW = Json.Num(s, V + "transcoding_view_resolution.Absolute.width", 3648),
+                EyeH = Json.Num(s, V + "transcoding_view_resolution.Absolute.height.content", 3200),
+                Fps = (int)Json.Num(s, V + "preferred_fps", 90),
+                Bitrate = Json.Num(s, V + "bitrate.mode.ConstantMbps", 250),
+                Foveated = settings.EncodeProfile != "full-split",
+                Split = settings.SplitEncode, FrameGen = settings.FrameGen,
+                ChromaOn = Chroma.Enabled(s), IdleRgb = Chroma.Rgb(s),
+                Audio = Json.Bool(s, "session_settings.audio.game_audio.enabled", true),
+                Mic = Json.Bool(s, "session_settings.audio.microphone.enabled", false),
+                Mute = settings.MuteSpeakers, AudioCapture = settings.AudioCapture,
+                Protocol = Json.Str(s, "session_settings.connection.stream_protocol.variant", "Udp") == "Tcp" ? "Tcp" : "Udp",
+                PacketSize = Json.Num(s, "session_settings.connection.packet_size", 1400),
+                Haptics = Json.Num(s, "session_settings.headset.controllers.content.haptics.content.intensity_multiplier", 1),
+                RecenterKey = settings.RecenterKey,
+            };
+            try { var c = ColorTranslator.FromHtml("#" + v.IdleRgb); v.IdleRgb = $"{c.R:x2}{c.G:x2}{c.B:x2}"; } catch { v.IdleRgb = Chroma.DefaultRgb; }
+            for (int k = 0; k < 6; k++) v.Foveation[k] = Json.Num(s, Fe + FoveationKeys[k], FoveationDefaults[k]);
+            // 1.4-foundation F4: with a mask profile in force on the Vision Pro the numbers are the compiled ones
+            v.FoveationComputed = MaskChoice.Computed(settings, MaskChoice.Profile(settings));
+            if (v.FoveationComputed) v.Foveation = MaskChoice.Compiled(v.Foveation);
+            return v;
+        }
+
+        /// Puts a proposal into the values (nothing is written until Save).
+        public void Take(Proposal p)
+        {
+            EyeW = p.EyeW; EyeH = p.EyeH; Fps = (int)p.Fps; Bitrate = p.BitrateMbps; Foveated = p.Foveated; Audio = p.Audio;
+            Split = true;   // on by default: a GPU with one engine simply ignores it
+        }
+
+        /// A proposal written over the current configuration without a form (the wizard: a Quest's first size, the candidate its tests run at, the interim
+        /// proposal): what loading the wizard's panel, prefilling it and saving it writes. The power plan is not part of it. Returns null when saved, else the reason.
+        public static string Write(AppSettings settings, Proposal p)
+        {
+            var v = Load(settings, Session.Load());
+            v.Take(p);
+            v.Limit();
+            return v.Save(settings, Wizard);
+        }
+
+        /// The values inside the limits of the wizard's fields: what its number boxes would hold (for a configuration written without the form).
+        public void Limit()
+        {
+            EyeW = Math.Max(WizardMinEye, Math.Min(Nvenc.MaxEyeWidth, EyeW)); EyeH = Math.Max(WizardMinEye, Math.Min(Nvenc.MaxEyeHeight, EyeH));
+            Bitrate = Math.Max(MinBitrate, Math.Min(MaxBitrate, Bitrate));
+            for (int k = 0; k < 6; k++) Foveation[k] = Math.Max(FoveationMin[k], Math.Min(FoveationMax[k], Foveation[k]));
+            PacketSize = Math.Max(MinPacket, Math.Min(MaxPacket, PacketSize)); Haptics = Math.Max(0, Math.Min(MaxHaptics, Haptics));
+        }
+
+        /// Writes the values into the golden master and the settings, by the form's rules. Returns null when saved, else what to tell the user (nothing was saved).
+        public string Save(AppSettings settings, Rules rules)
+        {
+            var s = Session.Load();   // keep anything edited meanwhile (e.g. pairing)
+            int w = (int)EyeW / 32 * 32, h = (int)EyeH;   // ALVR aligns widths to 32
+            var tooBig = Nvenc.CheckEye(w, h);
+            if (tooBig != null) return tooBig;
+            var hsNow = Session.Headset(s); var ipTyped = (HeadsetIp ?? "").Trim();
+            if (hsNow != null && ipTyped.Length > 0 && ipTyped != hsNow.Item3)
+            {
+                if (!System.Net.IPAddress.TryParse(ipTyped, out _)) return "\"" + ipTyped + "\" is not an IP address (for example 192.168.1.30).";
+                Session.Pair(s, hsNow.Item1, hsNow.Item2, ipTyped);   // the same headset at another address
+                settings.HeadsetIp = ipTyped;
+                Log.Write("INFO", $"headset address typed: {ipTyped}");
+            }
+            // the size the user chose is the density reference of the stream fit (docs/FOV_PIPELINE_OPTIM.md); SessionCompiler derives the stream size from it at every start
+            if (rules.TypedSizeIsManual) PipelineModel.SaveTypedEye(s, settings, w, h); else PipelineModel.SaveEyeChoice(s, settings, w, h);
+            Json.Set(s, V + "preferred_fps", (double)Fps);
+            Json.Set(s, V + "bitrate.mode.variant", "ConstantMbps");
+            Json.Set(s, V + "bitrate.mode.ConstantMbps", (int)Bitrate);
+            Json.Set(s, V + "foveated_encoding.enabled", Foveated);
+            if (!FoveationComputed)   // the compiled numbers shown with a mask are never the user's, and the golden master never takes them
+            {
+                if (rules.ChangedFoveationIsManual && Enumerable.Range(0, 6).Any(k => Math.Abs(Json.Num(s, Fe + FoveationKeys[k], FoveationDefaults[k]) - Foveation[k]) > 0.0005))
+                    settings.FoveationManual = true;   // until a picture-edges choice is made again
+                for (int k = 0; k < 6; k++) Json.Set(s, Fe + FoveationKeys[k], Foveation[k]);
+            }
+            // ALVR's negotiated-stream cache (the eye size is written with the size above): rewritten at every connection, but the encoder tests (no headset) read it as it is
+            Json.Set(s, "openvr_config.refresh_rate", Fps);
+            Json.Set(s, "openvr_config.enable_foveated_encoding", Foveated);
+            Json.Set(s, "session_settings.audio.game_audio.enabled", Audio);
+            Json.Set(s, "session_settings.audio.microphone.enabled", Mic);
+            Json.Set(s, "session_settings.connection.stream_protocol.variant", Protocol);
+            Json.Set(s, "session_settings.connection.packet_size", (int)PacketSize);
+            Json.Set(s, "session_settings.headset.controllers.content.haptics.content.intensity_multiplier", Haptics);
+            Chroma.Apply(s, settings, ChromaOn, IdleRgb);
+            try { Session.Save(s); }
+            catch (Exception e) { return "Cannot write config\\session.base.json: " + e.Message; }
+            settings.EncodeProfile = Foveated ? "foveated" : "full-split";
+            if (rules.WizardKeys)
+            {
+                settings.SplitEncode = Split || !Foveated;   // the full-frame profile forces 3 strips whatever this says
+                settings.FrameGen = FrameGen;
+                settings.RecenterKey = (RecenterKey ?? "").Trim().Length > 0 ? RecenterKey.Trim() : "End";
+            }
+            settings.MuteSpeakers = Mute;
+            settings.AudioCapture = AudioCapture == "device" ? "device" : "process";
+            if (PowerPlan != null) settings.PowerPlan = PowerPlan;
+            settings.Save();
+            if (rules.RecomputeStream) PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);   // a new bitrate or rate resizes the stream (and its foveation) now, as it will at the next start; hand-set sizes stay
+            Log.Write("INFO", string.Format(CultureInfo.InvariantCulture, "settings saved: {0}x{1}/eye @ {2} Hz, {3:0.##} Mbps, {4}, split {5}, frame generation {6}, idle #{7}, audio {8}, {9}, debug {10}",
+                w, h, Fps, Bitrate, settings.EncodeProfile, settings.SplitEncode, settings.FrameGen, settings.IdleRgb, Audio, Protocol, settings.Debug));
+            return null;
+        }
+    }
+
+    /// 1.4-foundation F4 (docs/PLAN_1_4_FOUNDATION.md), for the two settings forms: with the FOV card's profile in force and a mask in it, the Encoding radios read
+    /// "Foveated from the mask of <profile>" (the default) and "No foveation"; on the Vision Pro the six foveation numbers are computed at every start, so they are
+    /// shown as the last start compiled them (config\session.json), read-only, and never saved.
+    public static class MaskChoice
+    {
+        public const string Reason = "The mask's hidden corners get the encoder's highest quantizer (nearly no bits); the visible picture gets them.";
+        public const string ComputedReason = "Computed at every start from the headset's box and Apple's map (the mask does not change these: they are one curve across and one down).";
+
+        /// the profile whose mask drives the encoding, or null
+        public static UserFov Profile(AppSettings st)
+        {
+            try { var u = PipelineModel.MaskEncoding.ProfileInForce(st); return u != null && u.HasMask ? u : null; }
+            catch (Exception e) { Log.Write("WARN", "settings: the FoV profiles could not be read: " + e.Message); return null; }
+        }
+
+        /// the six numbers are computed (read-only, not to be saved)
+        public static bool Computed(AppSettings st, UserFov u) => u != null && st.Kind == HeadsetKind.VisionPro;
+
+        /// the six numbers as the last streamer start compiled them; `six` for whatever the compiled session does not hold
+        public static double[] Compiled(double[] six)
+        {
+            var r = (double[])six.Clone();
+            try
+            {
+                if (!File.Exists(Paths.Session)) return r;
+                var c = Json.Load(Paths.Session);
+                string[] keys = { "center_size_x", "center_size_y", "center_shift_x", "center_shift_y", "edge_ratio_x", "edge_ratio_y" };
+                for (int k = 0; k < 6; k++) r[k] = Json.Num(c, "session_settings.video.foveated_encoding.content." + keys[k], r[k]);
+            }
+            catch (Exception e) { Log.Write("WARN", "settings: the compiled session could not be read: " + e.Message); }
+            return r;
+        }
+
+        /// labels the two radios for the profile and locks the six fields when their numbers are computed
+        public static void Label(UserFov u, bool computed, RadioButton fov, RadioButton full, string fovText, string fullText, NumericUpDown[] six)
+        {
+            fov.Text = u != null ? $"Foveated from the mask of '{u.Name}' (recommended)" : fovText;
+            full.Text = u != null ? "No foveation (full frame + split encode)" : fullText;
+            foreach (var n in six) n.Enabled = !computed;
+        }
+    }
+
+    /// The "Windows power plan while streaming" box of the two settings forms. The list of plans comes from powercfg.exe: it is read off the window's thread and the
+    /// box is filled when it arrives; until then the box is disabled and says nothing about the plan (Value is null: a save leaves the setting as it is).
+    public sealed class PowerPlanBox
+    {
+        readonly ComboBox box;
+        List<PowerPlan.Plan> plans;
+        int reads;
+        public PowerPlanBox(ComboBox box) { this.box = box; }
+
+        /// shows `current` (the plan's GUID, "" = none) once the list is there
+        public void Show(string current)
+        {
+            plans = null;
+            box.Items.Clear(); box.Items.Add("(leave unchanged)"); box.SelectedIndex = 0; box.Enabled = false;
+            var ui = SynchronizationContext.Current;
+            if (ui == null) { Fill(PowerPlan.List(), current); return; }   // no message loop to come back to
+            int mine = ++reads;
+            Task.Run(() => PowerPlan.List()).ContinueWith(t => ui.Post(_ => { if (mine == reads && !box.IsDisposed) Fill(t.Result, current); }, null));
+        }
+
+        void Fill(List<PowerPlan.Plan> list, string current)
+        {
+            plans = list;
+            box.Items.Clear(); box.Items.Add("(leave unchanged)");
+            foreach (var p in plans) box.Items.Add(p.Name);
+            var cur = plans.FindIndex(p => string.Equals(p.Guid, current, StringComparison.OrdinalIgnoreCase));
+            box.SelectedIndex = cur >= 0 ? cur + 1 : 0;
+            box.Enabled = true;
+        }
+
+        /// the chosen plan's GUID, "" for "(leave unchanged)"; null while the list is not there (or nothing is selected): the setting is not touched
+        public string Value => plans == null || box.SelectedIndex < 0 ? null : box.SelectedIndex > 0 && box.SelectedIndex <= plans.Count ? plans[box.SelectedIndex - 1].Guid : "";
+    }
+}

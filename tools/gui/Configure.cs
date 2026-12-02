@@ -1,6 +1,7 @@
-// configure.exe: the Settings card. No paired headset: the setup wizard (Wizard.cs; --wizard / --diagnose start it directly). Paired: two tabs, 1) the settings by hand, 2) optional
-// benchmarks (encoder alone, then the network with the headset) that recommend a bitrate and show where the latency goes,
-// 3) the settings AirFrameXR actually uses (everything else stays in config\session.json for hand editing).
+// configure.exe: the Settings card. No paired headset: the setup wizard (Wizard.cs; --wizard / --diagnose start it directly). Paired: this window with two tabs,
+// 1) the settings AirFrameXR actually uses, by hand (the values, their read and their write are SettingsValues.cs, shared with the wizard's settings step; everything
+// else stays in config\session.base.json for hand editing), 2) the way to the wizard's tests and three single tests (encoder, picture quality, network with the
+// headset: the host's test modes of TestRunner.cs HostTests) that show where the time goes and recommend a bitrate. Also here: the import of an ALVR session (AlvrImport).
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -17,7 +18,7 @@ namespace AirFrameXR
         Dictionary<string, object> session = Session.Load();
         readonly Dictionary<string, object> check;
         // settings controls
-        readonly NumericUpDown eyeW = Num(1024, Nvenc.MaxEyeWidth, 32), eyeH = Num(1024, Nvenc.MaxEyeHeight, 32), bitrate = Num(10, 1000, 10);
+        readonly NumericUpDown eyeW = Num(SettingsValues.WindowMinEye, Nvenc.MaxEyeWidth, 32), eyeH = Num(SettingsValues.WindowMinEye, Nvenc.MaxEyeHeight, 32), bitrate = Num(SettingsValues.MinBitrate, SettingsValues.MaxBitrate, 10);
         readonly ComboBox fps = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
         readonly RadioButton profFov = new RadioButton { Text = "Foveated (ALVR foveated encoding; recommended)", AutoSize = true };
         readonly RadioButton profFull = new RadioButton { Text = "Full frame + split encode (3x the pixels, needs a strong Wi-Fi link)", AutoSize = true };
@@ -29,10 +30,10 @@ namespace AirFrameXR
         readonly ComboBox captureBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 330 };
         readonly CheckBox mic = new CheckBox { Text = "Headset microphone for games (VRChat voice; needs VB-CABLE)", AutoSize = true };
         readonly ComboBox planBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
-        List<PowerPlan.Plan> plans = new List<PowerPlan.Plan>();
+        readonly PowerPlanBox plan;
         readonly ComboBox proto = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
-        readonly NumericUpDown packet = Num(500, 4000, 100);
-        readonly NumericUpDown haptics = Dec(0m, 5m);
+        readonly NumericUpDown packet = Num(SettingsValues.MinPacket, SettingsValues.MaxPacket, 100);
+        readonly NumericUpDown haptics = Dec(0m, (decimal)SettingsValues.MaxHaptics);
         // benchmark
         readonly ListView benchList = new ListView { View = View.Details, FullRowSelect = true, Height = 190, Width = 640 };
         readonly Label benchStatus = Ui.Line("");
@@ -48,6 +49,7 @@ namespace AirFrameXR
         public ConfigureForm(Dictionary<string, object> check)
         {
             this.check = check;
+            plan = new PowerPlanBox(planBox);
             Text = "AirFrameXR \u2013 Settings";
             Icon = Ui.AppIcon();
             StartPosition = FormStartPosition.CenterScreen;
@@ -163,8 +165,6 @@ namespace AirFrameXR
 
         void SetIdle(Color c) { idle.BackColor = c; idle.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}"; idle.ForeColor = c.GetBrightness() > 0.5 ? Color.Black : Color.White; }
 
-        const string V = "session_settings.video.";
-
         readonly Button sizeAuto = new Button { Text = "Automatic", AutoSize = true, AccessibleName = "Stream size from the bitrate" };
         readonly Label sizeNote = new Label { AutoSize = true };
 
@@ -185,100 +185,60 @@ namespace AirFrameXR
         readonly TextBox headsetIp = new TextBox { Width = 140, AccessibleName = "Headset IP address" };
         readonly Label headsetName = Ui.Line("", Ui.Bold);
 
+        NumericUpDown[] Six => new[] { fcx, fcy, fsx, fsy, frx, fry };
+        bool foveationComputed;   // 1.4-foundation F4 (MaskChoice)
+
+        /// the values (SettingsValues: the golden master and the settings) into this tab's controls
         void LoadSettings()
         {
-            var s = session;
-            var hs = Session.Headset(s);
+            var hs = Session.Headset(session);
             headsetName.Text = hs == null ? "none" : $"{hs.Item2} ({hs.Item1})";
             headsetIp.Text = hs?.Item3 ?? "";
             ShowSizeNote();
-            eyeW.Value = Clamp(eyeW, Json.Num(s, V + "transcoding_view_resolution.Absolute.width", 3648));
-            eyeH.Value = Clamp(eyeH, Json.Num(s, V + "transcoding_view_resolution.Absolute.height.content", 3200));
-            var f = ((int)Json.Num(s, V + "preferred_fps", 90)).ToString(CultureInfo.InvariantCulture);
+            var v = SettingsValues.Load(settings, session);
+            eyeW.Value = Clamp(eyeW, v.EyeW);
+            eyeH.Value = Clamp(eyeH, v.EyeH);
+            var f = v.Fps.ToString(CultureInfo.InvariantCulture);
             fps.SelectedItem = fps.Items.Contains(f) ? f : "90";
-            bitrate.Value = Clamp(bitrate, Json.Num(s, V + "bitrate.mode.ConstantMbps", 250));
-            (settings.EncodeProfile == "full-split" ? profFull : profFov).Checked = true;
-            fcx.Value = Clamp(fcx, Json.Num(s, V + "foveated_encoding.content.center_size_x", 0.45));
-            fcy.Value = Clamp(fcy, Json.Num(s, V + "foveated_encoding.content.center_size_y", 0.4));
-            fsx.Value = Clamp(fsx, Json.Num(s, V + "foveated_encoding.content.center_shift_x", 0.4));
-            fsy.Value = Clamp(fsy, Json.Num(s, V + "foveated_encoding.content.center_shift_y", 0.1));
-            frx.Value = Clamp(frx, Json.Num(s, V + "foveated_encoding.content.edge_ratio_x", 4));
-            fry.Value = Clamp(fry, Json.Num(s, V + "foveated_encoding.content.edge_ratio_y", 5));
+            bitrate.Value = Clamp(bitrate, v.Bitrate);
+            (v.Foveated ? profFov : profFull).Checked = true;
+            var six = Six;
+            for (int k = 0; k < 6; k++) six[k].Value = Clamp(six[k], v.Foveation[k]);
             // 1.4-foundation F4: with a mask profile in force, the mask's foveation or none; on the Vision Pro the numbers are the compiled ones, read-only
-            foveationComputed = MaskChoice.Apply(settings, MaskChoice.Profile(settings), profFov, profFull, "Foveated (ALVR foveated encoding; recommended)",
-                "Full frame + split encode (3x the pixels, needs a strong Wi-Fi link)", new[] { fcx, fcy, fsx, fsy, frx, fry });
-            chromaOn.Checked = Chroma.Enabled(s);
-            try { SetIdle(ColorTranslator.FromHtml("#" + Chroma.Rgb(s))); } catch { SetIdle(Color.FromArgb(0, 255, 0)); }
+            foveationComputed = v.FoveationComputed;
+            MaskChoice.Label(MaskChoice.Profile(settings), foveationComputed, profFov, profFull, "Foveated (ALVR foveated encoding; recommended)",
+                "Full frame + split encode (3x the pixels, needs a strong Wi-Fi link)", six);
+            chromaOn.Checked = v.ChromaOn;
+            try { SetIdle(ColorTranslator.FromHtml("#" + v.IdleRgb)); } catch { SetIdle(Color.FromArgb(0, 255, 0)); }
             idle.Enabled = chromaOn.Checked;
-            audio.Checked = Json.Bool(s, "session_settings.audio.game_audio.enabled", true);
-            mute.Checked = settings.MuteSpeakers;
-            captureBox.SelectedIndex = settings.AudioCapture == "device" ? 1 : 0;
-            mic.Checked = Json.Bool(s, "session_settings.audio.microphone.enabled", false);
-            plans = PowerPlan.List();
-            planBox.Items.Clear(); planBox.Items.Add("(leave unchanged)");
-            foreach (var p in plans) planBox.Items.Add(p.Name);
-            var curPlan = plans.FindIndex(p => string.Equals(p.Guid, settings.PowerPlan, StringComparison.OrdinalIgnoreCase));
-            planBox.SelectedIndex = curPlan >= 0 ? curPlan + 1 : 0;
-            proto.SelectedItem = Json.Str(s, "session_settings.connection.stream_protocol.variant", "Udp") == "Tcp" ? "Tcp" : "Udp";
-            packet.Value = Clamp(packet, Json.Num(s, "session_settings.connection.packet_size", 1400));
-            haptics.Value = Clamp(haptics, Json.Num(s, "session_settings.headset.controllers.content.haptics.content.intensity_multiplier", 1));
+            audio.Checked = v.Audio;
+            mute.Checked = v.Mute;
+            captureBox.SelectedIndex = v.AudioCapture == "device" ? 1 : 0;
+            mic.Checked = v.Mic;
+            plan.Show(settings.PowerPlan);
+            proto.SelectedItem = v.Protocol;
+            packet.Value = Clamp(packet, v.PacketSize);
+            haptics.Value = Clamp(haptics, v.Haptics);
         }
 
         static decimal Clamp(NumericUpDown n, double v) => Math.Max(n.Minimum, Math.Min(n.Maximum, (decimal)v));
-        bool foveationComputed;   // 1.4-foundation F4 (MaskChoice)
+
+        /// this tab's controls as values
+        SettingsValues Typed() => new SettingsValues
+        {
+            EyeW = (double)eyeW.Value, EyeH = (double)eyeH.Value, Fps = int.Parse((string)fps.SelectedItem, CultureInfo.InvariantCulture), Bitrate = (double)bitrate.Value,
+            Foveated = profFov.Checked, Foveation = Six.Select(n => (double)n.Value).ToArray(), FoveationComputed = foveationComputed,
+            ChromaOn = chromaOn.Checked, IdleRgb = $"{idle.BackColor.R:x2}{idle.BackColor.G:x2}{idle.BackColor.B:x2}",
+            Audio = audio.Checked, Mic = mic.Checked, Mute = mute.Checked, AudioCapture = captureBox.SelectedIndex == 1 ? "device" : "process",
+            PowerPlan = plan.Value, Protocol = (string)proto.SelectedItem, PacketSize = (double)packet.Value, Haptics = (double)haptics.Value,
+            HeadsetIp = headsetIp.Text,
+        };
 
         bool SaveSettings(bool confirm)
         {
-            session = Session.Load(); // keep anything edited meanwhile (e.g. pairing)
-            var s = session;
-            int w = (int)eyeW.Value / 32 * 32, h = (int)eyeH.Value; // ALVR aligns widths to 32
-            var tooBig = Nvenc.CheckEye(w, h);
-            if (tooBig != null) { MessageBox.Show(this, tooBig, Text); return false; }
-            var hsNow = Session.Headset(s); var ipTyped = headsetIp.Text.Trim();
-            if (hsNow != null && ipTyped.Length > 0 && ipTyped != hsNow.Item3)
-            {
-                if (!System.Net.IPAddress.TryParse(ipTyped, out _)) { MessageBox.Show(this, "\"" + ipTyped + "\" is not an IP address (for example 192.168.1.30).", Text); return false; }
-                Session.Pair(s, hsNow.Item1, hsNow.Item2, ipTyped);   // the same headset at another address
-                settings.HeadsetIp = ipTyped;
-                Log.Write("INFO", $"headset address typed: {ipTyped}");
-            }
-            PipelineModel.SaveTypedEye(s, settings, w, h);
-            var rate = double.Parse((string)fps.SelectedItem, CultureInfo.InvariantCulture);
-            Json.Set(s, V + "preferred_fps", rate);
-            Json.Set(s, "openvr_config.refresh_rate", (int)rate);
-            Json.Set(s, "openvr_config.enable_foveated_encoding", profFov.Checked);
-            Json.Set(s, V + "bitrate.mode.variant", "ConstantMbps");
-            Json.Set(s, V + "bitrate.mode.ConstantMbps", (int)bitrate.Value);
-            Json.Set(s, V + "foveated_encoding.enabled", profFov.Checked);
-            if (!foveationComputed)   // 1.4-foundation F4: the compiled numbers shown with a mask are never the user's, and the golden master never takes them
-            {
-                {   // numbers that differ from what the session held are the user's: the foveation computed from the picture edges leaves them alone until a picture-edges choice is made again
-                    var was = new[] { "center_size_x", "center_size_y", "center_shift_x", "center_shift_y", "edge_ratio_x", "edge_ratio_y" }.Select((k, i) => Json.Num(s, V + "foveated_encoding.content." + k, new[] { 0.45, 0.4, 0.4, 0.1, 4, 5 }[i])).ToArray();
-                    var now = new[] { fcx.Value, fcy.Value, fsx.Value, fsy.Value, frx.Value, fry.Value }.Select(x => (double)x).ToArray();
-                    if (Enumerable.Range(0, 6).Any(i => Math.Abs(was[i] - now[i]) > 0.0005)) settings.FoveationManual = true;
-                }
-                Json.Set(s, V + "foveated_encoding.content.center_size_x", (double)fcx.Value);
-                Json.Set(s, V + "foveated_encoding.content.center_size_y", (double)fcy.Value);
-                Json.Set(s, V + "foveated_encoding.content.center_shift_x", (double)fsx.Value);
-                Json.Set(s, V + "foveated_encoding.content.center_shift_y", (double)fsy.Value);
-                Json.Set(s, V + "foveated_encoding.content.edge_ratio_x", (double)frx.Value);
-                Json.Set(s, V + "foveated_encoding.content.edge_ratio_y", (double)fry.Value);
-            }
-            Json.Set(s, "session_settings.audio.game_audio.enabled", audio.Checked);
-            settings.MuteSpeakers = mute.Checked;
-            settings.AudioCapture = captureBox.SelectedIndex == 1 ? "device" : "process";
-            Json.Set(s, "session_settings.audio.microphone.enabled", mic.Checked);
-            settings.PowerPlan = planBox.SelectedIndex > 0 && planBox.SelectedIndex <= plans.Count ? plans[planBox.SelectedIndex - 1].Guid : (planBox.SelectedIndex < 0 ? settings.PowerPlan : "");
-            Json.Set(s, "session_settings.connection.stream_protocol.variant", (string)proto.SelectedItem);
-            Json.Set(s, "session_settings.connection.packet_size", (int)packet.Value);
-            Json.Set(s, "session_settings.headset.controllers.content.haptics.content.intensity_multiplier", (double)haptics.Value);
-            Chroma.Apply(s, settings, chromaOn.Checked, $"{idle.BackColor.R:x2}{idle.BackColor.G:x2}{idle.BackColor.B:x2}");
-            try { Session.Save(s); }
-            catch (Exception e) { MessageBox.Show(this, "Cannot write config\\session.json: " + e.Message, Text); return false; }
-            settings.EncodeProfile = profFull.Checked ? "full-split" : "foveated";
-            settings.Save();
-            PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);   // a new bitrate or rate resizes the stream (and its foveation) now, as it will at the next start; hand-set sizes stay
-            Log.Write("INFO", $"settings saved: {w}x{h}/eye @ {fps.SelectedItem} Hz, {bitrate.Value} Mbps, {settings.EncodeProfile}, idle #{settings.IdleRgb}, audio {audio.Checked}, {proto.SelectedItem}");
+            var err = Typed().Save(settings, SettingsValues.SettingsWindow);
+            session = Session.Load();   // what was written (and anything edited meanwhile, e.g. pairing)
+            if (err != null) { MessageBox.Show(this, err, Text); return false; }
             if (confirm) MessageBox.Show(this, "Saved. The changes apply the next time AirFrameXR starts.", Text);
             return true;
         }
@@ -345,12 +305,6 @@ namespace AirFrameXR
             catch (Exception e) { MessageBox.Show(this, "Cannot start the wizard: " + e.Message, Text); }
         }
 
-        static string Fmt(Dictionary<string, object> d, string k, string f)
-        {
-            try { return d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v, CultureInfo.InvariantCulture).ToString(f, CultureInfo.InvariantCulture) : "-"; }
-            catch { return "-"; }
-        }
-
         bool BenchBusy() { if (bench != null && bench.Running) { MessageBox.Show(this, "A test is already running.", Text); return true; } return false; }
 
         void RunEncoderTest()
@@ -369,25 +323,22 @@ namespace AirFrameXR
                 bench = new HostProcess();
                 bench.OnEvent += (n, d) => BeginInvoke((Action)(() =>
                 {
-                    if (n == "setup_error") { benchStatus.Text = $"Encoder test failed: {d?["message"]}"; profiles.Clear(); return; }
+                    if (n == "setup_error") { benchStatus.Text = $"Encoder test failed: {HostTests.Message(d, "")}"; profiles.Clear(); return; }
                     if (n != "bench" || d == null) return;
-                    var fits = d.TryGetValue("fits", out var ff) && ff is bool fb && fb;
-                    var item = new ListViewItem(new[] { $"encoder {prof} {d["width"]}x{d["height"]}", "", Fmt(d, "fps", "0"), "", "", $"{Fmt(d, "p50_ms", "0.0")}/{Fmt(d, "p95_ms", "0.0")}", "", "", fits ? "fits" : "too slow" });
+                    var fits = HostTests.Flag(d, "fits");
+                    var item = new ListViewItem(new[] { $"encoder {prof} {d["width"]}x{d["height"]}", "", Json.Fmt(d, "fps", "0"), "", "", $"{Json.Fmt(d, "p50_ms", "0.0")}/{Json.Fmt(d, "p95_ms", "0.0")}", "", "", fits ? "fits" : "too slow" });
                     item.ForeColor = fits ? Color.SeaGreen : Color.Firebrick;
                     benchList.Items.Add(item);
                 }));
                 bench.OnExit += c => BeginInvoke((Action)next);
-                var err = bench.Start($"--install-dir \"{Paths.Dir}\" --live --bench 300 --noise-temporal --encode-profile {prof}");
+                var err = bench.Start(HostTests.EncoderArgs(prof));
                 if (err != null) benchStatus.Text = err;
             }
             next();
         }
 
-        static Dictionary<string, object> Sub(Dictionary<string, object> d, string k) =>
-            d != null && d.TryGetValue(k, out var v) ? v as Dictionary<string, object> : null;
-
-        // benchmark phase 2 (alvr_host --benchmark-quality): rows per configuration, the three proposals at the end. The proposals
-        // are saved in config\benchmark_quality.json; applying them to the settings comes with the headset phase.
+        // benchmark phase 2 (alvr_host --benchmark-quality): rows per configuration, the three proposals at the end. The host saves the proposals
+        // in config\benchmark_quality.json; this window only shows them. The setup wizard runs the same benchmark and puts the recommended one in its proposal.
         void RunQualityTest()
         {
             if (BenchBusy()) return;
@@ -400,38 +351,36 @@ namespace AirFrameXR
             {
                 switch (ev)
                 {
-                    case "bq_start": benchStatus.Text = $"Quality benchmark on {d?["gpu"]} at {Fmt(d, "bitrate_mbps", "0")} Mbps..."; break;
+                    case "bq_start": benchStatus.Text = $"Quality benchmark on {d?["gpu"]} at {Json.Fmt(d, "bitrate_mbps", "0")} Mbps..."; break;
                     case "bq_result":
                         n++;
-                        var ok = d != null && d.TryGetValue("realtime", out var rt) && rt is bool rb && rb;
-                        var ps = Sub(d, "psnr"); var em = Sub(d, "encode_ms");
+                        var ok = HostTests.Flag(d, "realtime");
+                        var ps = Json.Obj(d, "psnr"); var em = Json.Obj(d, "encode_ms");
                         var err = d != null && d.TryGetValue("error", out var e2) ? e2 as string : "";
-                        var item = new ListViewItem(new[] { $"{d?["label"]}", Fmt(d, "produced_mbps", "0"), "", "", "", $"{Fmt(em, "p50", "0.0")}/{Fmt(em, "p95", "0.0")}", "", "",
-                            string.IsNullOrEmpty(err) ? $"{Fmt(ps, "weighted", "0.0")} dB {(ok ? "real time" : "too slow")}" : "not supported" });
+                        var item = new ListViewItem(new[] { $"{d?["label"]}", Json.Fmt(d, "produced_mbps", "0"), "", "", "", $"{Json.Fmt(em, "p50", "0.0")}/{Json.Fmt(em, "p95", "0.0")}", "", "",
+                            string.IsNullOrEmpty(err) ? $"{Json.Fmt(ps, "weighted", "0.0")} dB {(ok ? "real time" : "too slow")}" : "not supported" });
                         item.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;
                         benchList.Items.Add(item);
                         benchList.EnsureVisible(benchList.Items.Count - 1);
                         benchStatus.Text = $"Quality benchmark: {n} configurations measured...";
                         break;
                     case "bq_summary":
-                        var pr = Sub(d, "proposals");
                         string line(string k, string name)
                         {
-                            var v = Sub(pr, k);
-                            return v == null ? $"{name}: none" : $"{name}: {v["label"]} ({Fmt(Sub(v, "psnr"), "weighted", "0.0")} dB, encode {Fmt(Sub(v, "encode_ms"), "p95", "0.0")} ms)";
+                            var v = HostTests.Proposal(d, k);
+                            return v == null ? $"{name}: none" : $"{name}: {v["label"]} ({Json.Fmt(Json.Obj(v, "psnr"), "weighted", "0.0")} dB, encode {Json.Fmt(Json.Obj(v, "encode_ms"), "p95", "0.0")} ms)";
                         }
-                        var clk = Sub(d, "gpu_clocks");
-                        var stable = clk == null || !(clk.TryGetValue("stable", out var st) && st is bool sb && !sb);
+                        var stable = !HostTests.GpuClockChanged(d);
                         benchStatus.Text = string.Join("\n", line("lowest_latency", "Lowest latency"), line("recommended", "Recommended"), line("best_quality", "Best quality"),
-                            stable ? "Saved to config\\benchmark_quality.json (applying a proposal comes with the next version)." : "WARNING: the GPU clock changed during the test (laptop on battery? another GPU app?): run it again.");
+                            stable ? "Saved to config\\benchmark_quality.json. Nothing was changed: the setup wizard is what applies the recommended one." : "WARNING: the GPU clock changed during the test (laptop on battery? another GPU app?): run it again.");
                         Log.Write("INFO", "quality benchmark: " + benchStatus.Text.Replace("\n", " | "));
                         break;
-                    case "bq_error": benchStatus.Text = $"Quality benchmark failed: {d?["message"]}"; break;
-                    case "setup_error": benchStatus.Text = $"Quality benchmark failed: {d?["message"]}"; break;
+                    case "bq_error": benchStatus.Text = $"Quality benchmark failed: {HostTests.Message(d, "")}"; break;
+                    case "setup_error": benchStatus.Text = $"Quality benchmark failed: {HostTests.Message(d, "")}"; break;
                 }
             }));
             bench.OnExit += c => BeginInvoke((Action)(() => { if (c != 0 && !benchStatus.Text.StartsWith("Quality benchmark failed")) benchStatus.Text = $"Quality benchmark ended (code {c}) - see logs"; }));
-            var r = bench.Start($"--install-dir \"{Paths.Dir}\" --benchmark-quality");
+            var r = bench.Start(HostTests.QualityArgs);
             if (r != null) benchStatus.Text = r;
         }
 
@@ -450,22 +399,22 @@ namespace AirFrameXR
                 switch (n)
                 {
                     case "client_connected": benchStatus.Text = "Headset connected; testing..."; break;
-                    case "setup_error": benchStatus.Text = $"Network test failed: {d?["message"]}"; break;
+                    case "setup_error": benchStatus.Text = $"Network test failed: {HostTests.Message(d, "")}"; break;
                     case "bench_step_start": benchStatus.Text = $"Testing {d?["target_mbps"]} Mbps (step {Convert.ToInt32(d?["step"]) + 1})..."; break;
                     case "bench_step":
-                        benchList.Items.Add(new ListViewItem(new[] { $"network {Fmt(d, "target_mbps", "0")} Mbps", Fmt(d, "actual_mbps", "0"), Fmt(d, "client_fps", "0"),
-                            Fmt(d, "packets_lost_per_s", "0.0"), Fmt(d, "total_latency_ms", "0.0"), Fmt(d, "encode_ms", "0.0"), Fmt(d, "network_ms", "0.0"), Fmt(d, "decode_ms", "0.0"), "" }));
+                        benchList.Items.Add(new ListViewItem(new[] { $"network {Json.Fmt(d, "target_mbps", "0")} Mbps", Json.Fmt(d, "actual_mbps", "0"), Json.Fmt(d, "client_fps", "0"),
+                            Json.Fmt(d, "packets_lost_per_s", "0.0"), Json.Fmt(d, "total_latency_ms", "0.0"), Json.Fmt(d, "encode_ms", "0.0"), Json.Fmt(d, "network_ms", "0.0"), Json.Fmt(d, "decode_ms", "0.0"), "" }));
                         break;
                     case "bench_result":
                         var rec = d != null && d.TryGetValue("recommended_mbps", out var r) && r != null ? Convert.ToInt32(r) : 0;
-                        if (d != null && d.TryGetValue("steps", out var st) && st is object[] arr)
-                            for (int i = 0; i < arr.Length && i < benchList.Items.Count; i++)
-                            {
-                                var row = benchList.Items[benchList.Items.Count - arr.Length + i];
-                                var ok = (arr[i] as Dictionary<string, object>)?["ok"] is bool b && b;
-                                row.SubItems[8].Text = ok ? "ok" : string.Join(", ", ((arr[i] as Dictionary<string, object>)?["why"] as object[] ?? new object[0]).Cast<string>());
-                                row.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;
-                            }
+                        var arr = HostTests.Steps(d);
+                        for (int i = 0; i < arr.Length && i < benchList.Items.Count; i++)
+                        {
+                            var row = benchList.Items[benchList.Items.Count - arr.Length + i];
+                            var ok = HostTests.Flag(arr[i], "ok");
+                            row.SubItems[8].Text = ok ? "ok" : string.Join(", ", HostTests.Why(arr[i]));
+                            row.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;
+                        }
                         recommended = rec;
                         applyBitrate.Enabled = rec > 0;
                         benchStatus.Text = rec > 0 ? $"Recommended bitrate: {rec} Mbps (highest clean step minus 10%)." : "No step passed: " + (d?["note"] ?? "");
@@ -474,7 +423,7 @@ namespace AirFrameXR
                 }
             }));
             bench.OnExit += c => BeginInvoke((Action)(() => { if (!applyBitrate.Enabled && !benchStatus.Text.StartsWith("No step") && !benchStatus.Text.StartsWith("Network test failed")) benchStatus.Text = $"Network test ended (code {c}) - see logs"; }));
-            var err = bench.Start($"--install-dir \"{Paths.Dir}\" --benchmark-network {list} --bench-step-s {stepSecs.Value} --connect-timeout 120 --seconds 900 --encode-profile {(profFull.Checked ? "full-split" : "foveated")}");
+            var err = bench.Start(HostTests.NetworkArgs(list, (int)stepSecs.Value, profFull.Checked ? "full-split" : "foveated"));
             if (err != null) benchStatus.Text = err;
         }
 
@@ -496,6 +445,96 @@ namespace AirFrameXR
                 Log.Write("INFO", "settings: no paired headset, starting the wizard");
             }
             Application.Run(new WizardForm(check, args.Contains("--demo")));
+        }
+    }
+
+    /// Brings a working ALVR session.json into config\: the user points at their ALVR folder (or the file), we look for session.json around it, check it is an ALVR session,
+    /// keep a backup of the current one and copy it over.
+    public static class AlvrImport
+    {
+        public static string Guess()
+        {
+            foreach (var d in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + "\\ALVR", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) + "\\ALVR",
+                                      Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + "\\ALVR", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "\\Downloads" })
+                if (Directory.Exists(d)) return d;
+            return "";
+        }
+
+        /// session.json files found in `path` (a file or a folder): the folder itself, config\, its parent, then two levels down.
+        public static List<string> Find(string path)
+        {
+            var r = new List<string>();
+            if (File.Exists(path)) { r.Add(path); return r; }
+            if (!Directory.Exists(path)) return r;
+            foreach (var c in new[] { Path.Combine(path, "session.json"), Path.Combine(path, "config", "session.json"), Path.Combine(path, "..", "session.json") })
+                if (File.Exists(c)) r.Add(Path.GetFullPath(c));
+            if (r.Count == 0)
+                try
+                {
+                    foreach (var d1 in Directory.GetDirectories(path))
+                    {
+                        var f1 = Path.Combine(d1, "session.json"); if (File.Exists(f1)) r.Add(f1);
+                        foreach (var d2 in Directory.GetDirectories(d1)) { var f2 = Path.Combine(d2, "session.json"); if (File.Exists(f2)) r.Add(f2); }
+                    }
+                }
+                catch { }   // an unreadable folder: what was found so far stands
+            return r.Distinct(StringComparer.OrdinalIgnoreCase).Where(f => !f.StartsWith(Paths.Config, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        public static string Check(string file)
+        {
+            var d = Json.Load(file);
+            return d.ContainsKey("session_settings") ? null : "That file is not an ALVR session (no session_settings in it).";
+        }
+
+        /// Backs up config\session.json and replaces it. Returns the backup path, or null with `error`.
+        public static string Import(string file, out string error)
+        {
+            error = Check(file);
+            if (error != null) return null;
+            try
+            {
+                Directory.CreateDirectory(Paths.Config);
+                string bak = null;
+                if (File.Exists(Paths.SessionBase)) { bak = Paths.SessionBase + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"); File.Copy(Paths.SessionBase, bak, true); }
+                File.Copy(file, Paths.SessionBase, true);
+                return bak ?? "";
+            }
+            catch (Exception e) { error = "Cannot import: " + e.Message; return null; }
+        }
+
+        /// The whole dialog flow: ask for the ALVR folder, pick the file, confirm. True when config\session.json was replaced.
+        public static bool Run(IWin32Window owner)
+        {
+            string pick;
+            using (var dlg = new FolderBrowserDialog { Description = "Choose your ALVR folder (where ALVR is installed, or any folder holding the session.json that works for you).", ShowNewFolderButton = false })
+            {
+                var g = Guess(); if (g.Length > 0) dlg.SelectedPath = g;
+                if (dlg.ShowDialog(owner) != DialogResult.OK) return false;
+                pick = dlg.SelectedPath;
+            }
+            var found = Find(pick);
+            if (found.Count == 0)
+            {
+                MessageBox.Show(owner, "No session.json found in that folder or just below it.\nIf you know the file, choose it directly in the next window.", "Import ALVR settings", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                using (var f = new OpenFileDialog { Title = "Choose session.json", Filter = "session.json|session.json|JSON (*.json)|*.json", CheckFileExists = true })
+                {
+                    if (f.ShowDialog(owner) != DialogResult.OK) return false;
+                    found.Add(f.FileName);
+                }
+            }
+            var file = found[0];
+            if (found.Count > 1)
+            {
+                var lines = string.Join("\n", found.Select((x, i) => (i + 1) + ". " + x + "  (" + File.GetLastWriteTime(x).ToString("yyyy-MM-dd HH:mm") + ")"));
+                if (MessageBox.Show(owner, "Several session.json files were found:\n\n" + lines + "\n\nUse the most recent one?\n" + found.OrderByDescending(File.GetLastWriteTime).First(), "Import ALVR settings", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+                file = found.OrderByDescending(File.GetLastWriteTime).First();
+            }
+            if (MessageBox.Show(owner, "Import these ALVR settings?\n\n" + file + "\n\nYour current config\\session.json is kept as a backup next to it.", "Import ALVR settings", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+            var bak = Import(file, out var err);
+            if (bak == null) { MessageBox.Show(owner, err, "Import ALVR settings", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
+            Log.Write("INFO", "imported ALVR session " + file + (bak.Length > 0 ? ", backup " + bak : ""));
+            return true;
         }
     }
 }

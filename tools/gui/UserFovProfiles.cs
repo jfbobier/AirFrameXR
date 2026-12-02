@@ -226,7 +226,6 @@ namespace AirFrameXR
             var keys = new[] { "video.fov_outer", "video.fov_inner", "video.fov_upper", "video.fov_lower" };
             // one box for both eyes, mirrored (Tan is the larger value of the two eyes when the tool measured them apart): the engine tells the game the same box in both eyes
             for (int k = 0; k < 4; k++) Json.Set(st.Root, keys[k], Math.Round(client != null ? Math.Min(u.Tan[k], client[k]) : u.Tan[k], 4));
-            Json.Remove(st.Root, "video.fov_override_right");
             Json.Set(st.Root, "video.fov_override", true);
             Json.Set(st.Root, "video.fov_profile", u.Id);
             if (client != null) Json.Set(st.Root, "video.fov_for", client.Select(x => (object)Math.Round(x, 4)).ToList());   // the headset these values were made for (they are absolute tangents)

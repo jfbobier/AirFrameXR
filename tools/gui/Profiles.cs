@@ -20,9 +20,8 @@ namespace AirFrameXR
         /// 0 = not given: ALVR's / the headset's own default (the handshake's panel resolution, its preferred gamma, a rate it supports)
         public int EyeW, EyeH, BitDepth, SplitEncode;
         public double Fps, Gamma;
-        public List<string> Sources = new List<string>();
         public string Codec = "hevc", Protocol = "udp";
-        public bool FullRange = true, Foveated;
+        public bool Foveated;
         public string DefaultVariant = "";
         public List<NetworkVariant> Variants = new List<NetworkVariant>();
         public List<string> Notes = new List<string>(), Verified = new List<string>();
@@ -57,10 +56,6 @@ namespace AirFrameXR
         public static string ShippedDir => Path.Combine(Paths.Dir, "profiles");
         public static string UserDir => Path.Combine(Paths.Config, "profiles");
 
-        static double D(object o) { try { return Convert.ToDouble(o, CultureInfo.InvariantCulture); } catch { return 0; } }
-        static string S(Dictionary<string, object> d, string k, string def = "") => d != null && d.TryGetValue(k, out var v) && v is string s ? s : def;
-        static bool B(Dictionary<string, object> d, string k, bool def) => d != null && d.TryGetValue(k, out var v) && v is bool b ? b : def;
-        static Dictionary<string, object> O(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) ? v as Dictionary<string, object> : null;
         static object[] A(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v is object[] a ? a : new object[0];
 
         /// Parses one profile file; unknown keys are ignored, an entry without id or stream values is skipped (never throws).
@@ -74,43 +69,42 @@ namespace AirFrameXR
             foreach (var item in items)
             {
                 var e = item as Dictionary<string, object>;
-                var st = O(e, "stream");
-                if (e == null || S(e, "id") == "" || (st == null && O(e, "fov") == null)) continue;
-                if (S(e, "id") == "my-headset-example") continue;   // the template
-                var p = new HmdProfile { Id = S(e, "id"), DisplayName = S(e, "display_name", S(e, "id")), Source = source, Author = S(e, "author"), StreamLess = st == null };
+                var st = Json.Obj(e, "stream");
+                if (e == null || Json.Str(e, "id", "") == "" || (st == null && Json.Obj(e, "fov") == null)) continue;
+                if (Json.Str(e, "id", "") == "my-headset-example") continue;   // the template
+                var p = new HmdProfile { Id = Json.Str(e, "id", ""), DisplayName = Json.Str(e, "display_name", Json.Str(e, "id", "")), Source = source, Author = Json.Str(e, "author", ""), StreamLess = st == null };
                 st = st ?? new Dictionary<string, object>();
-                var so = O(e, "session_overrides");
+                var so = Json.Obj(e, "session_overrides");
                 if (so != null) foreach (var kv in so) p.SessionOverrides[kv.Key] = kv.Value;
-                var m = O(e, "match");
+                var m = Json.Obj(e, "match");
                 p.NameContains = A(m, "name_contains").OfType<string>().ToArray();
                 var vr = A(m, "default_view_resolution");
-                if (vr.Length >= 2 && vr[0] is object[] first) p.ViewRes = vr.OfType<object[]>().Where(x => x.Length >= 2).Select(x => new[] { (int)D(x[0]), (int)D(x[1]) }).ToList();
-                else if (vr.Length >= 2) p.ViewRes = new List<int[]> { new[] { (int)D(vr[0]), (int)D(vr[1]) } };
-                p.RatesInclude = A(m, "supported_refresh_rates_include").Select(D).ToArray();
+                if (vr.Length >= 2 && vr[0] is object[] first) p.ViewRes = vr.OfType<object[]>().Where(x => x.Length >= 2).Select(x => new[] { (int)Json.Number(x[0]), (int)Json.Number(x[1]) }).ToList();
+                else if (vr.Length >= 2) p.ViewRes = new List<int[]> { new[] { (int)Json.Number(vr[0]), (int)Json.Number(vr[1]) } };
+                p.RatesInclude = A(m, "supported_refresh_rates_include").Select(Json.Number).ToArray();
                 var er = A(st, "eye_resolution");
-                if (er.Length >= 2) { p.EyeW = (int)D(er[0]); p.EyeH = (int)D(er[1]); }
-                p.Fps = D(st.TryGetValue("fps", out var f) ? f : 0);
-                p.Codec = S(st, "codec", "hevc"); p.Protocol = S(st, "protocol", "udp");
-                p.BitDepth = st.TryGetValue("bit_depth", out var bd) ? (int)D(bd) : 0;
-                p.SplitEncode = st.TryGetValue("split_encode", out var se) ? (int)D(se) : 0;
-                p.Gamma = st.TryGetValue("encoding_gamma", out var g) ? D(g) : 0;
-                p.FullRange = B(st, "full_range", true); p.Foveated = B(st, "foveated", false);
-                var net = O(e, "network");
-                p.DefaultVariant = S(net, "default");
+                if (er.Length >= 2) { p.EyeW = (int)Json.Number(er[0]); p.EyeH = (int)Json.Number(er[1]); }
+                p.Fps = Json.Number(st.TryGetValue("fps", out var f) ? f : 0);
+                p.Codec = Json.Str(st, "codec", "hevc"); p.Protocol = Json.Str(st, "protocol", "udp");
+                p.BitDepth = st.TryGetValue("bit_depth", out var bd) ? (int)Json.Number(bd) : 0;
+                p.SplitEncode = st.TryGetValue("split_encode", out var se) ? (int)Json.Number(se) : 0;
+                p.Gamma = st.TryGetValue("encoding_gamma", out var g) ? Json.Number(g) : 0;
+                p.Foveated = Json.Bool(st, "foveated", false);
+                var net = Json.Obj(e, "network");
+                p.DefaultVariant = Json.Str(net, "default", "");
                 foreach (var v in A(net, "variants").OfType<Dictionary<string, object>>())
-                    p.Variants.Add(new NetworkVariant { Id = S(v, "id"), Label = S(v, "label"), Mbps = v.TryGetValue("bitrate_mbps", out var mb) ? D(mb) : 0 });
+                    p.Variants.Add(new NetworkVariant { Id = Json.Str(v, "id", ""), Label = Json.Str(v, "label", ""), Mbps = v.TryGetValue("bitrate_mbps", out var mb) ? Json.Number(mb) : 0 });
                 p.Notes = A(e, "notes").OfType<string>().ToList();
-                p.Sources = A(e, "sources").OfType<string>().ToList();
                 foreach (var v in A(e, "verified").OfType<Dictionary<string, object>>())
-                    p.Verified.Add($"{S(v, "gpu")}, {S(v, "client")}, {S(v, "date")}: {S(v, "result")}");
-                var fv = O(e, "fov"); var vis = O(fv, "visible_deg");
-                if (vis != null && new[] { "outer", "inner", "upper", "lower" }.All(k => D(vis.TryGetValue(k, out var x) ? x : 0) > 0))
+                    p.Verified.Add($"{Json.Str(v, "gpu", "")}, {Json.Str(v, "client", "")}, {Json.Str(v, "date", "")}: {Json.Str(v, "result", "")}");
+                var fv = Json.Obj(e, "fov"); var vis = Json.Obj(fv, "visible_deg");
+                if (vis != null && new[] { "outer", "inner", "upper", "lower" }.All(k => Json.Number(vis.TryGetValue(k, out var x) ? x : 0) > 0))
                 {
-                    p.FovVisibleDeg = new[] { "outer", "inner", "upper", "lower" }.Select(k => D(vis[k])).ToArray();
-                    if (fv.TryGetValue("margin_deg", out var mg)) p.FovMarginDeg = Math.Max(0, Math.Min(15, D(mg)));
-                    if (fv.TryGetValue("render_quality", out var rq)) p.FovRenderQuality = Math.Max(0, Math.Min(1, D(rq)));
-                    if (fv.TryGetValue("client_fov_scale", out var cs)) { var c = D(cs); p.FovClientScale = c >= 0.2 && c <= 1.6 && Math.Abs(c - 1) > 0.001 ? c : 0; }
-                    p.FovNote = S(fv, "note");
+                    p.FovVisibleDeg = new[] { "outer", "inner", "upper", "lower" }.Select(k => Json.Number(vis[k])).ToArray();
+                    if (fv.TryGetValue("margin_deg", out var mg)) p.FovMarginDeg = Math.Max(0, Math.Min(15, Json.Number(mg)));
+                    if (fv.TryGetValue("render_quality", out var rq)) p.FovRenderQuality = Math.Max(0, Math.Min(1, Json.Number(rq)));
+                    if (fv.TryGetValue("client_fov_scale", out var cs)) { var c = Json.Number(cs); p.FovClientScale = c >= 0.2 && c <= 1.6 && Math.Abs(c - 1) > 0.001 ? c : 0; }
+                    p.FovNote = Json.Str(fv, "note", "");
                 }
                 if (p.StreamLess ? !p.HasFov : p.Variants.Count == 0) continue;
                 list.Add(p);
@@ -159,7 +153,7 @@ namespace AirFrameXR
                 if (client != null) Json.Set(st.Root, "video.fov_for", client.Select(x => (object)Math.Round(x, 4)).ToList());
                 if (!string.IsNullOrEmpty(headsetName)) Json.Set(st.Root, "video.fov_for_headset", headsetName);
                 st.Save();
-                Log.Write("INFO", $"profile '{p.Id}': field of view {string.Join(" / ", t.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture)))} applied as the default the games are told (render quality {p.FovRenderQuality:0.##}); the launcher's FOV card changes it");
+                Log.Write("INFO", $"profile '{p.Id}': field of view {string.Join(" / ", t.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture)))} applied as the default the games are told (render quality {p.FovRenderQuality:0.##}); Advanced settings > Field of view changes it");
                 return true;
             }
             catch (Exception e) { Log.Write("WARN", $"profile '{p.Id}': field of view not applied: {e.Message}"); return false; }

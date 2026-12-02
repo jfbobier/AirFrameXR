@@ -104,7 +104,7 @@ namespace AirFrameXR
             Ui.ScreenshotWhenShown(this, 5000, null, ".dialog.png");
         }
 
-        class Row { public string Host, Ip, Name; public bool Usable, Known, Moved; }
+        class Row { public string Host, Ip, Name; public bool Usable, Known; }
 
         static string NameFor(string host) => HeadsetNames.FromHost(host);
 
@@ -134,7 +134,7 @@ namespace AirFrameXR
             if (string.IsNullOrEmpty(ip)) return;
             ListViewItem item = null;
             foreach (var kv in rows) { var t = (Row)kv.Value.Tag; if ((host.Length > 0 && t.Host == host) || t.Ip == ip) { item = kv.Value; break; } }
-            var row = new Row { Host = host, Ip = ip, Name = name, Usable = usable, Known = known, Moved = moved };
+            var row = new Row { Host = host, Ip = ip, Name = name, Usable = usable, Known = known };
             if (item == null)
             {
                 item = new ListViewItem(new[] { host.Length > 0 ? $"{name} ({host})" : name, ip, text }) { Tag = row };

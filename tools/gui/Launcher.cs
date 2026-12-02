@@ -23,7 +23,7 @@ namespace AirFrameXR
 
     public class LauncherForm : DpiForm
     {
-        class Tool { public string Title, What, Exe, Args = ""; public bool StopsStreamer, Primary; public Tool[] Choices; }
+        class Tool { public string Title, What, Exe, Args = ""; public bool StopsStreamer, Primary; }
         static readonly Tool[] Tools = {
             new Tool { Title = "Streamer", Exe = @"bin\streamer.exe", Primary = true, What = "Start streaming to your headset." },
             new Tool { Title = "Game statistics", Exe = @"bin\performance.exe", What = "How your games ran." },
@@ -79,29 +79,6 @@ namespace AirFrameXR
             return b;
         }
 
-        /// The step between the card and the tool: the card's choices as two buttons with their description. null = cancelled.
-        Tool Choose(Tool t)
-        {
-            Tool picked = null;
-            using (var f = new DpiForm { Text = "AirFrameXR \u2013 " + t.Title, Font = Ui.Body, StartPosition = FormStartPosition.CenterParent, BackColor = Color.White, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(14) })
-            {
-                var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true };
-                col.Controls.Add(Ui.Line("What do you want to do?", Ui.Big));
-                foreach (var c in t.Choices)
-                {
-                    var choice = c;
-                    var ok = File.Exists(Path.Combine(Paths.Dir, c.Exe));
-                    var b = new Button { Text = c.Title, AutoSize = true, Font = Ui.Big, Padding = new Padding(10, 6, 10, 6), Margin = new Padding(0, 10, 0, 0), MinimumSize = new Size(420, 0), Enabled = ok, AccessibleName = c.Title };
-                    b.Click += (s, e) => { picked = choice; f.Close(); };
-                    col.Controls.Add(b);
-                    col.Controls.Add(new Label { Text = c.What, AutoSize = true, ForeColor = Color.DimGray, MaximumSize = new Size(420, 0), Margin = new Padding(2, 2, 0, 0) });
-                }
-                f.Controls.Add(col);
-                f.ShowDialog(this);
-            }
-            return picked;
-        }
-
         Control MakeCard(Tool t)
         {
             var exe = Path.Combine(Paths.Dir, t.Exe);
@@ -114,7 +91,7 @@ namespace AirFrameXR
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             grid.Controls.Add(text, 0, 0); grid.Controls.Add(chevron, 1, 0);
             card.Controls.Add(grid);
-            card.Click += (s, e) => { if (t.Choices == null) { Launch(t, exe); return; } var c = Choose(t); if (c != null) Launch(c, Path.Combine(Paths.Dir, c.Exe)); };
+            card.Click += (s, e) => Launch(t, exe);
             // the labels are in the way of the card's click: forward them; a hover colour on the whole card
             Action<Control> wire = null;
             wire = c => { foreach (Control k in c.Controls) { k.Click += (s, e) => card.PerformClick(); k.Cursor = Cursors.Hand; k.MouseEnter += (s, e) => card.BackColor = Color.FromArgb(0xE6, 0xEA, 0xF2); k.MouseLeave += (s, e) => card.BackColor = Color.FromArgb(0xF3, 0xF5, 0xF9); wire(k); } };
@@ -225,17 +202,30 @@ namespace AirFrameXR
         static readonly string[] ToolProcesses = { "streamer", "configure", "performance", "calibrate" };
         readonly Timer watch = new Timer { Interval = 500 };
         Process launched;
-        static bool AnyToolOpen() => ToolProcesses.Any(n => Process.GetProcessesByName(n).Length > 0);
+        static bool AnyToolOpen() => Procs.AnyRunning(ToolProcesses);
+        bool closingStreamer;   // the streamer is being closed for a tool: nothing else is launched meanwhile
 
         void Launch(Tool t, string exe, string extraArgs = "")
         {
-            if (t.StopsStreamer && Process.GetProcessesByName("streamer").Length > 0)
+            if (closingStreamer) return;
+            if (t.StopsStreamer && StreamerProc.Running)
             {
                 // the tool needs the streamer's network port: offer to close it rather than send the user away
                 if (MessageBox.Show(this, "The streamer is open and uses the same network port. Close it and continue?", "AirFrameXR", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
-                foreach (var p in Process.GetProcessesByName("streamer")) { try { p.CloseMainWindow(); p.WaitForExit(10000); } catch { } }
-                if (Process.GetProcessesByName("streamer").Length > 0) { MessageBox.Show(this, "The streamer did not close. Close its window and try again.", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+                closingStreamer = true; UseWaitCursor = true;   // the close can take seconds: this window keeps painting meanwhile
+                StreamerProc.CloseThen(this, still =>
+                {
+                    closingStreamer = false; UseWaitCursor = false;
+                    if (still) { MessageBox.Show(this, "The streamer did not close. Close its window and try again.", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+                    Start(t, exe, extraArgs);
+                });
+                return;
             }
+            Start(t, exe, extraArgs);
+        }
+
+        void Start(Tool t, string exe, string extraArgs)
+        {
             try
             {
                 launched = Process.Start(exe, (t.Args + " " + extraArgs).Trim());
@@ -262,7 +252,7 @@ namespace AirFrameXR
         void FlowLog(string what)
         {
             if (string.IsNullOrEmpty(FlowLogPath)) return;
-            try { File.AppendAllText(FlowLogPath, $"{DateTime.Now:HH:mm:ss.fff} visible={(Visible ? 1 : 0)} tools={ToolProcesses.Sum(n => Process.GetProcessesByName(n).Length)} {what}\r\n"); } catch { }
+            try { File.AppendAllText(FlowLogPath, $"{DateTime.Now:HH:mm:ss.fff} visible={(Visible ? 1 : 0)} tools={Procs.Count(ToolProcesses)} {what}\r\n"); } catch { }
         }
 
         /// A second start (the streamer's "Main menu" button) brings this window back instead of opening another one.
@@ -274,7 +264,7 @@ namespace AirFrameXR
         void StartTestFlow(string title)
         {
             testFlow = true;
-            var t = Tools.Concat(Tools.Where(x => x.Choices != null).SelectMany(x => x.Choices)).First(x => x.Title == title);   // a card, or one of a card's choices
+            var t = Tools.First(x => x.Title == title);
             var sampler = new Timer { Interval = 400 }; sampler.Tick += (s, e) => FlowLog("sample"); sampler.Start();
             var go = new Timer { Interval = 1500 };
             go.Tick += (s, e) =>
@@ -306,6 +296,25 @@ namespace AirFrameXR
             if (i >= 0 && i + 1 < args.Length) f.Shown += (s, e) => f.StartTestFlowPublic(args[i + 1]);
             try { Application.Run(f); }
             catch (Exception e) { Log.Write("ERROR", "launcher failed: " + e); throw; }
+        }
+    }
+
+    /// The tray at Windows sign-in: the per-user Run entry tray.exe's own menu writes (TrayProgram.RunKey / RunName), so the launcher's switch and the tray agree.
+    public static class TrayAutostart
+    {
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "AirFrameXR tray";
+        public static string Exe => Path.Combine(Paths.Bin, "tray.exe");
+        public static bool On { get { try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)) return k?.GetValue(RunName) != null; } catch { return false; } } }
+        /// null when done, else the reason
+        public static string Set(bool on)
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
+                    if (on) k.SetValue(RunName, "\"" + Exe + "\""); else k.DeleteValue(RunName, false);
+                return null;
+            }
+            catch (Exception e) { return "The Windows sign-in entry could not be changed: " + e.Message; }
         }
     }
 }

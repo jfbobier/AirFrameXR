@@ -1,4 +1,4 @@
-// The drawings of the Game statistics window (performance.exe): the frame's way from the game to the headset as a left-to-right strip with the latency split under it,
+// The drawings of the Game statistics window (performance.exe, GameStats.cs): the frame's way from the game to the headset as a left-to-right strip with the latency split under it,
 // and small trend charts over the stored sessions. Custom drawn with GDI+ (no chart library); every size is a 96-dpi design value times DeviceDpi / 96, so they follow the
 // display scale (the window scales them itself: they are not touched by Ui.LateScale, see Tag "noscale").
 using System;
@@ -233,11 +233,9 @@ namespace AirFrameXR
             public string Exe; public DateTime Start, End; public bool Ended;
             public List<DateTime> PerfT = new List<DateTime>(); public List<double> App = new List<double>(), Stream = new List<double>();
             public List<DateTime> GpuT = new List<DateTime>(); public List<double> GpuMb = new List<double>();
-            public List<DateTime> ArrT = new List<DateTime>(); public List<double> Arr = new List<double>(); public double ArrTarget = double.NaN;   // phase lock: how long before the render tick the frames arrive
         }
         static readonly System.Text.RegularExpressions.Regex Head = new System.Text.RegularExpressions.Regex(@"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\.\d+ \[host\] INFO  (game started|game ended): (.+?)(?: after .*)?\s*$", System.Text.RegularExpressions.RegexOptions.Compiled);   // a name may have spaces (Dead Space.exe)
         static readonly System.Text.RegularExpressions.Regex Perf = new System.Text.RegularExpressions.Regex(@"frame generation perf: app ([\d.]+) fps.*? stream ([\d.]+) fps", System.Text.RegularExpressions.RegexOptions.Compiled);
-        static readonly System.Text.RegularExpressions.Regex Arrival = new System.Text.RegularExpressions.Regex(@"phase lock: arrivals (-?[\d.]+) ms before the render tick \(target ([\d.]+)\)", System.Text.RegularExpressions.RegexOptions.Compiled);
         static readonly System.Text.RegularExpressions.Regex Gpu = new System.Text.RegularExpressions.Regex(@"GPU (\d+) of \d+ MB used", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         /// The folder name the host gives a game's run logs (logsink.rs `sanitize`: letters, digits, . - _ and space; the rest becomes _).
@@ -324,9 +322,7 @@ namespace AirFrameXR
                 return;
             }
             var g = Gpu.Match(line);
-            if (g.Success) { cur.GpuT.Add(t); cur.GpuMb.Add(double.Parse(g.Groups[1].Value, CultureInfo.InvariantCulture)); return; }
-            var a = Arrival.Match(line);
-            if (a.Success) { cur.ArrT.Add(t); cur.Arr.Add(double.Parse(a.Groups[1].Value, CultureInfo.InvariantCulture)); cur.ArrTarget = double.Parse(a.Groups[2].Value, CultureInfo.InvariantCulture); }
+            if (g.Success) { cur.GpuT.Add(t); cur.GpuMb.Add(double.Parse(g.Groups[1].Value, CultureInfo.InvariantCulture)); }
         }
 
         public static Run Last(string logFile, string exe)

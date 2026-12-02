@@ -1,5 +1,5 @@
-// The FOV restriction mini app of the launcher (docs/UI_SPEC.md): the tick, the list of the user's profiles (UserFovStore), the render quality, the stream fit and the pipeline preview that used to
-// live in the Advanced window. Every change that needs a streamer restart closes the streamer (never starts it again) and the tick row says so while it runs.
+// The FOV restriction panel of the Advanced settings window (its "Field of view" section, docs/UI_SPEC.md): the tick, the list of the user's profiles (UserFovStore), the render quality,
+// the stream fit and the pipeline preview. Every change that needs a streamer restart closes the streamer (never starts it again) and the tick row says so while it runs.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -36,8 +36,6 @@ namespace AirFrameXR
         readonly double[] testClient; readonly bool testTick; readonly int[] testEye; readonly bool testFit;   // the UI harness: a pretend headset, the restriction ticked, a stream size, the fit on
         bool loading, syncing;
 
-        /// "Manage profiles and calibrate..." was pressed (the launcher opens configure.exe --fov and steps aside); without a handler the panel starts it itself.
-        public event Action ManageRequested;
 
         public FovRestrictionPanel(double[] clientFovForTest = null, bool tickForTest = false, int[] streamEyeForTest = null, bool fitForTest = false, string storePathForTest = null)
         {
@@ -103,7 +101,7 @@ namespace AirFrameXR
 
             var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 2, 0, 0) };
             manage = new Button { Text = "Manage profiles and calibrate...", AutoSize = true, AccessibleName = "Manage profiles and calibrate", Margin = new Padding(22, 2, 8, 2) };
-            manage.Click += (s, e) => { if (ManageRequested != null) ManageRequested(); else StartManager(); };
+            manage.Click += (s, e) => StartManager();
             tips.SetToolTip(manage, "Your profiles: calibrate (one minute, the headset on, once is enough), enter values by hand, check one with the FoV grid, rename, delete.");
             row.Controls.Add(manage);
             status.ForeColor = Color.SeaGreen; status.Margin = new Padding(3, 8, 3, 0); status.MaximumSize = new Size(WrapWidth, 0);
@@ -382,10 +380,14 @@ namespace AirFrameXR
             if (StreamerProc.Running && testEye == null && testClient == null)
             {
                 var host = FindForm(); if (host != null) host.UseWaitCursor = true;
-                try { StreamerProc.Close(); } finally { if (host != null) host.UseWaitCursor = false; }
-                status.Text = StreamerProc.Running ? "Saved. The streamer did not close: close it yourself." : "Saved. The streamer was closed; start it again when you are done.";
-                status.ForeColor = StreamerProc.Running ? Color.Firebrick : Color.SeaGreen;
-                closeWarn.Visible = StreamerProc.Running;
+                status.Text = "Saved. Closing the streamer..."; status.ForeColor = Color.SeaGreen;
+                StreamerProc.CloseThen(this, still =>   // off the window's thread: the close can take seconds
+                {
+                    if (host != null) host.UseWaitCursor = false;
+                    status.Text = still ? "Saved. The streamer did not close: close it yourself." : "Saved. The streamer was closed; start it again when you are done.";
+                    status.ForeColor = still ? Color.Firebrick : Color.SeaGreen;
+                    closeWarn.Visible = still;
+                });
             }
             else { status.Text = "Saved. " + RestartSentence; status.ForeColor = Color.SeaGreen; }
         }
@@ -467,15 +469,11 @@ namespace AirFrameXR
             {
                 if ((st.StreamReferenceEye == null || st.StreamReferenceFov == null) && Session.Load() != null) { st.StreamReferenceEye = PipelineModel.SessionEye(Session.Load()) ?? streamEye; st.StreamReferenceFov = clientFov; }
                 st.StreamFitWindow = true;
-                if (st.StreamReferenceEye != null && st.StreamReferenceFov != null)
-                {
-                    var fe = PipelineModel.FitEye(st.StreamReferenceEye, st.StreamReferenceFov, clientFov);
-                }
             }
             else
             {
                 st.StreamFitWindow = false;
-                st.StreamFitEye = null;
+                Json.Remove(st.Root, "video.stream_fit_eye");   // an older release kept the fit size here; SessionCompiler computes it at every start now: the key leaves the file
             }
             StoreQuality(st);
             Save(st, "stream fit " + (fitTick.Checked ? "on" : "off"), Restart);

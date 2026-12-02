@@ -3,64 +3,21 @@
 // threshold is the cause; a later stage past its own is reported as its consequence. Each finding says what happened with the session's own numbers and
 // what to change: a streamer action (a setting it would write, applied by the window's button; null = advice only) and what is outside the streamer (the
 // user's Wi-Fi, the headset, the NVIDIA App; the game only where the diagnosis makes it specific). Two levels: a warning (the footer) and an alert (the footer
-// and a notification). Pure: no window, no file; the streamer window shows the result, uitest --vr-guard-selftest checks it.
+// and a notification). VrGuardRules is pure (no window, no file: uitest --vr-guard-selftest checks it); VrGuardForm, below it, is the report window the streamer
+// window opens from its footer, with the Apply buttons.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
+using static AirFrameXR.GuardLimits;
 
 namespace AirFrameXR
 {
     public static class VrGuardRules
     {
-        // Provisional thresholds (docs/PLAN_VR_GUARD.md section 3), relative to the display period where it applies; to calibrate on the owner's sessions,
-        // the testers' and the lab (the plan's M2). Their references are in the comments.
-        /// a run shorter than this is not judged (warm-up, a menu, a crash)
-        public const double MinSeconds = 60;
-        /// the game below this share of its target: the display rate, or its half / third with frame generation
-        public const double GameBelowTarget = 0.90;
-        /// frame generation: the stream below this share of the display rate while the game holds its target (lab: RTX 5090 0.99-1.00; RTX 3080 Ti with
-        /// neural 0.66-0.90, with edge 1.00)
-        public const double StreamBelowRate = 0.95;
-        /// the encoder: encode p95 above this many display periods (the Enshrouded tester: about 11 ms at a 10 ms period; 3080 Ti with neural: 20-35 ms)
-        public const double EncodeP95Periods = 1.0;
-        /// the headset repeating more than this share of its display periods in a typical window while the stream is full
-        public const double HeadsetRepeatedTyp = 0.10;
-        /// boundaries skipped for want of a tracking sample (owner's sessions 0.5-0.9 %, kt 21-47 %)
-        public const double TrackingSkipped = 0.05;
-        // Two levels (owner 2026-12-01: not the alert all the time): a warning (the footer, dark orange) and an alert (the footer, red, and a Windows notification
-        // when the streamer window is not in view). Alerts: a streamer-side cause with the stream below `AlertStreamShare` of the display rate, tracking drop-outs
-        // above `AlertTrackingSkipped`, Smooth Motion, the network part above `NetworkAlertMs` or spikes above `SpikeAlertMs`. Everything else is a warning (a
-        // game below its own target is the game's choice; a high total latency is felt but not broken).
-        public const double AlertStreamShare = 0.80;
-        public const double AlertTrackingSkipped = 0.10;
-        // Latency (ALVR's total, from the head pose the headset sent to the picture it shows, a median on a 10 ms grid, and its parts), in ms: what a user feels
-        // does not scale with the display rate. Benchmarks in docs/PLAN_VR_GUARD.md section 3 (the owner's 24 field sessions, the web).
-        /// the total: owner 57-67 ms healthy; 75-100 ms is where users start to complain. Raised from 75 to 85 (owner, 2026-12-01 evening: Mortal Shell 2 read 77 with
-        /// the encode part at 4.6 and the network at 7 ms, all of it the game's own time: a warning there should not trip on a healthy stream)
-        public const double LatencyMs = 85;
-        /// the encode part (ALVR's: the encoder plus the frame's wait for its display slot): owner 2.8-7.4 ms; "below 10 ms" (owner)
-        public const double EncodeMs = 10;
-        /// the network part (ALVR's: a whole frame's time across the link, so it grows with the bitrate): owner 5.9-8.2 ms at 200-280 Mbps; 1-4 ms on a good link at
-        /// lower bitrates (the web). A warning above 20 ms, an alert above 30 (owner, 2026-12-01: the network is where the streamer has the least control, some users
-        /// simply have a bad Wi-Fi; not measured between 10 and 20 ms, only Hellraiser 10.1 with other problems). Wi-Fi saturation shows as spikes first.
-        public const double NetworkWarnMs = 20, NetworkAlertMs = 30;
-        /// spikes: p95 more than this above the median, a warning / an alert (owner 0-10 ms; SWGR +15-20, Hellraiser at 41 % repeats +22, the Enshrouded tester
-        /// about +90)
-        public const double SpikeWarnMs = 15, SpikeAlertMs = 30;
-        /// the headset's decode: Vision Pro, owner 3.9-7.0 ms, the Enshrouded tester at its limit 11+; a Quest decodes slower as a matter of course (12-15 ms with
-        /// HEVC / AV1 is usual for Virtual Desktop users; no field data from our Quest client yet)
-        public const double DecodeMs = 10;
-        public const double DecodeMsQuest = 15;
-        /// the network part the guard's bitrate aims at when the part is over its limit (a frame's network time scales with its bits)
-        public const double NetworkTargetMs = 15;
-        /// stutter in the heavy parts: the headset repeating more than this share of its display periods in the worst tenth of the run's 10-second windows while
-        /// the typical window is fine (owner's healthy sessions 1.2-5.8 %; Silas 30.7, SWGR 13.0, Mortal Shell 49.9), over at least `StutterMinWindows` windows
-        /// (a lab run of 4 windows reads 14.8 % on noise)
-        public const double StutterP90 = 0.10;
-        public const int StutterMinWindows = 10;
+        // The thresholds are GuardLimits (Thresholds.cs), used here by their bare names.
         /// the pseudo-keys of the session's actions, written by the streamer window as the Settings panel writes them: the constant bitrate in Mbps (the stream size
         /// follows it), the per-eye size the user types ("WxH")
         public const string BitrateKey = "session.bitrate_mbps", StreamEyeKey = "session.stream_eye";
@@ -109,36 +66,29 @@ namespace AirFrameXR
 
         static readonly CultureInfo Ic = CultureInfo.InvariantCulture;
         static string F(double v, string fmt = "0.0") => v.ToString(fmt, Ic);
-        static double Num(Dictionary<string, object> d, string k)
-        {
-            if (d == null || !d.TryGetValue(k, out var v) || v == null) return double.NaN;
-            try { return Convert.ToDouble(v, Ic); } catch { return double.NaN; }
-        }
-        static Dictionary<string, object> Obj(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) ? v as Dictionary<string, object> : null;
-        static string Str(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, Ic) : "";
 
         /// The findings of one run, in pipeline order (empty = nothing to report). `run` = the game_run event's data.
         public static List<Finding> Diagnose(Dictionary<string, object> run, Context ctx)
         {
             ctx = ctx ?? new Context();
             var found = new List<Finding>();
-            string exe = Str(run, "exe");
+            string exe = Json.Text(run, "exe");
             if (ctx.SmoothMotion)
                 found.Add(new Finding { Id = "smooth_motion", Text = $"NVIDIA frame generation (Smooth Motion) was active in {exe}: it breaks VR mods (stutter, one eye lagging).",
                     Streamer = null, OutsideTitle = "The NVIDIA App", Outside = $"Turn it off: Graphics > {exe} > Smooth Motion.", Alert = true });
-            double secs = Num(run, "seconds"), hz = Num(run, "display_hz");
+            double secs = Json.Val(run, "seconds"), hz = Json.Val(run, "display_hz");
             if (double.IsNaN(secs) || secs < MinSeconds || double.IsNaN(hz) || hz <= 0) return found;
             double period = 1000.0 / hz;
-            string level = Str(run, "level");
+            string level = Json.Text(run, "level");
             double div = level == "third" ? 3 : level == "half" ? 2 : level == "two_thirds" ? 1.5 : 1;   // two_thirds (x1.5): a record of 1.4 and earlier
             bool fg = div > 1;
-            double game = Num(run, "rendered_fps"), stream = Num(run, "streamed_fps"), target = hz / div;
-            var pipeline = Obj(run, "pipeline"); var nvenc = Obj(pipeline, "nvenc");
+            double game = Json.Val(run, "rendered_fps"), stream = Json.Val(run, "streamed_fps"), target = hz / div;
+            var pipeline = Json.Obj(run, "pipeline"); var nvenc = Json.Obj(pipeline, "nvenc");
             bool cause = false;   // Smooth Motion is reported but does not explain a stage below: the first stage past its threshold is the cause
             bool streamAlert = !double.IsNaN(stream) && stream < AlertStreamShare * hz;
             // the rate the pipeline owes: a boundary skipped for want of a tracking sample is a frame tracking took away, not frame generation's or the encoder's
             // (the lab: 12.6 % skipped, the stream at 78.5 of 90 = 90 x 0.874; e2e_vrg_tracking)
-            double skipped = Num(run, "skipped"), owed = hz * (1 - (skipped > 0 ? skipped : 0));
+            double skipped = Json.Val(run, "skipped"), owed = hz * (1 - (skipped > 0 ? skipped : 0));
             // only the streamer-side throughput stages take their level from the stream rate (a slow game is its own choice)
             void Add(Finding f) { f.Consequence = cause; if (f.Id == "framegen" || f.Id == "encoder" || f.Id == "headset") f.Alert = streamAlert; found.Add(f); cause = true; }
 
@@ -163,18 +113,18 @@ namespace AirFrameXR
             }
             // 3. the encoder: its p95 above the period while the stream does not hold the rate (a slow tail on a full stream is a latency matter, not a rate one:
             // the lab's RTX 3080 Ti held 98.6 % of 100 Hz with a 14 ms p95, e2e_vrg_clean_100_fg)
-            double encP95 = Num(nvenc, "encode_p95_ms"), encP50 = Num(nvenc, "encode_p50_ms");
+            double encP95 = Json.Val(nvenc, "encode_p95_ms"), encP50 = Json.Val(nvenc, "encode_p50_ms");
             if (!double.IsNaN(encP95) && encP95 > EncodeP95Periods * period && !double.IsNaN(stream) && stream < StreamBelowRate * owed)
             {
                 var f = new Finding { Id = "encoder", Text = $"The encoder was too slow for the rate: encode p95 {F(encP95)} ms (median {F(encP50)}) for a {F(period)} ms frame." };
                 f.Streamer = LighterStream(ctx, f, run);
                 Add(f);
             }
-            var net = Obj(run, "net");
-            double outl = Num(net, "latency_outliers"), samples = Num(net, "latency_samples"), netMs = Num(net, "network_ms");
+            var net = Json.Obj(run, "net");
+            double outl = Json.Val(net, "latency_outliers"), samples = Json.Val(net, "latency_samples"), netMs = Json.Val(net, "network_ms");
             bool Ok(double v) => !double.IsNaN(v) && !Latency.Absurd(v, outl, samples);
             // 4. the headset's display: it repeated periods although the stream was full (frames late or uneven on their way: less to send and decode per frame)
-            double rep = Num(run, "headset_repeated_typ");
+            double rep = Json.Val(run, "headset_repeated_typ");
             if (!double.IsNaN(rep) && rep > HeadsetRepeatedTyp && !double.IsNaN(stream) && stream >= StreamBelowRate * hz)
             {
                 var f = new Finding { Id = "headset", Text = $"The headset repeated {F(rep * 100)} % of its display periods although the stream was full ({F(stream)} fps): frames arrived too late or unevenly." };
@@ -185,7 +135,7 @@ namespace AirFrameXR
             }
             // 5. stutter in the heavy parts: the typical window is fine, the worst tenth of the run's 10-second windows is not (judged over enough windows). The game
             // when its own slowest tenth fell below its target, else the stream (the network, the encoder or the decoder: a lower bitrate eases all three). A warning.
-            double p90 = Num(run, "headset_repeated_p90"), wins = Num(run, "windows"), low = Num(run, "rendered_fps_low");
+            double p90 = Json.Val(run, "headset_repeated_p90"), wins = Json.Val(run, "windows"), low = Json.Val(run, "rendered_fps_low");
             if (p90 > StutterP90 && !(rep > HeadsetRepeatedTyp) && wins >= StutterMinWindows)
             {
                 // the game's own dips explain the repeats when they are about as large as the game's shortfall against its target (Mortal Shell 2, owner 2026-12-01:
@@ -203,7 +153,7 @@ namespace AirFrameXR
             // (the encode part, ALVR's, holds the encoder and the frame's wait for its display slot; the network; the headset's decode; the rest is the game's own
             // time and the queues around it). The action follows the part that is over: the network, then the decode, then the encoder; a wait for the display
             // and the game's own time are notes.
-            double lat = Num(net, "latency_ms"), latP95 = Num(net, "latency_p95_ms"), enc = Num(net, "encode_ms"), dec = Num(net, "decode_ms");
+            double lat = Json.Val(net, "latency_ms"), latP95 = Json.Val(net, "latency_p95_ms"), enc = Json.Val(net, "encode_ms"), dec = Json.Val(net, "decode_ms");
             bool latOk = Ok(lat) && Ok(latP95);
             double decLimit = ctx.Kind == HeadsetKind.VisionPro ? DecodeMs : DecodeMsQuest;
             double spike = latOk ? latP95 - lat : double.NaN;
@@ -274,7 +224,7 @@ namespace AirFrameXR
                 f.SettingKey = "video.stream_density"; f.SettingValue = next;
                 return $"Use the {char.ToUpperInvariant(next[0]) + next.Substring(1)} stream sharpness: a smaller stream to encode and decode.";
             }
-            var eye = (Obj(run, "pipeline") is Dictionary<string, object> pl && pl.TryGetValue("stream_eye", out var e) ? e as object[] : null)?.Select(v => Convert.ToDouble(v, Ic)).ToArray();
+            var eye = (Json.Obj(run, "pipeline") is Dictionary<string, object> pl && pl.TryGetValue("stream_eye", out var e) ? e as object[] : null)?.Select(v => Convert.ToDouble(v, Ic)).ToArray();
             if (eye == null || eye.Length != 2) return "Lower the stream's resolution in Settings.";
             int w = (int)(eye[0] * ResolutionStep) / 32 * 32, h = (int)(eye[1] * ResolutionStep) / 32 * 32;
             if (w < 1024 || h < 1024) return "Lower the stream's resolution in Settings.";

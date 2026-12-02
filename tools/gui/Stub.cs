@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 static class Stub
 {
-    const string Rel = @"bin\launcher.exe", Title = "AirFrameXR", Self = "AirFrameXR.exe", Folder = "bin";
+    const string Rel = @"bin\launcher.exe", Title = "AirFrameXR", Self = "AirFrameXR.exe";
     [STAThread]
     static int Main(string[] args)
     {

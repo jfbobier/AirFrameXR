@@ -124,8 +124,22 @@ namespace AirFrameXR
             GoTo(page >= 1 ? page : 1);
         }
 
-        void GoTo(int s)
+        bool fwReading;
+        void GoTo(int s, bool firewallRead = false)
         {
+            // the results page shows the firewall review (Verdict.Build: PowerShell, a few seconds unless a recent answer is kept): it is read off this window's thread
+            // first, then the page is built. The demo (the UI harness) builds the page at once, as before.
+            if (s == 5 && !firewallRead && !demo && !Firewall.IsCached(Paths.Host))
+            {
+                if (fwReading) return;
+                fwReading = true; UseWaitCursor = true;
+                var from = step;
+                Task.Run(() => Firewall.AnalyzeCached(Paths.Host)).ContinueWith(_ =>
+                {
+                    try { BeginInvoke((Action)(() => { fwReading = false; UseWaitCursor = false; if (step == from) GoTo(5, true); })); } catch { }
+                });
+                return;
+            }
             step = s;
             if (wizHeader != null) wizHeader.Visible = s <= 1;
             discovery?.Dispose(); discovery = null;
@@ -187,10 +201,8 @@ namespace AirFrameXR
                     // the handshake and the first tests (the scene included) run before the proposal exists, and the scene takes its size from this session.
                     if (AppSettings.KindOf(chosenName) == HeadsetKind.Quest)
                     {
-                        var qp = new SettingsPanel(settings, session);
-                        qp.Load();
-                        qp.Prefill(new Proposal { EyeW = 2064, EyeH = 2208, Fps = 90, BitrateMbps = 150, Foveated = true, Audio = true });
-                        if (!qp.Save(out var qerr)) Log.Write("WARN", "wizard: Quest 2K default not preloaded: " + qerr);
+                        var qerr = SettingsValues.Write(settings, new Proposal { EyeW = 2064, EyeH = 2208, Fps = 90, BitrateMbps = 150, Foveated = true, Audio = true });
+                        if (qerr != null) Log.Write("WARN", "wizard: Quest 2K default not preloaded: " + qerr);
                         else Log.Write("INFO", "wizard: Quest detected, 2064x2208 @ 90 Hz preloaded");
                         session = Session.Load();
                     }
@@ -704,10 +716,7 @@ namespace AirFrameXR
         void StartTests()
         {
             // the candidate configuration (the headset's panel, the chosen rate) goes to disk first: the encoder tests read it
-            var panel = new SettingsPanel(settings, session);
-            panel.Load();
             ctx = new TestContext { HS = hs, Check = check, Fps = ctxFps, HeadsetAvailable = hs.FromHeadset };
-            ctx.R.TestFps = ctxFps;
             ctx.AskHeard = () =>
             {
                 bool? heard = null;
@@ -737,8 +746,8 @@ namespace AirFrameXR
                     cand = Proposal.Build(hs, new Results(), ctxFps);
                     cand.EyeW = (int)(hs.PanelW * ctxScale) / 32 * 32; cand.EyeH = (int)(hs.PanelH * ctxScale); cand.Foveated = ctxFoveation;
                 }
-                panel.Prefill(cand);
-                if (!panel.Save(out var err) && err != null) { testStatus.Text = err; testStatus.ForeColor = Color.Firebrick; }
+                var err = SettingsValues.Write(settings, cand);
+                if (err != null) { testStatus.Text = err; testStatus.ForeColor = Color.Firebrick; }
                 else HmdProfiles.ApplySessionOverrides(profile);   // the field of view is chosen at the Field of view step
                 settings.FrameGenSynthesis = "neural";   // the scene test's frame generation part measures the default synthesis; the result decides (SaveConfig)
                 try { settings.Save(); } catch (Exception e) { Log.Write("WARN", "wizard: synthesis for the scene test not saved: " + e.Message); }
@@ -757,10 +766,7 @@ namespace AirFrameXR
                 var interim = Proposal.Build(hs, ctx.R, ctxFps);
                 interim.Foveated = ctxFoveation;
                 if (interim.EyeW > (int)(hs.PanelW * ctxScale) / 32 * 32) interim.EyeW = (int)(hs.PanelW * ctxScale) / 32 * 32;
-                var pn = new SettingsPanel(settings, session);
-                pn.Load();
-                pn.Prefill(interim);
-                if (pn.Save(out var e2)) Log.Write("INFO", $"wizard: tests continue at {interim.EyeW}x{interim.EyeH} @ {interim.Fps} Hz");
+                if (SettingsValues.Write(settings, interim) == null) Log.Write("INFO", $"wizard: tests continue at {interim.EyeW}x{interim.EyeH} @ {interim.Fps} Hz");
             }));
             ctx.Status = s => BeginInvoke((Action)(() => { testStatus.Text = s; testStatus.ForeColor = Color.DimGray; }));
             Task.Run(async () =>
@@ -829,7 +835,7 @@ namespace AirFrameXR
                 ? "Proposed from your headset and the tests, with the reason next to each value. Change anything you like."
                 : "Your current settings (from config\\session.json and airframexr.json). Change anything you like."));
             session = Session.Load();
-            settingsPanel = new SettingsPanel(settings, session) { Dock = DockStyle.Fill };
+            settingsPanel = new SettingsPanel(settings) { Dock = DockStyle.Fill };
             settingsPanel.Load();
             if (autoconfig && proposal != null) settingsPanel.Prefill(proposal);
             p.Controls.Add(settingsPanel);
@@ -1006,7 +1012,7 @@ namespace AirFrameXR
             ctx.R = new Results
             {
                 GpuName = "NVIDIA GeForce RTX 5090", GpuArch = "Blackwell", Driver = "617.42", VramMb = 32768, EncodeP50 = 3.1, EncodeP95 = 3.6, BudgetMs = 11.1, EncodeFits = true, Engines = 3, EncW = 4224, EncH = 1664,
-                CleanMbps = 270, LossPerS = 0.02, TotalMs = 52, NetworkMs = 9.5, DecodeMs = 6.2, EncoderMs = 4.1, DecoderQueueMs = 8, VsyncQueueMs = 10, DisplayedFps = 89, ClientFps = 90, TestFps = 90,
+                CleanMbps = 270, LossPerS = 0.02, TotalMs = 52, NetworkMs = 9.5, DecodeMs = 6.2, EncoderMs = 4.1, DecoderQueueMs = 8, VsyncQueueMs = 10, DisplayedFps = 89,
             };
             proposal = Proposal.Build(hs, ctx.R, 90);
             autoconfig = true; hsReal = true;
@@ -1024,5 +1030,53 @@ namespace AirFrameXR
             for (int i = 0; i < names.Length; i++) l.Add(new TestStep { Name = names[i], State = states[i].Item1, Note = states[i].Item2 });
             return l;
         }
+    }
+
+    /// The wizard's chroma-key step, for every headset (the Vision Pro too: the AirFrameXR client handles the key colour; the stock App Store app has a fixed key colour and range
+    /// that the streamer cannot change): transparent background yes or no, with the recommended colour. The answer is applied through Chroma.Apply.
+    public class ChromaStepForm : DpiForm
+    {
+        public bool Transparent => yes.Checked;
+        public string Rgb => $"{pick.BackColor.R:x2}{pick.BackColor.G:x2}{pick.BackColor.B:x2}";
+        readonly RadioButton yes = new RadioButton { Text = "Yes: show my room where the screen is green (chroma-key passthrough)", AutoSize = true, Checked = true };
+        readonly RadioButton no = new RadioButton { Text = "No: no passthrough (the desktop mirror shows between games instead)", AutoSize = true };
+        readonly Button pick = new Button { Width = 90, Height = 24, FlatStyle = FlatStyle.Flat };
+        public ChromaStepForm()
+        {
+            Text = "AirFrameXR \u2013 Passthrough";
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = Ui.Body; Icon = Ui.AppIcon();
+            FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
+            BackColor = Color.White;
+            var col = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14) };
+            col.Controls.Add(new Label { Text = "Transparent background (passthrough)?", AutoSize = true, Font = Ui.Big });
+            col.Controls.Add(new Label { Text = "Between games, and in games that draw it, the streamer's pure green (#00FF00) can become transparent: the headset shows your room there. " +
+                "We recommend #00FF00; it is the colour games and mods avoid least by accident. It is optional: without it the Windows desktop is mirrored on a floating screen between games.",
+                AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(3, 6, 3, 6) });
+            yes.Margin = new Padding(3, 6, 3, 3); no.Margin = new Padding(3);
+            col.Controls.Add(yes);
+            var colour = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(22, 0, 0, 4) };
+            colour.Controls.Add(new Label { Text = "Key colour", AutoSize = true, Margin = new Padding(0, 6, 8, 0) });
+            SetColour(ColorTranslator.FromHtml("#" + Chroma.DefaultRgb));
+            pick.Click += (s, e) => { using (var cd = new ColorDialog { Color = pick.BackColor, FullOpen = true }) if (cd.ShowDialog(this) == DialogResult.OK) SetColour(cd.Color); };
+            var reset = new Button { Text = "Recommended (#00FF00)", AutoSize = true };
+            reset.Click += (s, e) => SetColour(ColorTranslator.FromHtml("#" + Chroma.DefaultRgb));
+            colour.Controls.Add(pick); colour.Controls.Add(reset);
+            col.Controls.Add(colour);
+            col.Controls.Add(no);
+            yes.CheckedChanged += (s, e) => colour.Enabled = yes.Checked;
+            var row = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
+            var go = new Button { Text = "Continue", AutoSize = true, DialogResult = DialogResult.OK, Font = Ui.Bold, MinimumSize = new Size(100, 30) };
+            row.Controls.Add(go);
+            col.Controls.Add(row);
+            var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
+            col.Dock = DockStyle.None; col.Location = Point.Empty;
+            scroller.Controls.Add(col);
+            Controls.Add(scroller);
+            Ui.AutoFitWindow(this, null, col);
+            AcceptButton = go;
+        }
+        void SetColour(Color c) { pick.BackColor = c; pick.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}"; pick.ForeColor = c.GetBrightness() > 0.5 ? Color.Black : Color.White; }
     }
 }

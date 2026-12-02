@@ -30,8 +30,6 @@ namespace AirFrameXR
         public class Game { public string Name = "", Exe = "", Headset = "", Level = ""; public DateTime When; public double Fps, Hz, RepTyp, RepP90, HostRep, LatencyMs; }
         public List<Game> Games = new List<Game>();
 
-        static double Num(Dictionary<string, object> d, string k, double def = double.NaN) { try { return d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v, CultureInfo.InvariantCulture) : def; } catch { return def; } }
-        static Dictionary<string, object> Obj(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) ? v as Dictionary<string, object> : null;
         static double Median(List<double> v) { if (v.Count == 0) return double.NaN; v.Sort(); return v[v.Count / 2]; }
 
         /// The newest debug session with a game streaming in it (at most the five newest are looked at), and the latest session of each recorded game.
@@ -53,13 +51,13 @@ namespace AirFrameXR
                     {
                         var g = Json.Load(file);
                         if (!(g.TryGetValue("sessions", out var so) && so is object[] ss && ss.Length > 0 && ss[ss.Length - 1] is Dictionary<string, object> s)) continue;
-                        var net = Obj(s, "net");
+                        var net = Json.Obj(s, "net");
                         var name = g.TryGetValue("name", out var n) && n is string ns && ns.Length > 0 ? ns : (g.TryGetValue("exe", out var e) ? Convert.ToString(e) : Path.GetFileNameWithoutExtension(file));
                         f.Games.Add(new Game
                         {
                             Name = name, Exe = g.TryGetValue("exe", out var ex) ? Convert.ToString(ex) : "", Headset = s.TryGetValue("headset", out var h) ? Convert.ToString(h) : "", Level = s.TryGetValue("level", out var l) ? Convert.ToString(l) : "",
-                            When = DateTimeOffset.FromUnixTimeSeconds((long)Num(s, "start", 0)).LocalDateTime, Fps = Num(s, "rendered_fps"), Hz = Num(s, "display_hz"), RepTyp = Num(s, "headset_repeated_typ") * 100, RepP90 = Num(s, "headset_repeated_p90") * 100,
-                            HostRep = Num(s, "host_repeats_typ") * 100, LatencyMs = Num(net, "latency_ms"),
+                            When = DateTimeOffset.FromUnixTimeSeconds((long)Json.Val(s, "start", 0)).LocalDateTime, Fps = Json.Val(s, "rendered_fps"), Hz = Json.Val(s, "display_hz"), RepTyp = Json.Val(s, "headset_repeated_typ") * 100, RepP90 = Json.Val(s, "headset_repeated_p90") * 100,
+                            HostRep = Json.Val(s, "host_repeats_typ") * 100, LatencyMs = Json.Val(net, "latency_ms"),
                         });
                     }
                 f.Games = f.Games.OrderByDescending(x => x.When).Take(4).ToList();
@@ -78,18 +76,18 @@ namespace AirFrameXR
             {
                 if (line.IndexOf("\"encoder_stats\"", StringComparison.Ordinal) < 0) continue;
                 Dictionary<string, object> j; try { j = Json.Parse(line); } catch { continue; }
-                var d = Obj(j, "data"); if (d == null) continue;
+                var d = Json.Obj(j, "data"); if (d == null) continue;
                 var name = j.TryGetValue("event", out var en) ? Convert.ToString(en) : "";
                 if (name == "encoder_stats")
                 {
-                    if (!(Num(d, "fps", 0) >= 50)) continue;   // a window of the game streaming (at the display rate, 60 Hz or more; menus and idle are 30 fps green frames)
-                    var gp = Obj(Obj(d, "tracking_gap_ms") != null ? d : null, "tracking_gap_ms");
-                    var p = Num(d, "encode_ms_p95"); if (!double.IsNaN(p) && p > 0) enc.Add(p);
-                    if (gp != null) { var g95 = Num(gp, "p95"); if (!double.IsNaN(g95)) gap.Add(g95); over += Num(gp, "over_15ms", 0); n += Num(gp, "n", 0); }
+                    if (!(Json.Val(d, "fps", 0) >= AdviceLimits.StreamingWindowFps)) continue;   // a window of the game streaming (at the display rate, 60 Hz or more; menus and idle are 30 fps green frames)
+                    var gp = Json.Obj(Json.Obj(d, "tracking_gap_ms") != null ? d : null, "tracking_gap_ms");
+                    var p = Json.Val(d, "encode_ms_p95"); if (!double.IsNaN(p) && p > 0) enc.Add(p);
+                    if (gp != null) { var g95 = Json.Val(gp, "p95"); if (!double.IsNaN(g95)) gap.Add(g95); over += Json.Val(gp, "over_15ms", 0); n += Json.Val(gp, "n", 0); }
                     Windows++;
                 }
             }
-            if (Windows < 3) { Windows = 0; return false; }
+            if (Windows < AdviceLimits.MinWindows) { Windows = 0; return false; }
             EncodeP95 = Median(enc); TrackGapP95 = Median(gap); TrackOver15Share = n > 0 ? over / n : double.NaN;
             var gpu = Path.Combine(dir, "gpu.csv");
             if (File.Exists(gpu))
@@ -125,8 +123,8 @@ namespace AirFrameXR
             // encoder headroom: the generator needs 1-3 ms per output on top of the encode (docs: GPU and encoder family)
             double enc = r != null && r.EncodeP95 > 0 ? r.EncodeP95 : double.NaN; string encSrc = "from the wizard's encoder test";
             if (!double.IsNaN(facts.EncodeP95) && (double.IsNaN(enc) || r == null)) { enc = facts.EncodeP95; encSrc = logSrc; }
-            if (!double.IsNaN(enc) && enc >= 0.5 * period)
-                s.Add(new Suggestion { Sev = enc >= 0.7 * period ? Sev.Warn : Sev.Hint, Knob = "NVENC preset / resolution", Source = encSrc,
+            if (!double.IsNaN(enc) && enc >= AdviceLimits.EncodeHintShare * period)
+                s.Add(new Suggestion { Sev = enc >= AdviceLimits.EncodeWarnShare * period ? Sev.Warn : Sev.Hint, Knob = "NVENC preset / resolution", Source = encSrc,
                     Title = "The encoder leaves little room for frame generation",
                     Measured = $"encode p95 {F(enc)} ms of a {F(period)} ms period ({F(100 * enc / period, "0")} %); the generator adds about 1-3 ms per output",
                     Do = "keep the P2/P3 low-latency preset and foveated encoding; if you use frame generation, a lower resolution per eye buys the room" });
@@ -135,21 +133,21 @@ namespace AirFrameXR
             double gapP95 = double.NaN; string gapSrc = "";
             if (r != null && r.SceneRan && r.HeadGapP95Ms > 0) { gapP95 = r.HeadGapP95Ms; gapSrc = "from the wizard's scene test"; }
             else if (!double.IsNaN(facts.TrackGapP95)) { gapP95 = facts.TrackGapP95; gapSrc = logSrc; }
-            bool lowRate = r != null && r.SceneRan && fps > 0 && r.HeadSamplesPerS > 0 && r.HeadSamplesPerS < 0.8 * fps;
-            bool burstLogs = !double.IsNaN(facts.TrackOver15Share) && facts.TrackOver15Share > 0.05;
-            if ((!double.IsNaN(gapP95) && gapP95 > 15) || lowRate || burstLogs)
+            bool lowRate = r != null && r.SceneRan && fps > 0 && r.HeadSamplesPerS > 0 && r.HeadSamplesPerS < AdviceLimits.HeadSampleShare * fps;
+            bool burstLogs = !double.IsNaN(facts.TrackOver15Share) && facts.TrackOver15Share > AdviceLimits.TrackBurstShare;
+            if ((!double.IsNaN(gapP95) && gapP95 > AdviceLimits.TrackGapP95Ms) || lowRate || burstLogs)
                 s.Add(new Suggestion { Sev = Sev.Warn, Knob = "the wireless link", Source = gapSrc.Length > 0 ? gapSrc : logSrc,
                     Title = "The headset's tracking arrives in bursts",
                     Measured = (double.IsNaN(gapP95) ? "" : $"tracking gaps p95 {F(gapP95)} ms (a regular stream is under 12) ") + (burstLogs ? $"{F(100 * facts.TrackOver15Share, "0.0")} % of gaps over 15 ms " : "") + (lowRate ? $"{F(r.HeadSamplesPerS, "0")} samples/s against {F(fps, "0")} Hz" : ""),
                     Do = "this is the Wi-Fi: a 5 GHz or 6 GHz channel without neighbours (a neighbour's network cost one night its smoothness; channel 149 cured it), the PC on Ethernet, the router in the room" });
-            if (r != null && r.SceneRan && r.SameTsPct >= 5)
+            if (r != null && r.SceneRan && r.SameTsPct >= AdviceLimits.SameSamplePct)
                 s.Add(new Suggestion { Sev = Sev.Hint, Knob = "the headset's tracking stamps", Source = "from the wizard's scene test",
                     Title = "Some frames carry the same head sample as the one before",
                     Measured = $"{F(r.SameTsPct, "0.0")} % of frames share the previous frame's tracking timestamp",
                     Do = "the headset skips them (shown fps a little under the host's). Seen on the Vision Pro in heavy games: the game reads its pose in bursts; nothing to set here" });
 
             // GPU power state: a laptop GPU that idles while it streams makes the encode slow
-            if (facts.GpuSamples >= 5 && !double.IsNaN(facts.VideoMhz) && facts.VideoMhz > 0 && facts.VideoMhz < 900 && facts.GpuPct < 30)
+            if (facts.GpuSamples >= AdviceLimits.GpuMinSamples && !double.IsNaN(facts.VideoMhz) && facts.VideoMhz > 0 && facts.VideoMhz < AdviceLimits.GpuVideoClockMhz && facts.GpuPct < AdviceLimits.GpuBusyPct)
                 s.Add(new Suggestion { Sev = Sev.Warn, Knob = "--gpu-keepalive", Source = logSrc,
                     Title = "The GPU sits in a low power state while streaming",
                     Measured = $"power state {facts.Pstate}, video clock {F(facts.VideoMhz, "0")} MHz, GPU {F(facts.GpuPct, "0")} % busy (a laptop at P8 took 30 ms to encode what P0 does in 9)",
@@ -177,21 +175,21 @@ namespace AirFrameXR
                 string src = $"from your records, last session of {who} on {g.Headset}";
                 bool gen = g.Level.Length > 0 && g.Level != "off";
                 string lvl = g.Level == "off" ? "off" : Ui.FgName(g.Level);
-                if (!gen && g.Hz > 0 && g.Fps > 0 && g.Fps < 0.9 * g.Hz && g.RepTyp > 5)
+                if (!gen && g.Hz > 0 && g.Fps > 0 && g.Fps < AdviceLimits.GameBelowRate * g.Hz && g.RepTyp > AdviceLimits.RepeatedPct)
                     s.Add(new Suggestion { Sev = Sev.Hint, Knob = "Frame generation", Source = src, Title = $"{g.Name}: frame generation would probably help",
                         Measured = $"it ran at {F(g.Fps, "0")} fps on a {F(g.Hz, "0")} Hz panel and the headset repeated {F(g.RepTyp)} % of its refreshes",
                         Do = "switch Frame generation on in the streamer window and leave it on Auto; some games look better raw (a 56 fps game was preferred to generated frames), so it is a taste, not a rule",
                         Apply = () => { var st = new AppSettings(); st.FrameGen = true; st.FrameGenRecommended = true; st.Save(); }, ApplyText = "Turn frame generation on (Auto)" });
-                if (gen && g.HostRep >= 5)
+                if (gen && g.HostRep >= AdviceLimits.RepeatedPct)
                     s.Add(new Suggestion { Sev = Sev.Hint, Knob = "Frame generation rate", Source = src, Title = $"{g.Name}: the game could not keep up with its rate ({lvl})",
                         Measured = $"the streamer re-sent {F(g.HostRep)} % of its outputs because the game had not delivered (frozen content the headset counts as shown); the headset itself repeated {F(g.RepTyp)} %",
                         Do = "choose the next lower rate (x3 under x2): Auto does it after one more run",
                         Apply = g.Level == "half" ? (Action)(() => { var st = new AppSettings(); st.FrameGen = true; st.FrameGenRate = "third"; st.FrameGenRecommended = false; st.Save(); }) : null,
                         ApplyText = "Use x3" });
-                else if (gen && g.RepTyp >= 5)
+                else if (gen && g.RepTyp >= AdviceLimits.RepeatedPct)
                     s.Add(new Suggestion { Sev = Sev.Hint, Knob = "Arrival / Wi-Fi", Source = src, Title = $"{g.Name}: the headset still repeated {F(g.RepTyp)} % of its refreshes at {lvl}",
                         Measured = $"typical window {F(g.RepTyp)} %, heavy parts {F(g.RepP90)} %, host repeats {F(g.HostRep)} %",
-                        Do = "the game is keeping up, so look at the link and the arrival margin above" });
+                        Do = "the game is keeping up, so look at the wireless link: a 5 GHz or 6 GHz channel without neighbours, the PC on Ethernet, the router in the room" });
             }
             return s.OrderByDescending(x => (int)x.Sev).ToList();
         }

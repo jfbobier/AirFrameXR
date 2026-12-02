@@ -1,6 +1,6 @@
 // calibrate.exe: measures what the headset really shows and saves it as the field of view the games are told (docs/FOV_CALIBRATION.md).
-// Opens on the fit page (docs/PICTURE_EDGES_DESIGN.md section 6): the probe's `fit` scene is started as a child, its JSON lines (the box per eye) are shown live and Enter saves a profile (method quickfit).
-// `calibrate.exe --restrict` is the same app on the probe's `restrict` scene (section 6b, "Choose what the game renders", method restriction). The 1.3 ray sweep (30 minutes) is gone from the UI.
+// Opens on the fit page (docs/ARCHITECTURE.md "Field of view in 1.4"): the probe's `fit` scene is started as a child, its JSON lines (the box per eye) are shown live and Enter saves a profile (method quickfit).
+// The 1.3 ray sweep (30 minutes) is gone from the UI.
 // The result page and its saving remain: a result is applied here, or kept as a file for Import a calibration file...
 using System;
 using System.Collections.Generic;
@@ -26,13 +26,11 @@ namespace AirFrameXR
         readonly FlowLayoutPanel page = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(16, 12, 16, 12), BackColor = Color.White };
         FovFitResult result;
 
-        readonly bool restrictTool;   // --restrict: "Choose what the game renders" (the probe's restrict scene) instead of the fit
-
-        public CalibrateForm(string demoFolder = null, bool restrict = false)
+        public CalibrateForm(string demoFolder = null)
         {
-            demoDir = demoFolder; restrictTool = restrict;
+            demoDir = demoFolder;
             System.Threading.Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;   // numbers as in the docs and the other tools
-            Text = restrictTool ? "AirFrameXR – Choose what the game renders" : "AirFrameXR – Calibrate the field of view";
+            Text = "AirFrameXR – Calibrate the field of view";
             Icon = Ui.AppIcon();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -77,17 +75,16 @@ namespace AirFrameXR
         Button Btn(string text, Action act) { var b = new Button { Text = text, AutoSize = true, Margin = new Padding(3, 10, 8, 3), AccessibleName = text }; b.Click += (s, e) => act(); return b; }
         FlowLayoutPanel Buttons(params Button[] bs) { var f = new FlowLayoutPanel { AutoSize = true, WrapContents = false }; f.Controls.AddRange(bs); page.Controls.Add(f); return f; }
 
-        /// The page this window opens on (docs/PICTURE_EDGES_DESIGN.md section 6): "Fit the picture to your eyes", two minutes in the headset, no sweep. The probe's fit scene and the reading of its
+        /// The page this window opens on (docs/ARCHITECTURE.md "Field of view in 1.4"): "Fit the picture to your eyes", two minutes in the headset, no sweep. The probe's fit scene and the reading of its
         /// result are step B; until then Retry says so (the old 30-minute ray sweep is gone from the product, git history has it).
         void ShowIntro()
         {
-            if (restrictTool) { ShowRestrictIntro(); return; }
             Reset("Fit the picture to your eyes");
             Text_("Two minutes, the headset on, one eye at a time. Four bright lines mark the edges of the picture: look at a line and push it outward until it just disappears behind the lens edge, then bring it back until it is clearly visible again. When all four edges are done, press Enter: the other eye comes, and Enter on the second eye saves. The result is kept as one of your profiles.");
             Text_("Press SPACE on the PC keyboard (or A on an Xbox controller) to start; the text in the headset says which eye to close and which edge you are on. No numpad: the controller's right stick pushes a line out in its direction, the left stick brings it back (diagonals: the corners), A finishes the eye.", true);
             var problems = new List<string>();
             if (headset.Length == 0) problems.Add("No headset is known yet: connect it once with the streamer.");
-            if (demoDir == null && Process.GetProcessesByName("streamer").Length == 0 && File.Exists(Paths.Runtime)) { StartStreamer(); return; }
+            if (demoDir == null && !StreamerProc.Running && File.Exists(Paths.Runtime)) { StartStreamer(); return; }
             if (demoDir == null && !File.Exists(Probe)) problems.Add("bench\\xr_probe.exe is missing from this package.");
             foreach (var p in problems) { var l = Text_(p); l.ForeColor = Color.Firebrick; }
             Text_($"Headset: {(headset.Length > 0 ? headset : "none seen yet")}.", true);
@@ -98,29 +95,14 @@ namespace AirFrameXR
 
         void Retry() => StartTool();
 
-        void ShowRestrictIntro()
-        {
-            Reset("Choose what the game renders");
-            Text_("Two minutes, the headset on, both eyes open. The tool shows a scene inside a box and black outside it: exactly what a game that honours the restriction shows. Pull an edge in until you notice the black during normal looking around, then one step back. Start with the inner edges and the lower one. The result is kept as one of your profiles and used by the games.");
-            Text_("Press SPACE on the PC keyboard (or A on an Xbox controller) to start. Numpad 8 2 4 6 pull an edge in, Shift + the same key pushes it back out (controller: left stick in, right stick out), Tab switches between both eyes and one eye, hold SPACE to see the whole view, Enter or A saves, Esc leaves. Keep this window in front: it receives the keys.", true);
-            var problems = new List<string>();
-            if (headset.Length == 0) problems.Add("No headset is known yet: connect it once with the streamer.");
-            if (demoDir == null && Process.GetProcessesByName("streamer").Length == 0 && File.Exists(Paths.Runtime)) { StartStreamer(); return; }
-            if (demoDir == null && !File.Exists(Probe)) problems.Add("bench\\xr_probe.exe is missing from this package.");
-            foreach (var p in problems) { var l = Text_(p); l.ForeColor = Color.Firebrick; }
-            Text_($"Headset: {(headset.Length > 0 ? headset : "none seen yet")}.", true);
-            Buttons(Btn("Retry", Retry), Btn("Close", Close));
-            note = Text_("", true);
-        }
-
-        // ---------------------------------------------------------------------------------------------------- the tool (the probe's fit / restrict scene)
+        // ---------------------------------------------------------------------------------------------------- the tool (the probe's fit scene)
 
         Process probe;
         bool toolApplied, hostPrepared; bool? priorOverride;
         // The streamer reads the restriction only when it starts (1.4-foundation E4): a restriction in force is set aside for the scene by a restart, and the
         // restriction back (or the new fit) needs another one at the end. closing: the window is closing, so the restart at the end is done before it goes.
         bool restartedForTool, closing; int restartGen;
-        double[][] liveBox, livePanel, liveCorners; double livePct; Label liveLabel, liveState;
+        double[][] liveBox, livePanel, liveCorners; Label liveLabel, liveState;
         static string ProbeLog => Path.Combine(Paths.Config, "calibration", "probe_tool.log");
 
         /// While a tool runs the game must be told the whole panel (the fit measures P) and no headset view is sent: the settings the streamer forwards are set aside and put back at the end.
@@ -242,13 +224,11 @@ namespace AirFrameXR
             starting = true;
             PrepareHost();
             StartGuard();
-            Reset(restrictTool ? "Choose what the game renders" : "Fit the picture to your eyes");
+            Reset("Fit the picture to your eyes");
             Text_("Put the headset on. The instructions are in the headset; press SPACE on this PC's keyboard (or A on an Xbox controller) to start.");
             liveState = Text_("Starting the OpenXR scene...", true);
             liveLabel = Text_("", true);
-            Text_(restrictTool
-                ? "Four bright lines mark the edges of the picture the game renders: numpad 8 2 4 6 pull a line in 1 degree, Shift + the same key pushes it back out (Xbox controller: left stick in, right stick out), Tab: both eyes / one eye, hold SPACE: the whole view, Enter or A: save, Esc: leave. Keep this window in front: it receives the keys."
-                : "Numpad 8 2 4 6 move the yellow edge lines (up, down, left, right), 7 9 1 3 the blue corner lines: push a line out until it disappears, then Shift + the same key until you just see it. Xbox controller: the right stick pushes the line in its direction out, the left stick brings it back, the diagonals move the corners. Enter or A: this eye is finished (the second eye saves), Esc: leave. One eye at a time: close the other. Keep this window in front: it receives the keys.", true);
+            Text_("Numpad 8 2 4 6 move the yellow edge lines (up, down, left, right), 7 9 1 3 the blue corner lines: push a line out until it disappears, then Shift + the same key until you just see it. Xbox controller: the right stick pushes the line in its direction out, the left stick brings it back, the diagonals move the corners. Enter or A: this eye is finished (the second eye saves), Esc: leave. One eye at a time: close the other. Keep this window in front: it receives the keys.", true);
             Buttons(Btn("Stop", () => { EndTool(); ShowIntro(); }));
             // the streamer reads the restriction only when it starts: with one in force (or no streamer) it is (re)started without it, and the scene starts once the
             // headset declared its view on the new connection (no box is sent without a restriction: the app declares its whole view), so the scene is told the whole panel
@@ -275,7 +255,7 @@ namespace AirFrameXR
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(ProbeLog));
                 var psi = new ProcessStartInfo(Probe, "\"" + ProbeLog + "\" 100000000 86400") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Probe) };
-                psi.EnvironmentVariables["XR_PROBE_TOOL"] = restrictTool ? "restrict" : "fit";
+                psi.EnvironmentVariables["XR_PROBE_TOOL"] = "fit";
                 // a Vision Pro's lines start on the profile in use (1.4: with its mask's corner lines), else the AVP optimized window; any other headset starts at 85 % of what it declares
                 var all = UserFovStore.Load(); var inUse = Json.Str(new AppSettings().Root, "video.fov_profile", "");
                 var author = all.FirstOrDefault(u => u.Id == inUse) ?? all.FirstOrDefault(u => u.Source == "author");
@@ -286,14 +266,12 @@ namespace AirFrameXR
                     if (author.HasMask) psi.EnvironmentVariables["XR_PROBE_START_CORNERS"] = string.Join(",", author.MaskLeft.Concat(author.MaskRight).Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)));
                     Log.Write("INFO", $"calibrate: the lines start on '{author.Name}'" + (author.HasMask ? " with its mask" : ""));
                 }
-                var vab = Path.Combine(Paths.Dir, "bench", "littlest_tokyo.vab");
-                if (restrictTool && File.Exists(vab)) psi.EnvironmentVariables["XR_PROBE_SCENE"] = vab;
                 probe = Process.Start(psi);
                 probe.OutputDataReceived += (s, e) => { if (e.Data != null) try { BeginInvoke((Action)(() => HandleLine(e.Data))); } catch { } };
                 probe.EnableRaisingEvents = true;
                 probe.Exited += (s, e) => { try { BeginInvoke((Action)ProbeEnded); } catch { } };
                 probe.BeginOutputReadLine();
-                Log.Write("INFO", "calibrate: started the " + (restrictTool ? "restrict" : "fit") + " scene");
+                Log.Write("INFO", "calibrate: started the fit scene");
             }
             catch (Exception e) { EndTool(); Reset("The scene did not start"); Text_(e.Message); Buttons(Btn("Retry", Retry), Btn("Close", Close)); }
         }
@@ -321,11 +299,11 @@ namespace AirFrameXR
             try { d = Json.Parse(line); } catch { return; }
             var ev = Json.Str(d, "event", "");
             var box = Boxes(Json.Get(d, "box")); var panel = Boxes(Json.Get(d, "panel"));
-            if (box != null) { liveBox = box; livePanel = panel; livePct = Json.Num(d, "pct", 100); }
+            if (box != null) { liveBox = box; livePanel = panel; }
             var corners = Boxes(Json.Get(d, "corners")); if (corners != null) liveCorners = corners;
             string Deg(double t) => (Math.Atan(t) * 180 / Math.PI).ToString("0.0", CultureInfo.InvariantCulture);
             if (liveLabel != null && liveBox != null)
-                liveLabel.Text = string.Join("\n", new[] { 0, 1 }.Select(e => (e == 0 ? "Left eye:  " : "Right eye: ") + $"outer {Deg(liveBox[e][0])}  inner {Deg(liveBox[e][1])}  up {Deg(liveBox[e][2])}  down {Deg(liveBox[e][3])} degrees")) + (restrictTool ? $"\nThe game renders {livePct:0} % of its pixels." : "");
+                liveLabel.Text = string.Join("\n", new[] { 0, 1 }.Select(e => (e == 0 ? "Left eye:  " : "Right eye: ") + $"outer {Deg(liveBox[e][0])}  inner {Deg(liveBox[e][1])}  up {Deg(liveBox[e][2])}  down {Deg(liveBox[e][3])} degrees"));
             if (ev == "start" && liveState != null) { liveState.Text = "Running."; }
             else if (ev == "esc") { finished = true; EndTool(); ShowIntro(); if (note != null) note.Text = "You left without saving."; }
             else if (ev == "enter" && liveBox != null) { finished = true; Finish(); }
@@ -353,13 +331,13 @@ namespace AirFrameXR
         {
             try
             {
-                var seal = restrictTool ? "" : AskSeal();
-                var u = UserFovStore.Add(UserFovStore.FromTool(restrictTool ? "restriction" : "quickfit", liveBox, livePanel, headset, seal, restrictTool ? null : liveCorners));
+                var seal = AskSeal();
+                var u = UserFovStore.Add(UserFovStore.FromTool("quickfit", liveBox, livePanel, headset, seal, liveCorners));
                 var st = new AppSettings();
                 UserFovStore.Apply(u, st, AppSettings.ReadClientFov(), headset);   // as what the game renders (G); as the headset view V too once the headset-view message exists (step C)
                 st.Save(); toolApplied = true;
                 Log.Write("INFO", $"calibrate: '{u.Name}' ({u.Method}) kept and applied");
-                Reset(restrictTool ? "Saved" : "Your fit is saved");
+                Reset("Your fit is saved");
                 Text_($"Kept as \"{u.Name}\" in your profiles and chosen: outer {u.Tan[0]:0.00}  inner {u.Tan[1]:0.00}  upper {u.Tan[2]:0.00}  lower {u.Tan[3]:0.00} (tangents, the larger of the two eyes).");
                 Text_("The streamer restarts by itself when the scene closes, so the next game gets it (a game already running keeps its view until it restarts).", true);
                 if (u.HasMask) Text_($"Mask: the corner lines hide {100 * FovMask.HiddenShare(u.TanLeft ?? u.Tan, u.MaskLeft):0} % of the left eye's picture, {100 * FovMask.HiddenShare(u.TanRight ?? u.Tan, u.MaskRight):0} % of the right eye's (for games that use the runtime's mask).", true);
@@ -380,7 +358,7 @@ namespace AirFrameXR
             var t = new Timer { Interval = 1000 };
             t.Tick += (s, e) =>
             {
-                if (Process.GetProcessesByName("streamer").Length > 0 && ++waited >= 4) { t.Stop(); t.Dispose(); ShowIntro(); }   // up for a few seconds: its host has started
+                if (StreamerProc.Running && ++waited >= 4) { t.Stop(); t.Dispose(); ShowIntro(); }   // up for a few seconds: its host has started
                 else if (waited == 0 && ++startWait > 30) { t.Stop(); t.Dispose(); Reset("The streamer did not start"); Text_("It did not appear within 30 seconds. Start it from the main menu, then come back."); Buttons(Btn("Check again", ShowIntro), Btn("Close", Close)); }
             };
             startWait = 0; t.Start();
@@ -412,7 +390,7 @@ namespace AirFrameXR
             cov.SelectedIndex = coverage >= 99.5 ? 1 : coverage >= 98.5 ? 0 : 2;
             cov.SelectedIndexChanged += (s, e) => ShowResult(new[] { 99.0, 100.0, 97.0 }[cov.SelectedIndex]);
             page.Controls.Add(cov);
-            Text_("Needs streamer restart. If a game shows black at an edge, choose 100 % or run the test again; the FOV restriction card in the launcher shows and changes the profile.", true);
+            Text_("Needs streamer restart. If a game shows black at an edge, choose 100 % or run the test again; Advanced settings > Field of view shows and changes the profile.", true);
             Buttons(Btn("Use this field of view", Apply), Btn("Save a copy...", SaveCopy), Btn("Retry", ShowIntro), Btn("Close", Close));
         }
 
@@ -457,7 +435,7 @@ namespace AirFrameXR
             Log.Component = "calibrate";
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new CalibrateForm(null, Environment.GetCommandLineArgs().Contains("--restrict")));
+            Application.Run(new CalibrateForm());
         }
     }
 }

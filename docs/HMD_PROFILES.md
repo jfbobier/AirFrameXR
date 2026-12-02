@@ -61,12 +61,12 @@ A headset does not always show the whole field of view it declares (the Vision P
 measured window: the angle from the view axis to each visible edge, a margin to add, and a render quality to suggest. Nothing applies it by itself. The launcher and the wizard look up the shipped profile whose `match.name_contains` fits the saved headset's name and, if it has `fov`, copy
 `tan(visible + margin)` (rounded to two decimals) into the user's profiles **once** (a profile the user deleted is not copied again): the Vision Pro's standard calibration, and for the Quest 3 a **starting point**
 (`"source": "starting-point"`: 51 / 40 / 43 / 54 degrees, the declared 54 / 40 / 44 / 55 trimmed by what Road to VR measured as never visible, about 10 % fewer game pixels, from one published measurement, not tested here).
-The user picks it in the launcher's **FOV restriction and calibration** card or at the wizard's Field of view step. Values from another person's fit may not fit
+The user picks it in **Advanced settings** > **Field of view (what the game renders)** or at the wizard's Field of view step. Values from another person's fit may not fit
 yours: check the corners for black with `fovgrid.exe` ([FOV_GRID.md](FOV_GRID.md)), or calibrate.
 
 ### A calibration-only profile
 
-The launcher's **FOV restriction and calibration** card > **Manage profiles and calibrate...** > **Calibrate now** (the eye calibration wizard, `bin\calibrate.exe`, [FOV_CALIBRATION.md](FOV_CALIBRATION.md)) and the bundle's `fov_profile.exe` write a profile that has `match` and `fov`
+**Advanced settings** > **Field of view (what the game renders)** > **Manage profiles and calibrate...** > **Calibrate now** (the eye calibration wizard, `bin\calibrate.exe`, [FOV_CALIBRATION.md](FOV_CALIBRATION.md)) and the bundle's `fov_profile.exe` write a profile that has `match` and `fov`
 and **no `stream` and no `network`**. It is never offered as a stream profile (the wizard's matching skips it, so it cannot replace the stream settings of the headset's own profile); only its field
 of view is used. Three ways in: the calibration tool keeps it in the user's profiles and applies it; the profile manager's **Import a file...** adds it to the user's profiles; the wizard's **Import profile...** accepts it and adds its field of view to them (it is chosen at the Field of view step).
 

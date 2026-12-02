@@ -86,7 +86,6 @@ namespace AirFrameXR
             yield return new Case { Name = "fov-panel-sharper", Make = () => new FovPanelTestForm(new[] { 1.4327, 0.8174, 0.9280, 0.7766 }, true, new[] { 3648, 3200 }, false, FovManagerForm.DemoStore()), Prepare = f => ((FovPanelTestForm)f).Panel.DensityForTest("sharp") };   // docs/FOV_CONTRACT_PLAN.md phase 0: the sliders at H 0.80 / V 0.76   // the stream fit on, the fold open: the quality row and the preview
             yield return new Case { Name = "fov-panel-empty", Make = () => new FovPanelTestForm(avpBox, false, new[] { 3552, 3200 }, false, Path.Combine(Path.GetTempPath(), "airframexr_fovpanel_empty_" + Guid.NewGuid().ToString("N") + ".json")) };
             yield return new Case { Name = "calibrate-intro", Make = () => new CalibrateForm(Path.Combine(Path.GetTempPath(), "airframexr_calibrate_demo_" + Guid.NewGuid().ToString("N"))) };   // the fit's first page (keys and the Xbox controller)
-            yield return new Case { Name = "calibrate-restrict-intro", Make = () => new CalibrateForm(Path.Combine(Path.GetTempPath(), "airframexr_calibrate_demo_" + Guid.NewGuid().ToString("N")), true) };
             yield return new Case { Name = "calibrate-result", Make = () => new CalibrateForm(Path.Combine(Path.GetTempPath(), "airframexr_calibrate_demo_" + Guid.NewGuid().ToString("N"))), Prepare = f => ((CalibrateForm)f).ApplyDemoResult() };   // the README picture: the rays, the window, the rectangle
             yield return new Case { Name = "performance", Make = () => new PerformanceForm("Cyberpunk2077.exe") };
             yield return new Case { Name = "performance-pipeline", Make = () => new PerformanceForm("LiesOfP-Win64-Shipping.exe") };   // a record whose pipeline block says split encoding did not engage
@@ -365,7 +364,7 @@ namespace AirFrameXR
                 foreach (var exe in (Arg("--exes") ?? "").Split(','))
                 {
                     var r = System.IO.Directory.Exists(tlLog) ? global::AirFrameXR.LogTimeline.ForGame(tlLog, exe) : global::AirFrameXR.LogTimeline.Last(tlLog, exe);   // a folder = the logs folder (run logs first), a file = a general log
-                    lines.Add(r == null ? exe + "|none" : string.Format(CultureInfo.InvariantCulture, "{0}|start={1:yyyy-MM-dd HH:mm:ss}|end={2:yyyy-MM-dd HH:mm:ss}|ended={3}|perf={4}|gpu={5}|arr={8}|app_max={6:0.0}|gpu_max={7:0}", exe, r.Start, r.End, r.Ended, r.PerfT.Count, r.GpuT.Count, r.App.Count > 0 ? r.App.Max() : 0, r.GpuMb.Count > 0 ? r.GpuMb.Max() : 0, r.ArrT.Count));
+                    lines.Add(r == null ? exe + "|none" : string.Format(CultureInfo.InvariantCulture, "{0}|start={1:yyyy-MM-dd HH:mm:ss}|end={2:yyyy-MM-dd HH:mm:ss}|ended={3}|perf={4}|gpu={5}|app_max={6:0.0}|gpu_max={7:0}", exe, r.Start, r.End, r.Ended, r.PerfT.Count, r.GpuT.Count, r.App.Count > 0 ? r.App.Max() : 0, r.GpuMb.Count > 0 ? r.GpuMb.Max() : 0));
                 }
                 Directory.CreateDirectory(outDir); File.WriteAllLines(Path.Combine(outDir, "log_timeline.txt"), lines);
                 return 0;
@@ -433,7 +432,7 @@ namespace AirFrameXR
             }
             if (Arg("--encoding-selftest") != null)   // harness/encoding_radios_check.py: the Encoding radio buttons are one group (both could be checked before 1.0.1)
             {
-                var panel = new SettingsPanel(new AppSettings(), Session.Load());
+                var panel = new SettingsPanel(new AppSettings());
                 var found = new List<RadioButton>();
                 void Walk(Control c) { foreach (Control k in c.Controls) { if (k is RadioButton rb && (rb.Text.StartsWith("Foveated") || rb.Text.StartsWith("Full frame"))) found.Add(rb); Walk(k); } }
                 Walk(panel);
@@ -449,7 +448,7 @@ namespace AirFrameXR
             }
             if (Arg("--mask-choice-selftest") != null)   // harness/mask_compile_check.py (1.4-foundation F4): the settings panel over the config\ next to this exe
             {
-                var panel = new SettingsPanel(new AppSettings(), Session.Load());
+                var panel = new SettingsPanel(new AppSettings());
                 panel.Load();
                 var ic = CultureInfo.InvariantCulture;
                 var six = new[] { panel.Fcx, panel.Fcy, panel.Fsx, panel.Fsy, panel.Frx, panel.Fry };

@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import lib
 
 ROOT = lib.ROOT
-SOURCES = "Common.cs PipelineModel.cs Advanced.cs Configure.cs SettingsPanel.cs Reference.cs TestRunner.cs Wizard.cs Profiles.cs Verdict.cs Advice.cs OpenComposite.cs StatsCharts.cs FindHeadset.cs AudioRoute.cs AirFrameXR.cs Launcher.cs Performance.cs FovFit.cs Calibrate.cs UserFovProfiles.cs FovCard.cs FovManager.cs FovPanel.cs VrGuard.cs UiTest.cs"
+SOURCES = "Common.cs Ui.cs Settings.cs Host.cs OpenXr.cs Firewall.cs GameRecords.cs PipelineModel.cs SessionCompiler.cs Advanced.cs Configure.cs SettingsPanel.cs SettingsValues.cs WizardModel.cs TestRunner.cs Wizard.cs Profiles.cs Verdict.cs Advice.cs OpenComposite.cs StatsCharts.cs FindHeadset.cs AudioRoute.cs AirFrameXR.cs Launcher.cs GameStats.cs FovFit.cs Calibrate.cs UserFovProfiles.cs FovCard.cs FovPanel.cs VrGuard.cs Thresholds.cs UiTest.cs"
 
 
 def build(rid):
@@ -14,7 +14,7 @@ def build(rid):
         lib.b_run(f"if not exist {d} mkdir {d}")
     for f in sorted((ROOT / "tools/gui").glob("*.cs")) + [ROOT / "tools/gui/app.manifest"]:
         lib.b_put(f, f"_tmp/uitest/src/{f.name}")
-    for f in ("airframexr.ico", "logo_640.png", "chroma_passthrough.png"):
+    for f in ("airframexr.ico", "logo_640.png"):
         lib.b_put(ROOT / "tools/gui/res" / f, f"_tmp/uitest/src/res/{f}")
     lib.b_put(ROOT / "harness/fixtures/ui_matrix/config", "_tmp/uitest/run/")
     lib.b_put(ROOT / "harness/fixtures/ui_matrix/logs", "_tmp/uitest/run/")   # a debug session of a noisy laptop: the results page then shows a full list of suggestions
@@ -28,7 +28,7 @@ def build(rid):
     csc = lib.vs_install() + "\\MSBuild\\Current\\Bin\\Roslyn\\csc.exe"
     bat = ("@echo off\r\n"
            f"\"{csc}\" /nologo /noconfig /target:winexe /platform:x64 /langversion:latest /nowarn:1701,1702 /main:AirFrameXR.UiTest {refs} "
-           f"\"/win32manifest:{src}\\app.manifest\" \"/resource:{src}\\res\\logo_640.png,logo_640.png\" \"/resource:{src}\\res\\chroma_passthrough.png,chroma_passthrough.png\" "
+           f"\"/win32manifest:{src}\\app.manifest\" \"/resource:{src}\\res\\logo_640.png,logo_640.png\" "
            f"\"/out:{base}\\_tmp\\uitest\\run\\uitest.exe\" {files} > \"{base}\\_tmp\\uitest\\build_out.txt\" 2>&1\r\n"
            "if errorlevel 1 (echo UITEST_BUILD_FAILED) else (echo UITEST_BUILD_OK)\r\n")
     lib.CACHE.mkdir(parents=True, exist_ok=True)

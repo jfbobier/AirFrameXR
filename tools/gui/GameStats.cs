@@ -1,5 +1,5 @@
-// performance.exe: the games that have run (left) and what was stored for the selected one (right): the last session as tiles, the recent
-// sessions, the removal of a motion-vector DLL an earlier release installed, and an export of the logs. Data: config\games\<exe>.json written by the streamer.
+// performance.exe, the "Game statistics" window: the games that have run (left) and what was stored for the selected one (right): the last session as a strip and
+// tiles, the trends, the last run over time, the recent sessions, and an export of the logs. Data: config\games\<exe>.json written by the streamer. Its drawings are in StatsCharts.cs.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -59,9 +59,6 @@ namespace AirFrameXR
             Ui.ScreenshotWhenShown(this, 1500);
         }
 
-        static string S(Dictionary<string, object> d, string k, string def = "") => d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : def;
-        static double D(Dictionary<string, object> d, string k) { try { return d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v, CultureInfo.InvariantCulture) : double.NaN; } catch { return double.NaN; } }
-        static Dictionary<string, object> O(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) ? v as Dictionary<string, object> : null;
         static string N(double v, string fmt = "0.0") => double.IsNaN(v) ? "-" : v.ToString(fmt, CultureInfo.InvariantCulture);
 
         // a record whose game has recorded paths and none of them exists any more: the game was uninstalled
@@ -86,9 +83,9 @@ namespace AirFrameXR
                 var g = Json.Load(f);
                 var stem = Path.GetFileNameWithoutExtension(f);
                 data[stem] = g;
-                var name = S(g, "name"); if (name.Length == 0) name = S(g, "exe", stem);
+                var name = Json.Text(g, "name"); if (name.Length == 0) name = Json.Text(g, "exe", stem);
                 long when = 0;
-                if (g.TryGetValue("sessions", out var so) && so is object[] ss && ss.Length > 0 && ss[ss.Length - 1] is Dictionary<string, object> last) when = (long)(D(last, "updated") is double u && !double.IsNaN(u) ? u : 0);
+                if (g.TryGetValue("sessions", out var so) && so is object[] ss && ss.Length > 0 && ss[ss.Length - 1] is Dictionary<string, object> last) when = (long)(Json.Val(last, "updated") is double u && !double.IsNaN(u) ? u : 0);
                 rows.Add((stem, name, when));
             }
             foreach (var r in rows.OrderByDescending(r => r.when).ThenBy(r => r.label)) { stems.Add(r.stem); games.Items.Add(r.label); }
@@ -108,7 +105,7 @@ namespace AirFrameXR
             }
             var stem = stems[games.SelectedIndex];
             var g = data[stem];
-            var exe = S(g, "exe", stem);
+            var exe = Json.Text(g, "exe", stem);
             right.Controls.Add(new Label { Text = games.SelectedItem.ToString(), AutoSize = true, Font = new Font("Segoe UI", 14f, FontStyle.Bold), Margin = new Padding(3, 0, 3, 0) });
             var paths = g.TryGetValue("paths", out var po) && po is object[] pa ? pa.Select(x => x as string).Where(x => !string.IsNullOrEmpty(x)).ToArray() : new string[0];
             right.Controls.Add(new Label { Text = exe + (paths.Length > 0 ? "   " + paths[0] : ""), AutoSize = true, ForeColor = Color.DimGray, MaximumSize = new Size(Math.Max(400, Ui.Design(right, right.ClientSize.Width - 40)), 0), Margin = new Padding(3, 0, 3, 8) });
@@ -119,7 +116,7 @@ namespace AirFrameXR
             else
             {
                 var last = sessions[sessions.Count - 1];
-                right.Controls.Add(new Label { Text = $"Last session: {When(last)}, {N(D(last, "seconds") / 60)} min on {S(last, "headset")}, {Mode(S(last, "level"))}", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 0, 3, 4) });
+                right.Controls.Add(new Label { Text = $"Last session: {When(last)}, {N(Json.Val(last, "seconds") / 60)} min on {Json.Text(last, "headset")}, {Mode(Json.Text(last, "level"))}", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 0, 3, 4) });
                 right.Controls.Add(Strip(last));
                 right.Controls.Add(Details(last));
                 if (sessions.Count >= 2)
@@ -127,7 +124,7 @@ namespace AirFrameXR
                     right.Controls.Add(new Label { Text = $"Trends over the last {sessions.Count} sessions", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 8, 3, 4) });
                     right.Controls.Add(Trends(sessions));
                 }
-                var timeline = Timeline(LogTimeline.ForRecord(Paths.Logs, S(last, "log"), exe));
+                var timeline = Timeline(LogTimeline.ForRecord(Paths.Logs, Json.Text(last, "log"), exe));
                 if (timeline != null)
                 {
                     right.Controls.Add(new Label { Text = "The last run over time (what the run's log recorded: logs\\games\\<game>\\)", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 8, 3, 4) });
@@ -136,7 +133,6 @@ namespace AirFrameXR
                 right.Controls.Add(new Label { Text = $"Sessions (the last {sessions.Count}, newest first)", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 8, 3, 4) });
                 right.Controls.Add(SessionList(sessions));
             }
-            if (MvDll.Installed(stem) != null) right.Controls.Add(DllBox(stem));
             var tools = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
             var export = new Button { Text = "Export log...", AutoSize = true };
             var exported = new Label { AutoSize = true, Visible = false, Margin = new Padding(3, 4, 3, 0), MaximumSize = new Size(Math.Max(400, Ui.Design(right, right.ClientSize.Width - 40)), 0) };
@@ -165,7 +161,7 @@ namespace AirFrameXR
         static string Mode(string level) => level == "off" ? "generation off" : "generation " + Ui.FgName(level);
         static string When(Dictionary<string, object> ses)
         {
-            var t = D(ses, "start");
+            var t = Json.Val(ses, "start");
             return double.IsNaN(t) ? "?" : DateTimeOffset.FromUnixTimeSeconds((long)t).LocalDateTime.ToString("yyyy-MM-dd HH:mm");
         }
 
@@ -179,25 +175,25 @@ namespace AirFrameXR
         /// the way of a frame, left to right: game, generation, encoder, network, decoder, headset; the latency split under it
         Control Strip(Dictionary<string, object> s)
         {
-            var net = O(s, "net"); var pipe = O(s, "pipeline"); var nv = O(pipe, "nvenc");
-            var rep = D(s, "headset_repeated_typ") * 100; var hostRep = D(s, "host_repeats_typ") * 100;
+            var net = Json.Obj(s, "net"); var pipe = Json.Obj(s, "pipeline"); var nv = Json.Obj(pipe, "nvenc");
+            var rep = Json.Val(s, "headset_repeated_typ") * 100; var hostRep = Json.Val(s, "host_repeats_typ") * 100;
             var strip = new PipelineStrip();
-            var game = D(s, "rendered_fps_low");
-            strip.Stages.Add(new Stage { Title = "Game", Value = N(D(s, "rendered_fps")) + " fps", Note = "slowest tenth " + N(game) + (I2(pipe, "game_render") != null ? ", " + X(I2(pipe, "game_render")) + " per eye" : "") });
-            var lvl = S(s, "level");
-            strip.Stages.Add(new Stage { Title = "Generation", Value = N(D(s, "streamed_fps")) + " fps", Note = (lvl == "off" || lvl.Length == 0 ? "off" : Ui.FgName(lvl)) + ", host repeats " + N(hostRep) + " %", Alarm = hostRep >= 5 ? Color.Firebrick : (Color?)null });
-            double enc = D(net, "encode_ms"), tr = D(net, "network_ms"), dec = D(net, "decode_ms");
+            var game = Json.Val(s, "rendered_fps_low");
+            strip.Stages.Add(new Stage { Title = "Game", Value = N(Json.Val(s, "rendered_fps")) + " fps", Note = "slowest tenth " + N(game) + (I2(pipe, "game_render") != null ? ", " + X(I2(pipe, "game_render")) + " per eye" : "") });
+            var lvl = Json.Text(s, "level");
+            strip.Stages.Add(new Stage { Title = "Generation", Value = N(Json.Val(s, "streamed_fps")) + " fps", Note = (lvl == "off" || lvl.Length == 0 ? "off" : Ui.FgName(lvl)) + ", host repeats " + N(hostRep) + " %", Alarm = hostRep >= 5 ? Color.Firebrick : (Color?)null });
+            double enc = Json.Val(net, "encode_ms"), tr = Json.Val(net, "network_ms"), dec = Json.Val(net, "decode_ms");
             bool foveated = pipe != null && pipe.TryGetValue("foveated", out var fv) && fv is bool fvb && fvb;
-            double seen = D(nv, "slices_seen"), want = D(nv, "expected_strips"); bool split = !double.IsNaN(seen) && !double.IsNaN(want) && want > 0 && seen + 0.05 < want;
-            strip.Stages.Add(new Stage { Title = "Encode", Value = N(enc, "0") + " ms", Note = split ? "split encoding did not engage: " + N(seen, "0") + " strip(s), " + N(want, "0") + " expected" : ((nv != null ? "NVENC p95 " + N(D(nv, "encode_p95_ms")) + " ms, " : "") + (pipe == null ? "" : foveated ? X(I2(pipe, "encoded")) + " foveated" : "full frame")), Alarm = split ? Color.Firebrick : (Color?)null });
-            var lost = D(net, "packets_lost");
-            strip.Stages.Add(new Stage { Title = "Network", Value = net != null ? N(D(net, "bitrate_mbps"), "0") + " Mbps" : "-", Note = $"{N(tr, "0")} ms, {N(lost, "0")} packets lost", Alarm = lost > 0 ? Color.Firebrick : (Color?)null });
+            double seen = Json.Val(nv, "slices_seen"), want = Json.Val(nv, "expected_strips"); bool split = !double.IsNaN(seen) && !double.IsNaN(want) && want > 0 && seen + 0.05 < want;
+            strip.Stages.Add(new Stage { Title = "Encode", Value = N(enc, "0") + " ms", Note = split ? "split encoding did not engage: " + N(seen, "0") + " strip(s), " + N(want, "0") + " expected" : ((nv != null ? "NVENC p95 " + N(Json.Val(nv, "encode_p95_ms")) + " ms, " : "") + (pipe == null ? "" : foveated ? X(I2(pipe, "encoded")) + " foveated" : "full frame")), Alarm = split ? Color.Firebrick : (Color?)null });
+            var lost = Json.Val(net, "packets_lost");
+            strip.Stages.Add(new Stage { Title = "Network", Value = net != null ? N(Json.Val(net, "bitrate_mbps"), "0") + " Mbps" : "-", Note = $"{N(tr, "0")} ms, {N(lost, "0")} packets lost", Alarm = lost > 0 ? Color.Firebrick : (Color?)null });
             strip.Stages.Add(new Stage { Title = "Decode", Value = N(dec, "0") + " ms", Note = "on the headset" });
-            strip.Stages.Add(new Stage { Title = "Headset", Value = net != null ? N(HeadsetShown.Fps(D(s, "display_hz"), D(s, "headset_repeated_typ"), D(net, "displayed_fps"))) + " fps" : "-", Note = "shown, repeated periods " + N(rep) + " %, " + N(D(net, "displayed_fps"), "0") + " reported by timestamp", Alarm = rep >= 5 ? Color.Firebrick : (Color?)null });
+            strip.Stages.Add(new Stage { Title = "Headset", Value = net != null ? N(HeadsetShown.Fps(Json.Val(s, "display_hz"), Json.Val(s, "headset_repeated_typ"), Json.Val(net, "displayed_fps"))) + " fps" : "-", Note = "shown, repeated periods " + N(rep) + " %, " + N(Json.Val(net, "displayed_fps"), "0") + " reported by timestamp", Alarm = rep >= 5 ? Color.Firebrick : (Color?)null });
             if (net != null)
             {
-                bool bad = Latency.Absurd(D(net, "latency_ms"), D(net, "latency_outliers"), D(net, "latency_samples")) || Latency.Absurd(D(net, "latency_p95_ms")) || double.IsNaN(enc) || double.IsNaN(tr) || double.IsNaN(dec);
-                strip.Latency = new LatencyParts { Total = D(net, "latency_ms"), Enc = enc, Net = tr, Dec = dec, Bad = bad };
+                bool bad = Latency.Absurd(Json.Val(net, "latency_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) || Latency.Absurd(Json.Val(net, "latency_p95_ms")) || double.IsNaN(enc) || double.IsNaN(tr) || double.IsNaN(dec);
+                strip.Latency = new LatencyParts { Total = Json.Val(net, "latency_ms"), Enc = enc, Net = tr, Dec = dec, Bad = bad };
             }
             return strip;
         }
@@ -205,22 +201,22 @@ namespace AirFrameXR
         /// what is not in the strip, one click away: the pipeline's sizes and settings, the other numbers
         Control Details(Dictionary<string, object> s)
         {
-            var net = O(s, "net");
+            var net = Json.Obj(s, "net");
             int maxW = Math.Max(400, Ui.Design(right, right.ClientSize.Width - 40));
             var more = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(maxW, 0), Margin = new Padding(0) };
-            var rep = D(s, "headset_repeated_typ") * 100; var hostRep = D(s, "host_repeats_typ") * 100;
-            more.Controls.Add(Ui.MakeTile("Streamed", N(D(s, "streamed_fps")) + " fps", "display " + N(D(s, "display_hz"), "0") + " Hz"));
+            var rep = Json.Val(s, "headset_repeated_typ") * 100; var hostRep = Json.Val(s, "host_repeats_typ") * 100;
+            more.Controls.Add(Ui.MakeTile("Streamed", N(Json.Val(s, "streamed_fps")) + " fps", "display " + N(Json.Val(s, "display_hz"), "0") + " Hz"));
             more.Controls.Add(Ui.MakeTile("Host repeats", N(hostRep) + " %", "of its outputs"));
             if (net != null)
             {
-                more.Controls.Add(Ui.MakeTile("Bitrate", N(D(net, "bitrate_mbps"), "0") + " Mbps", "sent " + N(D(net, "throughput_mbps"), "0")));
-                var lost = D(net, "packets_lost");
+                more.Controls.Add(Ui.MakeTile("Bitrate", N(Json.Val(net, "bitrate_mbps"), "0") + " Mbps", "sent " + N(Json.Val(net, "throughput_mbps"), "0")));
+                var lost = Json.Val(net, "packets_lost");
                 more.Controls.Add(Ui.MakeTile("Packets lost", N(lost, "0"), "during the session", lost > 0 ? Color.Firebrick : (Color?)null));
-                var p95 = D(net, "latency_p95_ms");
+                var p95 = Json.Val(net, "latency_p95_ms");
                 more.Controls.Add(Ui.MakeTile("Latency p95", Latency.Absurd(p95) ? "n/a" : N(p95, "0") + " ms", "slowest twentieth"));
             }
             var all = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0) };
-            var pipe = O(s, "pipeline");
+            var pipe = Json.Obj(s, "pipeline");
             if (pipe != null) all.Controls.Add(Ui.Expander("Frame pipeline details (sizes and settings)", PipelineRow(pipe, net, maxW, rep)));
             all.Controls.Add(Ui.Expander("More numbers", more));
             return all;
@@ -248,15 +244,8 @@ namespace AirFrameXR
                 gpu.Series.Add(new TrendSeries { Name = "used", Color = blue, V = gv.ToArray() });
                 charts.Add(gpu);
             }
-            if (run.ArrT.Count >= 4)
-            {
-                LogTimeline.Downsample(run.ArrT, run.Arr, 240, out var at, out var av);
-                var arr = new TrendChart { Title = "Arrival before the render tick" + (double.IsNaN(run.ArrTarget) ? " (ms)" : " (target " + run.ArrTarget.ToString("0.#", CultureInfo.InvariantCulture) + " ms)"), Unit = " ms", Labels = at.Select(Lbl).ToArray(), AxisLabel = l => l.Substring(11, 5) };
-                arr.Series.Add(new TrendSeries { Name = "arrival", Color = orange, V = av.ToArray() });
-                charts.Add(arr);
-            }
             if (charts.Count == 0) return null;
-            int cols = charts.Count > 3 ? 2 : charts.Count, rows = (charts.Count + cols - 1) / cols;   // four charts: two by two
+            int cols = charts.Count, rows = 1;   // side by side
             var row = new TableLayoutPanel { ColumnCount = cols, RowCount = rows, Margin = new Padding(3, 0, 3, 6), Tag = "noscale", Height = rows * Ui.Px(this, 148) };
             for (int i = 0; i < cols; i++) row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / cols));
             for (int i = 0; i < rows; i++) row.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / rows));
@@ -268,19 +257,19 @@ namespace AirFrameXR
         Control Trends(List<Dictionary<string, object>> sessions)
         {
             double[] V(Func<Dictionary<string, object>, double> f) => sessions.Select(f).ToArray();
-            double Lat(Dictionary<string, object> x) { var n = O(x, "net"); return n == null || Latency.Absurd(D(n, "latency_ms"), D(n, "latency_outliers"), D(n, "latency_samples")) ? double.NaN : D(n, "latency_ms"); }
-            double Str(Dictionary<string, object> x) { var n = O(x, "net"); return n == null ? double.NaN : Latency.Streamer(D(n, "encode_ms"), D(n, "network_ms"), D(n, "decode_ms"), D(n, "latency_outliers"), D(n, "latency_samples")) ?? double.NaN; }
-            var labels = sessions.Select(x => When(x) + "  " + (S(x, "level") == "off" || S(x, "level").Length == 0 ? "no generation" : Ui.FgName(S(x, "level")))).ToArray();
+            double Lat(Dictionary<string, object> x) { var n = Json.Obj(x, "net"); return n == null || Latency.Absurd(Json.Val(n, "latency_ms"), Json.Val(n, "latency_outliers"), Json.Val(n, "latency_samples")) ? double.NaN : Json.Val(n, "latency_ms"); }
+            double Str(Dictionary<string, object> x) { var n = Json.Obj(x, "net"); return n == null ? double.NaN : Latency.Streamer(Json.Val(n, "encode_ms"), Json.Val(n, "network_ms"), Json.Val(n, "decode_ms"), Json.Val(n, "latency_outliers"), Json.Val(n, "latency_samples")) ?? double.NaN; }
+            var labels = sessions.Select(x => When(x) + "  " + (Json.Text(x, "level") == "off" || Json.Text(x, "level").Length == 0 ? "no generation" : Ui.FgName(Json.Text(x, "level")))).ToArray();
             var blue = Ui.Accent; var orange = Color.FromArgb(0xF5, 0x8A, 0x1F); var grey = Color.FromArgb(0x7A, 0x84, 0x99);
             var fps = new TrendChart { Title = "Frames per second", Unit = "", Labels = labels };
-            fps.Series.Add(new TrendSeries { Name = "game", Color = blue, V = V(x => D(x, "rendered_fps")) });
-            fps.Series.Add(new TrendSeries { Name = "headset shows", Color = orange, V = V(x => { var n = O(x, "net"); return n == null ? double.NaN : HeadsetShown.Fps(D(x, "display_hz"), D(x, "headset_repeated_typ"), D(n, "displayed_fps")); }) });
+            fps.Series.Add(new TrendSeries { Name = "game", Color = blue, V = V(x => Json.Val(x, "rendered_fps")) });
+            fps.Series.Add(new TrendSeries { Name = "headset shows", Color = orange, V = V(x => { var n = Json.Obj(x, "net"); return n == null ? double.NaN : HeadsetShown.Fps(Json.Val(x, "display_hz"), Json.Val(x, "headset_repeated_typ"), Json.Val(n, "displayed_fps")); }) });
             var lat = new TrendChart { Title = "Latency (ms)", Unit = " ms", Labels = labels };
             lat.Series.Add(new TrendSeries { Name = "total", Color = blue, V = V(Lat) });
             lat.Series.Add(new TrendSeries { Name = "enc + net + dec", Color = grey, V = V(Str) });
             var rpt = new TrendChart { Title = "Repeated frames (%)", Unit = " %", Labels = labels };
-            rpt.Series.Add(new TrendSeries { Name = "headset", Color = orange, V = V(x => D(x, "headset_repeated_typ") * 100) });
-            rpt.Series.Add(new TrendSeries { Name = "host", Color = grey, V = V(x => D(x, "host_repeats_typ") * 100) });
+            rpt.Series.Add(new TrendSeries { Name = "headset", Color = orange, V = V(x => Json.Val(x, "headset_repeated_typ") * 100) });
+            rpt.Series.Add(new TrendSeries { Name = "host", Color = grey, V = V(x => Json.Val(x, "host_repeats_typ") * 100) });
             var row = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Margin = new Padding(3, 0, 3, 6), Tag = "noscale", Height = Ui.Px(this, 140) };
             for (int i = 0; i < 3; i++) row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
             row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -298,23 +287,22 @@ namespace AirFrameXR
         Control PipelineRow(Dictionary<string, object> p, Dictionary<string, object> net, int maxW, double repeatedPct)
         {
             var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(maxW, 0), Margin = new Padding(0) };
-            var q = D(p, "render_quality");
+            var q = Json.Val(p, "render_quality");
             row.Controls.Add(Ui.MakeTile("Game", X(I2(p, "game_render")), "per eye" + (double.IsNaN(q) ? "" : ", quality " + N(q * 100, "0") + " %")));
             var eye = I2(p, "stream_eye");
             row.Controls.Add(Ui.MakeTile("Frame", eye == null ? "-" : X(new[] { 2 * eye[0], eye[1] }), "stream over the headset's box"));
-            var fg = O(p, "frame_gen");
+            var fg = Json.Obj(p, "frame_gen");
             bool fgOn = fg != null && fg.TryGetValue("on", out var fo) && fo is bool fb && fb;
-            row.Controls.Add(Ui.MakeTile("Generation", fgOn ? "on" : "off", fgOn ? "flow " + X(I2(fg, "flow_size")) + ", " + N(D(fg, "flow_ms")) + " ms" : ""));
+            row.Controls.Add(Ui.MakeTile("Generation", fgOn ? "on" : "off", fgOn ? "flow " + X(I2(fg, "flow_size")) + ", " + N(Json.Val(fg, "flow_ms")) + " ms" : ""));
             bool fov = p.TryGetValue("foveated", out var fv) && fv is bool fvb && fvb;
-            var bx = p.TryGetValue("band_x", out var bxo) && bxo is object[] bxa && bxa.Length >= 2 ? bxa : null;
-            row.Controls.Add(Ui.MakeTile("Foveation", fov ? X(I2(p, "encoded")) : "full frame", fov && bx != null ? "band x " + N(Math.Abs(Convert.ToDouble(bx[0], CultureInfo.InvariantCulture)), "0") + ".." + N(Convert.ToDouble(bx[1], CultureInfo.InvariantCulture), "0") + "\u00B0" : ""));
-            var nv = O(p, "nvenc");
-            double seen = D(nv, "slices_seen"), want = D(nv, "expected_strips");
+            row.Controls.Add(Ui.MakeTile("Foveation", fov ? X(I2(p, "encoded")) : "full frame", ""));
+            var nv = Json.Obj(p, "nvenc");
+            double seen = Json.Val(nv, "slices_seen"), want = Json.Val(nv, "expected_strips");
             bool bad = !double.IsNaN(seen) && !double.IsNaN(want) && want > 0 && seen + 0.05 < want;
-            var preset = D(nv, "preset");
-            row.Controls.Add(Ui.MakeTile("Encoder", N(D(nv, "encode_p50_ms")) + " ms", $"p95 {N(D(nv, "encode_p95_ms"))} ms, {N(seen)} strip(s) seen, {N(want, "0")} expected" + (double.IsNaN(preset) ? "" : ", P" + N(preset, "0")), bad ? Color.Firebrick : (Color?)null));
-            row.Controls.Add(Ui.MakeTile("Network", net != null ? N(D(net, "bitrate_mbps"), "0") + " Mbps" : "-", ""));
-            row.Controls.Add(Ui.MakeTile("Headset", net != null ? "decode " + N(D(net, "decode_ms"), "0") + " ms" : "-", "repeated " + N(repeatedPct) + " %"));
+            var preset = Json.Val(nv, "preset");
+            row.Controls.Add(Ui.MakeTile("Encoder", N(Json.Val(nv, "encode_p50_ms")) + " ms", $"p95 {N(Json.Val(nv, "encode_p95_ms"))} ms, {N(seen)} strip(s) seen, {N(want, "0")} expected" + (double.IsNaN(preset) ? "" : ", P" + N(preset, "0")), bad ? Color.Firebrick : (Color?)null));
+            row.Controls.Add(Ui.MakeTile("Network", net != null ? N(Json.Val(net, "bitrate_mbps"), "0") + " Mbps" : "-", ""));
+            row.Controls.Add(Ui.MakeTile("Headset", net != null ? "decode " + N(Json.Val(net, "decode_ms"), "0") + " ms" : "-", "repeated " + N(repeatedPct) + " %"));
             return row;
         }
 
@@ -327,25 +315,13 @@ namespace AirFrameXR
             Ui.FitWidth(lv, 1600);   // the page's width (and again when the window changes), not the width the page had when this list was built
             foreach (var s in Enumerable.Reverse(sessions))
             {
-                var net = O(s, "net");
-                lv.Items.Add(new ListViewItem(new[] { When(s), S(s, "headset"), Mode(S(s, "level")).Replace("generation ", ""), N(D(s, "seconds") / 60), N(D(s, "rendered_fps")), net != null ? N(HeadsetShown.Fps(D(s, "display_hz"), D(s, "headset_repeated_typ"), D(net, "displayed_fps"))) : "-",
-                    N(D(s, "headset_repeated_typ") * 100), net != null ? Latency.Text(D(net, "latency_ms"), D(net, "latency_outliers"), D(net, "latency_samples")) : "-",
-                    net != null ? (Latency.Streamer(D(net, "encode_ms"), D(net, "network_ms"), D(net, "decode_ms"), D(net, "latency_outliers"), D(net, "latency_samples")) is double sl ? N(sl, "0") : "n/a") : "-" }));
+                var net = Json.Obj(s, "net");
+                lv.Items.Add(new ListViewItem(new[] { When(s), Json.Text(s, "headset"), Mode(Json.Text(s, "level")).Replace("generation ", ""), N(Json.Val(s, "seconds") / 60), N(Json.Val(s, "rendered_fps")), net != null ? N(HeadsetShown.Fps(Json.Val(s, "display_hz"), Json.Val(s, "headset_repeated_typ"), Json.Val(net, "displayed_fps"))) : "-",
+                    N(Json.Val(s, "headset_repeated_typ") * 100), net != null ? Latency.Text(Json.Val(net, "latency_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) : "-",
+                    net != null ? (Latency.Streamer(Json.Val(net, "encode_ms"), Json.Val(net, "network_ms"), Json.Val(net, "decode_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) is double sl ? N(sl, "0") : "n/a") : "-" }));
             }
             Ui.FitColumns(lv);
             return lv;
-        }
-
-        // only for a game where an earlier release installed the motion-vector DLL: one line and the button that removes AirFrameXR's copy
-        Control DllBox(string stem)
-        {
-            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(3, 10, 3, 0), MaximumSize = new Size(Math.Max(400, Ui.Design(right, right.ClientSize.Width - 40)), 0) };
-            row.Controls.Add(new Label { Text = "DLSS motion-vector DLL:", AutoSize = true, Font = Ui.Bold, Margin = new Padding(0, 6, 4, 0) });
-            row.Controls.Add(new Label { Text = MvDll.Installed(stem) + " installed by an earlier release, no longer used", AutoSize = true, Margin = new Padding(0, 6, 12, 0) });
-            var b = new Button { Text = "Remove", AutoSize = true, Margin = new Padding(0) };
-            b.Click += (s, e) => { MessageBox.Show(this, MvDll.Uninstall(stem), "AirFrameXR"); Render(); };
-            row.Controls.Add(b);
-            return row;
         }
 
         [STAThread]

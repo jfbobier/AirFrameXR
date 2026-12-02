@@ -1,4 +1,5 @@
-// The 2D map of a field of view, shared by the calibration result page, the profile card of the setup wizard and the profile manager (docs/FOV_CALIBRATION.md).
+// The field-of-view profiles in the windows (docs/FOV_CALIBRATION.md): FovMap, the 2D map of a field of view (the calibration result page, the cards); FovCard, the list of
+// the user's profiles with its actions (the setup wizard's field-of-view step, the profile manager); FovManagerForm, the profile manager window (configure.exe --fov).
 // Tangent space throughout: x outward from the nose, y up; the origin is the view axis.
 using System;
 using System.Collections.Generic;
@@ -117,8 +118,6 @@ namespace AirFrameXR
         public UserFov AddTypedNow() { if (!TypedValid) return null; AddTyped(); return Selected; }
         /// Highlights the profile with this id.
         public void Select(string id) { var u = list.Items.Cast<UserFov>().FirstOrDefault(x => x.Id == id); if (u != null) list.SelectedItem = u; }
-        /// The proposal for this headset (a shipped profile copied in: the standard calibration or a starting point), null when none.
-        public UserFov Proposed => list.Items.Cast<UserFov>().FirstOrDefault(u => u.Source == "standard" || u.Source == "starting-point");
 
         /// A profile file's measured field of view as one of the user's profiles.
         public static UserFov FromProfile(HmdProfile p) => new UserFov { Id = UserFovStore.NewId(), Name = p.DisplayName.Split('(')[0].Trim(), Headset = p.NameContains.FirstOrDefault() ?? "", Source = "imported", Tan = p.FovTangents(), Quality = p.FovRenderQuality, ClientScale = p.FovClientScale, Note = p.FovNote };
@@ -356,7 +355,7 @@ namespace AirFrameXR
             if (settings.FovOverride && MessageBox.Show(FindForm(), "The field of view restriction is on. The outline is only readable with it off (with it on, the game's view is this rectangle and the outline falls on the edge of the picture): untick it in the main window and restart the streamer first.\n\nShow the grid anyway?", "Field of view profiles", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             try
             {
-                if (Process.GetProcessesByName("streamer").Length == 0 && File.Exists(Paths.Runtime))
+                if (!StreamerProc.Running && File.Exists(Paths.Runtime))
                     Process.Start(new ProcessStartInfo(Paths.Runtime) { WorkingDirectory = Paths.Bin, WindowStyle = ProcessWindowStyle.Minimized });
                 var arg = string.Join(",", t.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture)));
                 Process.Start(new ProcessStartInfo(bat, arg) { WorkingDirectory = Path.GetDirectoryName(bat), UseShellExecute = true });
@@ -365,5 +364,42 @@ namespace AirFrameXR
             }
             catch (Exception e) { MessageBox.Show(FindForm(), "Could not start the grid: " + e.Message, "Field of view profiles", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
+    }
+
+    /// The field-of-view profile manager: bin\configure.exe --fov (docs/FOV_CALIBRATION.md), a window around the card (the same card as the setup wizard's field-of-view step).
+    public class FovManagerForm : DpiForm
+    {
+        readonly FovCard card;
+
+        /// storePath / declared: the UI harness uses its own profile file and headset box.
+        public FovManagerForm(string storePath = null, double[] declared = null)
+        {
+            Text = "AirFrameXR – Field of view profiles";
+            Icon = Ui.AppIcon();
+            Font = Ui.Body;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Color.White;
+            Width = 860; Height = 760;   // design values at 96 dpi
+            MinimumSize = new Size(640, 520);
+            Ui.FitToWorkArea(this);
+            var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(14, 10, 14, 10) };
+            var head = Ui.Line("Your field-of-view profiles", Ui.Big); head.ForeColor = Ui.Accent;
+            var intro = Ui.Line("Every calibration you keep and every set of values you enter is stored here, apart from the settings, so an upgrade does not lose them. Choose which one the games get in the main window (FOV restriction). A profile applies after a streamer restart.");
+            intro.ForeColor = Color.DimGray; Ui.FitWidth(intro, 760, asMaximum: true);
+            card = new FovCard(storePath, declared) { Margin = new Padding(0, 6, 0, 0) };
+            var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Dock = DockStyle.Top };
+            col.Controls.Add(head); col.Controls.Add(intro); col.Controls.Add(card);
+            scroller.Controls.Add(col);
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Padding = new Padding(10), BackColor = Color.FromArgb(0xF3, 0xF5, 0xF9) };
+            var close = new Button { Text = "Close", AutoSize = true, MinimumSize = new Size(90, 30) };
+            close.Click += (s, e) => Close();
+            bar.Controls.Add(close);
+            Controls.Add(scroller); Controls.Add(bar);
+            Ui.ScreenshotWhenShown(this, 1500);
+        }
+
+        public static string DemoStore() => UserFovStore.DemoStore();
+
+        public FovCard Card => card;
     }
 }

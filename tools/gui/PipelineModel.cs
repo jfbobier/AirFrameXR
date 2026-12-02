@@ -3,7 +3,8 @@
 // ceiling = the stream's own eye size: 1.4-foundation E4 removed the reference ceiling above it), the encoded frame (ALVR's foveated layout, the exact maths of FFR.cpp), where the
 // foveation's full-density band sits in degrees, the NVENC strips to expect (the split rules of the Video Codec SDK guide, section 8.14) and the
 // warnings to show. A port of harness/fov_stream_geometry.py `model()`; harness/pipeline_model_check.py compares the two over a grid.
-// Pure maths: the only file access is in FromSettings. docs/FOV_PIPELINE_OPTIM.md section 2b.
+// Compute and the geometry helpers are pure maths (docs/FOV_PIPELINE_OPTIM.md section 2b); the classes after them read and write the settings files (RenderPlan,
+// PictureEdgesFoveation.ApplyToFiles, MaskEncoding, StreamDensity, ReadEncoder). The compile of session.json at each streamer start is SessionCompiler.cs.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -50,8 +51,6 @@ namespace AirFrameXR
             public bool Foveated;
             /// the full-density band in degrees: x = outer (negative) .. inner, y = down (negative) .. up; null without foveation
             public double[] BandX, BandY;
-            /// centre size x, y, shift x, y that keep the reference frame's band on this frame; null without a fit reference or foveation
-            public double[] Reanchored;
             /// strips NVENC is expected to use (0 = engines unknown) and why
             public int Strips; public string StripsWhy = "";
             public List<string> Warnings = new List<string>();
@@ -173,18 +172,6 @@ namespace AirFrameXR
                 var bx = BandSource(cxa, sxa); var by = BandSource(cya, sya);
                 r.BandX = new[] { R1(Deg(-d[0] + bx[0] * dspan[0])), R1(Deg(-d[0] + bx[1] * dspan[0])) };
                 r.BandY = new[] { R1(Deg(d[2] - by[1] * dspan[1])), R1(Deg(d[2] - by[0] * dspan[1])) };
-                if (useFit)
-                {
-                    var f = i.ReferenceFov; double[] fspan = { f[0] + f[1], f[2] + f[3] };
-                    FfrVars(i.ReferenceEye[0], i.ReferenceEye[1], g[0], g[1], g[2], g[3], g[4], g[5], out _, out _, out var rcx, out var rcy, out var rsx, out var rsy);
-                    var rbx = BandSource(rcx, rsx); var rby = BandSource(rcy, rsy);
-                    double[] tx = { -f[0] + rbx[0] * fspan[0], -f[0] + rbx[1] * fspan[0] };          // tan, outer .. inner
-                    double[] ty = { f[2] - rby[0] * fspan[1], f[2] - rby[1] * fspan[1] };           // tan, up .. down
-                    double ux0 = Math.Max(0.0, (tx[0] + d[0]) / dspan[0]), ux1 = Math.Min(1.0, (tx[1] + d[0]) / dspan[0]);
-                    double uy0 = Math.Max(0.0, (d[2] - ty[0]) / dspan[1]), uy1 = Math.Min(1.0, (d[2] - ty[1]) / dspan[1]);
-                    var px = BandParams(ux0, ux1 - ux0); var py = BandParams(uy0, uy1 - uy0);
-                    r.Reanchored = new[] { Math.Round(px[0], 3), Math.Round(py[0], 3), Math.Round(px[1], 3), Math.Round(py[1], 3) };
-                }
             }
             else r.Encoded = new[] { 2 * fitEye[0], fitEye[1] };
             if (i.Engines < 0)
@@ -219,7 +206,7 @@ namespace AirFrameXR
             return $"Foveation keeps full detail from {Math.Abs(r.BandX[0]).ToString("0.0", c)}° outward to {r.BandX[1].ToString("0.0", c)}° toward the nose, and from {Math.Abs(r.BandY[0]).ToString("0.0", c)}° down to {r.BandY[1].ToString("0.0", c)}° up; the rest of the frame is compressed.";
         }
 
-        // ---- foveation from Apple's rate map (docs/PICTURE_EDGES_DESIGN.md section 5b, step D) --------------------------------------------------
+        // ---- foveation from Apple's rate map (docs/ARCHITECTURE.md "Apple Vision Pro only") --------------------------------------------------
         // A port of harness/fov_stream_geometry.py (load_ratemap .. density_eye); harness/ratemap_check.py compares the two. Settings only: the result goes to session.json
         // (ApplyGeometry) through the foveation parameters the host already reads. Nothing calls ApplyGeometry yet: the A/B of the zero-loss geometry on the 5090 decides.
 
@@ -229,7 +216,7 @@ namespace AirFrameXR
 
         public static class RateMapFoveation
         {
-            /// STEP 0 SWITCH (docs/PICTURE_EDGES_DESIGN.md section 11): true = the client declares the frustum upside down, so the vertical table is read mirrored (up becomes down).
+            /// The vertical orientation switch (docs/FOV_CONTRACT_PLAN.md section 8, "Risks and unknowns"): true = the client declares the frustum upside down, so the vertical table is read mirrored (up becomes down).
             /// Default false = the documented orientation (50 up / 45 down). Settled by the client's `[proj]` log line; this is the only place the vertical orientation lives.
             public static bool VerticalFlipped = false;
 
@@ -618,7 +605,7 @@ namespace AirFrameXR
             public static string SliderText(double[] s) => s == null ? "" : "H " + s[0].ToString("0.00", CultureInfo.InvariantCulture) + " / V " + s[1].ToString("0.00", CultureInfo.InvariantCulture);
         }
 
-        /// The step D wiring (docs/PICTURE_EDGES_DESIGN.md sections 5b and 9; owner 2026-11-06): the foveation of the stream is computed from the picture edges V (the Vision Pro
+        /// The wiring of the rate-map foveation (docs/ARCHITECTURE.md "Apple Vision Pro only"; owner 2026-11-06): the foveation of the stream is computed from the picture edges V (the Vision Pro
         /// card's profile, or the whole panel the headset declares = "Apple's default") and Apple's rasterization map, over the stream size already in session.json. It compresses
         /// nothing below what the map keeps at that angle (the zero-loss geometry), so it never costs picture, and it takes the place of the static numbers of the profile. Only the
         /// foveation numbers are written: the stream size stays the user's choice (the density rule of section 5 is not applied).
@@ -626,11 +613,6 @@ namespace AirFrameXR
         {
             public static string ProfilePath => Path.Combine(Paths.Dir, "profiles", "apple-vision-pro.profile.json");
 
-            // an array read from the file is an object[], a list the card has just set in the same settings object is a List<object>: both are the profile's numbers
-            static double[] Four(object o) => (o as System.Collections.IEnumerable)?.Cast<object>().Select(x => Convert.ToDouble(x, CultureInfo.InvariantCulture)).ToArray();
-
-            /// V as one box (outer, inner, upper, lower): the per-edge union of the two eyes of video.headset_view (four numbers, or {left, right}), never wider than the
-            /// panel the headset declares (the client declares the smaller of the two); absent = the whole panel; no headset seen yet = Apple's frustum from the map
             /// The box the game is told (video.fov_override: outer, inner, upper, lower), never past the frame `view`; null when the restriction is off.
             public static double[] RestrictionWindow(AppSettings st, double[] view)
             {
@@ -641,19 +623,8 @@ namespace AirFrameXR
                 return w;
             }
 
-            public static double[] View(AppSettings st, RateMap rm)
-            {
-                var panel = AppSettings.ReadClientFov() ?? rm.P;
-                var t = Json.Get(st.Root, "video.headset_view");
-                double[] a = null, b = null;
-                if (t is Dictionary<string, object> d) { a = Four(d.ContainsKey("left") ? d["left"] : null); b = Four(d.ContainsKey("right") ? d["right"] : null); }
-                else a = b = Four(t);
-                if (a == null || a.Length != 4) return panel;
-                if (b == null || b.Length != 4) b = a;
-                var v = new double[4];
-                for (int k = 0; k < 4; k++) v[k] = Math.Min(Math.Max(a[k], b[k]), panel[k]);
-                return v.All(x => x > 0.05) ? v : panel;
-            }
+            /// V as one box (outer, inner, upper, lower): the whole panel the headset declares; no headset seen yet = Apple's frustum from the map
+            public static double[] View(RateMap rm) => AppSettings.ReadClientFov() ?? rm.P;
 
             /// The stream size from the bitrate budget (the user's constant bitrate, the profile's default being 300 Mbps; owner 2026-11-06): the encoded frame gets
             /// bitrate / (fps x the profile's bits per pixel) pixels, spent as density (px per tangent unit, equal on both axes) over V, never above Apple's own full-rate
@@ -711,7 +682,7 @@ namespace AirFrameXR
                 if (rm == null) return null;
                 // with a mask the six numbers are always computed (docs/PLAN_1_4_FOUNDATION.md F4: the Settings fields show them, read-only)
                 if (st.FoveationManual && MaskEncoding.Active(st, out _) == null) { if (!explicitChoice) return null; st.FoveationManual = false; }
-                var view = View(st, rm);
+                var view = View(rm);
                 var window = RestrictionWindow(st, view);   // the restriction profile in force, capped at the frame: where the game draws; null = it draws everywhere
                 // 1.4 (docs/FOV_CONTRACT_PLAN.md): with a preset and a restriction, the headset app declares the restriction itself (video.client_box, sent by the host
                 // over the Reserved message): the stream covers exactly it, at the preset's density. Capped at the Vision Pro's own box, not at the box saved at the last
@@ -982,157 +953,5 @@ namespace AirFrameXR
 
         /// writes the stream's per-eye size everywhere the Settings panel does (both resolution keys, Absolute, and ALVR's negotiated cache)
         public static void WriteStreamEye(Dictionary<string, object> session, int w, int h) => Session.SetStreamEye(session, w, h);
-
-        /// the inputs from the files: the headset's declared box (null = not known yet), the override, the session, the settings
-        public static Inputs FromSettings(AppSettings st, Dictionary<string, object> session)
-        {
-            var declared = AppSettings.ReadClientFov();
-            if (declared == null) return null;
-            var i = new Inputs { Declared = declared, Eye = StreamEyeExpected(session) ?? new[] { 3552, 3200 }, ReferenceEye = st.StreamReferenceEye, ReferenceFov = st.StreamReferenceFov, Fit = st.StreamFitWindow, Quality = st.FovRenderQuality };
-            if (st.FovOverride && st.FovFits(declared))
-            {
-                var saved = new[] { st.FovOuter, st.FovInner, st.FovUpper, st.FovLower };
-                if (saved.All(v => v > 0)) i.Rect = saved.Select((v, k) => Math.Abs(v - declared[k]) < 0.005 ? declared[k] : Math.Min(v, declared[k])).ToArray();
-            }
-            ReadEncoder(st, session, i);
-            return i;
-        }
-    }
-
-    /// session.json is not a setting file: it is compiled at every streamer start from the golden master (config\session.base.json, the only session file the windows edit), the
-    /// settings (config\airframexr.json) and the headset's declared box. The user's resolution, the restriction, the fit, the bitrate and the foveation are parameters; the stream
-    /// size and the foveation geometry are results. A hand-edit of session.json is lost at the next start on purpose. ALVR's own pairing is the one thing taken back from the
-    /// running session (a headset ALVR trusted while the streamer ran). The engine reads its derived values from airframexr.json, so they are
-    /// written there: the render quality (video.fov_render_quality), the box the headset app declares (video.client_box), the encode mask, and since 1.5.4 the neural
-    /// network's input scale (video.frame_gen_neural_scale, StreamDensity.NeuralScale).
-    public static class SessionCompiler
-    {
-        static Dictionary<string, object> Clone(Dictionary<string, object> d) => Json.Parse(Json.Serialize(d));
-
-        /// The compiled session for these settings, nothing written (what the FOV panel shows, what Compile saves). `scratch` receives the derived settings.
-        public static Dictionary<string, object> Build(Dictionary<string, object> golden, double[] declared, out string log, out AppSettings scratch)
-        {
-            var s = Clone(golden);
-            scratch = new AppSettings();   // a private copy: the derived values below never reach the file but the one named in Compile
-            var chosen = PipelineModel.SessionEye(s) ?? PipelineModel.StreamEye(s) ?? scratch.StreamReferenceEye;
-            log = null;
-            if (chosen == null) return s;
-            var eye = chosen;
-            bool preset = scratch.Kind == HeadsetKind.VisionPro && PipelineModel.StreamDensity.Mode(scratch) != "bitrate";   // 1.4: the presets replace the fit
-            if (!preset && scratch.StreamFitWindow && declared != null && scratch.StreamReferenceEye != null && scratch.StreamReferenceFov != null)
-            {
-                var fe = PipelineModel.FitEye(scratch.StreamReferenceEye, scratch.StreamReferenceFov, declared);
-                eye = new[] { Math.Min(fe[0], PipelineModel.MaxEyeWidth), Math.Min(fe[1], PipelineModel.MaxEyeHeight) };
-            }
-            PipelineModel.WriteStreamEye(s, eye[0], eye[1]);
-            var fov = PipelineModel.PictureEdgesFoveation.Apply(scratch, s, false);
-            var now = PipelineModel.StreamEye(s) ?? eye;
-            // the mask over the box the stream was sized for: the Vision Pro's compiled view, another headset's declared box
-            var maskView = scratch.Kind == HeadsetKind.VisionPro ? (PipelineModel.PictureEdgesFoveation.Last?.View ?? declared) : declared;
-            var enc = PipelineModel.MaskEncoding.Apply(scratch, s, maskView);
-            // the neural network's input scale (StreamDensity.NeuralScale): over the box the stream was sized for, against the profile's recommended eye (not the user's golden
-            // resolution, so a raised one does not raise the network); a headset without a box (a Quest: its resolution is set directly) keeps the cap
-            double ns = PipelineModel.StreamDensity.NeuralCap;
-            string nsFrom = "a fraction of the resolution, no box";
-            if (scratch.Kind == HeadsetKind.VisionPro)
-            {
-                var nbox = PipelineModel.PictureEdgesFoveation.Last?.View ?? declared;
-                var rmN = PipelineModel.RateMapFoveation.Load(PipelineModel.PictureEdgesFoveation.ProfilePath);
-                if (nbox != null && rmN?.RecommendedEye != null)
-                {
-                    ns = PipelineModel.StreamDensity.NeuralScale(now, nbox, rmN.RecommendedEye);
-                    nsFrom = "the reference density over the box";
-                }
-            }
-            Json.Set(scratch.Root, PipelineModel.StreamDensity.NeuralScaleKey, ns);
-            var nsText = $"neural network scale {ns.ToString("0.000", CultureInfo.InvariantCulture)} ({Math.Round(now[0] * ns)} x {Math.Round(now[1] * ns)} per eye, {nsFrom})";
-            log = $"session compiled: {now[0]} x {now[1]} per eye from the golden {chosen[0]} x {chosen[1]}" + (fov != null ? "; " + fov : "") + "; " + enc + "; " + nsText;
-            return s;
-        }
-
-        /// What the next start would compile; never writes.
-        public static Dictionary<string, object> Preview(AppSettings st, double[] declared)
-        {
-            try { return Build(Session.Load(), declared, out _, out _); }
-            catch (Exception e) { Log.Write("WARN", "session preview: " + e.Message); return Session.Load(); }
-        }
-
-        /// Before the host starts: takes ALVR's pairing back, compiles, writes config\session.json (atomic). Returns the log line; never throws (a failure is a warning and the
-        /// previous session.json stays).
-        public static string Compile(AppSettings st, double[] declared)
-        {
-            try
-            {
-                var aside = FovForHeadsetKind();
-                if (aside != null) Log.Write("INFO", aside);
-                var golden = Session.Load();
-                AbsorbPairing(golden);
-                var s = Build(golden, declared, out var log, out var scratch);
-                Json.Save(Paths.Session, s);
-                var real = new AppSettings();
-                var q = Json.Get(scratch.Root, "video.fov_render_quality");
-                bool changed = false;
-                if (q != null && Math.Abs(Json.Num(real.Root, "video.fov_render_quality", -1) - Json.Num(scratch.Root, "video.fov_render_quality", -1)) > 1e-9)
-                { Json.Set(real.Root, "video.fov_render_quality", q); changed = true; }
-                // 1.4: the box the headset app declares (the host sends it), a derived value like the render quality
-                var cb = Json.Get(scratch.Root, "video.client_box"); var cbReal = Json.Get(real.Root, "video.client_box");
-                string S(object o) => o == null ? "" : Json.Serialize(o);
-                if (S(cb) != S(cbReal)) { if (cb != null) Json.Set(real.Root, "video.client_box", cb); else Json.Remove(real.Root, "video.client_box"); changed = true; }
-                // 1.4-foundation: the mask the encoder takes (F3), derived like the box
-                var em = Json.Get(scratch.Root, PipelineModel.MaskEncoding.Key); var emReal = Json.Get(real.Root, PipelineModel.MaskEncoding.Key);
-                if (S(em) != S(emReal)) { if (em != null) Json.Set(real.Root, PipelineModel.MaskEncoding.Key, em); else Json.Remove(real.Root, PipelineModel.MaskEncoding.Key); changed = true; }
-                // 1.5.4: the neural network's input scale (StreamDensity.NeuralScale), derived like the render quality
-                var nsk = PipelineModel.StreamDensity.NeuralScaleKey;
-                var ns = Json.Get(scratch.Root, nsk);
-                if (ns != null && Math.Abs(Json.Num(real.Root, nsk, -1) - Json.Num(scratch.Root, nsk, -1)) > 1e-9) { Json.Set(real.Root, nsk, ns); changed = true; }
-                if (changed) real.Save();
-                return log ?? "session compiled (no stream size known yet)";
-            }
-            catch (Exception e) { Log.Write("WARN", "session compile failed: " + e.Message); return null; }
-        }
-
-        /// 1.5.2 (owner, 2026-11-27): the field-of-view restriction, and with it the mask of its profile, is the Vision Pro's. A Quest or another headset runs on its own view (Meta
-        /// calibrates it): with one paired, a restriction in the settings is set aside under video.fov_set_aside, kept for the Vision Pro, which gets it back when it is paired again.
-        /// Here, at every compile (each streamer start and the wizard's pairing), so a settings file carried over from a Vision Pro cannot reach another headset (field, 2026-11-27:
-        /// the Vision Pro's restriction was told to the Quest's games and its mask hid 71 % of the Quest's stream). Returns the log line, null when nothing changed.
-        static readonly string[] FovKeys = { "fov_override", "fov_outer", "fov_inner", "fov_upper", "fov_lower", "fov_profile", "fov_for", "fov_for_headset", "fov_override_right" };
-        public static string FovForHeadsetKind()
-        {
-            var st = new AppSettings();
-            var kind = st.Kind;
-            if (kind == HeadsetKind.None) return null;
-            var stash = Json.Get(st.Root, "video.fov_set_aside") as Dictionary<string, object>;
-            if (kind != HeadsetKind.VisionPro && st.FovOverride)
-            {
-                var keep = new Dictionary<string, object>();
-                foreach (var k in FovKeys) { var v = Json.Get(st.Root, "video." + k); if (v != null) keep[k] = v; Json.Remove(st.Root, "video." + k); }
-                Json.Set(st.Root, "video.fov_set_aside", keep);
-                st.Save();
-                return $"field of view: the restriction is the Vision Pro's; {st.HeadsetName} runs on its own view (the restriction is kept for the Vision Pro)";
-            }
-            if (kind == HeadsetKind.VisionPro && stash != null)
-            {
-                if (!st.FovOverride) foreach (var kv in stash) Json.Set(st.Root, "video." + kv.Key, kv.Value);   // a restriction chosen since wins
-                Json.Remove(st.Root, "video.fov_set_aside");
-                st.Save();
-                return st.FovOverride ? "field of view: the Vision Pro's restriction is back" : null;
-            }
-            return null;
-        }
-
-        /// A headset ALVR trusted while the streamer ran is in the live file only: taken into the golden master (as Disconnected) when the live file is newer than the master
-        /// (a pairing made in a window after that wins).
-        static void AbsorbPairing(Dictionary<string, object> golden)
-        {
-            if (!File.Exists(Paths.Session) || File.GetLastWriteTimeUtc(Paths.Session) <= File.GetLastWriteTimeUtc(Paths.SessionBase)) return;
-            var live = Json.Get(Json.Load(Paths.Session), "client_connections") as Dictionary<string, object>;
-            if (live == null || live.Count == 0) return;
-            var cc = Json.Parse(Json.Serialize(new Dictionary<string, object> { ["c"] = live }))["c"] as Dictionary<string, object>;
-            foreach (var v in cc.Values) if (v is Dictionary<string, object> c && c.ContainsKey("connection_state")) c["connection_state"] = "Disconnected";
-            if (Json.Serialize(cc) == Json.Serialize(Json.Get(golden, "client_connections"))) return;
-            golden["client_connections"] = cc;
-            Session.Save(golden);
-            Log.Write("INFO", "session: the pairing ALVR made while the streamer ran was taken into session.base.json");
-        }
     }
 }

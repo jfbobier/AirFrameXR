@@ -1,4 +1,5 @@
-// What the headset advertised (Handshake), how a measurement is rated (Reference) and the configuration proposed from both (Proposal).
+// The setup wizard's data model: what the headset advertised (Handshake) and the rules of thumb for its family (HeadsetProfile), what a measurement is rated against
+// (Targets, Rating, Reference), what the tests measured (Results) and the configuration proposed from all of it (Proposal).
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -18,25 +19,23 @@ namespace AirFrameXR
         public bool FromHeadset;   // false: the defaults of a Vision Pro (nothing was received)
         public HeadsetProfile Profile => HeadsetProfile.From(this);
 
-        static double D(object o) { try { return Convert.ToDouble(o, CultureInfo.InvariantCulture); } catch { return 0; } }
-        static bool B(Dictionary<string, object> d, string k, bool def) => d.TryGetValue(k, out var v) && v is bool b ? b : def;
 
         public static Handshake From(Dictionary<string, object> caps)
         {
             var h = new Handshake { FromHeadset = true };
             if (caps == null) return h;
-            if (caps.TryGetValue("default_view_resolution", out var r) && r is object[] a && a.Length >= 2) { h.PanelW = (int)D(a[0]); h.PanelH = (int)D(a[1]); }
+            if (caps.TryGetValue("default_view_resolution", out var r) && r is object[] a && a.Length >= 2) { h.PanelW = (int)Json.Number(a[0]); h.PanelH = (int)Json.Number(a[1]); }
             if (caps.TryGetValue("supported_refresh_rates", out var rr) && rr is object[] ra && ra.Length > 0)
-                h.Rates = ra.Select(D).Where(x => x > 1).Select(x => Math.Round(x, 1)).Distinct().OrderBy(x => x).ToList();
-            h.MicRate = caps.TryGetValue("microphone_sample_rate", out var m) ? (int)D(m) : 0;
-            h.Foveation = B(caps, "supports_foveated_encoding", true);
-            h.EncHigh = B(caps, "encoder_high_profile", true);
-            h.Enc10 = B(caps, "encoder_10_bits", true);
-            h.EncAv1 = B(caps, "encoder_av1", false);
-            h.Prefer10 = B(caps, "prefer_10bit", true);
-            h.PreferFull = B(caps, "prefer_full_range", true);
-            h.PreferHdr = B(caps, "prefer_hdr", false);
-            h.Gamma = caps.TryGetValue("preferred_encoding_gamma", out var g) ? D(g) : 1.0;
+                h.Rates = ra.Select(Json.Number).Where(x => x > 1).Select(x => Math.Round(x, 1)).Distinct().OrderBy(x => x).ToList();
+            h.MicRate = caps.TryGetValue("microphone_sample_rate", out var m) ? (int)Json.Number(m) : 0;
+            h.Foveation = Json.Bool(caps, "supports_foveated_encoding", true);
+            h.EncHigh = Json.Bool(caps, "encoder_high_profile", true);
+            h.Enc10 = Json.Bool(caps, "encoder_10_bits", true);
+            h.EncAv1 = Json.Bool(caps, "encoder_av1", false);
+            h.Prefer10 = Json.Bool(caps, "prefer_10bit", true);
+            h.PreferFull = Json.Bool(caps, "prefer_full_range", true);
+            h.PreferHdr = Json.Bool(caps, "prefer_hdr", false);
+            h.Gamma = caps.TryGetValue("preferred_encoding_gamma", out var g) ? Json.Number(g) : 1.0;
             return h;
         }
 
@@ -83,22 +82,18 @@ namespace AirFrameXR
         }
     }
 
-    /// The numbers a setup is judged against: rules of thumb scaled to the stream being sent.
-    ///  bitrate: bits per encoded pixel per frame. Forum guidance of about 200 Mbps for 2 x 4K at 90 Hz (and ALVR's own 100-150 Mbps HEVC for a
-    ///  Quest-class stream) both come to about 0.13; 0.18 is the comfortable value. Foveated encoding is measured on the encoded size (what is sent).
-    ///  encode time: 5-10 ms is the usual budget; network about 10 ms; decode 5-8 ms at high bitrates.
+    /// The targets that depend on the stream being sent: the bitrate it needs (bits per encoded pixel, WizardTargets) and its frame time. The fixed ones
+    /// (encode, network, decode, latency) are WizardTargets, in Thresholds.cs.
     public class Targets
     {
-        public const double MinBpp = 0.13, GoodBpp = 0.18;
         public double MinMbps, GoodMbps, FrameMs;
-        public double EncodeGoodMs = 6, EncodeOkMs = 10, NetworkGoodMs = 10, NetworkOkMs = 20, DecodeGoodMs = 8, DecodeOkMs = 14, LatencyGoodMs = 50, LatencyOkMs = 80;
 
         public static Targets For(int encW, int encH, double fps)
         {
             var t = new Targets { FrameMs = 1000.0 / Math.Max(1, fps) };
             var pix = (double)Math.Max(1, encW) * Math.Max(1, encH) * Math.Max(1, fps);
-            t.MinMbps = MinBpp * pix / 1e6;
-            t.GoodMbps = GoodBpp * pix / 1e6;
+            t.MinMbps = WizardTargets.MinBpp * pix / 1e6;
+            t.GoodMbps = WizardTargets.GoodBpp * pix / 1e6;
             return t;
         }
     }
@@ -110,9 +105,9 @@ namespace AirFrameXR
     {
         static readonly Dictionary<string, double> Defaults = new Dictionary<string, double>
         {
-            ["encode_good"] = 0.70, ["encode_ok"] = 0.90,         // encode p95 as a share of the frame time (with the 5-10 ms rule, Targets)
-            ["loss_ok_per_s"] = 1.0,
-            ["fps_good_share"] = 0.97, ["fps_ok_share"] = 0.90,    // displayed fps / refresh rate
+            ["encode_good"] = WizardTargets.EncodeGoodShare, ["encode_ok"] = WizardTargets.EncodeOkShare,         // encode p95 as a share of the frame time (with the 5-10 ms rule, Targets)
+            ["loss_ok_per_s"] = WizardTargets.LossOkPerS,
+            ["fps_good_share"] = WizardTargets.FpsGoodShare, ["fps_ok_share"] = WizardTargets.FpsOkShare,    // displayed fps / refresh rate
         };
         static Dictionary<string, double> table;
 
@@ -132,18 +127,18 @@ namespace AirFrameXR
             return table.TryGetValue(k, out var v) ? v : 0;
         }
 
-        public static Rating EncodeBudget(double p95, double frameMs, Targets t)
+        public static Rating EncodeBudget(double p95, double frameMs)
         {
             if (p95 <= 0 || frameMs <= 0) return Rating.Unknown;
             var byTime = p95 < Get("encode_good") * frameMs ? Rating.Good : p95 < Get("encode_ok") * frameMs ? Rating.Ok : Rating.Poor;   // share of the frame time
-            var byRule = p95 <= t.EncodeGoodMs ? Rating.Good : p95 <= t.EncodeOkMs ? Rating.Ok : Rating.Poor;                              // the 5-10 ms rule of thumb
+            var byRule = p95 <= WizardTargets.EncodeGoodMs ? Rating.Good : p95 <= WizardTargets.EncodeOkMs ? Rating.Ok : Rating.Poor;                              // the 5-10 ms rule of thumb
             return (Rating)Math.Max((int)byTime, (int)byRule);
         }
         public static Rating Bitrate(double clean, Targets t) => clean <= 0 ? Rating.Unknown : clean >= t.GoodMbps ? Rating.Good : clean >= t.MinMbps ? Rating.Ok : Rating.Poor;
-        public static Rating Loss(double perS) => perS < 0 ? Rating.Unknown : perS <= 0.01 ? Rating.Good : perS <= Get("loss_ok_per_s") ? Rating.Ok : Rating.Poor;
-        public static Rating Latency(double ms, Targets t) => ms <= 0 ? Rating.Unknown : ms <= t.LatencyGoodMs ? Rating.Good : ms <= t.LatencyOkMs ? Rating.Ok : Rating.Poor;
-        public static Rating Decode(double ms, Targets t) => ms <= 0 ? Rating.Unknown : ms <= t.DecodeGoodMs ? Rating.Good : ms <= t.DecodeOkMs ? Rating.Ok : Rating.Poor;
-        public static Rating Network(double ms, Targets t) => ms <= 0 ? Rating.Unknown : ms <= t.NetworkGoodMs ? Rating.Good : ms <= t.NetworkOkMs ? Rating.Ok : Rating.Poor;
+        public static Rating Loss(double perS) => perS < 0 ? Rating.Unknown : perS <= WizardTargets.LossGoodPerS ? Rating.Good : perS <= Get("loss_ok_per_s") ? Rating.Ok : Rating.Poor;
+        public static Rating Latency(double ms) => ms <= 0 ? Rating.Unknown : ms <= WizardTargets.LatencyGoodMs ? Rating.Good : ms <= WizardTargets.LatencyOkMs ? Rating.Ok : Rating.Poor;
+        public static Rating Decode(double ms) => ms <= 0 ? Rating.Unknown : ms <= WizardTargets.DecodeGoodMs ? Rating.Good : ms <= WizardTargets.DecodeOkMs ? Rating.Ok : Rating.Poor;
+        public static Rating Network(double ms) => ms <= 0 ? Rating.Unknown : ms <= WizardTargets.NetworkGoodMs ? Rating.Good : ms <= WizardTargets.NetworkOkMs ? Rating.Ok : Rating.Poor;
         public static Rating FpsShare(double share) => share <= 0 ? Rating.Unknown : share >= Get("fps_good_share") ? Rating.Good : share >= Get("fps_ok_share") ? Rating.Ok : Rating.Poor;
     }
 
@@ -155,14 +150,13 @@ namespace AirFrameXR
         public double EncodeP50, EncodeP95, BudgetMs; public bool EncodeFits; public int EncW, EncH, Engines;
         public string QualityLabel = ""; public double QualityEncodeP95, QualityPsnr; public int QualityEyeW, QualityEyeH;
         public double CleanMbps, LossPerS;
-        public double TotalMs, GameMs, EncoderMs, NetworkMs, DecodeMs, DecoderQueueMs, VsyncQueueMs, ClientFps, DisplayedFps, StreamedMbps;
+        public double TotalMs, EncoderMs, NetworkMs, DecodeMs, DecoderQueueMs, VsyncQueueMs, DisplayedFps;
         public string AudioNote = "";
         /// what Windows' process loopback heard of the scene's music during the scene test (peak 0..1; negative = not measured), and why it could not be measured
-        public double AudioPeak = -1, AudioRms;
+        public double AudioPeak = -1;
         public string AudioError;
         /// the person's answer to "did you hear the scene's music in the headset" (null = not asked)
         public bool? HeardMusic;
-        public double TestFps;   // the refresh rate the tests ran at
         public int SplitMode;    // the encoder test's split_encode_mode and the strips per frame it measured (>= 2 means split encoding engaged)
         public double Slices;
         // the scene test (the real pipeline with the headset's head pose)

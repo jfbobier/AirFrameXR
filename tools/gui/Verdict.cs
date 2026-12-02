@@ -32,7 +32,7 @@ namespace AirFrameXR
                 if (rt == Rating.Poor && advice != null) bad.Add(advice);
             }
             var frame = r.BudgetMs > 0 ? r.BudgetMs : tg.FrameMs;
-            add("Encoder time per frame (p95)", r.EncodeP95 > 0 ? $"{r.EncodeP95:0.0} ms (frame {frame:0.0} ms)" : "-", $"5-10 ms is the usual budget, and under {Reference.Get("encode_ok") * 100:0}% of the frame", Reference.EncodeBudget(r.EncodeP95, frame, tg),
+            add("Encoder time per frame (p95)", r.EncodeP95 > 0 ? $"{r.EncodeP95:0.0} ms (frame {frame:0.0} ms)" : "-", $"5-10 ms is the usual budget, and under {Reference.Get("encode_ok") * 100:0}% of the frame", Reference.EncodeBudget(r.EncodeP95, frame),
                 "The encoder is slower than the budget for this rate: the proposal lowers the resolution (or the refresh rate).");
             if (profile != null)
             {
@@ -40,23 +40,23 @@ namespace AirFrameXR
                 add("Network at your configured bitrate", cfgMbps <= 0 ? "-" : (r.CleanMbps > 0 ? $"{cfgMbps:0} Mbps: clean" : $"{cfgMbps:0} Mbps: NOT clean"), "no packet loss, the headset keeps its frame rate, the latency does not rise (one step at the configured value, nothing is searched)",
                     cfgMbps <= 0 ? Rating.Unknown : (r.CleanMbps > 0 ? Rating.Good : Rating.Poor), $"Your link did not carry {cfgMbps:0} Mbps cleanly: choose a lower network variant or bitrate in the setup, or improve the Wi-Fi: {prof.WifiAdvice}.");
                 if (profile.SplitEncode > 0)
-                    add("Split encoding", r.Slices <= 0 ? "-" : (r.Engines >= 2 && r.Slices >= 1.5 ? $"engaged ({r.Slices:0.#} strips, {r.Engines} engines)" : $"not engaged ({r.Engines} engine(s))"), "engaged when the GPU has two or more NVENC engines",
-                        r.Slices <= 0 ? Rating.Unknown : (r.Engines >= 2 && r.Slices >= 1.5 ? Rating.Good : Rating.Ok));
+                    add("Split encoding", r.Slices <= 0 ? "-" : (r.Engines >= 2 && r.Slices >= WizardTargets.SplitEngagedStrips ? $"engaged ({r.Slices:0.#} strips, {r.Engines} engines)" : $"not engaged ({r.Engines} engine(s))"), "engaged when the GPU has two or more NVENC engines",
+                        r.Slices <= 0 ? Rating.Unknown : (r.Engines >= 2 && r.Slices >= WizardTargets.SplitEngagedStrips ? Rating.Good : Rating.Ok));
             }
             else
             add("Clean network bitrate", r.CleanMbps > 0 ? $"{r.CleanMbps:0} Mbps" : "-", $"{tg.MinMbps:0} Mbps minimum, {tg.GoodMbps:0}+ comfortable ({ew}x{eh} at {ctxFps:0} Hz, HEVC)", Reference.Bitrate(r.CleanMbps, tg),
                 $"The link carries less than the stream needs ({tg.MinMbps:0} Mbps): {prof.WifiAdvice}.");
             add("Packets lost per second", r.LossPerS >= 0 && r.CleanMbps > 0 ? $"{r.LossPerS:0.00}" : "-", "0 is clean; up to 1 is tolerable", Reference.Loss(r.CleanMbps > 0 ? r.LossPerS : -1), $"The wireless link drops packets: {prof.WifiAdvice}.");
-            add("Total latency (measured by the streamer)",r.TotalMs > 0 ? $"{r.TotalMs:0.0} ms" : "-", $"under {tg.LatencyGoodMs:0} ms good, {tg.LatencyOkMs:0} ms acceptable", Reference.Latency(r.TotalMs, tg));
-            add("   network", r.NetworkMs > 0 ? $"{r.NetworkMs:0.0} ms" : "-", $"about {tg.NetworkGoodMs:0} ms", Reference.Network(r.NetworkMs, tg));
-            add("   headset decoder", r.DecodeMs > 0 ? $"{r.DecodeMs:0.0} ms" : "-", $"5-{tg.DecodeGoodMs:0} ms at high bitrates", Reference.Decode(r.DecodeMs, tg));
+            add("Total latency (measured by the streamer)",r.TotalMs > 0 ? $"{r.TotalMs:0.0} ms" : "-", $"under {WizardTargets.LatencyGoodMs:0} ms good, {WizardTargets.LatencyOkMs:0} ms acceptable", Reference.Latency(r.TotalMs));
+            add("   network", r.NetworkMs > 0 ? $"{r.NetworkMs:0.0} ms" : "-", $"about {WizardTargets.NetworkGoodMs:0} ms", Reference.Network(r.NetworkMs));
+            add("   headset decoder", r.DecodeMs > 0 ? $"{r.DecodeMs:0.0} ms" : "-", $"5-{WizardTargets.DecodeGoodMs:0} ms at high bitrates", Reference.Decode(r.DecodeMs));
             add("   encoder (ALVR's view)", r.EncoderMs > 0 ? $"{r.EncoderMs:0.0} ms" : "-", "", Rating.Unknown);
             add("   headset queues", r.DecoderQueueMs + r.VsyncQueueMs > 0 ? $"{r.DecoderQueueMs + r.VsyncQueueMs:0.0} ms" : "-", "", Rating.Unknown);
             add("Frames shown / refresh rate", r.DisplayedFps > 0 ? $"{r.DisplayedFps:0} of {ctxFps:0} fps" : "-", $"{Reference.Get("fps_good_share") * 100:0}% or more", Reference.FpsShare(r.DisplayedFps > 0 ? r.DisplayedFps / ctxFps : 0));
             if (r.SceneRan)
             {
-                add("Head tracking (scene test)", $"{r.HeadSamplesPerS:0}/s, gaps up to {r.HeadGapP95Ms:0} ms, turned {r.HeadYawRangeDeg:0} deg", $"about {ctxFps:0} samples per second, no long gaps; the scene saw your movement", r.HeadSamplesPerS >= 0.8 * ctxFps && (r.HeadYawRangeDeg >= 5 || r.HeadMoveCm >= 3) ? Rating.Good : Rating.Ok);
-                add("Repeated head samples", $"{r.SameTsPct:0.#}% of frames", "a frame sharing the previous frame's head sample is not shown as a new picture; a few percent is normal", r.SameTsPct < 5 ? Rating.Good : r.SameTsPct < 15 ? Rating.Ok : Rating.Poor);
+                add("Head tracking (scene test)", $"{r.HeadSamplesPerS:0}/s, gaps up to {r.HeadGapP95Ms:0} ms, turned {r.HeadYawRangeDeg:0} deg", $"about {ctxFps:0} samples per second, no long gaps; the scene saw your movement", r.HeadSamplesPerS >= WizardTargets.HeadSampleShare * ctxFps && (r.HeadYawRangeDeg >= WizardTargets.HeadTurnDeg || r.HeadMoveCm >= WizardTargets.HeadMoveCm) ? Rating.Good : Rating.Ok);
+                add("Repeated head samples", $"{r.SameTsPct:0.#}% of frames", "a frame sharing the previous frame's head sample is not shown as a new picture; a few percent is normal", r.SameTsPct < WizardTargets.SameSampleGoodPct ? Rating.Good : r.SameTsPct < WizardTargets.SameSampleOkPct ? Rating.Ok : Rating.Poor);
             }
             if (r.FgRan)
             {
@@ -68,7 +68,7 @@ namespace AirFrameXR
                         ? "The neural synthesis is too slow on this PC at this resolution: the configuration uses edge (Advanced, Frame generation, to change it). A lower resolution or refresh rate leaves it more room."
                         : "Frame generation does not hold the refresh rate at this resolution: lower the resolution or the refresh rate for games that need it.");
                 if (r.FgTotalMs > 0 && r.TotalMs > 0)
-                    add("   latency with frame generation", $"{r.FgTotalMs:0.0} ms ({r.FgTotalMs - r.TotalMs:+0.0;-0.0} ms against off)", $"under {tg.LatencyGoodMs:0} ms good, {tg.LatencyOkMs:0} ms acceptable", Reference.Latency(r.FgTotalMs, tg));
+                    add("   latency with frame generation", $"{r.FgTotalMs:0.0} ms ({r.FgTotalMs - r.TotalMs:+0.0;-0.0} ms against off)", $"under {WizardTargets.LatencyGoodMs:0} ms good, {WizardTargets.LatencyOkMs:0} ms acceptable", Reference.Latency(r.FgTotalMs));
             }
             add("Video codec", hs.Enc10 ? "HEVC 10-bit" : "HEVC 8-bit", prof.CodecAdvice, hs.Enc10 || !prof.Tuned ? Rating.Good : Rating.Ok);
             // OpenXR API layers that load into every game: some capture the controllers before any runtime sees them

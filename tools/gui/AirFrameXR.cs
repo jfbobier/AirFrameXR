@@ -19,7 +19,6 @@ namespace AirFrameXR
         readonly AudioRoute audio = new AudioRoute();
         readonly Label headset = Ui.Line("Headset: -", Ui.Big);
         readonly Button find = new Button { Text = "Find headset...", AutoSize = true, Margin = new Padding(12, 0, 0, 0) };
-        readonly Label findHint = Ui.Line("Not connecting? Use Find headset.");
         // Windows Firewall: the rule belongs to this exact folder; a missing or blocking rule means no discovery and no connection
         readonly Label fwWarn = Ui.Line("", Ui.Bold);
         readonly Button fwFix = new Button { Text = "Allow through the firewall", AutoSize = true };
@@ -41,7 +40,6 @@ namespace AirFrameXR
         }
         // the Streaming box shows live numbers while a game runs and, once it has ended, the run's record and what will be proposed next time
         readonly GroupBox statsBox = new GroupBox { Text = "Streaming (updated every 10 s)", AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(8), Font = Ui.Bold };
-        bool lastSession;
         // display controls: (label, min, max, default, settings getter/setter), values x100 on the track bars
         class Knob { public string Name; public TrackBar Bar; public Label Value; public double Def; public Func<double> Get; public Action<double> Set; }
         readonly List<Knob> knobs = new List<Knob>();
@@ -92,14 +90,12 @@ namespace AirFrameXR
             // the window is as big as its content, up to the work area; beyond that the body scrolls (Ui.AutoFitWindow)
             var body = new TableLayoutPanel { Dock = DockStyle.None, Location = Point.Empty, AutoSize = true, ColumnCount = 1, Padding = new Padding(12, 4, 12, 12) };
             var gpu = check != null && check.TryGetValue("gpu", out var g) ? g as Dictionary<string, object> : null;
-            runtime.Text = $"GPU: {S(gpu, "name")} ({S(gpu, "arch_name")}, driver {S(gpu, "driver")})   ·   OpenXR runtime: {(OpenXr.IsOurs() ? "AirFrameXR (this folder)" : "NOT registered")}";
+            runtime.Text = $"GPU: {Json.Text(gpu, "name")} ({Json.Text(gpu, "arch_name")}, driver {Json.Text(gpu, "driver")})   ·   OpenXR runtime: {(OpenXr.IsOurs() ? "AirFrameXR (this folder)" : "NOT registered")}";
             runtime.ForeColor = Color.DimGray;
             var hrow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
             hrow.Controls.Add(headset);
             hrow.Controls.Add(find);
             find.Click += (s, e) => FindHeadset(false);
-            findHint.ForeColor = Color.DimGray;
-            findHint.Font = new Font("Segoe UI", 8.5f);
             body.Controls.Add(hrow);
             tips.SetToolTip(find, "Not connecting? Search the network for the headset.");
             var fwRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };   // a blocking problem: at the top, and the window grows to show it (Refit below)
@@ -351,11 +347,13 @@ namespace AirFrameXR
         Link link = Link.Red;
         DateTime lastSeen = DateTime.MinValue;
         readonly Timer linkTimer = new Timer { Interval = 1000 };
-        static bool AlvrConnecting()
+        // asked every second while the headset is not connected: session.json (the file ALVR rewrites) is parsed again only when it changed
+        static readonly FileWatchCache<bool> alvrConnecting = new FileWatchCache<bool>(Paths.Session, () =>
         {
             try { if (Json.Get(Json.Load(Paths.Session), "client_connections") is Dictionary<string, object> cc) foreach (var v in cc.Values) if (v is Dictionary<string, object> c && c.TryGetValue("connection_state", out var st) && st as string == "Connecting") return true; } catch { }
             return false;
-        }
+        });
+        static bool AlvrConnecting() => alvrConnecting.Get();
         void SetLink(Link l, string text)
         {
             link = l;
@@ -414,7 +412,6 @@ namespace AirFrameXR
         // The desktop mirror is an OpenXR app of its own (bin\mirrordesktop.exe): it runs while the toggle is on, a headset is connected and no game runs. A game
         // starting takes the headset (the app leaves by itself when the shim signals it; this only makes sure it is gone), and the mirror returns when it ends.
         static bool IsMirrorApp(string exe) => Games.IsHidden(exe);
-        bool mirrorInHost;
         // A game that ends is not always over: some start an OpenXR session for a moment (a console or launcher stage), end it, and open the real one seconds later. The mirror waits
         // this long after a game ends before it comes back, so it is not on the headset when the game returns (the mirror also waits by itself while another app has the runtime loaded).
         const int MirrorReturnDelayS = 5;
@@ -456,7 +453,7 @@ namespace AirFrameXR
             catch (Exception e) { Log.Write("ERROR", "desktop mirror: " + e.Message); mirrorFails = 3; }
         }
 
-        void NeedFind(bool on) { findHint.Visible = find.Visible = on; }
+        void NeedFind(bool on) { find.Visible = on; }
 
         void CheckFirewall()
         {
@@ -525,8 +522,8 @@ namespace AirFrameXR
                 int best = -1; bool bestClean = false; double bestScore = 9.0; Dictionary<string, object> bestRun = null;
                 for (int i = 0; i < Levels.Length; i++)
                 {
-                    if (!(runs.TryGetValue(Levels[i], out var ro) && ro is Dictionary<string, object> run) || D(run, "seconds") < 30) continue;
-                    double headsetRep = D(run, "headset_repeated_typ"), hostRep = D(run, "host_repeats_typ");
+                    if (!(runs.TryGetValue(Levels[i], out var ro) && ro is Dictionary<string, object> run) || Json.Val(run, "seconds") < 30) continue;
+                    double headsetRep = Json.Val(run, "headset_repeated_typ"), hostRep = Json.Val(run, "host_repeats_typ");
                     if (double.IsNaN(hostRep)) hostRep = 0;
                     bool clean = headsetRep < 0.05 && hostRep < 0.05;
                     // a clean level beats any dirty one and a faster clean level beats a slower one; among dirty ones the fewest repeats
@@ -534,9 +531,9 @@ namespace AirFrameXR
                 }
                 if (best < 0) return null;
                 string[] names = { "x3", "x2" };   // in the order of Levels
-                var fps = D(bestRun, "rendered_fps"); var hz = D(bestRun, "display_hz");
-                var low = D(bestRun, "rendered_fps_low");
-                var text = $"{names[best]}: last run {fps:0} fps{(low > 0 ? $", {low:0} in its slowest tenth" : "")}, headset repeated {D(bestRun, "headset_repeated_typ") * 100:0.0} % typical ({D(bestRun, "headset_repeated_p90") * 100:0.0} % in its heavy parts), host repeats {D(bestRun, "host_repeats_typ") * 100:0.0} %";
+                var fps = Json.Val(bestRun, "rendered_fps"); var hz = Json.Val(bestRun, "display_hz");
+                var low = Json.Val(bestRun, "rendered_fps_low");
+                var text = $"{names[best]}: last run {fps:0} fps{(low > 0 ? $", {low:0} in its slowest tenth" : "")}, headset repeated {Json.Val(bestRun, "headset_repeated_typ") * 100:0.0} % typical ({Json.Val(bestRun, "headset_repeated_p90") * 100:0.0} % in its heavy parts), host repeats {Json.Val(bestRun, "host_repeats_typ") * 100:0.0} %";
                 if (bestClean && best < Levels.Length - 1 && hz > 0 && fps >= 0.95 * hz * LevelCap[best] && !runs.ContainsKey(Levels[best + 1]))
                     return (Levels[best + 1], $"{names[best + 1]} to try: {names[best]} was clean and filled its cap ({fps:0} fps)");
                 return (Levels[best], text);
@@ -765,8 +762,6 @@ namespace AirFrameXR
             else footer.Text = $"The streamer exited (code {code}) several times. Check logs\\AirFrameXR.log.";
         }
 
-        static string S(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : "";
-        static double D(Dictionary<string, object> d, string k) { try { return d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v, CultureInfo.InvariantCulture) : double.NaN; } catch { return double.NaN; } }
         static string F(double v, string fmt) => double.IsNaN(v) ? "  -" : v.ToString(fmt, CultureInfo.InvariantCulture);
 
         internal void HostEvent(string name, Dictionary<string, object> d)
@@ -774,12 +769,12 @@ namespace AirFrameXR
             switch (name)
             {
                 case "setup_error":
-                    setupError = S(d, "message");
+                    setupError = Json.Text(d, "message");
                     break;
                 case "client_connected":
-                    HeightSource(S(d, "name"));
-                    var n = S(d, "name");
-                    var ip = S(d, "ip");
+                    HeightSource(Json.Text(d, "name"));
+                    var n = Json.Text(d, "name");
+                    var ip = Json.Text(d, "ip");
                     SetLink(Link.Green, $"Headset: connected - {(n.Length > 0 ? n : pairedName)} ({(ip.Length > 0 ? ip : pairedIp)})");
                     NeedFind(false);
                     headsetConnected = true; MirrorSync();
@@ -810,72 +805,68 @@ namespace AirFrameXR
                     if (link != Link.Green)
                     {
                         lastSeen = DateTime.UtcNow;
-                        var seenName = S(d, "hostname"); var seenIp = S(d, "ip");
+                        var seenName = Json.Text(d, "hostname"); var seenIp = Json.Text(d, "ip");
                         var paired = pairedName.Length > 0 && (seenName == settings.HeadsetHost || seenIp == pairedIp);
                         SetLink(Link.Orange, paired ? $"Headset: detected - {pairedName} seen at {seenIp}, waiting to connect" : $"Headset: detected - {seenName} at {seenIp}, not paired");
                         if (paired && seenIp.Length > 0 && seenIp != settings.HeadsetIp) { settings.HeadsetIp = seenIp; settings.Save(); pairedIp = seenIp; }
                     }
                     break;
                 case "game_started":
-                    if (IsMirrorApp(S(d, "exe")))
+                    if (IsMirrorApp(Json.Text(d, "exe")))
                     {
                         // the desktop mirror is an OpenXR app like a game (the engine records it as one), but it is not played: no generation (it would only add latency to a
                         // static screen), and it must not count as a game for the mirror's own start/stop logic
-                        mirrorInHost = true;
                         if (frameGen.Checked) host.Send("frame_gen off");
                         break;
                     }
-                    game.Text = "Game: " + S(d, "exe");
+                    game.Text = "Game: " + Json.Text(d, "exe");
                     gameRunning = true; MirrorSync();
-                    currentExe = S(d, "exe");
-                    lastSession = false;
+                    currentExe = Json.Text(d, "exe");
                     statsBox.Text = "Streaming (live, updated every 10 s)";
                     ApplyRecommendation(fgRecommend.Checked);
                     break;
                 case "game_ended":
-                    if (IsMirrorApp(S(d, "exe")))
+                    if (IsMirrorApp(Json.Text(d, "exe")))
                     {
-                        mirrorInHost = false;
                         if (settings.FrameGen) host.Send("frame_gen on");   // the user's choice comes back for the next game
                         break;
                     }
                     gameRunning = false; mirrorNotBefore = DateTime.Now.AddSeconds(MirrorReturnDelayS); MirrorSync();
-                    game.Text = $"Game: none (last: {S(d, "exe")}, {F(D(d, "seconds") / 60, "0.0")} min)";
-                    VrGuard(S(d, "exe"), d);
+                    game.Text = $"Game: none (last: {Json.Text(d, "exe")}, {F(Json.Val(d, "seconds") / 60, "0.0")} min)";
+                    VrGuard(Json.Text(d, "exe"), d);
                     break;
                 case "game_run":
-                    if (IsMirrorApp(S(d, "exe"))) break;   // the mirror's record is kept by the engine like any game's; the Streaming box keeps the last game's numbers
+                    if (IsMirrorApp(Json.Text(d, "exe"))) break;   // the mirror's record is kept by the engine like any game's; the Streaming box keeps the last game's numbers
                     // the streamer recorded the run: the Streaming box turns into the run's record and what will be proposed next time
                     // (no pop-up; the live numbers come back with the next game)
                     {
-                        lastSession = true;
-                        var mins = D(d, "seconds") / 60;
-                        statsBox.Text = $"Streaming: last session, {S(d, "exe")}, {F(mins, "0.0")} min, {S(d, "headset")}";
+                        var mins = Json.Val(d, "seconds") / 60;
+                        statsBox.Text = $"Streaming: last session, {Json.Text(d, "exe")}, {F(mins, "0.0")} min, {Json.Text(d, "headset")}";
                         string[] names = { "x2", "x3" };   // in the order of FgRates
-                        var lvl = S(d, "level"); var li = Array.IndexOf(FgRates, lvl);
-                        var rec = Recommend(S(d, "exe"), S(d, "headset"));
+                        var lvl = Json.Text(d, "level"); var li = Array.IndexOf(FgRates, lvl);
+                        var rec = Recommend(Json.Text(d, "exe"), Json.Text(d, "headset"));
                         var ri = rec == null ? -1 : Array.IndexOf(FgRates, rec.Value.level);
                         var net = d != null && d.TryGetValue("net", out var no) ? no as Dictionary<string, object> : null;
-                        var rep = D(d, "headset_repeated_typ") * 100;
-                        tGame.Set(F(D(d, "rendered_fps"), "0.0") + " fps", $"average, slowest tenth {F(D(d, "rendered_fps_low"), "0.0")}");
-                        tStreamed.Set(F(D(d, "streamed_fps"), "0.0") + " fps", $"{F(D(d, "seconds") / 60, "0.0")} min at {(li >= 0 ? names[li] : lvl)}");
-                        tShown.Set(F(HeadsetShown.Fps(D(d, "display_hz"), D(d, "headset_repeated_typ"), D(net, "displayed_fps")), "0.0") + " fps", $"repeated periods {F(rep, "0.0")} %, {F(D(net, "displayed_fps"), "0")} reported by timestamp", rep >= 5 ? Color.Firebrick : (Color?)null);
-                        tBitrate.Set(F(D(net, "bitrate_mbps"), "0") + " Mbps", "average");
-                        var latBad = Latency.Absurd(D(net, "latency_ms"), D(net, "latency_outliers"), D(net, "latency_samples")) || Latency.Absurd(D(net, "latency_p95_ms"));
-                        tLatency.Set(latBad ? "n/a" : F(D(net, "latency_ms"), "0") + " ms", latBad ? "not measured" : $"p95 {F(D(net, "latency_p95_ms"), "0")}, streamer {F(D(net, "encode_ms") + D(net, "network_ms") + D(net, "decode_ms"), "0")}", null, latBad ? Latency.Why : Latency.Meaning + "  This run: " + Latency.Split(D(net, "latency_ms"), D(net, "encode_ms"), D(net, "network_ms"), D(net, "decode_ms")));
-                        tLoss.Set(F(D(net, "packets_lost"), "0"), "packets lost", D(net, "packets_lost") > 0 ? Color.Firebrick : (Color?)null);
+                        var rep = Json.Val(d, "headset_repeated_typ") * 100;
+                        tGame.Set(F(Json.Val(d, "rendered_fps"), "0.0") + " fps", $"average, slowest tenth {F(Json.Val(d, "rendered_fps_low"), "0.0")}");
+                        tStreamed.Set(F(Json.Val(d, "streamed_fps"), "0.0") + " fps", $"{F(Json.Val(d, "seconds") / 60, "0.0")} min at {(li >= 0 ? names[li] : lvl)}");
+                        tShown.Set(F(HeadsetShown.Fps(Json.Val(d, "display_hz"), Json.Val(d, "headset_repeated_typ"), Json.Val(net, "displayed_fps")), "0.0") + " fps", $"repeated periods {F(rep, "0.0")} %, {F(Json.Val(net, "displayed_fps"), "0")} reported by timestamp", rep >= 5 ? Color.Firebrick : (Color?)null);
+                        tBitrate.Set(F(Json.Val(net, "bitrate_mbps"), "0") + " Mbps", "average");
+                        var latBad = Latency.Absurd(Json.Val(net, "latency_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) || Latency.Absurd(Json.Val(net, "latency_p95_ms"));
+                        tLatency.Set(latBad ? "n/a" : F(Json.Val(net, "latency_ms"), "0") + " ms", latBad ? "not measured" : $"p95 {F(Json.Val(net, "latency_p95_ms"), "0")}, streamer {F(Json.Val(net, "encode_ms") + Json.Val(net, "network_ms") + Json.Val(net, "decode_ms"), "0")}", null, latBad ? Latency.Why : Latency.Meaning + "  This run: " + Latency.Split(Json.Val(net, "latency_ms"), Json.Val(net, "encode_ms"), Json.Val(net, "network_ms"), Json.Val(net, "decode_ms")));
+                        tLoss.Set(F(Json.Val(net, "packets_lost"), "0"), "packets lost", Json.Val(net, "packets_lost") > 0 ? Color.Firebrick : (Color?)null);
                         SubLine();
                         VrGuardRun(d);
-                        stats.Text = $"Host repeats {F(D(d, "host_repeats_typ") * 100, "0.0")} %, skipped {F(D(d, "skipped") * 100, "0.0")} %." + (rec == null ? "" : $"  Next time: {(ri >= 0 ? names[ri] : rec.Value.level)}.");
+                        stats.Text = $"Host repeats {F(Json.Val(d, "host_repeats_typ") * 100, "0.0")} %, skipped {F(Json.Val(d, "skipped") * 100, "0.0")} %." + (rec == null ? "" : $"  Next time: {(ri >= 0 ? names[ri] : rec.Value.level)}.");
                     }
                     break;
                 case "status":
                     var c = d != null && d.TryGetValue("client", out var cc) ? cc as Dictionary<string, object> : null;
-                    if (d != null && d.TryGetValue("headset", out var ho) && ho is Dictionary<string, object> hd) HeightSource(S(hd, "name"));
-                    if (d != null && d.ContainsKey("fg_rate") && S(d, "fg_on") == "True")
+                    if (d != null && d.TryGetValue("headset", out var ho) && ho is Dictionary<string, object> hd) HeightSource(Json.Text(hd, "name"));
+                    if (d != null && d.ContainsKey("fg_rate") && Json.Text(d, "fg_on") == "True")
                     {
                         // the rate in force (the slider follows the streamer, e.g. a rate set in the config file)
-                        var hostRate = S(d, "fg_rate");
+                        var hostRate = Json.Text(d, "fg_rate");
                         var pos = Array.IndexOf(FgRates, hostRate);
                         fgRateFromHost = true;
                         if (pos >= 0 && fgRate.Value != pos) fgRate.Value = pos;
@@ -883,13 +874,13 @@ namespace AirFrameXR
                     }
                     if (gameRunning)   // only a real game's windows are shown; a mirror or idle window never replaces the last session's numbers
                     {
-                        tGame.Set(F(D(d, "app_fps"), "0.0") + " fps", "");
-                        tStreamed.Set(F(D(d, "stream_fps"), "0.0") + " fps", "not streamed " + S(d, "frames_not_streamed"));
-                        tShown.Set(F(double.IsNaN(D(c, "displayed_fps")) ? D(c, "client_fps") : D(c, "displayed_fps"), "0.0") + " fps", "");
-                        tBitrate.Set(F(D(d, "mbps"), "0") + " Mbps", "");
-                        var liveBad = Latency.Absurd(D(c, "total_latency_ms"), D(c, "latency_outliers"), D(c, "samples"));
-                        tLatency.Set(liveBad ? "n/a" : F(D(c, "total_latency_ms"), "0") + " ms", liveBad ? "not measured" : $"enc {F(D(c, "encode_ms"), "0")} + net {F(D(c, "network_ms"), "0")} + dec {F(D(c, "decode_ms"), "0")} + rest {F(Math.Max(0, D(c, "total_latency_ms") - D(c, "encode_ms") - D(c, "network_ms") - D(c, "decode_ms")), "0")}", null, liveBad ? Latency.Why : Latency.Meaning);
-                        tLoss.Set(S(d, "packets_lost"), "packets lost", D(d, "packets_lost") > 0 ? Color.Firebrick : (Color?)null);
+                        tGame.Set(F(Json.Val(d, "app_fps"), "0.0") + " fps", "");
+                        tStreamed.Set(F(Json.Val(d, "stream_fps"), "0.0") + " fps", "not streamed " + Json.Text(d, "frames_not_streamed"));
+                        tShown.Set(F(double.IsNaN(Json.Val(c, "displayed_fps")) ? Json.Val(c, "client_fps") : Json.Val(c, "displayed_fps"), "0.0") + " fps", "");
+                        tBitrate.Set(F(Json.Val(d, "mbps"), "0") + " Mbps", "");
+                        var liveBad = Latency.Absurd(Json.Val(c, "total_latency_ms"), Json.Val(c, "latency_outliers"), Json.Val(c, "samples"));
+                        tLatency.Set(liveBad ? "n/a" : F(Json.Val(c, "total_latency_ms"), "0") + " ms", liveBad ? "not measured" : $"enc {F(Json.Val(c, "encode_ms"), "0")} + net {F(Json.Val(c, "network_ms"), "0")} + dec {F(Json.Val(c, "decode_ms"), "0")} + rest {F(Math.Max(0, Json.Val(c, "total_latency_ms") - Json.Val(c, "encode_ms") - Json.Val(c, "network_ms") - Json.Val(c, "decode_ms")), "0")}", null, liveBad ? Latency.Why : Latency.Meaning);
+                        tLoss.Set(Json.Text(d, "packets_lost"), "packets lost", Json.Val(d, "packets_lost") > 0 ? Color.Firebrick : (Color?)null);
                         SubLine();
                         stats.Text = "";
                     }
@@ -897,10 +888,10 @@ namespace AirFrameXR
                 case "audio_note":   // what AudioRoute reports (replayed by the streamer_events harness): in the log (AudioRoute writes it), no longer in the window (2026-11-10)
                     break;
                 case "height_calibrated":
-                    reportedHeight = D(d, "headset_y"); UpdateHeightUi();
+                    reportedHeight = Json.Val(d, "headset_y"); UpdateHeightUi();
                     break;
                 case "encode_error":
-                    footer.Text = "Encode error: " + S(d, "message");
+                    footer.Text = "Encode error: " + Json.Text(d, "message");
                     break;
             }
         }
@@ -987,30 +978,40 @@ namespace AirFrameXR
         }
 
         // VR guard (the engine's one check per game, shim VrGuardCheck -> game_ended "vr_guard"): a setting outside AirFrameXR that breaks VR was active in
-        // the game's process. Shown in the footer, red and bold, until the next message: the user is in the headset when the game runs.
+        // the game's process. Shown in the footer, red and bold, until the next message: the user is in the headset when the game runs. The run's record
+        // (game_run, next, when the run was long enough to be recorded) replaces it with the whole diagnosis (VrGuardRun).
         void VrGuard(string exe, Dictionary<string, object> d)
         {
             var list = d != null && d.TryGetValue("vr_guard", out var v) ? v as System.Collections.IEnumerable : null;
-            var found = new List<string>();
-            if (list != null) foreach (var o in list) found.Add(Convert.ToString(o));
-            lastSmoothMotion = found.Contains("smooth_motion");   // the run's record (game_run, next) is judged with it (VrGuardRun)
-            if (!found.Contains("smooth_motion"))
-            {
-                if (vrGuardShown) { vrGuardShown = false; footer.Text = ""; footer.ForeColor = Color.DimGray; footer.Font = new Font(footer.Font, FontStyle.Regular); }   // a clean game clears the last one's warning
-                return;
-            }
-            footer.Text = $"NVIDIA frame generation (Smooth Motion) was active in {exe}: it breaks VR mods (stutter, one eye lagging). Turn it off: NVIDIA App > Graphics > {exe} > Smooth Motion.";
-            footer.ForeColor = Color.Firebrick;
-            footer.Font = new Font(footer.Font, FontStyle.Bold);
-            vrGuardShown = true;
-            // the report for the footer's click until the run's record (game_run, next) replaces it with the whole diagnosis
-            GuardKeep(VrGuardRules.Diagnose(new Dictionary<string, object> { ["exe"] = exe }, new VrGuardRules.Context { SmoothMotion = true }), exe, double.NaN);
+            var seen = new List<string>();
+            if (list != null) foreach (var o in list) seen.Add(Convert.ToString(o));
+            lastSmoothMotion = seen.Contains("smooth_motion");   // the run's record is judged with it (VrGuardRun)
+            if (!lastSmoothMotion) { GuardFooter(null); return; }   // a clean game clears the last one's warning
+            var found = VrGuardRules.Diagnose(new Dictionary<string, object> { ["exe"] = exe }, new VrGuardRules.Context { SmoothMotion = true });
+            GuardKeep(found, exe, double.NaN);
+            GuardFooter(found);
             Log.Write("WARN", "VR guard: NVIDIA Smooth Motion was active in " + exe);
         }
         bool vrGuardShown, lastSmoothMotion;
 
+        /// The footer's VR guard line: the cause and its action (VrGuardRules.Summary), an alert red, a warning dark orange (readable on the window's grey), bold;
+        /// nothing found clears the line a guard put there (never another message).
+        void GuardFooter(List<VrGuardRules.Finding> found)
+        {
+            var line = VrGuardRules.Summary(found);
+            if (line == null)
+            {
+                if (vrGuardShown) { vrGuardShown = false; footer.Text = ""; footer.ForeColor = Color.DimGray; footer.Font = new Font(footer.Font, FontStyle.Regular); }
+                return;
+            }
+            footer.Text = line + "  Click for details.";
+            footer.ForeColor = VrGuardRules.AnyAlert(found) ? Color.Firebrick : Color.FromArgb(0xA8, 0x55, 0x00);
+            footer.Font = new Font(footer.Font, FontStyle.Bold);
+            vrGuardShown = true;
+        }
+
         // VR guard, stage 1 (docs/PLAN_VR_GUARD.md, tools/gui/VrGuard.cs): the run's record judged stage by stage; the cause and its action in the footer, every
-        // finding in the log. A clean run clears the footer. The clickable window with the apply buttons is the plan's step 4.
+        // finding in the log. A clean run clears the footer; a click on the footer opens the report with the apply buttons (GuardOpen, VrGuardForm).
         void VrGuardRun(Dictionary<string, object> d)
         {
             var ctx = new VrGuardRules.Context { Synthesis = settings.FrameGenSynthesis, StreamDensity = PipelineModel.StreamDensity.Mode(settings), Kind = settings.Kind, SmoothMotion = lastSmoothMotion,
@@ -1026,17 +1027,8 @@ namespace AirFrameXR
             catch (Exception e) { Log.Write("WARN", "VR guard: " + e.Message); return; }
             foreach (var f in found)
                 Log.Write("WARN", $"VR guard ({f.Id}{(f.Consequence ? ", a consequence" : "")}): {f.Text}" + (f.Streamer != null ? " Streamer: " + f.Streamer : "") + (f.Outside != null ? $" {f.OutsideTitle}: " + f.Outside : "") + (f.Note != null ? " Note: " + f.Note : ""));
-            var line = VrGuardRules.Summary(found);
-            GuardKeep(found, S(d, "exe"), D(d, "seconds"));
-            if (line == null)
-            {
-                if (vrGuardShown) { vrGuardShown = false; footer.Text = ""; footer.ForeColor = Color.DimGray; footer.Font = new Font(footer.Font, FontStyle.Regular); }
-                return;
-            }
-            footer.Text = line + "  Click for details.";
-            footer.ForeColor = VrGuardRules.AnyAlert(found) ? Color.Firebrick : Color.FromArgb(0xA8, 0x55, 0x00);   // an alert red, a warning dark orange (readable on the window's grey)
-            footer.Font = new Font(footer.Font, FontStyle.Bold);
-            vrGuardShown = true;
+            GuardKeep(found, Json.Text(d, "exe"), Json.Val(d, "seconds"));
+            GuardFooter(found);
             // an alert while the user does not look at this window (in the headset, the window minimized or behind the game): one notification per run; a
             // warning stays in the footer
             if (VrGuardRules.AnyAlert(found) && (WindowState == FormWindowState.Minimized || Form.ActiveForm == null))
@@ -1188,6 +1180,46 @@ namespace AirFrameXR
                 }
                 Application.Run(new RuntimeForm(check, Environment.GetCommandLineArgs().Contains("--find-auto")));
             }
+        }
+    }
+
+    /// The session (ALVR settings, paired headset). Created from session.default.json on first use.
+    /// A button that stays pressed: Checked / CheckedChanged like a check box, the look of one Segmented segment.
+    public class ToggleButton : Button
+    {
+        bool on;
+        public event EventHandler CheckedChanged;
+        public ToggleButton() { AutoSize = true; FlatStyle = FlatStyle.Flat; Padding = new Padding(6, 2, 6, 2); UseVisualStyleBackColor = false; BackColor = Color.White; }
+        public bool Checked
+        {
+            get { return on; }
+            set { if (on == value) return; on = value; BackColor = on ? Color.FromArgb(0xCF, 0xDD, 0xF7) : Color.White; CheckedChanged?.Invoke(this, EventArgs.Empty); }
+        }
+        protected override void OnClick(EventArgs e) { base.OnClick(e); Checked = !Checked; }
+    }
+
+    /// A segmented choice: a row of toggle buttons, one selected (Value = its index). Enabled greys the whole row.
+    public class Segmented : FlowLayoutPanel
+    {
+        readonly List<RadioButton> items = new List<RadioButton>();
+        public event EventHandler ValueChanged;
+        public Segmented(params string[] texts)
+        {
+            AutoSize = true; WrapContents = false; Margin = new Padding(0);
+            for (int i = 0; i < texts.Length; i++)
+            {
+                var r = new RadioButton { Text = texts[i], Appearance = Appearance.Button, FlatStyle = FlatStyle.Flat, AutoSize = true, Margin = new Padding(0, 0, 2, 0), Padding = new Padding(6, 2, 6, 2), TextAlign = ContentAlignment.MiddleCenter, AccessibleName = texts[i], Tag = i };
+                r.FlatAppearance.CheckedBackColor = Color.FromArgb(0xCF, 0xDD, 0xF7);
+                r.CheckedChanged += (s, e) => { if (((RadioButton)s).Checked) ValueChanged?.Invoke(this, EventArgs.Empty); };
+                items.Add(r); Controls.Add(r);
+            }
+        }
+        /// Every segment exactly this big (a 96-dpi design size, scaled with the window): the segments, and a button beside them, then have one size.
+        public Size MinButton { set { foreach (var r in items) { r.AutoSize = false; r.Size = value; } } }
+        public int Value
+        {
+            get { for (int i = 0; i < items.Count; i++) if (items[i].Checked) return i; return -1; }
+            set { if (value >= 0 && value < items.Count) items[value].Checked = true; }
         }
     }
 }
