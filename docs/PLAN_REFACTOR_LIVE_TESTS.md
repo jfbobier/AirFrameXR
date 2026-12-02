@@ -1,7 +1,7 @@
 # What to measure in a live test: the `refactor` branch against 1.5.4
 
-Written 2026-12-02, when the branch had only been checked on the laptop (compile, link, unit tests, the loopback replay) and, for its first two
-engine commits, in three lab runs on the RTX 3080 Ti. Nothing here is a result. It says what each change is expected to do, which number shows
+Written 2026-12-02, when the branch had only been checked on the laptop (compile, link, unit tests, the loopback replay, a Windows build) and,
+for its first two engine commits, in three lab runs on the RTX 3080 Ti. Nothing here is a result. It says what each change is expected to do, which number shows
 it, and where that number comes from, so a live session answers a question instead of producing an impression.
 
 **The baseline is 1.5.4 pre-release 1** (tag `v1.5.4-pre.1`, the build installed for play): same PC, same headset, same game and spot, the
@@ -18,7 +18,7 @@ two things are new and have to earn their place.
 | A. Neutral by intent | the engine's dead code, the IPC fields (version 41), `main.rs` / `nvh.cpp` / `Common.cs` / `lib.py` splits, the renamed build scripts, ALVR in `alvr/` and pruned, the encoder in `nvenc/encoder`, constant bitrate only | no number worse than the baseline beyond the run-to-run spread |
 | B. Expected to improve | section 3 | does the number move, by how much |
 | C. New | the `qp-map` encode profile (section 4) | is it at least as good as the warp where it matters |
-| D. Not built | section 5 | the measurement that decides whether to build |
+| D. Built without a measurement (owner, 2026-12-02: "go with all the proposals, we aim at best performance, we'll debug and verify as a whole") | section 5 | does it work at all, then does the number move; each has a switch that goes back |
 
 ## 2. Group A: nothing may be worse
 
@@ -86,17 +86,41 @@ already shrunk). Lab pair: `e2e_qpmap_only` against `e2e_qpmap_mask_fill`.
 Constant bitrate only (the adaptive mode removed): nothing to gain, one thing to confirm: the setting reaches NVENC at the first frame of a
 connection and again after the streamer's bitrate Apply, and the `encoder:` line shows it.
 
-## 5. Group D: not built, and the measurement that decides
+## 5. Group D: built without a measurement, and what to look at first
 
-| Candidate | Measure first | Build if |
+Everything in this section was written from reading the code and compile-checked; none of it has run on a GPU, in a game or with a headset.
+The order below is the order to test in: a row that fails is switched back (the variable in the third column, set before the streamer or the
+game starts) and the session goes on, so one fault does not hide the others. A row passes when its first-look symptom is absent and its
+number is not worse than with the switch back, on the same build.
+
+**Step 0: does it start.** One game, frame generation x2 neural, foveated: a picture in the headset, `frame generation` lines without errors,
+no ERROR in `AirFrameXR.log`. If the picture of generated frames is wrong, go back one switch at a time in this order: `AIRFRAMEXR_FG_DIRECT=0`,
+`AIRFRAMEXR_FG_TURN_SOURCE=flow`, `AIRFRAMEXR_FG_NEURAL_PREP_CACHE=0`.
+
+| Change | Look at first | Way back | Then the number |
+|---|---|---|---|
+| Camera turn measured from the network's fields, no optical flow under neural | `flow_runs` near 0 and `cam_turn.from_fields` near `pairs`; turning with the stick (Hellraiser, Gears): corrections on every pair or a doubled turn = a sign or scale error in the record | `AIRFRAMEXR_FG_TURN_SOURCE=flow` | `flow_ms_avg` (now prep + record pass) against 2.04 ms / 2.56 ms on the 3080 Ti; encode p95; `cam_turn` measured / doubtful / corrections in the same proportions as with `flow`; `wait_ms` is expected to rise (it now includes the network) |
+| Network prep reused for the second output at x3 | x3: `neural.prep_reused` = 1 per pair; a wrong second generated frame = a stale prep | `AIRFRAMEXR_FG_NEURAL_PREP_CACHE=0` | `neural.ms_avg` at x3 |
+| Generated output drawn straight into the foveated encoder input | `direct.outputs` follows the outputs, foveation time near 0; generated frames only bent or shifted = the mapping; the mask's corners black; shimmer at the edges against `0` (one bicubic evaluation per foveated pixel instead of a bilinear tap of the full-size output) | `AIRFRAMEXR_FG_DIRECT=0` | `synth_ms_avg` + `ffr_gpu_ms` per output, encode p95 |
+| The shim's layer rectangle for a HUD or menu over the world | a game with a quad layer (the mirror with a game, a UEVR menu): the rectangle's edge over a textured background, old pictures inside the rectangle, its place per eye, a HUD at the frame's edge; the `frames` line's three counters | `OVRSHIM_LAYER_RECT=0` (game's environment) | `last compose+GPU` with the HUD shown, both ways |
+| Last good pose on a failed pose read | the `frames` line: `pose reads answered with the last good pose` stays near 0; no jump of the view to the origin | none | - |
+| The shim's precise release | `pacing:` line: late releases not higher; one core's use by the game process (the spin is at most 1.5 ms per frame) | `OVRSHIM_PRECISE_RELEASE=0` (game's environment) | pose age at submit, latency's game part |
+| The host's sender stage removed (no switch) | frames reach the headset in order, the first connection shows a picture (configuration NALs before the first frame), reconnect after sleep | none: a fault here is a bug to fix | `send_after_tick_ms` in the pipeline statistics, network part of the latency |
+| ALVR's video queue bounded to 6 frames | a Wi-Fi stall (walk out of range for a second): the picture comes back within a few frames with one key frame, not a replay of the backlog | `AIRFRAMEXR_VIDEO_QUEUE_FRAMES=1024` | latency in the 5 s after a stall |
+| Exit order (ALVR's shutdown really runs) | closing the streamer from the launcher: no hang, the headset shows "disconnected" at once; exit takes 1 to 2 s longer, at most 4 s | none | - |
+| Settings precedence flag > environment > json | the `effective configuration:` line at start equals what the windows show | none | - |
+| Typed headset statistics | the `status` event's `client` block has values (decode, network, fps) on a Vision Pro and a Quest; the VR guard's footer works | none | - |
+
+**Lab switches, off by default: test only after everything above passes.**
+
+| Switch | Try | Keep if |
 |---|---|---|
-| The flow engine still runs under the neural synthesis, only for the camera turn | `flow_ms_avg` and encode p95 with neural on, on the 3080 Ti (where it could show) | the flow pass is a visible share of the frame's budget there; the early hand-over experiment found no gain on the 5090 |
-| The generator's output pass and the foveation pass as one | `synth_ms_avg` + `ffr_gpu_ms` per output against the budget | their sum is near 1 ms on the weaker GPU |
-| The shim's two passes when a game submits several layers | how often: the shim's `layers N` line in real games; then `last compose+GPU` with 1 and 2 layers | games in use do submit 2 or more layers every frame and the difference exceeds 0.2 ms |
-| The second video queue behind the host's sender | A/B: frames sent through it and straight to the socket; network part of the latency, its spikes, drops under a Wi-Fi stall | the direct path is not worse under a stall and saves a measurable part |
-| A frame's packets spread over 1-2 ms | arrival spread at the headset and the network part's spikes on a real Wi-Fi link | spikes fall without the mean rising |
-| Intra refresh instead of an IDR after a loss | does each headset's decoder recover without an IDR (both clients), frame size after a loss | both recover; then compare the hitch after a loss |
-| A drop policy at the socket | with the second queue's A/B: latency after a 200 ms Wi-Fi stall | the stall's backlog is shed instead of played out |
+| `AIRFRAMEXR_PACKET_PACE_MS=1` (then 2) | real Wi-Fi: arrival spread at the headset, the network part's spikes. Known open: in the loopback at 2 ms, one frame per run lost its exact pose match in 2 of 3 runs, cause not established | spikes fall without the mean rising, and no frame loses its pose |
+| `AIRFRAMEXR_INTRA_REFRESH=<frames>` (start at the rate, e.g. 90) | each headset's decoder recovers from a loss without a key frame (Vision Pro and Quest separately); `idr_requests_ignored` in the report | both recover, and the hitch after a loss is smaller than with a key frame |
+
+Still not built: a drop policy at the socket beyond the bounded queue, and the per-frame costs the review listed (one send call per shard,
+about 250 per frame; two copies of each encoded frame; the statistics locks per frame). The first is the largest and wants a measurement of
+the video send thread's CPU first.
 
 ## 6. What exists today
 
@@ -105,3 +129,8 @@ bitrate changes): `e2e_fg_neural_small` PASS (stream 88.2 fps, neural 5.13 ms, f
 `e2e_openxr_probe` all checks but `pacing_no_stall` (one 36.6 ms gap), latency 35.1 ms, late frames 3.1 %. The probe on 1.5.4 (two runs,
 2026-11-30 and 12-01): latency 33.3 and 32.5 ms, late 2.1 and 2.4 %. One run against two is inside what the lab's own repeats differ by;
 it is not a verdict either way. Repeat both builds three times each before reading the difference.
+
+A real Windows build exists since the same day, on the laptop (Visual Studio 2026 Build Tools, MSVC 14.52, cargo 1.100.1), through
+`harness/run.py setup` and `build` with `AIRFRAMEXR_BUILDER=local`: VDXR at the pin, the client, the host, the shim, the probe, the desktop
+mirror, the windows and `nvenc_test` build from this branch. It proves the renamed scripts and the in-tree `alvr/` layout; the laptop has no
+NVIDIA GPU, so nothing was run, and the neural library and the package were not built there (no CUDA toolkit).

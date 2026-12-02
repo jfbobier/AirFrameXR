@@ -7,12 +7,18 @@
 #
 #   tools/wsl/loopback_test.sh [<file.hevc>]      default: harness/cache/hevc10_30_fix10.hevc (the encoder test's 30 Mbps stream, cached by a lab run; the file must start with an IDR)
 # Prints the two reports' key numbers and "loopback_test: OK" when the client connected and received frames with tracked timestamps.
+# LOOPBACK_EXE_DIR=<folder> uses the alvr_host.exe and alvr_client_headless.exe found there instead of building them here.
 # LOOPBACK_HOST_ARGS="..." adds host arguments. (Not the encode profiles: the host applies them only with an encoder, --live / --shim,
 # so the replay negotiates whatever the session says.)
 R=$(cd "$(dirname "$0")/../.." && pwd); D=$R/external/_wslcheck
 B=$R/build/wsl_link; mkdir -p "$B/bin"
 SRC=${1:-$(ls "$R"/harness/cache/hevc10_30_fix10.hevc "$R"/../openxr/harness/cache/hevc10_30_fix10.hevc 2>/dev/null | head -1)}
 [ -f "$SRC" ] || { echo "loopback_test: no source file (give an Annex-B .hevc)"; exit 2; }
+if [ -n "$LOOPBACK_EXE_DIR" ]; then
+  # programs built elsewhere (the real Windows build: <root>/alvr/target/release of a builder or of AIRFRAMEXR_BUILDER=local), not built here
+  X=$LOOPBACK_EXE_DIR
+  [ -f "$X/alvr_host.exe" ] && [ -f "$X/alvr_client_headless.exe" ] || { echo "loopback_test: no alvr_host.exe + alvr_client_headless.exe in $X"; exit 2; }
+else
 LLD=$(ls "$(rustc --print sysroot 2>/dev/null)"/lib/rustlib/*/bin/rust-lld 2>/dev/null | head -1); LIBEXE=$(command -v llvm-lib)
 [ -x "$LLD" ] && [ -n "$LIBEXE" ] || { echo "loopback_test: needs rust-lld (rustup) and llvm-lib (the llvm package)"; exit 2; }
 ln -sf "$LLD" "$B/bin/rust-lld"; ln -sf "$LIBEXE" "$B/bin/lib.exe"
@@ -27,6 +33,7 @@ out=$(LIB="$MSVC/lib/x64;$SDKLIB/ucrt/x64;$SDKLIB/um/x64" PATH=$B/bin:$PATH NVEN
 X=$B/target/x86_64-pc-windows-msvc/debug
 if ! echo "$out" | grep -q "Finished" || [ ! -f "$X/alvr_host.exe" ] || [ ! -f "$X/alvr_client_headless.exe" ]; then
   echo "$out" | grep -a "^error\|-->\|error:\|undefined\|unresolved" | head -30; echo "loopback_test: BUILD FAILED"; exit 1
+fi
 fi
 WT=$(wslpath "$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')")/airframexr_loopback/$(date +%H%M%S); mkdir -p "$WT"
 cp "$X/alvr_host.exe" "$X/alvr_client_headless.exe" "$WT/"; cp "$SRC" "$WT/source.hevc"
