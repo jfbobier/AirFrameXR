@@ -1,4 +1,4 @@
-// AirFrameXR in-process log writer for the C++ programs (mirrordesktop, the shim's fallback): one bounded queue, one writer thread.
+// AirFrameXR in-process log writer for the C++ programs outside the host (today: mirrordesktop; the shim logs through the host, ipc.h LogRing): one bounded queue, one writer thread.
 // Same rules as the host's logsink.rs (docs/ARCHITECTURE.md, "Logging"): callers format the line, queue it and return, they never wait for the
 // disk; a full queue drops the line and the writer says how many once it has caught up; the thread batches (flush every 200 ms, at once for
 // warnings and errors); `flush` waits (2 s at most) for what is queued. Line format: "yyyy-mm-dd hh:mm:ss.mmm [component] LEVEL message".

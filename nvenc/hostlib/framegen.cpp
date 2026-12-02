@@ -419,7 +419,7 @@ struct FrameGen::Impl {
     std::unique_ptr<NeuralFields> neural;
     int neuralPair = -1; float neuralT = -1.f;
     // the times of the two latest synthetic outputs: equal (the 1/2 rate's 0.5) = a steady pattern, worth running a new pair's fields early, at
-    // that time; different (2/3 rate: about 2/3 then 1/3; 1/3 rate: 1/3 and 2/3 within each pair) = each output runs its own
+    // that time; different (the 1/3 rate: 1/3 and 2/3 within each pair) = each output runs its own
     float lastSynthT[2] = { 0.5f, 0.5f };
 };
 
@@ -727,7 +727,7 @@ bool FrameGen::computeFlow(int n, char* err, int errlen) {
     I.flowTimed = true;
     // the fields early (with the pair's possibly corrected camera turn, as the flow just saw it), only when the outputs keep one time: RIFE's fields
     // belong to one output time, and an output shown with another time's fields puts the content at the wrong place (field 2026-11-22: the 2/3
-    // rate shook on menu text with the 0.5 fields reused for its 1/3 and 2/3 outputs)
+    // rate, removed in 1.5.0, shook on menu text with the 0.5 fields reused for its 1/3 and 2/3 outputs)
     if (I.neural && std::fabs(I.lastSynthT[0] - I.lastSynthT[1]) <= 0.01f) neuralPass(n, I.lastSynthT[0]);
     if (st != NV_OF_SUCCESS) {
         stats.flowErrors++;

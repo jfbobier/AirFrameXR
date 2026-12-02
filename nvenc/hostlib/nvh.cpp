@@ -1,106 +1,5 @@
-#define NOMINMAX
-#include "nvh.h"
-#include "VideoEncoderNVENC.h"
-#include "alvr_server/Settings.h"
-#include "ALVR-common/exception.h"
-#include "shim.h"
-#include "ipc_win.h"
-#include "FFR.h"
-#include "framegen.h"
-#include <d3d11_1.h>
-#include <dxgi.h>
-#include <dxgi1_4.h>
-#define PSAPI_VERSION 2   // GetProcessMemoryInfo from kernel32 (K32...), no extra import library
-#include <psapi.h>
-#include <algorithm>
-#include <cmath>
-#include <functional>
-#include <chrono>
-#include <cstdio>
-#include <cstring>
-#include <map>
-#include <string>
-#include <vector>
-#include <atomic>
-#include <mutex>
-#include <thread>
-
-static double nowMs() { using namespace std::chrono; return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count(); }
-
-// GPU keep-alive: a second D3D11 device clears/copies 4K textures about `duty` percent of the time
-struct KeepAlive {
-    std::atomic<bool> keep{false};
-    std::thread th;
-    void start(int duty) {
-        if (keep) return;
-        keep = true;
-        duty = std::max(5, std::min(95, duty));
-        th = std::thread([this, duty]() {
-            IDXGIFactory1* fac; CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&fac);
-            IDXGIAdapter1* ad = nullptr; IDXGIAdapter1* pick = nullptr;
-            for (UINT i = 0; fac->EnumAdapters1(i, &ad) == S_OK; i++) { DXGI_ADAPTER_DESC1 d; ad->GetDesc1(&d); if (d.VendorId == 0x10DE && !pick) pick = ad; else ad->Release(); }
-            fac->Release();
-            if (!pick) return;
-            ID3D11Device* dev = nullptr; ID3D11DeviceContext* ctx = nullptr;
-            if (FAILED(D3D11CreateDevice(pick, D3D_DRIVER_TYPE_UNKNOWN, 0, 0, nullptr, 0, D3D11_SDK_VERSION, &dev, nullptr, &ctx))) { pick->Release(); return; }
-            D3D11_TEXTURE2D_DESC td{}; td.Width = 4096; td.Height = 4096; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-            td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET;
-            ID3D11Texture2D *a = nullptr, *b = nullptr; ID3D11RenderTargetView* rtv = nullptr; ID3D11Query* q = nullptr;
-            dev->CreateTexture2D(&td, nullptr, &a); dev->CreateTexture2D(&td, nullptr, &b);
-            if (a) dev->CreateRenderTargetView(a, nullptr, &rtv);
-            D3D11_QUERY_DESC qd{ D3D11_QUERY_EVENT, 0 }; dev->CreateQuery(&qd, &q);
-            float c = 0;
-            while (keep && rtv && q) {
-                double t0 = nowMs();
-                for (int i = 0; i < 48; i++) { c += 0.01f; float col[4] = { c - (int)c, 0.5f, 0.25f, 1 }; ctx->ClearRenderTargetView(rtv, col); ctx->CopyResource(b, a); }
-                ctx->End(q); ctx->Flush();
-                BOOL done = FALSE; while (!done && keep) { if (ctx->GetData(q, &done, sizeof(done), 0) != S_OK) Sleep(0); }
-                double busy = nowMs() - t0;
-                double idle = busy * (100 - duty) / duty;
-                if (idle > 0.5) std::this_thread::sleep_for(std::chrono::microseconds((long long)(idle * 1000)));
-            }
-            if (rtv) rtv->Release(); if (a) a->Release(); if (b) b->Release(); if (q) q->Release();
-            ctx->Release(); dev->Release(); pick->Release();
-        });
-    }
-    void stop() { keep = false; if (th.joinable()) th.join(); }
-    ~KeepAlive() { stop(); }
-};
-
-bool nvml_chosen_ids(unsigned* dev, unsigned* sub);   // defined with the NVML code below
-// The NVIDIA adapter the encoder runs on: the one NVML chose (matched by PCI device and subsystem id), else AIRFRAMEXR_GPU, else the one with
-// the most dedicated memory. (The first NVIDIA adapter DXGI lists is not necessarily the right one on a PC with two.)
-static int pickNvidiaAdapter(IDXGIFactory1* fac, struct Nvh* n);
-struct Nvh {
-    std::shared_ptr<CD3DRender> render;
-    std::unique_ptr<VideoEncoderNVENC> enc;
-    ID3D11Texture2D* tex = nullptr;   // encoder source, WxH
-    ID3D11Texture2D* base = nullptr;  // (W+PAD)xH scrolling pattern, uploaded once
-    int w = 0, h = 0, bits = 8;
-    static const int PAD = 512;
-    std::vector<uint32_t> counter;    // 2048x128 stamped region
-    LUID luid{};
-    ID3D11Texture2D* green = nullptr;
-    ID3D11Query* qDisjoint = nullptr; ID3D11Query* qT0 = nullptr; ID3D11Query* qT1 = nullptr;
-    float lastFfrMs = 0;              // GPU time of the last foveation pass (timestamp queries)
-    std::unique_ptr<FFR> ffr[airframexr_ipc::kSlots];   // foveated compression of the shim slot (output = encoder input)
-    std::string gpuName;
-    ID3D11Texture2D* shared[airframexr_ipc::kSlots] = {};   // opened shim slots (by slot index)
-    uint64_t sharedHandle[airframexr_ipc::kSlots] = {};
-    std::unique_ptr<KeepAlive> keepAlive;
-    int gpuPriority = 0; long gpuPriorityHr = 0;   // IDXGIDevice::SetGPUThreadPriority on the encoder device (0 = not set)
-    std::vector<ID3D11Texture2D*> noiseTex;          // noise == 2: independent random frames (nothing for motion search to reuse)
-    // frame generation (framegen.h): the flow + synthesis module, a foveation pass bound to its output texture, and whether the last encode came from it
-    std::unique_ptr<FrameGen> fg;
-    std::unique_ptr<FFR> fgFfr;
-    ID3D11Texture2D* fgFfrTex = nullptr;
-    int fgMaskSerial = -1;   // the g_maskSerial the generator's mask was taken at
-    bool fgLast = false;
-    // the mask's flat fill (nvh_set_mask, "mask_fill"): render-target views of the encoder inputs it clears, by texture
-    ID3D11DeviceContext1* ctx1 = nullptr;
-    std::map<ID3D11Texture2D*, ID3D11RenderTargetView*> fillRtv;
-    bool fillBroken = false;
-};
+// The encoder: ALVR's settings, the QP map and the mask, the test pattern, the shim's shared slots through the foveation pass into NVENC.
+#include "nvh_internal.h"
 
 // host options that are not ALVR settings
 static uint32_t g_idleRgb = 0x00FF00;   // solid frame sent while no OpenXR app runs (8-bit coded values); the host sets it (nvh_set "idle_rgb")
@@ -109,13 +8,13 @@ static int g_noiseBlock = 16;           // noise == 2: side of the random blocks
 static int g_noiseAmp = 48;             // noise == 2: per-pixel noise on top, in 10-bit levels (the ceiling: kept at fine quantizers)
 // the mask (docs/PLAN_1_4_FOUNDATION.md F1/F2): per eye the visible outline, a convex polygon in the eye's own unfoveated uv (u = 0 at the
 // eye's outer edge, 1 at its inner edge; v = 0 at the top), set by the host before the encoder is created; empty = no mask
-static std::vector<float> g_maskUv[2];
-static std::mutex g_maskMu;                 // nvh_set_mask against the generator's copy (nvh_fg_encode, the encoder thread)
-static std::atomic<int> g_maskSerial{0};    // bumped by every nvh_set_mask: the generator takes the mask again
+std::vector<float> g_maskUv[2];
+std::mutex g_maskMu;                 // nvh_set_mask against the generator's copy (nvh_fg_encode, the encoder thread)
+std::atomic<int> g_maskSerial{0};    // bumped by every nvh_set_mask: the generator takes the mask again
 static std::atomic<bool> g_maskFill{false};   // F2 lab switch: the blocks at the highest QP cleared to black before NVENC (live: host stdin mask_fill)
 // the band past the outline over which a hidden block's QP climbs from its own ramp value to the highest (fraction of the eye's source
 // width; 0 = every hidden block at the highest, 1.4.1's cliff). Frame generation draws the same band (FrameGen::SetMask margin). Set by the host.
-static float g_maskBand = 0.f;
+float g_maskBand = 0.f;
 
 int nvh_set(const char* key, int64_t v) {
     auto& S = Settings::Instance();
@@ -190,9 +89,6 @@ void nvh_encoded_size(int* w, int* h) {
         *w = (int)S.m_renderWidth; *h = (int)S.m_renderHeight;
     }
 }
-
-static void seterr(char* err, int n, const char* s) { if (err && n > 0) { strncpy(err, s, n - 1); err[n - 1] = 0; } }
-
 
 // ---- QP delta map ------------------------------------------------------------------------------------------------------------
 // One int8 per 32x32 CTB (HEVC), raster order. The delta follows the distance from the foveal region measured in SOURCE space (i.e.
@@ -540,110 +436,7 @@ int nvh_keepalive(void* hh, int on, int duty) {
 void* nvh_keepalive_start(int duty) { auto* k = new KeepAlive(); k->start(duty); return k; }
 void nvh_keepalive_stop(void* k) { delete (KeepAlive*)k; }
 
-// ---------------------------------------------------------------------------------------------------------
-using airframexr_ipc::Ipc;
-
-void* nvh_ipc_open(void) {
-    auto* ipc = new Ipc();
-    if (!airframexr_ipc::OpenIpc(*ipc)) { delete ipc; return nullptr; }
-    return ipc;
-}
-
-void nvh_ipc_config(void* i, void* hh, double rate, int ew, int eh, const float* fov8, const float* off6, int bits, float encoding_gamma, const float* fov_scale4, float render_quality) {
-    auto* ipc = (Ipc*)i; auto* n = (Nvh*)hh;
-    auto& h = ipc->state->host;
-    h.displayRateHz = rate; h.eyeWidth = ew; h.eyeHeight = eh; h.encodeBits = bits; h.encodingGamma = encoding_gamma;
-    for (int e = 0; e < 2; e++) {
-        for (int k = 0; k < 4; k++) h.eyeFovTan[e][k] = fov8[e * 4 + k];
-        for (int k = 0; k < 3; k++) h.eyeOffset[e][k] = off6[e * 3 + k];
-    }
-    for (int k = 0; k < 4; k++) h.fovScale[k] = fov_scale4 && fov_scale4[k] > 0.f ? fov_scale4[k] : 1.f;   // the game's field of view (outer, inner, upper, lower)
-    h.renderQuality = render_quality >= 0.f && render_quality <= 1.f ? render_quality : 0.f;   // where the game's render size sits between the floor and the stream's eye size
-    if (n) { h.adapterLuidLow = n->luid.LowPart; h.adapterLuidHigh = n->luid.HighPart; }
-    MemoryBarrier();
-    h.configSeq++;
-}
-
-void nvh_ipc_set_connected(void* i, int c) { ((Ipc*)i)->state->host.clientConnected = c ? 1 : 0; }
-
-void nvh_ipc_publish_head(void* i, uint64_t ts, const float* q, const float* p, const float* lv, const float* av) {
-    auto& h = ((Ipc*)i)->state->host;
-    h.headSeq++; MemoryBarrier();                      // odd: writing
-    h.headClientTsNs = ts; h.headHostTimeS = airframexr_ipc::QpcSeconds();
-    memcpy(h.head.orientation, q, 16); memcpy(h.head.position, p, 12); memcpy(h.headLinVel, lv, 12); memcpy(h.headAngVel, av, 12);
-    MemoryBarrier(); h.headSeq++;                      // even: stable
-}
-
-void nvh_ipc_publish_hand(void* i, int side, int valid, const float* q, const float* p, const float* lv, const float* av) {
-    auto& h = ((Ipc*)i)->state->host;
-    h.headSeq++; MemoryBarrier();                      // same seqlock as the head: the shim never sees a torn hand pose
-    if (valid) { memcpy(h.hand[side].orientation, q, 16); memcpy(h.hand[side].position, p, 12); memcpy(h.handLinVel[side], lv, 12); memcpy(h.handAngVel[side], av, 12); }
-    h.handValid[side] = valid ? 1 : 0;
-    MemoryBarrier(); h.headSeq++;
-}
-
-void nvh_ipc_vsync(void* i, double interval_s) {
-    auto* ipc = (Ipc*)i;
-    ipc->state->host.vsyncIntervalS = interval_s;
-    ipc->state->host.nextVsyncTimeS = airframexr_ipc::QpcSeconds();
-    ipc->state->host.hostAlive++;
-    SetEvent(ipc->vsync);
-}
-
-void nvh_ipc_publish_input(void* i, int side, uint32_t clicks, uint32_t touches, float trig, float sq, float sx, float sy) {
-    auto& in = ((Ipc*)i)->state->host.handInput[side];
-    in.clicks = clicks; in.touches = touches; in.trigger = trig; in.squeeze = sq; in.stickX = sx; in.stickY = sy;
-}
-
-void nvh_ipc_poll_haptic(void* i, int side, uint32_t* seq, float* freq, float* amp) {
-    const auto& h = ((Ipc*)i)->state->shim.haptic[side];
-    *seq = h.seq; MemoryBarrier(); *freq = h.frequency; *amp = h.amplitude;
-}
-
-double nvh_qpc_seconds(void) { return airframexr_ipc::QpcSeconds(); }
-float nvh_ipc_last_compose_ms(void* i) { return ((Ipc*)i)->state->shim.lastComposeMs; }
 float nvh_last_ffr_gpu_ms(void* hh) { return ((Nvh*)hh)->lastFfrMs; }
-
-int nvh_ipc_wait_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slot, uint64_t* ts, double* submit, float* render_q8, int* has_projection, double* display_s, double* release_s) {
-    auto* ipc = (Ipc*)i;
-    static uint64_t last = 0;
-    auto& s = ipc->state->shim;
-    auto now = [&] { return *(volatile uint64_t*)&s.frameCounter; };
-    // A new app's shim resets the counter to 0 when it creates its ring; until its first frame the other fields still describe
-    // the previous app's last frame (slot, timestamp), so 0 means "nothing yet", and the next app's frames count from 1 again.
-    if (now() == 0) last = 0;
-    if (now() == last || now() == 0) {
-        if (WaitForSingleObject(ipc->frame, timeout_ms < 0 ? 0 : timeout_ms) != WAIT_OBJECT_0 && (now() == last || now() == 0)) return 0;
-    }
-    MemoryBarrier();
-    if (now() == last || now() == 0) return 0;
-    // seqlock: the shim may start publishing the next frame while we read; all fields must belong to one frame
-    for (;;) {
-        uint32_t q1 = *(volatile uint32_t*)&s.frameSeq;
-        if (q1 & 1) { YieldProcessor(); continue; }
-        MemoryBarrier();
-        *counter = s.frameCounter; *slot = s.frameSlot; *ts = s.frameClientTsNs; *submit = s.frameSubmitTimeS;
-        if (display_s) *display_s = s.frameDisplayTimeS;
-        if (release_s) *release_s = s.frameReleaseTimeS;
-        if (render_q8) memcpy(render_q8, s.frameRenderQuat, sizeof(float) * 8);
-        if (has_projection) *has_projection = (int)s.frameHasProjection;
-        MemoryBarrier();
-        if (*(volatile uint32_t*)&s.frameSeq == q1) break;
-    }
-    if (*counter == 0) return 0;
-    last = *counter;
-    return 1;
-}
-
-uint32_t nvh_ipc_vr_guard(void* i) { return ((Ipc*)i)->state->shim.vrGuard; }
-
-int nvh_ipc_shim_alive(void* i) {
-    auto& s = ((Ipc*)i)->state->shim;
-    static uint32_t lastBeat = 0; static double lastChange = 0;
-    const double now = airframexr_ipc::QpcSeconds();
-    if (s.shimHeartbeat != lastBeat) { lastBeat = s.shimHeartbeat; lastChange = now; }
-    return (s.shimAlive && now - lastChange < 0.5) ? 1 : 0;
-}
 
 double nvh_encode_green(void* hh, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
     auto* n = (Nvh*)hh;
@@ -665,9 +458,6 @@ double nvh_encode_green(void* hh, uint32_t frame_no, uint64_t ts_ns, int force_i
     return nowMs() - a;
 }
 
-static double encodeWithFfr(Nvh* n, FFR* ffr, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen);
-
-
 #ifdef AIRFRAMEXR_SIMRIG
 // simrig (see simviewer.cpp): the viewer shares the encoder's D3D11 device and reads the shim's slots through it.
 extern "C" void* nvh_sim_device(void* hh) { return ((Nvh*)hh)->render->GetDevice(); }
@@ -683,8 +473,7 @@ extern "C" void* nvh_sim_slot(void* hh, void* i, uint32_t slot) {
 
 #endif
 
-// Opens (once) the shim's shared slot on the encoder device. Returns the texture, nullptr with err on failure.
-static ID3D11Texture2D* openSlot(Nvh* n, Ipc* ipc, uint32_t slot, char* err, int errlen) {
+ID3D11Texture2D* openSlot(Nvh* n, Ipc* ipc, uint32_t slot, char* err, int errlen) {
     if (slot >= (uint32_t)airframexr_ipc::kSlots) { seterr(err, errlen, "bad slot"); return nullptr; }
     uint64_t handle = ipc->state->shim.slotHandle[slot];
     if (!handle) { seterr(err, errlen, "no shared handle"); return nullptr; }
@@ -698,8 +487,7 @@ static ID3D11Texture2D* openSlot(Nvh* n, Ipc* ipc, uint32_t slot, char* err, int
     return n->shared[slot];
 }
 
-// The foveation pass (bound to its source texture) + NVENC. Returns the encode time in ms (<0 on error).
-static double encodeWithFfr(Nvh* n, FFR* ffr, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
+double encodeWithFfr(Nvh* n, FFR* ffr, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
     auto ctx = n->render->GetContext();
     if (!n->qDisjoint) {
         D3D11_QUERY_DESC qd{ D3D11_QUERY_TIMESTAMP_DISJOINT, 0 }, qt{ D3D11_QUERY_TIMESTAMP, 0 };
@@ -750,130 +538,6 @@ double nvh_encode_shared(void* hh, void* i, uint32_t slot, uint32_t frame_no, ui
     return encodeWithFfr(n, n->ffr[slot].get(), frame_no, ts_ns, force_idr, err, errlen);
 }
 
-// ---- frame generation (framegen.cpp) -------------------------------------------------------------------------------------------
-int nvh_fg_enable(void* hh, int on, int synth, double neural_scale, char* err, int errlen) {
-    auto* n = (Nvh*)hh; if (!n) return 0;
-    n->fgFfr.reset(); n->fgFfrTex = nullptr; n->fg.reset(); n->fgLast = false; n->fgMaskSerial = -1;
-    if (!on) return 1;
-    auto fg = std::make_unique<FrameGen>(n->render->GetDevice(), n->render->GetContext());
-    FrameGenConfig c;   // the flow engine's input scale, preset and grid are framegen.h's defaults (they were settings: docs/PERFORMANCE_KNOBS.md, "Removed on purpose")
-    if (synth == NVH_FG_SYNTH_NEURAL) c.neural = 1;   // neural (the default): the edge synthesis's output pass composing from RIFE 4.4's fields
-    // the network's input scale computed by the launcher's session compile (video.frame_gen_neural_scale, docs/PLAN_DYNAMIC_NEURAL_SIZE.md section 8); <= 0 = framegen.h's
-    // 0.5. The lab's env AIRFRAMEXR_FG_NEURAL_SCALE still overrides it (FrameGen::Init)
-    if (neural_scale > 0) c.neuralScale = (float)neural_scale;
-    // edge synthesis tuning (lab knobs, env only)
-    if (const char* v = getenv("AIRFRAMEXR_FG_MOTION_LIMIT")) c.motionLimit = (float)atof(v);
-    if (const char* v = getenv("AIRFRAMEXR_FG_COST_SCALE")) c.costScale = (float)atof(v);
-    if (const char* v = getenv("AIRFRAMEXR_FG_PHOTO_SCALE")) c.photoScale = (float)atof(v);
-    if (const char* v = getenv("AIRFRAMEXR_FG_CAM_TURN")) c.camTurn = atoi(v) != 0;   // on by default (framegen.h camTurn); 0 = the generation of 1.4.0 and earlier
-    // the frame the shim composes: 2 x eye width by eye height (the encoder's own size may be the foveated one)
-    const auto& S = Settings::Instance();
-    if (!fg->Init((int)S.m_renderWidth, (int)S.m_renderHeight, c, err, errlen)) return 0;
-    n->fg = std::move(fg);
-    return 1;
-}
-
-int nvh_fg_ingest(void* hh, void* i, uint32_t slot, const float* q_render8, double frame_s, char* err, int errlen) {
-    auto* n = (Nvh*)hh; auto* ipc = (Ipc*)i;
-    if (!n || !n->fg) { seterr(err, errlen, "frame generation off"); return -1; }
-    ID3D11Texture2D* src = openSlot(n, ipc, slot, err, errlen);
-    if (!src) return -1;
-    return n->fg->Ingest(src, q_render8, &ipc->state->host.eyeFovTan[0][0], err, errlen, frame_s);
-}
-
-double nvh_fg_encode(void* hh, void* i, int mode, double t, const float* q_out4, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
-    auto* n = (Nvh*)hh; auto* ipc = (Ipc*)i;
-    if (!n || !n->fg) { seterr(err, errlen, "frame generation off"); return -1; }
-    const double a = nowMs();
-    if (n->fgMaskSerial != g_maskSerial.load()) {
-        // the mask of the profile in force: the output pass generates only what the lens shows. AIRFRAMEXR_FG_MASK=0: the whole eye (lab A/B)
-        std::lock_guard<std::mutex> lk(g_maskMu);
-        n->fgMaskSerial = g_maskSerial.load();
-        const char* sw = getenv("AIRFRAMEXR_FG_MASK");
-        const bool off = sw && atoi(sw) == 0;
-        // the band past the outline is generated too: its blocks carry the picture at a QP below the highest (nvh_build_qp_map)
-        for (int e = 0; e < 2; e++) n->fg->SetMask(e, off ? nullptr : g_maskUv[e].data(), off ? 0 : (int)g_maskUv[e].size() / 2, g_maskBand);
-    }
-    ID3D11Texture2D* tex = n->fg->Render(mode, (float)t, q_out4, &ipc->state->host.eyeFovTan[0][0], err, errlen);
-    if (!tex) { n->fg->stats.renderErrors++; return -1; }
-    if (!n->fgFfr || n->fgFfrTex != tex) {
-        try { n->fgFfr = std::make_unique<FFR>(n->render->GetDevice()); n->fgFfr->Initialize(tex); n->fgFfrTex = tex; }
-        catch (Exception& e) { n->fgFfr.reset(); n->fgFfrTex = nullptr; seterr(err, errlen, e.what()); return -1; }
-        catch (std::exception& e) { n->fgFfr.reset(); n->fgFfrTex = nullptr; seterr(err, errlen, e.what()); return -1; }
-    }
-    n->fgLast = true;
-    const double ms = encodeWithFfr(n, n->fgFfr.get(), frame_no, ts_ns, force_idr, err, errlen);
-    n->fg->CollectTimings();
-    return ms < 0 ? ms : nowMs() - a;
-}
-
-void nvh_fg_reset(void* hh) { auto* n = (Nvh*)hh; if (n && n->fg) n->fg->ResetHistory(); if (n) n->fgLast = false; }
-
-int nvh_fg_stats(void* hh, char* buf, int len) {
-    auto* n = (Nvh*)hh;
-    if (!n || !n->fg) { snprintf(buf, len, "{\"on\":0}"); return 0; }
-    const auto& s = n->fg->stats;
-    char info[200]; int k = 0;
-    for (const char* c = s.nvofInfo; *c && k < 190; c++) { if (*c == '"' || *c == '\\') info[k++] = ' '; else info[k++] = *c; }
-    info[k] = 0;
-    char ninfo[200]; k = 0;
-    for (const char* c = s.neuralInfo; *c && k < 190; c++) { if (*c == '"' || *c == '\\' || (unsigned char)*c < 32) ninfo[k++] = ' '; else ninfo[k++] = *c; }
-    ninfo[k] = 0;
-    return snprintf(buf, len, "{\"on\":1,\"ready\":%d,\"info\":\"%s\",\"ingests\":%llu,\"pairs\":%llu,\"synths\":%llu,\"reals\":%llu,\"copies\":%llu,\"flow_errors\":%llu,\"render_errors\":%llu,"
-                    "\"flow_ms\":%.2f,\"flow_ms_avg\":%.2f,\"synth_ms\":%.2f,\"synth_ms_avg\":%.2f,\"flow_size\":[%d,%d],\"blocks\":[%d,%d],\"mask_pts\":[%d,%d],\"mask_visible\":[%.3f,%.3f],"
-                    "\"cam_turn\":{\"on\":%d,\"last_deg\":%.3f,\"pred_deg\":%.3f,\"agree\":%.2f,\"blocks\":%d,\"cpu_ms\":%.2f,\"measured\":%llu,\"doubtful\":%llu,\"not_ready\":%llu,\"late\":%llu,\"corrections\":%llu,\"waits\":%llu,\"wait_ms_avg\":%.2f,\"wait_ms_max\":%.2f},"
-                    "\"neural\":{\"on\":%d,\"size\":[%d,%d],\"runs\":%llu,\"outputs\":%llu,\"failures\":%llu,\"ms\":%.2f,\"ms_avg\":%.2f,\"cpu_ms\":%.2f,\"info\":\"%s\"}}",
-                    s.nvofReady ? 1 : 0, info, (unsigned long long)s.ingests, (unsigned long long)s.pairs, (unsigned long long)s.synths, (unsigned long long)s.reals, (unsigned long long)s.copies,
-                    (unsigned long long)s.flowErrors, (unsigned long long)s.renderErrors, s.lastFlowMs, s.flowN ? s.flowMsSum / s.flowN : 0.0, s.lastSynthMs,
-                    s.synthN ? s.synthMsSum / s.synthN : 0.0, s.flowW, s.flowH, s.blocksW, s.blocksH, s.maskPts[0], s.maskPts[1], s.maskVisible[0], s.maskVisible[1],
-                    strstr(s.nvofInfo, "camera turn") ? 1 : 0, s.camTurnDeg, s.camTurnPredDeg, s.camTurnAgree, s.camTurnBlocks, s.camTurnCpuMs,
-                    (unsigned long long)s.camTurnMeasured, (unsigned long long)s.camTurnDoubtful, (unsigned long long)s.camTurnNotReady, (unsigned long long)s.camTurnLate,
-                    (unsigned long long)s.camTurnCorrections, (unsigned long long)s.camTurnWaits, s.camTurnWaits ? s.camTurnWaitMsSum / s.camTurnWaits : 0.0, s.camTurnWaitMsMax,
-                    s.neuralOn ? 1 : 0, s.neuralW, s.neuralH, (unsigned long long)s.neuralRuns, (unsigned long long)s.neuralOutputs, (unsigned long long)s.neuralFailures,
-                    s.neuralMs, s.neuralMsAvg, s.neuralCpuMs, ninfo);
-}
-
-void nvh_ipc_set_app_min_period(void* i, uint32_t us) { ((Ipc*)i)->state->host.appMinPeriodUs = us; }
-void nvh_ipc_set_drop_duplicates(void* i, uint32_t on) { ((Ipc*)i)->state->host.dropDuplicateFrames = on; }
-void nvh_ipc_set_lab_identity(void* i, uint32_t arm) { ((Ipc*)i)->state->host.labIdentity = arm; }   // the frame-identity lab arm (ipc.h)
-
-void nvh_ipc_set_user(void* i, float user_gamma, int debug_on, const wchar_t* debug_dir) {
-    auto& h = ((Ipc*)i)->state->host;
-    h.userGamma = user_gamma;
-    wcsncpy_s(h.debugDir, debug_dir ? debug_dir : L"", _TRUNCATE);
-    MemoryBarrier();
-    h.debugOn = debug_on ? 1 : 0;
-}
-
-void nvh_ipc_set_color(void* i, float brightness, float contrast, float saturation, float sharpening) {
-    auto& h = ((Ipc*)i)->state->host;
-    h.colorBrightness = brightness; h.colorContrast = contrast; h.colorSaturation = saturation; h.colorSharpening = sharpening;
-}
-
-void nvh_ipc_set_log_level(void* i, uint32_t level) { ((Ipc*)i)->state->host.logLevel = level; }
-
-int nvh_ipc_log_pop(void* i, uint32_t* level, uint32_t* pid, char* stamp, char* comp, char* text) {
-    auto& r = ((Ipc*)i)->state->log;
-    const uint32_t d = r.deq.load(std::memory_order_relaxed), e = r.enq.load(std::memory_order_acquire);
-    if (d == e) return 0;
-    const auto& s = r.slot[d % airframexr_ipc::kLogSlots];
-    *level = s.level; *pid = s.pid;
-    memcpy(stamp, s.stamp, sizeof s.stamp); stamp[sizeof s.stamp - 1] = 0;
-    memcpy(comp, s.comp, sizeof s.comp); comp[sizeof s.comp - 1] = 0;
-    memcpy(text, s.text, sizeof s.text); text[sizeof s.text - 1] = 0;
-    r.deq.store(d + 1, std::memory_order_release);
-    return 1;
-}
-
-uint32_t nvh_ipc_log_dropped(void* i) { return ((Ipc*)i)->state->log.dropped.load(); }
-
-int nvh_ipc_app_exe(void* i, char* buf, int len) {
-    wchar_t w[128];
-    memcpy(w, ((Ipc*)i)->state->shim.appExe, sizeof w);
-    w[127] = 0;
-    return WideCharToMultiByte(CP_UTF8, 0, w, -1, buf, len, nullptr, nullptr);
-}
-
 void nvh_release_shared(void* hh) {
     auto* n = (Nvh*)hh; if (!n) return;
     if (n->fg) n->fg->ResetHistory();
@@ -881,64 +545,6 @@ void nvh_release_shared(void* hh) {
     for (auto& f : n->ffr) f.reset();
     for (int k = 0; k < airframexr_ipc::kSlots; k++) { if (n->shared[k]) { n->shared[k]->Release(); n->shared[k] = nullptr; } n->sharedHandle[k] = 0; }
 }
-
-void nvh_ipc_shim_recommended(void* i, int* w, int* h) {
-    const auto& s = ((Ipc*)i)->state->shim;
-    *w = s.recommendedW; *h = s.recommendedH;
-}
-
-void nvh_ipc_shim_stats(void* i, uint32_t* submit_mode, uint32_t* ts_matched, uint32_t* ts_fallback) {
-    const auto& s = ((Ipc*)i)->state->shim;
-    *submit_mode = s.submitMode; *ts_matched = s.tsMatched; *ts_fallback = s.tsFallback;
-}
-
-void nvh_ipc_slot_busy(void* i, uint32_t slot, int busy) {
-    if (slot >= (uint32_t)airframexr_ipc::kSlots) return;
-    auto* mask = (volatile LONG*)&((Ipc*)i)->state->host.slotBusyMask;
-    if (busy) InterlockedOr(mask, (LONG)(1u << slot)); else InterlockedAnd(mask, (LONG)~(1u << slot));
-}
-
-void nvh_ipc_set_running_start(void* i, float running_start_ms) { ((Ipc*)i)->state->host.runningStartMs = running_start_ms; }
-
-void nvh_ipc_set_eye_height(void* i, float eye_height_m) {
-    ((Ipc*)i)->state->host.eyeHeightM = eye_height_m;
-}
-
-void nvh_ipc_set_hand_offset(void* i, int side, const float* q, const float* p) {
-    if (side < 0 || side > 1) return;
-    auto& h = ((Ipc*)i)->state->host;
-    memcpy(h.handOffsetPos[side], p, 12); MemoryBarrier(); memcpy(h.handOffsetQuat[side], q, 16);
-}
-
-void nvh_ipc_shim_pacing(void* i, uint32_t* slot_busy_waits, float* app_frame_ms, uint64_t* releases, uint64_t* releases_late,
-                         uint64_t* gate_holds, uint64_t* gate_suppressed) {
-    const auto& s = ((Ipc*)i)->state->shim;
-    *slot_busy_waits = s.slotBusyWaits; *app_frame_ms = s.appFrameMs; *releases = s.releases; *releases_late = s.releasesLate;
-    *gate_holds = s.gateHolds; *gate_suppressed = s.gateSuppressed;
-}
-
-void nvh_ipc_set_intake(void* i, uint32_t waiting) {
-    InterlockedExchange((volatile LONG*)&((Ipc*)i)->state->host.intakeWaiting, (LONG)waiting);
-}
-
-void nvh_ipc_set_intake_gate(void* i, uint32_t on) {
-    ((Ipc*)i)->state->host.intakeGate = on;
-}
-
-void nvh_ipc_set_app_period_mul(void* i, uint32_t mul) {
-    ((Ipc*)i)->state->host.appPeriodMul = mul;
-}
-
-long nvh_set_gpu_scheduling(int cls) {
-    typedef long(APIENTRY * PFN)(HANDLE, int);
-    HMODULE gdi = LoadLibraryW(L"gdi32.dll");
-    if (!gdi) return -1;
-    PFN fn = (PFN)GetProcAddress(gdi, "D3DKMTSetProcessSchedulingPriorityClass");
-    if (!fn) return -2;
-    return fn(GetCurrentProcess(), std::max(0, std::min(5, cls)));
-}
-
-void nvh_ipc_close(void* i) { if (i) { airframexr_ipc::CloseIpc(*(Ipc*)i); delete (Ipc*)i; } }
 
 int nvh_encoder_engines(void* hh) { auto* n = (Nvh*)hh; return n && n->enc ? n->enc->GetEncoderEngineCount() : 0; }
 
@@ -976,188 +582,4 @@ void nvh_destroy(void* hh) {
     if (n->base) n->base->Release();
     for (auto* t : n->noiseTex) t->Release();
     delete n;
-}
-
-// ---- NVML (nvml.dll ships with the NVIDIA driver): GPU identity for the system check, 1 Hz samples for the debug log ------------
-namespace {
-typedef int (*FnVoid)();
-typedef int (*FnHandle)(unsigned, void**);
-typedef int (*FnCount)(unsigned*);
-struct NvmlPci { char busIdLegacy[16]; unsigned domain, bus, device, pciDeviceId, pciSubSystemId; char busId[32]; };
-typedef int (*FnPci)(void*, NvmlPci*);
-typedef int (*FnStr)(void*, char*, unsigned);
-typedef int (*FnSysStr)(char*, unsigned);
-typedef int (*FnU)(void*, unsigned*);
-typedef int (*FnU2)(void*, unsigned*, unsigned*);
-typedef int (*FnIU)(void*, int, unsigned*);
-typedef int (*FnI)(void*, int*);
-typedef int (*FnULL)(void*, unsigned long long*);
-struct NvmlUtil { unsigned gpu, memory; };
-struct NvmlMem { unsigned long long total, free, used; };
-typedef int (*FnUtil)(void*, NvmlUtil*);
-typedef int (*FnMem)(void*, NvmlMem*);
-struct Nvml {
-    bool tried = false, ok = false; void* dev = nullptr;
-    unsigned pciDeviceId = 0, pciSubSystemId = 0;   // of the chosen device (matches the DXGI adapter's DeviceId / SubSysId)
-    std::string gpus;                               // JSON list of every NVIDIA GPU found, for the logs and the system check
-    int chosen = 0, count = 0;
-    FnStr name = nullptr; FnSysStr driver = nullptr; FnU arch = nullptr; FnUtil util = nullptr; FnU2 enc = nullptr, dec = nullptr;
-    FnIU clock = nullptr; FnU power = nullptr; FnIU temp = nullptr; FnI pstate = nullptr; FnMem mem = nullptr; FnULL reasons = nullptr;
-} g_nvml;
-bool nvml() {
-    if (g_nvml.tried) return g_nvml.ok;
-    g_nvml.tried = true;
-    HMODULE h = LoadLibraryA("nvml.dll");
-    if (!h) { char p[MAX_PATH]; if (GetEnvironmentVariableA("ProgramW6432", p, MAX_PATH)) { strcat_s(p, "\\NVIDIA Corporation\\NVSMI\\nvml.dll"); h = LoadLibraryA(p); } }
-    if (!h) return false;
-    auto init = (FnVoid)GetProcAddress(h, "nvmlInit_v2"); auto get = (FnHandle)GetProcAddress(h, "nvmlDeviceGetHandleByIndex_v2");
-    auto count = (FnCount)GetProcAddress(h, "nvmlDeviceGetCount_v2");
-    if (!init || !get || init() != 0) return false;
-    g_nvml.name = (FnStr)GetProcAddress(h, "nvmlDeviceGetName"); g_nvml.driver = (FnSysStr)GetProcAddress(h, "nvmlSystemGetDriverVersion");
-    g_nvml.arch = (FnU)GetProcAddress(h, "nvmlDeviceGetArchitecture"); g_nvml.util = (FnUtil)GetProcAddress(h, "nvmlDeviceGetUtilizationRates");
-    g_nvml.enc = (FnU2)GetProcAddress(h, "nvmlDeviceGetEncoderUtilization"); g_nvml.dec = (FnU2)GetProcAddress(h, "nvmlDeviceGetDecoderUtilization");
-    g_nvml.clock = (FnIU)GetProcAddress(h, "nvmlDeviceGetClockInfo"); g_nvml.power = (FnU)GetProcAddress(h, "nvmlDeviceGetPowerUsage");
-    g_nvml.temp = (FnIU)GetProcAddress(h, "nvmlDeviceGetTemperature"); g_nvml.pstate = (FnI)GetProcAddress(h, "nvmlDeviceGetPerformanceState");
-    g_nvml.mem = (FnMem)GetProcAddress(h, "nvmlDeviceGetMemoryInfo");
-    g_nvml.reasons = (FnULL)GetProcAddress(h, "nvmlDeviceGetCurrentClocksEventReasons");
-    if (!g_nvml.reasons) g_nvml.reasons = (FnULL)GetProcAddress(h, "nvmlDeviceGetCurrentClocksThrottleReasons");
-    // Every NVIDIA GPU, not device 0: a PC with two (an older card next to the new one, a laptop with an eGPU) must use the right one.
-    // AIRFRAMEXR_GPU (an index or a part of the name) forces a choice; otherwise the newest architecture, then the most memory.
-    auto pci = (FnPci)GetProcAddress(h, "nvmlDeviceGetPciInfo_v3"); if (!pci) pci = (FnPci)GetProcAddress(h, "nvmlDeviceGetPciInfo_v2");
-    unsigned n = 0;
-    if (count) count(&n); else n = 1;
-    char want[96] = ""; GetEnvironmentVariableA("AIRFRAMEXR_GPU", want, sizeof want);
-    int best = -1; unsigned bestArch = 0; unsigned long long bestMem = 0; bool forced = false;
-    g_nvml.gpus = "[";
-    for (unsigned i = 0; i < n; i++) {
-        void* d = nullptr;
-        if (get(i, &d) != 0) continue;
-        char nm[96] = "?"; unsigned arch = 0xFFFFFFFF; NvmlMem m{}; NvmlPci pi{};
-        if (g_nvml.name) g_nvml.name(d, nm, sizeof nm);
-        if (g_nvml.arch) g_nvml.arch(d, &arch);
-        if (g_nvml.mem) g_nvml.mem(d, &m);
-        if (pci) pci(d, &pi);
-        std::string lower = nm; for (auto& c : lower) c = (char)tolower(c);
-        std::string w = want; for (auto& c : w) c = (char)tolower(c);
-        if (!w.empty()) {
-            bool isIdx = std::all_of(w.begin(), w.end(), ::isdigit);
-            if ((isIdx && (unsigned)atoi(w.c_str()) == i) || (!isIdx && lower.find(w) != std::string::npos)) { best = (int)i; forced = true; g_nvml.dev = d; g_nvml.pciDeviceId = pi.pciDeviceId; g_nvml.pciSubSystemId = pi.pciSubSystemId; }
-        }
-        if (!forced && (best < 0 || (arch != 0xFFFFFFFF ? arch : 0) > bestArch || ((arch != 0xFFFFFFFF ? arch : 0) == bestArch && m.total > bestMem))) {
-            best = (int)i; bestArch = arch != 0xFFFFFFFF ? arch : 0; bestMem = m.total; g_nvml.dev = d; g_nvml.pciDeviceId = pi.pciDeviceId; g_nvml.pciSubSystemId = pi.pciSubSystemId;
-        }
-        for (char* c = nm; *c; c++) if (*c == '"' || *c == '\\') *c = ' ';
-        char row[200]; snprintf(row, sizeof row, "%s{\"i\":%u,\"name\":\"%s\",\"arch\":%d,\"vram_mb\":%llu}", i ? "," : "", i, nm, arch == 0xFFFFFFFF ? -1 : (int)arch, m.total >> 20);
-        g_nvml.gpus += row;
-    }
-    g_nvml.gpus += "]";
-    g_nvml.count = (int)n;
-    if (best < 0 || !g_nvml.dev) return false;
-    g_nvml.chosen = best;
-    g_nvml.ok = true;
-    return true;
-}
-const char* arch_name(unsigned a) {
-    switch (a) { case 2: return "Kepler"; case 3: return "Maxwell"; case 4: return "Pascal"; case 5: return "Volta"; case 6: return "Turing";
-                 case 7: return "Ampere"; case 8: return "Ada"; case 9: return "Hopper"; case 10: return "Blackwell"; default: return "unknown"; }
-}
-} // namespace
-
-// The highest NVENC API version the installed driver supports, major << 4 | minor (12.2 = 0xC2), 0 when there is no NVENC library.
-static unsigned nvencMaxApiVersion() {
-    HMODULE h = LoadLibraryA("nvEncodeAPI64.dll");
-    if (!h) return 0;
-    typedef int (__stdcall *GetMax)(uint32_t*);
-    auto f = (GetMax)GetProcAddress(h, "NvEncodeAPIGetMaxSupportedVersion");
-    uint32_t v = 0;
-    if (!f || f(&v) != 0) v = 0;
-    FreeLibrary(h);
-    return v;
-}
-
-// {"nvml":1,"name":..,"driver":..,"arch":8,"arch_name":"Ada","vram_mb":..,"nvenc_api":"12.2"} (arch: NVML architecture number, Ada = 8, Blackwell = 10;
-// nvenc_api: highest NVENC API version of the driver, "" when none; the host is built against 12.2)
-int nvh_gpu_info(char* buf, int len) {
-    const unsigned nv = nvencMaxApiVersion();
-    char nvs[16] = ""; if (nv) snprintf(nvs, sizeof nvs, "%u.%u", nv >> 4, nv & 15);
-    if (!nvml()) { snprintf(buf, len, "{\"nvml\":0,\"nvenc_api\":\"%s\"}", nvs); return 0; }
-    char name[96] = "?", drv[64] = "?"; unsigned arch = 0xFFFFFFFF; NvmlMem m{};
-    if (g_nvml.name) g_nvml.name(g_nvml.dev, name, sizeof name);
-    if (g_nvml.driver) g_nvml.driver(drv, sizeof drv);
-    if (g_nvml.arch) g_nvml.arch(g_nvml.dev, &arch);
-    if (g_nvml.mem) g_nvml.mem(g_nvml.dev, &m);
-    for (char* c = name; *c; c++) if (*c == '"' || *c == '\\') *c = ' ';
-    return snprintf(buf, len, "{\"nvml\":1,\"name\":\"%s\",\"driver\":\"%s\",\"arch\":%d,\"arch_name\":\"%s\",\"vram_mb\":%llu,\"chosen\":%d,\"nvenc_api\":\"%s\",\"gpus\":%s}",
-                    name, drv, arch == 0xFFFFFFFF ? -1 : (int)arch, arch_name(arch), m.total >> 20, g_nvml.chosen, nvs, g_nvml.gpus.c_str());
-}
-
-// One CSV row: gpu%,mem%,enc%,dec%,graphics MHz,memory MHz,video MHz,power W,temp C,pstate,vram used MB,clock event reasons
-int nvh_gpu_sample(char* buf, int len) {
-    if (!nvml()) return 0;
-    NvmlUtil u{}; unsigned enc = 0, dec = 0, sp = 0, cg = 0, cm = 0, cv = 0, pw = 0, t = 0; int ps = -1; NvmlMem m{}; unsigned long long r = 0;
-    if (g_nvml.util) g_nvml.util(g_nvml.dev, &u);
-    if (g_nvml.enc) g_nvml.enc(g_nvml.dev, &enc, &sp);
-    if (g_nvml.dec) g_nvml.dec(g_nvml.dev, &dec, &sp);
-    if (g_nvml.clock) { g_nvml.clock(g_nvml.dev, 0, &cg); g_nvml.clock(g_nvml.dev, 2, &cm); g_nvml.clock(g_nvml.dev, 3, &cv); }
-    if (g_nvml.power) g_nvml.power(g_nvml.dev, &pw);
-    if (g_nvml.temp) g_nvml.temp(g_nvml.dev, 0, &t);
-    if (g_nvml.pstate) g_nvml.pstate(g_nvml.dev, &ps);
-    if (g_nvml.mem) g_nvml.mem(g_nvml.dev, &m);
-    if (g_nvml.reasons) g_nvml.reasons(g_nvml.dev, &r);
-    return snprintf(buf, len, "%u,%u,%u,%u,%u,%u,%u,%.1f,%u,P%d,%llu,0x%llx", u.gpu, u.memory, enc, dec, cg, cm, cv, pw / 1000.0, t, ps, m.used >> 20, r);
-}
-
-// ---- the NVIDIA adapter the encoder runs on ---------------------------------------------------------------------------------
-bool nvml_chosen_ids(unsigned* dev, unsigned* sub) {
-    if (!nvml() || g_nvml.pciDeviceId == 0) return false;
-    *dev = g_nvml.pciDeviceId >> 16; *sub = g_nvml.pciSubSystemId;
-    return true;
-}
-
-static LUID g_adapterLuid{}; static bool g_haveAdapterLuid = false;   // the adapter the encoder runs on (for nvh_mem_sample)
-
-// One CSV row for the periodic memory line (release builds: a handful of cheap calls every 30 s): this process' private MB, working set MB, handles,
-// free RAM MB, total RAM MB, the GPU's used MB and total MB (NVML, every process), this process' VRAM MB and its budget MB (DXGI: the budget shrinks when
-// other applications want memory, the usage is what the host and its shared textures hold).
-int nvh_mem_sample(char* buf, int len) {
-    PROCESS_MEMORY_COUNTERS_EX pc{}; pc.cb = sizeof pc;
-    K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pc, sizeof pc);
-    DWORD handles = 0; GetProcessHandleCount(GetCurrentProcess(), &handles);
-    MEMORYSTATUSEX ms{}; ms.dwLength = sizeof ms; GlobalMemoryStatusEx(&ms);
-    unsigned long long gpuUsed = 0, gpuTotal = 0, vcur = 0, vbud = 0;
-    if (nvml() && g_nvml.mem) { NvmlMem m{}; g_nvml.mem(g_nvml.dev, &m); gpuUsed = m.used >> 20; gpuTotal = m.total >> 20; }
-    static IDXGIAdapter3* ad3 = nullptr; static bool tried = false;
-    if (!tried && g_haveAdapterLuid) {
-        tried = true;
-        IDXGIFactory4* f = nullptr;
-        if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory4), (void**)&f)) && f) { f->EnumAdapterByLuid(g_adapterLuid, __uuidof(IDXGIAdapter3), (void**)&ad3); f->Release(); }
-    }
-    if (ad3) { DXGI_QUERY_VIDEO_MEMORY_INFO vi{}; if (SUCCEEDED(ad3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &vi))) { vcur = vi.CurrentUsage >> 20; vbud = vi.Budget >> 20; } }
-    return snprintf(buf, len, "%llu,%llu,%lu,%llu,%llu,%llu,%llu,%llu,%llu", (unsigned long long)(pc.PrivateUsage >> 20), (unsigned long long)(pc.WorkingSetSize >> 20), (unsigned long)handles,
-                    (unsigned long long)(ms.ullAvailPhys >> 20), (unsigned long long)(ms.ullTotalPhys >> 20), gpuUsed, gpuTotal, vcur, vbud);
-}
-
-static int pickNvidiaAdapter(IDXGIFactory1* fac, Nvh* n) {
-    unsigned wantDev = 0, wantSub = 0;
-    const bool have = nvml_chosen_ids(&wantDev, &wantSub);   // NVML chose the best GPU (AIRFRAMEXR_GPU can force one): find its DXGI adapter
-    int matched = -1, biggest = -1; SIZE_T bigMem = 0;
-    for (UINT i = 0;; i++) {
-        IDXGIAdapter1* ad = nullptr;
-        if (fac->EnumAdapters1(i, &ad) != S_OK) break;
-        DXGI_ADAPTER_DESC1 d; ad->GetDesc1(&d); ad->Release();
-        if (d.VendorId != 0x10DE || (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) continue;
-        if (have && matched < 0 && d.DeviceId == wantDev && (wantSub == 0 || d.SubSysId == wantSub)) matched = (int)i;
-        if (d.DedicatedVideoMemory > bigMem) { bigMem = d.DedicatedVideoMemory; biggest = (int)i; }
-    }
-    const int pick = matched >= 0 ? matched : biggest;
-    if (pick < 0) return -1;
-    IDXGIAdapter1* ad = nullptr;
-    if (fac->EnumAdapters1((UINT)pick, &ad) == S_OK) {
-        DXGI_ADAPTER_DESC1 d; ad->GetDesc1(&d); ad->Release();
-        n->luid = d.AdapterLuid;
-        g_adapterLuid = d.AdapterLuid; g_haveAdapterLuid = true;
-        char nm[128]; WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, nm, sizeof nm, nullptr, nullptr);
-        n->gpuName = nm;
-    }
-    return pick;
 }
