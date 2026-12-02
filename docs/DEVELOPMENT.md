@@ -128,6 +128,13 @@ python3 harness/run.py bench-quality quick | test-install | test-zip
 ```
 Details: `harness/README.md`.
 
+**A PC that is its own builder** (WSL with Visual Studio's C++ tools, rustup, CMake and NuGet on the Windows side): `AIRFRAMEXR_BUILDER=local`
+in `tools/builder.local` makes `tools/builder.sh` use WSL interop and `cp` instead of `ssh` and `scp`. The working copy is then
+`C:\airframexr\<root>` (`AIRFRAMEXR_LOCAL_BASE` changes the base; a user profile can have a space in its name, which the command lines do
+not quote). `harness/run.py setup` and `build` work as on a builder; anything that needs an NVIDIA GPU or the interactive session does not
+(without the CUDA toolkit `build neural` and therefore `package` stop there). First used 2026-12-02 on the laptop: setup, `vdxr`, `client`,
+`host`, `shim`, `probe`, `mirrordesktop`, `gui` and `nvenc` built from the `refactor` branch with Visual Studio 2026's tools.
+
 ## Rules (keep them)
 - Tests never change the machine's OpenXR runtime registration: apps get the runtime through a process-local
   `XR_RUNTIME_JSON`. `test-install` works on a throwaway `HKCU` key.

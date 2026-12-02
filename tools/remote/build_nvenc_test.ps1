@@ -21,7 +21,7 @@ if (-not (Test-Path "$bd\nvenc_test.exe") -or (Get-Item "$bd\nvenc_test.exe").La
 Write-Host "build ok"
 $o = "$root\out\nvenc"
 foreach ($cfg in @(
-  # (the _fix10 names date from when the 10-bit texture format was a build-time patch; the scenarios name these files)
+  # (the _fix10 names date from when 10-bit textures needed a build-time patch; the scenarios name these files)
   @{n='hevc8_250';  a='--bits 8 --mbps 250'},
   @{n='hevc10_250_fix10'; a='--bits 10 --mbps 250'},
   @{n='hevc10_30_fix10'; a='--bits 10 --mbps 30'},
