@@ -608,7 +608,10 @@ namespace {
             m_recommendedResolution = {2496, 2688};
             m_preciseRelease = EnvInt(L"OVRSHIM_PRECISE_RELEASE", 1) != 0;
             {
-                const int v = EnvInt(L"OVRSHIM_LAYER_RECT", 1);
+                // Off by default since 2026-12-02: in the field logs (222 multi-layer layouts of 7 games, UEVR menus and cutscene screens) the quads
+                // cover 41 to 100 % of an eye (median 54 %) and the one small HUD has 5 quads, so the path would run on a quarter of them and
+                // save at most a tenth of a sub-millisecond pass there. 1 = on (lab), 2..100 = on with that largest share of an eye.
+                const int v = EnvInt(L"OVRSHIM_LAYER_RECT", 0);
                 m_layerRect = v != 0;
                 if (v >= 2 && v <= 100) {
                     m_layerRectShare = (float)v / 100.f;
@@ -1462,7 +1465,7 @@ namespace {
         // that gives the same value as the one-pass path (see "the seam" below), so: the projection layer goes straight into the slot over
         // the whole frame (DirectEncode, as a single-layer frame), and the linear compose + encode run only inside one rectangle per eye
         // that bounds everything the other layers can touch (scissor). Pixels inside get exactly what the two-pass path gives, pixels
-        // outside what the one-pass path gives. OVRSHIM_LAYER_RECT=0 restores the two passes over the whole frame.
+        // outside what the one-pass path gives. Lab switch, off by default: OVRSHIM_LAYER_RECT=1 turns it on.
         //
         // The path is taken only when all of this holds (LayerRectPlan; otherwise the two full passes, unchanged):
         //  - exactly one projection layer, drawn to both eyes, and 1 to kLayerRectMaxLayers quad / cylinder layers; no cube layer;
@@ -3332,7 +3335,7 @@ namespace {
         // H1, the layer-rectangle path (LayerRectPlan)
         ComPtr<ID3D11RasterizerState> m_noCullScissorState;   // m_noCullState with the scissor test
         ComPtr<ID3D11DeviceContext1> m_submissionContext1;    // ClearView
-        bool m_layerRect{true};                               // OVRSHIM_LAYER_RECT (0 = two passes over the whole frame, as before)
+        bool m_layerRect{false};                              // OVRSHIM_LAYER_RECT (unset / 0 = two passes over the whole frame, as before; 1 = on)
         float m_layerRectShare{0.5f};                         // the largest share of an eye the rectangle may take (OVRSHIM_LAYER_RECT=2..100, percent)
         uint64_t m_composeOnePass{0}, m_composeRect{0}, m_composeTwoPass{0};   // frames composed by each path (the frames statistics line)
         static constexpr int kCylinderSegments = 64;          // cylinder tessellation (ComposeLayers and LayerPixelBound)

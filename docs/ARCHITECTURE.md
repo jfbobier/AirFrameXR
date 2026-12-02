@@ -42,8 +42,8 @@ through an array view, so a single-pass stereo swapchain (OpenXR `arraySize` 2) 
 **Layer composition** (`SubmitFrame`, `ComposeLayers`; the three paths are counted at the end of the debug log's `frames` line). A frame with
 one composed layer is drawn in **one pass** straight into the ring slot (`ReprojectPS`: FoV mapping, sRGB encode, colour correction, output
 gamma). A frame with several layers is blended in linear light: every layer into an FP16 target, then an encode pass into the slot (**two
-passes** over the whole frame). Since the refactor after 1.5.4 (built, not run) a frame with one projection layer and a HUD or menu of up to
-four quad / cylinder layers takes the **layer-rectangle path** when the other layers cover only part of the view: the projection layer goes
+passes** over the whole frame). The refactor after 1.5.4 added a lab switch (`OVRSHIM_LAYER_RECT=1`; off by default, built, not run): a frame with one projection layer and a
+HUD or menu of up to four quad / cylinder layers then takes the **layer-rectangle path** when the other layers cover only part of the view: the projection layer goes
 into the slot as in a single-layer frame, and the linear compose + encode run only inside one scissor rectangle per eye around what the quads
 and cylinders can touch (their vertices projected with the draw's own matrices, padded). Inside the rectangle a pixel is what the two-pass
 path gives, outside what the one-pass path gives; where only the projection layer lands the two are the same function up to the FP16 store.

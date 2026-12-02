@@ -19,7 +19,8 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   *Frame generator:* the camera turn is measured from the network's fields, so the optical-flow engine no longer runs under the neural synthesis
   (`AIRFRAMEXR_FG_TURN_SOURCE=flow` goes back); the network's prep is reused for the second output at x3 (`AIRFRAMEXR_FG_NEURAL_PREP_CACHE=0`); a
   generated output is drawn straight into the foveated encoder input, one pass instead of two (`AIRFRAMEXR_FG_DIRECT=0`).
-  *Shim:* a HUD or menu over the world is composed in linear light only inside a rectangle per eye (`OVRSHIM_LAYER_RECT=0`); a pose read that fails
+  *Shim:* a HUD or menu over the world can be composed in linear light only inside a rectangle per eye (lab switch `OVRSHIM_LAYER_RECT=1`, **off by
+  default** since the field logs showed the menus of 7 games cover 41 to 100 % of an eye); a pose read that fails
   returns the last good pose, not the identity; the game is released at its computed time by a sleep and a short spin (`OVRSHIM_PRECISE_RELEASE=0`);
   the debug log costs nothing when off; long general-log lines are split, not cut.
   *Host + ALVR:* the host's own sender thread and queue are gone; ALVR's video queue holds 6 frames, not 1024 (`AIRFRAMEXR_VIDEO_QUEUE_FRAMES`); the
@@ -36,6 +37,8 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   wrapper's guard since the encoder adoption (a comment with the word "format"): fixed. **Not done:** the neural library and the package (no CUDA
   toolkit on the laptop), any GPU scenario, any headset. Open: with packet pacing at 2 ms in the loopback one frame per run lost its exact pose
   match in 2 of 3 runs (the switch is off by default).
+  **Live session:** five scenario files, `tools/live_test/*.bat` (the personal zip's `extras\`), and the switches settled from the lab's and the
+  field's data without a headset A/B: `docs/PLAN_REFACTOR_LIVE_TESTS.md` section 0.
 - **Constant bitrate only (2026-12-02, branch `refactor`):** ALVR's adaptive bitrate is gone from `alvr/server_core` (252 -> about 60 lines: the
   setting and the nominal frame rate to the encoder, once per connection and when the setting changes); the host rewrites a session in the adaptive
   mode to the constant one at start and says so. What NVENC already does is unchanged: CBR, VBV and initial delay of 1.1 frames, endless GOP, an IDR

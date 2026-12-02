@@ -7,6 +7,37 @@ it, and where that number comes from, so a live session answers a question inste
 **The baseline is 1.5.4 pre-release 1** (tag `v1.5.4-pre.1`, the build installed for play): same PC, same headset, same game and spot, the
 release flavour, the two builds interleaved (A B A B, 10 minutes each), never one evening against another.
 
+## 0. The live session on the 5090: five scenarios (2026-12-02)
+
+The switches of section 5 were cut down with what the lab and the field logs already say, so a headset evening answers a few questions
+instead of a dozen. One file per scenario, `tools/live_test/*.bat` (in the personal zip: `extras\`): it sets the streamer's environment
+for that start, starts AirFrameXR and writes the scenario into `logs\live_test_scenarios.txt`; the host logs the switches in force
+(`effective configuration`, with `AIRFRAMEXR_LIVE_TEST=<scenario>`).
+
+**Settled without a headset A/B:**
+
+| Switch | Decision | From what |
+|---|---|---|
+| Optical flow under the neural synthesis | **does not run** (the camera turn is measured from the network's fields); no A/B scenario, only a way back if turning looks wrong | The flow's vectors never reach the picture under neural (code). Its cost is measured: 2.04 ms of a pair at 2496x1120 and 2.56 ms at 3520x1600 on the 3080 Ti next to 5.13 ms for the network, 1 to 2.2 ms on the 5090. The early hand-over experiment (2026-11-25, 5090 + Vision Pro) took that work out of the first output's slot: outputs later than a period 4.0 -> 0.7 %, encoder thread 6.3 -> 3.4 ms, and nothing the headset counts moved; on the 3080 Ti the same gave 87.9 -> 90.0 fps. So it is pure cost, it matters on weaker GPUs, and on the 5090 no headset number is expected to move: what is left is whether the new measurement is right, which scenario 3 isolates and the judge's stick-turn rows measure |
+| Network prep reused at x3 | on, no scenario | an exact reuse of identical inputs; only x3 runs it; the judge compares pictures |
+| The shim's layer rectangle | **off by default** (`OVRSHIM_LAYER_RECT=1` turns it on in the lab) | field logs, 222 multi-layer layouts of 7 games (UEVR menus and cutscene screens, Enshrouded's HUD): the quads cover 41 to 100 % of an eye (median 54 %), the one small HUD has 5 quads (the path takes 4). It would run on a quarter of the layouts and save at most a tenth of a sub-millisecond pass there |
+| The shim's precise release | on, no scenario | it shortens the age of the game's pose by 1 to 2 ms; the just-in-time measurement (2026-11-26) showed that pose age is not what the headset's figures show. Lab A/B with the probe. Way back by hand: `setx OVRSHIM_PRECISE_RELEASE 0`, restart Steam and the game |
+| Video queue of 6 frames | on; back to 1024 only in the reference scenario | it acts only in a stall: the lab's stall scenarios judge it |
+| Packet pacing | off, not in the session | frame-level send pacing gave no visible gain (PERFORMANCE_FINDINGS, "Tried and removed"); one open defect in the loopback; lab first |
+| Intra refresh | off, not in the session | each headset's decoder has to recover without a key frame; the mock headset first |
+
+**The scenarios** (same game and spot, generation x2 neural, 5 to 10 minutes each, order 1 2 1 2, then 5; 3 and 4 only on a symptom):
+
+| File | Switches | Answers |
+|---|---|---|
+| `1_new_paths.bat` | none: every new path on | does the build work as a whole |
+| `2_old_paths.bat` | `AIRFRAMEXR_FG_TURN_SOURCE=flow`, `AIRFRAMEXR_FG_NEURAL_PREP_CACHE=0`, `AIRFRAMEXR_FG_DIRECT=0`, `AIRFRAMEXR_VIDEO_QUEUE_FRAMES=1024` | the reference inside the same build; a fault in 1 and in 2 is in what has no switch (the send path, the statistics, the exit, the shim) |
+| `3_old_camera_turn.bat` | `AIRFRAMEXR_FG_TURN_SOURCE=flow` | is a stick-turn fault the new measurement |
+| `4_old_output_pass.bat` | `AIRFRAMEXR_FG_DIRECT=0` | is a generated-frame fault the direct output; the edges side by side with 1 |
+| `5_qp_map.bat` | `video.encode_profile` = `qp-map` (1 to 4 put the previous profile back) | section 4: does the headset decode the whole frame in time, is the picture at least as good |
+
+What to look at in each: `tools/live_test/README.txt` and section 5 below.
+
 ## 1. What the branch is trying to do
 
 Most of it is meant to change nothing a user sees: dead code removed, files split, ALVR's code taken into the repository and cut down to what
@@ -102,7 +133,7 @@ no ERROR in `AirFrameXR.log`. If the picture of generated frames is wrong, go ba
 | Camera turn measured from the network's fields, no optical flow under neural | `flow_runs` near 0 and `cam_turn.from_fields` near `pairs`; turning with the stick (Hellraiser, Gears): corrections on every pair or a doubled turn = a sign or scale error in the record | `AIRFRAMEXR_FG_TURN_SOURCE=flow` | `flow_ms_avg` (now prep + record pass) against 2.04 ms / 2.56 ms on the 3080 Ti; encode p95; `cam_turn` measured / doubtful / corrections in the same proportions as with `flow`; `wait_ms` is expected to rise (it now includes the network) |
 | Network prep reused for the second output at x3 | x3: `neural.prep_reused` = 1 per pair; a wrong second generated frame = a stale prep | `AIRFRAMEXR_FG_NEURAL_PREP_CACHE=0` | `neural.ms_avg` at x3 |
 | Generated output drawn straight into the foveated encoder input | `direct.outputs` follows the outputs, foveation time near 0; generated frames only bent or shifted = the mapping; the mask's corners black; shimmer at the edges against `0` (one bicubic evaluation per foveated pixel instead of a bilinear tap of the full-size output) | `AIRFRAMEXR_FG_DIRECT=0` | `synth_ms_avg` + `ffr_gpu_ms` per output, encode p95 |
-| The shim's layer rectangle for a HUD or menu over the world | a game with a quad layer (the mirror with a game, a UEVR menu): the rectangle's edge over a textured background, old pictures inside the rectangle, its place per eye, a HUD at the frame's edge; the `frames` line's three counters | `OVRSHIM_LAYER_RECT=0` (game's environment) | `last compose+GPU` with the HUD shown, both ways |
+| The shim's layer rectangle for a HUD or menu over the world (off by default since the field-log count of section 0; lab: `OVRSHIM_LAYER_RECT=1`) | the rectangle's edge over a textured background, old pictures inside the rectangle, its place per eye, a HUD at the frame's edge; the `frames` line's three counters | unset or `0` (game's environment) | `last compose+GPU` with the HUD shown, both ways |
 | Last good pose on a failed pose read | the `frames` line: `pose reads answered with the last good pose` stays near 0; no jump of the view to the origin | none | - |
 | The shim's precise release | `pacing:` line: late releases not higher; one core's use by the game process (the spin is at most 1.5 ms per frame) | `OVRSHIM_PRECISE_RELEASE=0` (game's environment) | pose age at submit, latency's game part |
 | The host's sender stage removed (no switch) | frames reach the headset in order, the first connection shows a picture (configuration NALs before the first frame), reconnect after sleep | none: a fault here is a bug to fix | `send_after_tick_ms` in the pipeline statistics, network part of the latency |
