@@ -50,7 +50,8 @@ pub fn head_sample(ts_ns: u64, q: [f32; 4], p: [f32; 3]) {
     let t = logs::qpc_at(std::time::Instant::now());
     let row = format!("{:.6},{},{:.7},{:.7},{:.7},{:.7},{:.5},{:.5},{:.5}", t, ts_ns, q[0], q[1], q[2], q[3], p[0], p[1], p[2]);
     logs::csv("head_samples.csv", "t,ts_ns,qx,qy,qz,qw,px,py,pz", &row);
-    if let Ok(path) = std::env::var("AIRFRAMEXR_HEAD_CSV") {
+    static HEAD_CSV: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();   // read once (this runs for every tracking sample)
+    if let Some(path) = HEAD_CSV.get_or_init(|| std::env::var("AIRFRAMEXR_HEAD_CSV").ok()) {
         if let Ok(mut g) = LAB.lock() {
             if g.is_none() {
                 if let Ok(f) = std::fs::File::create(&path) {

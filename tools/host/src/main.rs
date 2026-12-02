@@ -1123,14 +1123,12 @@ extern "C" fn on_packet(user: *mut std::ffi::c_void, data: *const u8, len: i32, 
     let buf = unsafe { std::slice::from_raw_parts(data, len as usize) };
     let ts = Duration::from_nanos(ts_ns);
     let (config, frame) = split_config(buf);
-    if config.is_some() {
-        live.shared.config_sent.fetch_add(1, Ordering::Relaxed);
-    }
     if live.hold_now {
-        live.pending.push((ts, frame.to_vec(), is_idr != 0, config.map(|c| c.to_vec())));
+        live.pending.push((ts, frame.to_vec(), is_idr != 0, config.map(|c| c.to_vec())));   // the sender thread sends and counts it
     } else {
         if let Some(c) = config {
             live.ctx.set_video_config_nals(c.to_vec(), CodecType::Hevc);
+            live.shared.config_sent.fetch_add(1, Ordering::Relaxed);
         }
         live.ctx.send_video_nal(ts, frame.to_vec(), is_idr != 0);
     }

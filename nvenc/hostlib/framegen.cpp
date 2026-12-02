@@ -345,10 +345,20 @@ void withYaw(const float* q, double yaw, float* o) {
     const float y[4] = { 0.f, (float)std::sin(yaw * 0.5), 0.f, (float)std::cos(yaw * 0.5) };
     qmul(y, q, o);
 }
+// IEEE half -> float, exact (the bits rebuilt; no libm call: the camera turn reads four per flow block)
 float half2f(uint16_t h) {
-    const uint32_t sgn = (h >> 15) & 1, ex = (h >> 10) & 31, man = h & 1023;
-    float v = ex == 0 ? std::ldexp((float)man, -24) : ex == 31 ? (man ? NAN : INFINITY) : std::ldexp((float)(man | 1024), (int)ex - 25);
-    return sgn ? -v : v;
+    const uint32_t sgn = (uint32_t)(h & 0x8000) << 16, ex = (h >> 10) & 31;
+    uint32_t man = h & 1023, bits;
+    if (ex == 31) bits = sgn | 0x7F800000u | (man << 13);                 // infinity, NaN
+    else if (ex != 0) bits = sgn | ((ex + 112) << 23) | (man << 13);      // normal
+    else if (man == 0) bits = sgn;                                        // zero
+    else {                                                                // subnormal: man * 2^-24
+        uint32_t e = 113;
+        while (!(man & 1024)) { man <<= 1; e--; }
+        bits = sgn | (e << 23) | ((man & 1023) << 13);
+    }
+    float v; memcpy(&v, &bits, 4);
+    return v;
 }
 void seterr(char* err, int n, const char* s) { if (err && n > 0) { strncpy(err, s, n - 1); err[n - 1] = 0; } }
 template <class T> void rel(T*& p) { if (p) { p->Release(); p = nullptr; } }
@@ -402,6 +412,7 @@ struct FrameGen::Impl {
     ID3D11Texture2D* turnStage[H] = {};   // per pair (indexed by its newer frame): its unpacked vectors, read without waiting
     bool turnPending[H] = {}; float turnQ[H][8] = {}; float turnFov[H][8] = {}; double turnUsed[H] = {};
     bool turnRecompute = false;           // computeFlow is redoing a pair with a corrected turn: no new measurement
+    std::vector<float> turnHist, turnEps, turnWts, turnU, turnPeakU;   // harvestTurn's working lists, kept between pairs (no allocation per pair)
     // the effective orientation of history frame k, eye e: its render orientation turned by its camera yaw
     void effQ(int k, int e, float* o) const { withYaw(realQ[k] + e * 4, cfg.camTurn ? camYaw[k] : 0.0, o); }
     // neural fields (cfg.neural): the network, and which pair and time its fields belong to (one set: the pair being shown)
@@ -979,9 +990,8 @@ bool FrameGen::harvestTurn(int n, bool correct, bool wait) {
     }
     static constexpr double kRange = 20.0 * 3.14159265358979 / 180.0, kBin = 0.05 * 3.14159265358979 / 180.0;   // misses within +-20 deg, 0.05 deg bins
     static constexpr int kBins = 801;
-    std::vector<float> hist(kBins, 0.f);
-    std::vector<float> eps, wts, ucol;
-    eps.reserve(32768); wts.reserve(32768); ucol.reserve(32768);
+    std::vector<float>& hist = I.turnHist; std::vector<float>& eps = I.turnEps; std::vector<float>& wts = I.turnWts; std::vector<float>& ucol = I.turnU;
+    hist.assign(kBins, 0.f); eps.clear(); wts.clear(); ucol.clear();
     double M[2][9];
     for (int e = 0; e < 2; e++) qmatRow(I.turnQ[sl] + e * 4, M[e]);
     const float fx = (float)I.flowW / (float)m_w, fy = (float)I.flowH / (float)m_h;
@@ -1035,7 +1045,7 @@ bool FrameGen::harvestTurn(int n, bool correct, bool wait) {
     double miss = 0, agree = total > 0 ? best / total : 0, spread = 0;
     if (peak >= 0) {
         const double c = peak * kBin - kRange; double sw = 0, sd = 0;
-        std::vector<float> us;
+        std::vector<float>& us = I.turnPeakU; us.clear();
         for (size_t k = 0; k < eps.size(); k++) if (std::fabs(eps[k] - c) <= (kHw + 2) * kBin) { sw += wts[k]; sd += wts[k] * eps[k]; us.push_back(ucol[k]); }
         miss = sw > 0 ? sd / sw : c;
         if (us.size() >= 10) {   // how wide the peak's blocks are across the eye (p10 - p90 of u): a camera turn moves the whole view, a moving object does not

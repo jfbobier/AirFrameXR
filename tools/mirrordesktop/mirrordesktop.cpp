@@ -4,10 +4,10 @@
 // trigger = left button, A / X / B / Y = double click, right thumbstick = scroll, left thumbstick and an Xbox pad's d-pad = arrow keys (one per push), an Xbox pad (XInput: sticks = cursor, A = click, B = double click), grip (either) = the screen back in front of you (the beam is the right controller's until a
 // press of the left trigger hands it over, and back). The screen has one place, in front of the user at the start; a "? controls" badge under it opens the commands
 // when the beam is on it. A physical mouse takes the cursor when it moves; a button press or a sweep of the beam gives it back.
-// Everything that is not the screen is the idle colour (107C10 by default), which the headset shows as passthrough.
+// Everything that is not the screen is the idle colour (00FF00 by default, the streamer's own), which the headset shows as passthrough.
 //
 //   mirrordesktop.exe [--log <file>] [--seconds N] [--no-mouse] [--clear RRGGBB] [--synthetic [--image-rgba <file>]] [--input-log <csv>]
-//   (the background colour is the streamer's idle colour, config\airframexr.json video.idle_rgb, 107C10 by default; --synthetic: a known test picture instead of the
+//   (the background colour is the streamer's idle colour, config\airframexr.json video.idle_rgb, 00FF00 by default, the streamer's own; --synthetic: a known test picture instead of the
 //    desktop, for the harness; --input-log: every button event with its wall-clock time, for the harness's timing checks)
 //
 // The picture (desktop capture, HDR -> SDR, the quad, the beam) is desktop.cpp, tested on the GPU by harness/mirror_check.py.
@@ -96,17 +96,17 @@ static void padStick(SHORT sx, SHORT sy, float& ox, float& oy) {
     const float k = std::min(1.f, (m - 0.25f) / 0.75f) / m; ox = fx * k; oy = fy * k;
 }
 
-// The streamer's idle colour (what the headset takes as alpha) from config\airframexr.json: video.idle_rgb, "RRGGBB" (or "#RRGGBB"); 107C10 when absent.
+// The streamer's idle colour (what the headset takes as alpha) from config\airframexr.json: video.idle_rgb, "RRGGBB" (or "#RRGGBB"); 00FF00 (the streamer's default) when absent.
 static uint32_t idleColour(const std::string& path) {
-    FILE* f = fopen(path.c_str(), "rb"); if (!f) return 0x107C10;
+    FILE* f = fopen(path.c_str(), "rb"); if (!f) return 0x00FF00;
     std::string t; char buf[4096]; size_t n; while ((n = fread(buf, 1, sizeof buf, f)) > 0) t.append(buf, n); fclose(f);
-    const size_t k = t.find("\"idle_rgb\""); if (k == std::string::npos) return 0x107C10;
-    const size_t q1 = t.find('"', t.find(':', k) + 1); if (q1 == std::string::npos) return 0x107C10;
-    const size_t q2 = t.find('"', q1 + 1); if (q2 == std::string::npos) return 0x107C10;
+    const size_t k = t.find("\"idle_rgb\""); if (k == std::string::npos) return 0x00FF00;
+    const size_t q1 = t.find('"', t.find(':', k) + 1); if (q1 == std::string::npos) return 0x00FF00;
+    const size_t q2 = t.find('"', q1 + 1); if (q2 == std::string::npos) return 0x00FF00;
     std::string v = t.substr(q1 + 1, q2 - q1 - 1); if (!v.empty() && v[0] == '#') v.erase(0, 1);
-    if (v.size() != 6) return 0x107C10;
+    if (v.size() != 6) return 0x00FF00;
     char* end = nullptr; const unsigned long c = strtoul(v.c_str(), &end, 16);
-    return end && *end == 0 ? (uint32_t)(c & 0xFFFFFF) : 0x107C10;
+    return end && *end == 0 ? (uint32_t)(c & 0xFFFFFF) : 0x00FF00;
 }
 
 // Which other app holds the headset, seen from outside: any other process that has the OpenXR runtime's DLL loaded (the loader loads it at xrCreateInstance, before any
@@ -129,7 +129,7 @@ static std::string otherRuntimeUser() {
 }
 
 int main(int argc, char** argv) {
-    std::string logPath, inputLogPath; aflog::Level logLevel = aflog::Info; int seconds = 0; bool mouse = true, synthetic = false; std::string imageFile; uint32_t clear = 0x107C10; bool clearGiven = false, ignoreSignal = false;
+    std::string logPath, inputLogPath; aflog::Level logLevel = aflog::Info; int seconds = 0; bool mouse = true, synthetic = false; std::string imageFile; uint32_t clear = 0x00FF00; bool clearGiven = false, ignoreSignal = false;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--log") && i + 1 < argc) logPath = argv[++i];
         else if (!strcmp(argv[i], "--log-level") && i + 1 < argc) aflog::parseLevel(argv[++i], logLevel);

@@ -260,6 +260,10 @@ pub struct Pipeline {
     /// display consumes, so every frame waits a period more than it needs to), and when it last dropped one
     standing: AtomicU64,
     drain_last: Mutex<Option<Instant>>,
+    /// the drain's lab knobs, read once: boundaries a queue must stand before a frame is dropped (AIRFRAMEXR_DRAIN_AFTER, 30), and the
+    /// minimum time between two drops in seconds (AIRFRAMEXR_DRAIN_EVERY_MS, 1000)
+    drain_after: u64,
+    drain_every_s: f64,
     pub intake_drains: AtomicU64,
     last_arrival: Mutex<Option<Instant>>,
     picked: Mutex<Option<Picked>>,
@@ -364,6 +368,8 @@ impl Pipeline {
             standing_total: AtomicU64::new(0),
             standing: AtomicU64::new(0),
             drain_last: Mutex::new(None),
+            drain_after: std::env::var("AIRFRAMEXR_DRAIN_AFTER").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(30).max(1),
+            drain_every_s: std::env::var("AIRFRAMEXR_DRAIN_EVERY_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1000.0).max(0.0) / 1000.0,
             intake_drains: AtomicU64::new(0),
             last_arrival: Mutex::new(None),
             picked: Mutex::new(None),
@@ -800,8 +806,7 @@ impl Pipeline {
                 && {
                 // 30 boundaries (0.3 s): the gate normally clears a standing queue within a few boundaries; the drain is the last resort and must
                 // not fire on the arrival jitter the duplicate-timestamp re-stamp adds (77 frames dropped in 206 s of End of Abyss at 8)
-                let after = std::env::var("AIRFRAMEXR_DRAIN_AFTER").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(30).max(1);
-                let every = std::env::var("AIRFRAMEXR_DRAIN_EVERY_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1000.0).max(0.0) / 1000.0;
+                let (after, every) = (self.drain_after, self.drain_every_s);
                 let mut last = self.drain_last.lock();
                 let due = keeps_up && self.standing.load(Ordering::Relaxed) >= after
                     && last.map(|t| boundary.saturating_duration_since(t).as_secs_f64() >= every).unwrap_or(true);

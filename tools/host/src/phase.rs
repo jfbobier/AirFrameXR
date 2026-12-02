@@ -96,7 +96,9 @@ pub fn observe(queue_ms: f64) {
         return;
     }
     let period_ms = PERIOD_NS.load(Ordering::Relaxed) as f64 / 1e6;
-    let margin = std::env::var("AIRFRAMEXR_PHASE_MARGIN_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(DEFAULT_MARGIN_MS);
+    // read once (this runs for every frame the headset reports)
+    static MARGIN: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    let margin = *MARGIN.get_or_init(|| std::env::var("AIRFRAMEXR_PHASE_MARGIN_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(DEFAULT_MARGIN_MS));
     let mut g = STATE.lock();
     let s = g.get_or_insert_with(|| State { waits_ms: vec![], ignore: 12, last: Instant::now(), total_ms: 0.0, corrections: 0, recent: vec![] });
     if s.ignore > 0 {
