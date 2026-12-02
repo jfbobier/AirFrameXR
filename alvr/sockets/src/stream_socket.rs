@@ -29,7 +29,7 @@ use std::{
     mem,
     net::{IpAddr, TcpListener, UdpSocket},
     sync::{mpsc, Arc},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const SHARD_PREFIX_SIZE: usize = mem::size_of::<u32>() // packet length - field itself (4 bytes)
@@ -92,10 +92,47 @@ pub struct StreamSender<H> {
     // if the packet index overflows the worst that happens is a false positive packet loss
     next_packet_index: u32,
     used_buffers: Vec<Vec<u8>>,
+    // AirFrameXR (lab switch, None unless the streamer sets it): the shards of a packet spread over a time window
+    shard_pacing: Option<ShardPacing>,
+    paced_packets: u64,
     _phantom: PhantomData<H>,
 }
 
+/// AirFrameXR: spreads the shards of one packet (a video frame) over `window` instead of handing them to the socket in one burst.
+/// `wait_until` is the streamer's precise wait (the crate has none of its own). The timing only: the bytes on the wire are the same.
+#[derive(Clone, Copy)]
+pub struct ShardPacing {
+    pub window: Duration,
+    pub wait_until: fn(Instant),
+}
+
+/// The shards of a paced packet leave in groups this far apart at least (so every wait is a timer wait, not a spin), two groups at least.
+const PACING_STEP: Duration = Duration::from_micros(500);
+
+/// How many groups `shards_count` shards are sent in over `window` (1 = no pacing: one shard, or no window).
+fn pacing_groups(window: Duration, shards_count: usize) -> usize {
+    if shards_count < 2 || window.is_zero() {
+        return 1;
+    }
+    ((window.as_micros() / PACING_STEP.as_micros()) as usize).clamp(2, shards_count)
+}
+
+/// The group (0-based) shard `idx` of `shards_count` leaves with: the groups hold the same number of shards, give or take one.
+fn pacing_group_of(idx: usize, shards_count: usize, groups: usize) -> usize {
+    idx * groups / shards_count
+}
+
 impl<H> StreamSender<H> {
+    /// AirFrameXR: turns shard pacing on for this sender (the video stream; see `ShardPacing`). Without this call nothing is paced.
+    pub fn set_shard_pacing(&mut self, pacing: ShardPacing) {
+        self.shard_pacing = (!pacing.window.is_zero()).then_some(pacing);
+    }
+
+    /// AirFrameXR: packets whose shards were spread so far (always 0 without `set_shard_pacing`).
+    pub fn paced_packets(&self) -> u64 {
+        self.paced_packets
+    }
+
     /// Shard and send a buffer with zero copies and zero allocations.
     /// The prefix of each shard is written over the previously sent shard to avoid reallocations.
     pub fn send(&mut self, mut buffer: Buffer<H>) -> Result<()> {
@@ -104,7 +141,23 @@ impl<H> StreamSender<H> {
         let data_size = actual_buffer_size - SHARD_PREFIX_SIZE;
         let shards_count = (data_size as f32 / max_shard_data_size as f32).ceil() as usize;
 
+        // AirFrameXR: with pacing on, the first group of shards leaves now and group g at start + window * g / groups
+        let pacing = self.shard_pacing.and_then(|p| {
+            let groups = pacing_groups(p.window, shards_count);
+            (groups > 1).then(|| (p, groups, Instant::now()))
+        });
+        if pacing.is_some() {
+            self.paced_packets += 1;
+        }
+
         for idx in 0..shards_count {
+            if let Some((p, groups, start)) = pacing {
+                let group = pacing_group_of(idx, shards_count, groups);
+                if group > 0 && pacing_group_of(idx - 1, shards_count, groups) != group {
+                    (p.wait_until)(start + p.window.mul_f64(group as f64 / groups as f64));
+                }
+            }
+
             // this overlaps with the previous shard, this is intended behavior and allows to
             // reduce allocations
             let packet_start_position = idx * max_shard_data_size;
@@ -415,6 +468,8 @@ impl StreamSocket {
             max_packet_size: self.max_packet_size,
             next_packet_index: 0,
             used_buffers: vec![],
+            shard_pacing: None,
+            paced_packets: 0,
             _phantom: PhantomData,
         }
     }
@@ -622,5 +677,43 @@ impl StreamSocket {
         self.shard_recv_state = None;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod pacing_tests {
+    use super::*;
+
+    #[test]
+    fn shards_leave_in_even_groups_half_a_millisecond_apart_at_least() {
+        let ms = |v: f64| Duration::from_secs_f64(v / 1000.0);
+        // one shard, or no window: no pacing
+        assert_eq!(
+            (pacing_groups(ms(4.0), 1), pacing_groups(ms(0.0), 200)),
+            (1, 1)
+        );
+        // 4 ms: 8 groups; 0.6 ms: 2 (two at least); fewer shards than groups: one shard per group
+        assert_eq!(
+            (
+                pacing_groups(ms(4.0), 200),
+                pacing_groups(ms(0.6), 200),
+                pacing_groups(ms(0.2), 200),
+                pacing_groups(ms(4.0), 3)
+            ),
+            (8, 2, 2, 3)
+        );
+        // 200 shards in 8 groups: 25 each, the first group never waits, the groups only go up
+        let groups: Vec<usize> = (0..200).map(|i| pacing_group_of(i, 200, 8)).collect();
+        assert!(groups.windows(2).all(|w| w[1] == w[0] || w[1] == w[0] + 1));
+        assert_eq!(
+            (groups[0], groups[24], groups[25], groups[199]),
+            (0, 0, 1, 7)
+        );
+        for g in 0..8 {
+            assert_eq!(groups.iter().filter(|x| **x == g).count(), 25);
+        }
+        // 7 shards in 3 groups: 3, 2, 2
+        let groups: Vec<usize> = (0..7).map(|i| pacing_group_of(i, 7, 3)).collect();
+        assert_eq!(groups, vec![0, 0, 0, 1, 1, 2, 2]);
     }
 }

@@ -1,6 +1,49 @@
-//! The host's command line and what `config/airframexr.json` adds to it: flags win over the settings file, the settings file over the defaults.
-use crate::{fov, nvidia_profile, phase, pipeline::FgRate, settings};
-use std::{fs, path::PathBuf};
+//! The host's command line and what the environment and `config/airframexr.json` add to it. One order for every value
+//! (docs/EXPERIMENTAL_SWITCHES.md): the command line, then the environment variable, then the settings file, then what the encode profile
+//! implies, then the built-in default. `Args::sources` records where each value came from; `effective_config` is the one line the host
+//! logs at its start with every value that is not its default.
+use crate::{control, fov, nvidia_profile, pipeline::FgRate, settings};
+use serde_json::{json, Value};
+use std::{collections::BTreeMap, fs, path::PathBuf};
+
+/// Where a value came from (absent from `Args::sources`: the built-in default).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Source {
+    Flag,
+    Env,
+    Json,
+    /// implied by the encode profile (full-split: no QP map, no mask; qp-map: the map on; both: 3 strips)
+    Profile,
+}
+
+impl Source {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Source::Flag => "flag",
+            Source::Env => "env",
+            Source::Json => "json",
+            Source::Profile => "profile",
+        }
+    }
+}
+
+/// key (the path in airframexr.json where the value has one) -> where its value came from
+pub(crate) type Sources = BTreeMap<&'static str, Source>;
+
+/// `value` goes into `slot` unless a source that ranks higher already gave the key (the callers go in the documented order).
+fn fill<T>(sources: &mut Sources, key: &'static str, slot: &mut T, value: Option<T>, source: Source) {
+    if let Some(v) = value {
+        if !sources.contains_key(key) {
+            *slot = v;
+            sources.insert(key, source);
+        }
+    }
+}
+
+/// The bounds of the shim's running-start margin (ms): the Advanced window's range.
+pub(crate) fn clamp_running_start_ms(ms: f64) -> f64 {
+    if ms.is_finite() { ms.clamp(0.0, 10.0) } else { 2.0 }
+}
 
 /// The command line, completed from `config/airframexr.json` (`apply_settings`).
 pub(crate) struct Args {
@@ -38,7 +81,16 @@ pub(crate) struct Args {
     /// the game fps lock (`video.frame_gen_cap_fps`): minimum spacing of the game's releases in every mode (0 = none)
     pub(crate) fg_cap_fps: Option<f64>,
     pub(crate) drop_dup_frames: bool,
-    pub(crate) drop_dup_frames_flag: bool,
+    /// the shim holds the game's next release while the host's queue stands (`video.intake_gate`, env AIRFRAMEXR_INTAKE_GATE=0; default on)
+    pub(crate) intake_gate: bool,
+    /// the phase lock (`video.phase_lock`, env AIRFRAMEXR_PHASE_LOCK=0; default on)
+    pub(crate) phase_lock: bool,
+    /// brightness, contrast, saturation, sharpening from the settings (0 = neutral)
+    pub(crate) color: [f32; 4],
+    /// where each value that is not its default came from (see `Source`)
+    pub(crate) sources: Sources,
+    /// lines for the general log from reading the settings (the log does not exist yet when they are read): the caller logs them once it does
+    pub(crate) notes: Vec<settings::Note>,
     /// the frame-identity lab arm (ipc.h labIdentity, docs/PLAN_UNIVERSAL_OPENXR.md Phase B): 0 = 1.5, 1 = U1, 2 = U1 + a picture keeps its own
     /// timestamp, 3 = arm 2 + each eye mapped by its own render pose; `--lab-identity N` or stdin `lab_identity N`, no GUI or config file.
     /// Default 3 (owner 2026-11-24: arm 3 is the engine; arm 4 removed); 2 and 0 are the A/B arms
@@ -52,7 +104,6 @@ pub(crate) struct Args {
     /// 1.4: the box and the sharpening sent to our client (settings video.client_box / client_sharpen)
     pub(crate) client_box: Option<[f64; 4]>,
     pub(crate) client_sharpen: bool,
-    pub(crate) fov_quality_explicit: bool,
     /// 4 = neural (the default: the edge synthesis's output pass composing from RIFE 4.4's fields; the edge synthesis draws an output when the
     /// network is not there), 1 = edge, the edge-aware synthesis from the optical flow (the user's fallback) (`video.frame_gen_synthesis`,
     /// `--frame-gen-synthesis`, env AIRFRAMEXR_FG_SYNTH)
@@ -65,14 +116,11 @@ pub(crate) struct Args {
     pub(crate) dump_qpmap: Option<PathBuf>,
     /// the mask (docs/PLAN_1_4_FOUNDATION.md F1): settings `video.encode_mask` (the session compile), or `--encode-mask <file|off>` (the lab; wins)
     pub(crate) encode_mask: Option<fov::EncodeMask>,
-    pub(crate) encode_mask_explicit: bool,
     /// F2: the hidden blocks cleared to black before NVENC (`--mask-fill`, settings `video.mask_fill`, stdin `mask_fill`); default off
     pub(crate) mask_fill: Option<bool>,
     pub(crate) idle_rgb: Option<u32>,
     pub(crate) gpu_priority: Option<i64>,
     pub(crate) encode_profile: nvidia_profile::EncodeProfile,
-    pub(crate) split_explicit: bool,
-    pub(crate) profile_explicit: bool,
     pub(crate) install_dir: Option<PathBuf>,
     pub(crate) debug: Option<bool>,
     pub(crate) log_level: Option<String>,
@@ -124,7 +172,12 @@ pub(crate) struct Args {
 }
 
 pub(crate) fn parse_args() -> Result<Args, String> {
-    let mut a = Args {
+    parse_args_from(std::env::args().skip(1), &|k| std::env::var(k).ok())
+}
+
+/// The built-in defaults.
+fn defaults() -> Args {
+    Args {
         config_dir: PathBuf::from("host_config"),
         session: None,
         file: PathBuf::new(),
@@ -155,27 +208,27 @@ pub(crate) fn parse_args() -> Result<Args, String> {
         fg_rate: None,
         fg_cap_fps: None,
         drop_dup_frames: false,
-        drop_dup_frames_flag: false,
+        intake_gate: true,
+        phase_lock: true,
+        color: [0.0; 4],
+        sources: Sources::new(),
+        notes: vec![],
         lab_identity: 3,
         fov_quality: 0.0,
         fov_override: None,
         client_box: None,
         client_sharpen: true,
         settings_file: None,
-        fov_quality_explicit: false,
         fg_synth: 4,
         fg_neural_scale: None,
         auto_input: vec![],
         qp_map: None,
         encode_mask: None,
-        encode_mask_explicit: false,
         mask_fill: None,
         dump_qpmap: None,
         idle_rgb: None,
         gpu_priority: None,
         encode_profile: nvidia_profile::EncodeProfile::Session,
-        split_explicit: false,
-        profile_explicit: false,
         install_dir: None,
         debug: None,
         log_level: None,
@@ -211,10 +264,26 @@ pub(crate) fn parse_args() -> Result<Args, String> {
         bench_scene: None,
         #[cfg(feature = "simrig")]
         simrig: None,
-    };
-    let mut it = std::env::args().skip(1);
+    }
+}
+
+/// The configuration of a host started with no flag, no variable and no settings file: what `effective_config` compares with.
+pub(crate) fn default_config() -> Args {
+    let mut d = defaults();
+    apply_settings(&mut d, &settings::Settings::default());
+    d
+}
+
+/// The command line `argv` (without the program name) and the environment `env` (a lookup, so the tests need not change the process's).
+pub(crate) fn parse_args_from(argv: impl Iterator<Item = String>, env: &dyn Fn(&str) -> Option<String>) -> Result<Args, String> {
+    let mut a = defaults();
+    let mut it = argv;
     while let Some(k) = it.next() {
         let mut v = || it.next().ok_or(format!("missing value for {k}"));
+        // the flags that have a settings key or an environment twin: given on the command line, nothing below overrides them
+        if let Some((_, key)) = FLAG_KEYS.iter().find(|(f, _)| *f == k) {
+            a.sources.insert(key, Source::Flag);
+        }
         match k.as_str() {
             "--config-dir" => a.config_dir = v()?.into(),
             "--session" => a.session = Some(v()?.into()),
@@ -278,15 +347,9 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                 a.live = true;
             }
             "--bench-scene" => a.bench_scene = Some(v()?.into()),
-            "--encode-profile" => {
-                a.encode_profile = nvidia_profile::EncodeProfile::parse(&v()?)?;
-                a.profile_explicit = true;
-            }
-            "--split-encode" => {
-                // NVENC split-frame encoding across several NVENC engines (single session, single bitstream)
-                a.split_explicit = true;
-                a.split_encode = parse_split(&v()?)?;
-            }
+            "--encode-profile" => a.encode_profile = nvidia_profile::EncodeProfile::parse(&v()?)?,
+            // NVENC split-frame encoding across several NVENC engines (single session, single bitstream)
+            "--split-encode" => a.split_encode = parse_split(&v()?)?,
             "--qp-map" => {
                 a.qp_map = Some(match v()?.as_str() {
                     "on" | "1" => true,
@@ -297,7 +360,6 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "--dump-qpmap" => a.dump_qpmap = Some(v()?.into()),
             "--encode-mask" => {
                 let f = v()?;
-                a.encode_mask_explicit = true;
                 a.encode_mask = if f == "off" {
                     None
                 } else {
@@ -310,7 +372,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "--idle-rgb" => a.idle_rgb = Some(parse_rgb(&v()?)?),
             "--gpu-priority" => a.gpu_priority = Some(v()?.parse().map_err(|e| format!("{e}"))?),
             "--running-start-ms" => a.running_start_ms = v()?.parse().map_err(|e| format!("{e}"))?,
-            "--drop-duplicate-frames" => a.drop_dup_frames_flag = true,
+            "--drop-duplicate-frames" => a.drop_dup_frames = true,
             "--lab-identity" => a.lab_identity = v()?.parse::<u32>().map_err(|e| format!("--lab-identity: {e}"))?.min(3),
             "--frame-gen" => a.frame_gen = Some(parse_on_off("--frame-gen", &v()?)?),
             "--frame-gen-rate" => a.fg_rate = Some(FgRate::parse(&v()?).ok_or("--frame-gen-rate: third | half")?),
@@ -320,7 +382,6 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             }
             "--fov-quality" => {   // lab: where the game's render size sits between the floor and the ceiling, 0..1
                 a.fov_quality = fov::render_quality(v()?.parse::<f64>().map_err(|e| format!("{e}"))?);
-                a.fov_quality_explicit = true;
             }
             "--client-box" => {
                 // lab (1.4): the box sent to the headset app, "outer,inner,upper,lower" (the settings give it as video.client_box)
@@ -368,28 +429,25 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             other => return Err(format!("unknown argument {other}")),
         }
     }
-    // environment equivalents (the lab sets them without touching a scenario's command line)
-    if a.gpu_priority.is_none() {
-        if let Ok(v) = std::env::var("AIRFRAMEXR_GPU_PRIORITY") {
-            a.gpu_priority = Some(v.parse().map_err(|e| format!("AIRFRAMEXR_GPU_PRIORITY: {e}"))?);
-        }
-    }
-    if a.frame_gen.is_none() {
-        if let Ok(v) = std::env::var("AIRFRAMEXR_FRAME_GEN") {
-            a.frame_gen = Some(v != "0" && !v.eq_ignore_ascii_case("off") && !v.eq_ignore_ascii_case("false"));
-        }
-    }
-    if a.fg_rate.is_none() {
-        if let Ok(v) = std::env::var("AIRFRAMEXR_FG_RATE") {
-            a.fg_rate = FgRate::parse(&v);
-        }
-    }
-    if a.fg_cap_fps.is_none() {
-        a.fg_cap_fps = std::env::var("AIRFRAMEXR_FG_CAP_FPS").ok().and_then(|v| v.parse::<f64>().ok()).map(|v| v.clamp(0.0, 240.0));
-    }
-    if let Some(v) = std::env::var("AIRFRAMEXR_FG_SYNTH").ok().and_then(|v| parse_fg_synth(&v).ok()) {
-        a.fg_synth = v;
-    }
+    // environment equivalents (the lab sets them without touching a scenario's command line): below the command line, above the settings file
+    let gpu_priority = match env("AIRFRAMEXR_GPU_PRIORITY") {
+        Some(v) => Some(Some(v.parse::<i64>().map_err(|e| format!("AIRFRAMEXR_GPU_PRIORITY: {e}"))?)),
+        None => None,
+    };
+    fill(&mut a.sources, "video.gpu_priority", &mut a.gpu_priority, gpu_priority, Source::Env);
+    let on = |v: String| v != "0" && !v.eq_ignore_ascii_case("off") && !v.eq_ignore_ascii_case("false");
+    fill(&mut a.sources, "video.frame_gen", &mut a.frame_gen, env("AIRFRAMEXR_FRAME_GEN").map(on).map(Some), Source::Env);
+    fill(&mut a.sources, "video.frame_gen_rate", &mut a.fg_rate, env("AIRFRAMEXR_FG_RATE").and_then(|v| FgRate::parse(&v)).map(Some), Source::Env);
+    fill(&mut a.sources, "video.frame_gen_cap_fps", &mut a.fg_cap_fps, env("AIRFRAMEXR_FG_CAP_FPS").and_then(|v| v.parse::<f64>().ok()).map(|v| Some(v.clamp(0.0, 240.0))), Source::Env);
+    fill(&mut a.sources, "video.frame_gen_synthesis", &mut a.fg_synth, env("AIRFRAMEXR_FG_SYNTH").and_then(|v| parse_fg_synth(&v).ok()), Source::Env);
+    let qp_map = env("AIRFRAMEXR_QP_MAP").and_then(|v| match v.as_str() {
+        "0" | "off" => Some(false),
+        "1" | "on" => Some(true),
+        _ => None,
+    });
+    fill(&mut a.sources, "video.qp_map", &mut a.qp_map, qp_map.map(Some), Source::Env);
+    fill(&mut a.sources, "video.intake_gate", &mut a.intake_gate, env("AIRFRAMEXR_INTAKE_GATE").map(|v| v != "0"), Source::Env);
+    fill(&mut a.sources, "video.phase_lock", &mut a.phase_lock, env("AIRFRAMEXR_PHASE_LOCK").map(|v| v != "0"), Source::Env);
     if !a.live && a.file.as_os_str().is_empty() && !a.system_check && !a.bench_quality && a.fg_judge.is_none() && a.discover.is_none() {
         return Err("--file <annexb.hevc> is required unless --live".into());
     }
@@ -404,7 +462,7 @@ fn parse_on_off(flag: &str, v: &str) -> Result<bool, String> {
     }
 }
 
-fn parse_fg_synth(v: &str) -> Result<i32, String> {
+pub(crate) fn parse_fg_synth(v: &str) -> Result<i32, String> {
     match v.to_ascii_lowercase().as_str() {
         "neural" | "4" => Ok(4),
         "edge" | "1" => Ok(1),
@@ -414,7 +472,7 @@ fn parse_fg_synth(v: &str) -> Result<i32, String> {
     }
 }
 
-fn parse_split(v: &str) -> Result<i64, String> {
+pub(crate) fn parse_split(v: &str) -> Result<i64, String> {
     Ok(match v {
         "auto" => 0,
         "auto-forced" => 1,
@@ -425,121 +483,194 @@ fn parse_split(v: &str) -> Result<i64, String> {
     })
 }
 
-/// Fills what the command line left open from `config/airframexr.json`, then applies the encode profile's implications.
+/// The flags whose value also has a settings key or an environment variable, with the key their source is recorded under.
+const FLAG_KEYS: [(&str, &str); 19] = [
+    ("--running-start-ms", "video.running_start_ms"), ("--height-m", "headset.height_m"), ("--frame-gen-synthesis", "video.frame_gen_synthesis"),
+    ("--qp-map", "video.qp_map"), ("--drop-duplicate-frames", "video.drop_duplicate_frames"), ("--frame-gen", "video.frame_gen"),
+    ("--frame-gen-rate", "video.frame_gen_rate"), ("--frame-gen-cap", "video.frame_gen_cap_fps"), ("--gpu-priority", "video.gpu_priority"),
+    ("--gpu-keepalive", "video.gpu_keepalive"), ("--idle-rgb", "video.idle_rgb"), ("--encode-mask", "video.encode_mask"), ("--mask-fill", "video.mask_fill"),
+    ("--split-encode", "video.split_encode"), ("--encode-profile", "video.encode_profile"), ("--debug", "debug"), ("--log-level", "log_level"),
+    ("--fov-quality", "video.fov_render_quality"), ("--client-box", "video.client_box"),
+];
+
+/// Fills what the command line and the environment left open from `config/airframexr.json`, then applies the encode profile's implications
+/// and the bounds. Called once, after `parse_args` (with `Settings::default()` when there is no settings file).
 pub(crate) fn apply_settings(a: &mut Args, st: &settings::Settings) {
-    if let Some(v) = st.running_start_ms {
-        a.running_start_ms = v;
-    }
-    a.drop_dup_frames = a.drop_dup_frames_flag || st.drop_duplicate_frames.unwrap_or(false);
-    if let Some(v) = st.intake_gate {
-        if std::env::var_os("AIRFRAMEXR_INTAKE_GATE").is_none() {
-            std::env::set_var("AIRFRAMEXR_INTAKE_GATE", if v { "1" } else { "0" });
-        }
-    }
+    let src = &mut a.sources;
+    fill(src, "video.running_start_ms", &mut a.running_start_ms, st.running_start_ms, Source::Json);
+    // --drop-duplicate-frames has no "off" form: given, it is on; else the settings file decides (flag, then json, as everything else)
+    fill(src, "video.drop_duplicate_frames", &mut a.drop_dup_frames, st.drop_duplicate_frames, Source::Json);
+    fill(src, "video.intake_gate", &mut a.intake_gate, st.intake_gate, Source::Json);
     // video.phase_margin_ms (written by the Diagnose window's margin advice until 1.5.0) is no longer read: it was computed for the old lock's
     // statistic (the earliest arrivals), which 1.5.1 replaced (phase.rs); AIRFRAMEXR_PHASE_MARGIN_MS stays for tests
-    if a.gpu_keepalive.is_none() {
-        a.gpu_keepalive = st.gpu_keepalive.map(|d| d as i32);
-    }
-    phase::configure(st.phase_lock.unwrap_or(true));
-    if a.frame_gen.is_none() {
-        a.frame_gen = st.frame_gen;
-    }
-    if a.fg_rate.is_none() {
-        a.fg_rate = st.frame_gen_rate.as_deref().and_then(FgRate::parse);
-    }
-    if a.fg_cap_fps.is_none() {
-        a.fg_cap_fps = st.frame_gen_cap_fps.map(|v| v.clamp(0.0, 240.0));
-    }
-    if let (Some(true), Some(o), Some(i), Some(u), Some(l)) = (st.fov_override, st.fov_outer, st.fov_inner, st.fov_upper, st.fov_lower) {
-        a.fov_override = Some([o as f32, i as f32, u as f32, l as f32]);
-    }
-    if !a.fov_quality_explicit {
-        // the slider counts with a restriction or with a ceiling above the stream (the stream fitted to the headset's window), so it is read whatever the override
-        if let Some(q) = st.fov_render_quality {
-            a.fov_quality = fov::render_quality(q);
+    fill(src, "video.gpu_keepalive", &mut a.gpu_keepalive, st.gpu_keepalive.map(|d| Some(d as i32)), Source::Json);
+    fill(src, "video.phase_lock", &mut a.phase_lock, st.phase_lock, Source::Json);
+    fill(src, "video.frame_gen", &mut a.frame_gen, st.frame_gen.map(Some), Source::Json);
+    fill(src, "video.frame_gen_rate", &mut a.fg_rate, st.frame_gen_rate.as_deref().and_then(FgRate::parse).map(Some), Source::Json);
+    fill(src, "video.frame_gen_cap_fps", &mut a.fg_cap_fps, st.frame_gen_cap_fps.map(|v| Some(v.clamp(0.0, 240.0))), Source::Json);
+    let fov = match (st.fov_override, st.fov_outer, st.fov_inner, st.fov_upper, st.fov_lower) {
+        (Some(true), Some(o), Some(i), Some(u), Some(l)) => Some(Some([o as f32, i as f32, u as f32, l as f32])),
+        _ => None,
+    };
+    fill(src, "video.fov_override", &mut a.fov_override, fov, Source::Json);
+    if a.fov_override.is_some() {
+        for key in ["video.fov_outer", "video.fov_inner", "video.fov_upper", "video.fov_lower"] {
+            src.insert(key, Source::Json);   // (the four tangents come with the override, from the settings file only)
         }
     }
-    if a.client_box.is_none() {
-        a.client_box = st.client_box;   // the lab flag --client-box wins
-    }
-    a.client_sharpen = st.client_sharpen.unwrap_or(true);
-    if let Some(v) = st.frame_gen_synthesis.as_deref().and_then(|v| parse_fg_synth(v).ok()) {
-        a.fg_synth = v;
-    }
-    if a.fg_neural_scale.is_none() {
-        a.fg_neural_scale = st.frame_gen_neural_scale.map(|v| v.clamp(0.1, 1.0));
-    }
-    if a.idle_rgb.is_none() {
-        a.idle_rgb = st.idle_rgb;
-    }
-    if a.gpu_priority.is_none() {
-        a.gpu_priority = st.gpu_priority;
-    }
-    if a.qp_map.is_none() {
-        a.qp_map = st.qp_map;
-    }
-    if !a.encode_mask_explicit {
-        a.encode_mask = st.encode_mask.clone();
-    }
-    if a.mask_fill.is_none() {
-        a.mask_fill = st.mask_fill;
-    }
-    if !a.split_explicit {
-        if let Some(m) = st.split_encode.as_deref().and_then(|m| parse_split(m).ok()) {
-            a.split_encode = m;
-            a.split_explicit = true;
+    // the slider counts with a restriction or with a ceiling above the stream (the stream fitted to the headset's window), so it is read whatever the override
+    fill(src, "video.fov_render_quality", &mut a.fov_quality, st.fov_render_quality.map(fov::render_quality), Source::Json);
+    fill(src, "video.client_box", &mut a.client_box, st.client_box.map(Some), Source::Json);   // the lab flag --client-box wins
+    fill(src, "video.client_sharpen", &mut a.client_sharpen, st.client_sharpen, Source::Json);
+    fill(src, "video.frame_gen_synthesis", &mut a.fg_synth, st.frame_gen_synthesis.as_deref().and_then(|v| parse_fg_synth(v).ok()), Source::Json);
+    fill(src, "video.frame_gen_neural_scale", &mut a.fg_neural_scale, st.frame_gen_neural_scale.map(|v| Some(v.clamp(0.1, 1.0))), Source::Json);
+    fill(src, "video.idle_rgb", &mut a.idle_rgb, st.idle_rgb.map(Some), Source::Json);
+    fill(src, "video.gpu_priority", &mut a.gpu_priority, st.gpu_priority.map(Some), Source::Json);
+    fill(src, "video.qp_map", &mut a.qp_map, st.qp_map.map(Some), Source::Json);
+    fill(src, "video.encode_mask", &mut a.encode_mask, st.encode_mask.clone().map(Some), Source::Json);
+    fill(src, "video.mask_fill", &mut a.mask_fill, st.mask_fill.map(Some), Source::Json);
+    fill(src, "video.split_encode", &mut a.split_encode, st.split_encode.as_deref().and_then(|m| parse_split(m).ok()), Source::Json);
+    fill(src, "video.encode_profile", &mut a.encode_profile, st.encode_profile.as_deref().and_then(|p| nvidia_profile::EncodeProfile::parse(p).ok()), Source::Json);
+    fill(src, "debug", &mut a.debug, st.debug.map(Some), Source::Json);
+    fill(src, "log_level", &mut a.log_level, st.log_level.clone().map(Some), Source::Json);
+    fill(src, "display.gamma", &mut a.gamma, st.gamma.map(Some), Source::Json);
+    fill(src, "controls.recenter_key", &mut a.recenter_key, st.recenter_key.clone(), Source::Json);
+    fill(src, "headset.height_m", &mut a.height_m, st.height_m, Source::Json);
+    fill(src, "controllers.hand_rotation_deg", &mut a.hand_rotation_deg, st.hand_rotation_deg, Source::Json);
+    fill(src, "controllers.hand_position_m", &mut a.hand_position_m, st.hand_position_m, Source::Json);
+    a.color = st.color;
+    for (k, key) in ["display.brightness", "display.contrast", "display.saturation", "display.sharpening"].into_iter().enumerate() {
+        if a.color[k] != 0.0 {
+            src.insert(key, Source::Json);
         }
-    }
-    if !a.profile_explicit {
-        if let Some(p) = st.encode_profile.as_deref().and_then(|p| nvidia_profile::EncodeProfile::parse(p).ok()) {
-            a.encode_profile = p;
-        }
-    }
-    if a.debug.is_none() {
-        a.debug = st.debug;
-    }
-    if a.log_level.is_none() {
-        a.log_level = st.log_level.clone();
-    }
-    if a.gamma.is_none() {
-        a.gamma = st.gamma;
-    }
-    if let Some(k) = st.recenter_key.clone() {
-        a.recenter_key = k;
-    }
-    if let Some(h) = st.height_m {
-        a.height_m = h;
-    }
-    if let Some(r) = st.hand_rotation_deg {
-        a.hand_rotation_deg = r;
-    }
-    if let Some(p) = st.hand_position_m {
-        a.hand_position_m = p;
     }
     if a.encode_profile == nvidia_profile::EncodeProfile::FullSplit {
-        // whole frame, straight to the encoder engines: no QP map, 3 strips (explicit --qp-map / --split-encode still win)
-        if a.qp_map.is_none() {
-            a.qp_map = Some(false);
-        }
-        if !a.split_explicit {
-            a.split_encode = 3;
-        }
+        // whole frame, straight to the encoder engines: no QP map, 3 strips (an explicit qp_map / split_encode, from any source, still wins)
+        fill(src, "video.qp_map", &mut a.qp_map, Some(Some(false)), Source::Profile);
+        fill(src, "video.split_encode", &mut a.split_encode, Some(3), Source::Profile);
         // no foveation means no mask either (the owner's two choices: foveated from the mask, or none); the lab flag still wins
-        if !a.encode_mask_explicit {
-            a.encode_mask = None;
+        if src.get("video.encode_mask") != Some(&Source::Flag) {
+            if a.encode_mask.take().is_some() {
+                src.insert("video.encode_mask", Source::Profile);
+            }
         }
     }
     if a.encode_profile == nvidia_profile::EncodeProfile::QpMap {
-        // the whole frame, foveated by the QP map alone: the map on (an explicit --qp-map off still wins: then only the mask's QP is left),
+        // the whole frame, foveated by the QP map alone: the map on (an explicit qp_map off still wins: then only the mask's QP is left),
         // 3 strips like full-split, and the mask kept (it travels in the same map)
-        if a.qp_map.is_none() {
-            a.qp_map = Some(true);
-        }
-        if !a.split_explicit {
-            a.split_encode = 3;
+        fill(src, "video.qp_map", &mut a.qp_map, Some(Some(true)), Source::Profile);
+        fill(src, "video.split_encode", &mut a.split_encode, Some(3), Source::Profile);
+    }
+    // the bounds, the same as the live commands' (control.rs): a value outside them is brought back in, and said
+    let rs = clamp_running_start_ms(a.running_start_ms);
+    if rs != a.running_start_ms {
+        a.notes.push(("WARN", format!("running_start_ms {} is outside 0 to 10 ms: using {rs}", a.running_start_ms)));
+        a.running_start_ms = rs;
+    }
+    let h = control::clamp_height_m(a.height_m);
+    if h != a.height_m {
+        a.notes.push(("WARN", format!("height_m {} is outside 0.5 to 2.5 m (0 = the headset's own floor estimate): using {h}", a.height_m)));
+        a.height_m = h;
+    }
+}
+
+/// Every setting the host takes from `airframexr.json`, by its path in the file, with the value in force (as the file would write it;
+/// null = none). The defaults of harness/fixtures/settings_parity.json are this list for a host started with no flag, no variable and no file.
+pub(crate) fn config_values(a: &Args) -> Vec<(&'static str, Value)> {
+    let r = |v: f32| json!(((v as f64) * 1e6).round() / 1e6);   // an f32 as the decimal it was written as
+    let arr = |v: &[f32]| Value::Array(v.iter().map(|x| r(*x)).collect());
+    let fov = |k: usize| a.fov_override.map(|t| r(t[k])).unwrap_or(Value::Null);
+    let split = match a.split_encode {
+        0 => "auto",
+        1 => "auto-forced",
+        2 => "2",
+        15 => "off",
+        _ => "3",
+    };
+    let mask = a.encode_mask.as_ref().map(|m| {
+        let eye = |pts: &Vec<[f32; 2]>| Value::Array(pts.iter().map(|p| arr(p)).collect());
+        json!({ "kind": "polygon_uv_v1", "profile": m.profile, "left": eye(&m.left), "right": eye(&m.right) })
+    });
+    vec![
+        ("video.idle_rgb", json!(format!("{:06x}", a.idle_rgb.unwrap_or(0x00FF00)))),
+        ("video.encode_profile", json!(a.encode_profile.name())),
+        ("video.qp_map", json!(a.qp_map.unwrap_or(nvidia_profile::QP_MAP_ENABLED))),
+        ("video.split_encode", json!(split)),
+        ("video.gpu_priority", json!(a.gpu_priority.unwrap_or(0))),
+        ("video.running_start_ms", json!(a.running_start_ms)),
+        ("video.intake_gate", json!(a.intake_gate)),
+        ("video.drop_duplicate_frames", json!(a.drop_dup_frames)),
+        ("video.phase_lock", json!(a.phase_lock)),
+        ("video.gpu_keepalive", json!(a.gpu_keepalive)),
+        ("video.frame_gen", json!(a.frame_gen.unwrap_or(false))),
+        ("video.frame_gen_synthesis", json!(if a.fg_synth == 4 { "neural" } else { "edge" })),
+        ("video.frame_gen_rate", json!(a.fg_rate.unwrap_or(FgRate::Half).name())),
+        ("video.frame_gen_cap_fps", json!(a.fg_cap_fps.unwrap_or(0.0))),
+        ("video.frame_gen_neural_scale", json!(a.fg_neural_scale)),
+        ("video.fov_override", json!(a.fov_override.is_some())),
+        ("video.fov_outer", fov(0)),
+        ("video.fov_inner", fov(1)),
+        ("video.fov_upper", fov(2)),
+        ("video.fov_lower", fov(3)),
+        ("video.fov_render_quality", r(a.fov_quality)),
+        ("video.client_box", json!(a.client_box)),
+        ("video.client_sharpen", json!(a.client_sharpen)),
+        ("video.encode_mask", json!(mask)),
+        ("video.mask_fill", json!(a.mask_fill.unwrap_or(false))),
+        ("debug", json!(a.debug.unwrap_or(false))),
+        ("log_level", json!(a.log_level.as_deref().unwrap_or("info"))),
+        ("display.gamma", r(a.gamma.unwrap_or(1.0))),
+        ("display.brightness", r(a.color[0])),
+        ("display.contrast", r(a.color[1])),
+        ("display.saturation", r(a.color[2])),
+        ("display.sharpening", r(a.color[3])),
+        ("headset.height_m", r(a.height_m)),
+        ("controls.recenter_key", json!(a.recenter_key)),
+        ("controllers.hand_rotation_deg", arr(&a.hand_rotation_deg)),
+        ("controllers.hand_position_m", arr(&a.hand_position_m)),
+    ]
+}
+
+/// Two JSON values that say the same (2 and 2.0 are the same number; an f32 and the decimal it was written as).
+pub(crate) fn same_value(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => (x.as_f64().unwrap_or(f64::NAN) - y.as_f64().unwrap_or(f64::NAN)).abs() < 1e-6,
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_value(p, q)),
+        (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| same_value(p, q))),
+        _ => a == b,
+    }
+}
+
+/// The host's effective configuration, for one log line and one event at its start: every setting that is not at its built-in default
+/// with where it came from (`defaults` = `parse_args_from` of nothing, with `Settings::default()` applied), the frame-identity lab arm
+/// and an explicit --fps likewise, and every AIRFRAMEXR_* / OVRSHIM_* variable of the environment (`env_vars`: also the ones the C++
+/// library and the shim's lab switches read by themselves). Returns (the line, the event's data).
+pub(crate) fn effective_config(a: &Args, defaults: &Args, env_vars: &[(String, String)]) -> (String, Value) {
+    let mut changed: Vec<(String, Value, &'static str)> = vec![];
+    for ((key, value), (_, default)) in config_values(a).into_iter().zip(config_values(defaults)) {
+        if !same_value(&value, &default) {
+            // (a value that differs with no source recorded cannot happen: every assignment records one; "default" would say so)
+            changed.push((key.to_string(), value, a.sources.get(key).map(|s| s.name()).unwrap_or("default")));
         }
     }
+    if a.lab_identity != defaults.lab_identity {
+        changed.push(("lab_identity".into(), json!(a.lab_identity), "flag"));
+    }
+    if a.fps_explicit {
+        changed.push(("fps".into(), json!(a.fps), "flag"));
+    }
+    let mut env: Vec<&(String, String)> = env_vars.iter().filter(|(k, _)| k.starts_with("AIRFRAMEXR_") || k.starts_with("OVRSHIM_")).collect();
+    env.sort();
+    // the mask is 30 to 130 points: its profile name stands for it in the line (the event has it whole)
+    let short = |k: &str, v: &Value| if k == "video.encode_mask" { format!("mask of '{}'", v["profile"].as_str().unwrap_or("")) } else { v.to_string() };
+    let line = format!("effective configuration: {}; environment: {}",
+        if changed.is_empty() { "every setting at its default".to_string() } else { changed.iter().map(|(k, v, s)| format!("{k}={} ({s})", short(k, v))).collect::<Vec<_>>().join(", ") },
+        if env.is_empty() { "no AIRFRAMEXR_* or OVRSHIM_* variable".to_string() } else { env.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ") });
+    let data = json!({
+        "changed": changed.iter().map(|(k, v, s)| json!({ "key": k, "value": v, "source": s })).collect::<Vec<_>>(),
+        "environment": env.iter().map(|(k, v)| (k.clone(), json!(v))).collect::<serde_json::Map<String, Value>>(),
+    });
+    (line, data)
 }
 
 /// "r,g,b" (0-255 each) or "RRGGBB" -> 0xRRGGBB
@@ -552,5 +683,225 @@ fn parse_rgb(v: &str) -> Result<u32, String> {
         }
         [hex] if hex.len() == 6 => u32::from_str_radix(hex, 16).map_err(|e| format!("--idle-rgb {v}: {e}")),
         _ => Err(format!("--idle-rgb r,g,b or RRGGBB, got {v}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Source::{Env, Flag, Json, Profile};
+
+    /// A host's configuration from a command line, an environment and a settings file (the file's content), as main.rs builds it.
+    fn resolved(flags: &[&str], env: &[(&str, &str)], settings: Value) -> Args {
+        let argv = ["--live"].iter().chain(flags).map(|s| s.to_string());
+        let mut a = parse_args_from(argv, &|k| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())).unwrap();
+        let st = settings::from_value(&settings, &mut a.notes);
+        apply_settings(&mut a, &st);
+        a
+    }
+
+    fn value_of(a: &Args, key: &str) -> Value {
+        config_values(a).into_iter().find(|(k, _)| *k == key).unwrap_or_else(|| panic!("{key} is not a configuration key")).1
+    }
+
+    /// `{"video": {"x": v}}` for "video.x", `{"x": v}` for "x"
+    fn file_with(key: &str, v: Value) -> Value {
+        match key.split_once('.') {
+            Some((section, name)) => json!({ section: { name: v } }),
+            None => json!({ key: v }),
+        }
+    }
+
+    /// One way to give a key a value, and the value it must then have.
+    struct Way {
+        source: Source,
+        flags: &'static [&'static str],
+        env: Option<(&'static str, &'static str)>,
+        json: Option<Value>,
+        expected: Value,
+    }
+    fn flag(flags: &'static [&'static str], expected: Value) -> Way { Way { source: Flag, flags, env: None, json: None, expected } }
+    fn env(name: &'static str, value: &'static str, expected: Value) -> Way { Way { source: Env, flags: &[], env: Some((name, value)), json: None, expected } }
+    fn file(v: Value, expected: Value) -> Way { Way { source: Json, flags: &[], env: None, json: Some(v), expected } }
+    fn same(v: Value) -> Way { file(v.clone(), v) }
+
+    #[test]
+    fn every_key_follows_flag_then_environment_then_settings_file_then_default() {
+        let mask = json!({ "kind": "polygon_uv_v1", "profile": "t", "left": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]], "right": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]] });
+        // every key with more than one source, its sources in the documented order (the highest first); the values differ between
+        // neighbours wherever the key has more than two values
+        let table: Vec<(&str, Vec<Way>)> = vec![
+            ("video.running_start_ms", vec![flag(&["--running-start-ms", "1"], json!(1.0)), same(json!(4.0))]),
+            ("headset.height_m", vec![flag(&["--height-m", "1.6"], json!(1.6)), same(json!(1.8))]),
+            ("video.frame_gen_synthesis", vec![flag(&["--frame-gen-synthesis", "edge"], json!("edge")), env("AIRFRAMEXR_FG_SYNTH", "neural", json!("neural")), same(json!("edge"))]),
+            ("video.qp_map", vec![flag(&["--qp-map", "off"], json!(false)), env("AIRFRAMEXR_QP_MAP", "1", json!(true)), same(json!(false))]),
+            ("video.qp_map", vec![flag(&["--qp-map", "on"], json!(true)), env("AIRFRAMEXR_QP_MAP", "off", json!(false)), same(json!(true))]),
+            ("video.drop_duplicate_frames", vec![flag(&["--drop-duplicate-frames"], json!(true)), same(json!(false))]),
+            ("video.drop_duplicate_frames", vec![same(json!(true))]),
+            ("video.intake_gate", vec![env("AIRFRAMEXR_INTAKE_GATE", "0", json!(false)), same(json!(true))]),
+            ("video.intake_gate", vec![env("AIRFRAMEXR_INTAKE_GATE", "1", json!(true)), same(json!(false))]),
+            ("video.phase_lock", vec![env("AIRFRAMEXR_PHASE_LOCK", "0", json!(false)), same(json!(true))]),
+            ("video.phase_lock", vec![env("AIRFRAMEXR_PHASE_LOCK", "1", json!(true)), same(json!(false))]),
+            ("video.frame_gen", vec![flag(&["--frame-gen", "on"], json!(true)), env("AIRFRAMEXR_FRAME_GEN", "0", json!(false)), same(json!(true))]),
+            ("video.frame_gen_rate", vec![flag(&["--frame-gen-rate", "third"], json!("third")), env("AIRFRAMEXR_FG_RATE", "half", json!("half")), same(json!("third"))]),
+            ("video.frame_gen_cap_fps", vec![flag(&["--frame-gen-cap", "30"], json!(30)), env("AIRFRAMEXR_FG_CAP_FPS", "40", json!(40)), same(json!(50))]),
+            ("video.gpu_priority", vec![flag(&["--gpu-priority", "2"], json!(2)), env("AIRFRAMEXR_GPU_PRIORITY", "3", json!(3)), same(json!(4))]),
+            ("video.gpu_keepalive", vec![flag(&["--gpu-keepalive", "30"], json!(30)), same(json!(50))]),
+            ("video.idle_rgb", vec![flag(&["--idle-rgb", "010203"], json!("010203")), same(json!("0a0b0c"))]),
+            ("video.mask_fill", vec![flag(&["--mask-fill", "on"], json!(true)), same(json!(false))]),
+            ("video.split_encode", vec![flag(&["--split-encode", "2"], json!("2")), same(json!("off"))]),
+            ("video.encode_profile", vec![flag(&["--encode-profile", "foveated"], json!("foveated")), same(json!("qp-map"))]),
+            ("debug", vec![flag(&["--debug"], json!(true)), same(json!(false))]),
+            ("log_level", vec![flag(&["--log-level", "warn"], json!("warn")), same(json!("verbose"))]),
+            ("video.fov_render_quality", vec![flag(&["--fov-quality", "0.25"], json!(0.25)), same(json!(0.75))]),
+            ("video.client_box", vec![flag(&["--client-box", "1,1,1,1"], json!([1.0, 1.0, 1.0, 1.0])), same(json!([1.5, 1.5, 1.5, 1.5]))]),
+            ("video.encode_mask", vec![flag(&["--encode-mask", "off"], Value::Null), same(mask)]),
+        ];
+        let defaults = default_config();
+        for (key, ways) in &table {
+            // every combination of the key's sources: the highest one present decides, and is recorded as the source
+            for subset in 0u32..(1 << ways.len()) {
+                let present: Vec<&Way> = ways.iter().enumerate().filter(|(i, _)| subset & (1 << i) != 0).map(|(_, w)| w).collect();
+                let flags: Vec<&str> = present.iter().flat_map(|w| w.flags.iter().copied()).collect();
+                let envs: Vec<(&str, &str)> = present.iter().filter_map(|w| w.env).collect();
+                let settings = present.iter().find_map(|w| w.json.clone()).map(|v| file_with(key, v)).unwrap_or(json!({}));
+                let a = resolved(&flags, &envs, settings);
+                let names: Vec<&str> = present.iter().map(|w| w.source.name()).collect();
+                match present.first() {
+                    Some(winner) => {
+                        assert!(same_value(&value_of(&a, key), &winner.expected), "{key} given by {names:?}: {} instead of {}", value_of(&a, key), winner.expected);
+                        assert_eq!(a.sources.get(key), Some(&winner.source), "{key} given by {names:?}");
+                    }
+                    None => {
+                        assert!(same_value(&value_of(&a, key), &value_of(&defaults, key)), "{key} with no source: {}", value_of(&a, key));
+                        assert_eq!(a.sources.get(key), None, "{key} with no source");
+                    }
+                }
+                assert!(a.notes.is_empty(), "{key} given by {names:?}: {:?}", a.notes);
+            }
+        }
+        // the table has every key that a flag or a variable can give
+        for (_, key) in FLAG_KEYS {
+            assert!(table.iter().any(|(k, _)| k == &key), "{key} has a flag and is not in the precedence table");
+        }
+    }
+
+    #[test]
+    fn what_the_encode_profile_implies_ranks_below_every_explicit_source() {
+        let mask = json!({ "kind": "polygon_uv_v1", "profile": "t", "left": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]], "right": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]] });
+        // full-split: no QP map, 3 strips, no mask
+        let a = resolved(&[], &[], json!({ "video": { "encode_profile": "full-split", "encode_mask": mask.clone() } }));
+        assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(false), Some(&Profile)));
+        assert_eq!((value_of(&a, "video.split_encode"), a.sources.get("video.split_encode")), (json!("3"), Some(&Profile)));
+        assert_eq!((value_of(&a, "video.encode_mask"), a.sources.get("video.encode_mask")), (Value::Null, Some(&Profile)));
+        // ... unless the settings file, the environment or the command line says otherwise (the mask: only the lab flag)
+        let a = resolved(&[], &[], json!({ "video": { "encode_profile": "full-split", "qp_map": true, "split_encode": "2" } }));
+        assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(true), Some(&Json)));
+        assert_eq!((value_of(&a, "video.split_encode"), a.sources.get("video.split_encode")), (json!("2"), Some(&Json)));
+        let a = resolved(&["--encode-profile", "full-split"], &[("AIRFRAMEXR_QP_MAP", "1")], json!({}));
+        assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(true), Some(&Env)));
+        // qp-map: the map on, 3 strips, the mask kept; an explicit off still wins
+        let a = resolved(&[], &[], json!({ "video": { "encode_profile": "qp-map", "encode_mask": mask.clone() } }));
+        assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(true), Some(&Profile)));
+        assert!(same_value(&value_of(&a, "video.encode_mask"), &mask));
+        let a = resolved(&["--qp-map", "off"], &[], json!({ "video": { "encode_profile": "qp-map" } }));
+        assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(false), Some(&Flag)));
+    }
+
+    #[test]
+    fn the_start_values_have_the_live_commands_bounds() {
+        // the running-start margin: 0 to 10 ms (the Advanced window's range)
+        let a = resolved(&["--running-start-ms", "50"], &[], json!({}));
+        assert_eq!(a.running_start_ms, 10.0);
+        assert!(a.notes.iter().any(|(l, t)| *l == "WARN" && t.contains("running_start_ms 50 is outside 0 to 10 ms: using 10")), "{:?}", a.notes);
+        assert_eq!(resolved(&[], &[], json!({ "video": { "running_start_ms": -3 } })).running_start_ms, 0.0);
+        assert_eq!((clamp_running_start_ms(0.0), clamp_running_start_ms(2.5), clamp_running_start_ms(10.0), clamp_running_start_ms(f64::NAN)), (0.0, 2.5, 10.0, 2.0));
+        // the height: 0 (the headset's own floor estimate) or 0.5 to 2.5 m, as the `height` command
+        for (given, used) in [(0.0f32, 0.0f32), (-1.0, 0.0), (0.2, 0.5), (1.3, 1.3), (9.0, 2.5)] {
+            assert_eq!(control::clamp_height_m(given), used);
+            let a = resolved(&[], &[], json!({ "headset": { "height_m": given } }));
+            assert_eq!(a.height_m, used, "height_m {given}");
+            assert_eq!(a.notes.iter().any(|(l, _)| *l == "WARN"), given != used, "height_m {given}: {:?}", a.notes);
+        }
+        assert!(resolved(&[], &[], json!({})).notes.is_empty());
+    }
+
+    #[test]
+    fn the_effective_configuration_names_what_differs_and_where_it_came_from() {
+        let d = default_config();
+        let (line, data) = effective_config(&d, &d, &[("PATH".into(), "x".into())]);
+        assert_eq!(line, "effective configuration: every setting at its default; environment: no AIRFRAMEXR_* or OVRSHIM_* variable");
+        assert_eq!(data, json!({ "changed": [], "environment": {} }));
+        let a = resolved(&["--running-start-ms", "1", "--lab-identity", "2", "--fps", "100"], &[("AIRFRAMEXR_QP_MAP", "0")],
+            json!({ "video": { "frame_gen": true, "frame_gen_rate": "third", "encode_profile": "full-split", "running_start_ms": 4 }, "display": { "gamma": 1.2, "sharpening": 0.5 } }));
+        let env_vars: Vec<(String, String)> = [("OVRSHIM_TRACE", "1"), ("PATH", "x"), ("AIRFRAMEXR_QP_MAP", "0"), ("AIRFRAMEXR_FG_MASK", "0")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let (line, data) = effective_config(&a, &d, &env_vars);
+        assert_eq!(line, "effective configuration: video.encode_profile=\"full-split\" (json), video.qp_map=false (env), video.running_start_ms=1.0 (flag), \
+video.frame_gen=true (json), video.frame_gen_rate=\"third\" (json), display.gamma=1.2 (json), display.sharpening=0.5 (json), lab_identity=2 (flag), fps=100.0 (flag); \
+environment: AIRFRAMEXR_FG_MASK=0, AIRFRAMEXR_QP_MAP=0, OVRSHIM_TRACE=1");
+        assert_eq!(data["changed"].as_array().unwrap().len(), 9);
+        assert_eq!(data["changed"][1], json!({ "key": "video.qp_map", "value": false, "source": "env" }));
+        assert_eq!(data["environment"], json!({ "AIRFRAMEXR_FG_MASK": "0", "AIRFRAMEXR_QP_MAP": "0", "OVRSHIM_TRACE": "1" }));
+        // the mask is named, not printed, in the line
+        let mask = json!({ "kind": "polygon_uv_v1", "profile": "avp", "left": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]], "right": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]] });
+        let (line, data) = effective_config(&resolved(&[], &[], json!({ "video": { "encode_mask": mask.clone() } })), &d, &[]);
+        assert!(line.contains("video.encode_mask=mask of 'avp' (json)"), "{line}");
+        assert!(same_value(&data["changed"][0]["value"], &mask));
+    }
+
+    // ---- harness/fixtures/settings_parity.json: the host's keys and defaults, shared with the windows' self-test ------------------
+
+    fn parity() -> Value {
+        serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/fixtures/settings_parity.json"))).expect("settings_parity.json")
+    }
+
+    /// the keys of a settings file as paths ("video.frame_gen", "debug")
+    fn paths(settings: &Value) -> Vec<(String, Value)> {
+        let mut out = vec![];
+        for (k, v) in settings.as_object().unwrap() {
+            match v.as_object() {
+                Some(section) if ["video", "display", "headset", "controls", "controllers"].contains(&k.as_str()) => out.extend(section.iter().map(|(n, x)| (format!("{k}.{n}"), x.clone()))),
+                _ => out.push((k.clone(), v.clone())),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_parity_fixture_lists_exactly_the_keys_the_host_reads() {
+        let p = parity();
+        let sorted = |mut v: Vec<String>| { v.sort(); v };
+        let host = sorted(settings::HOST_KEYS.iter().map(|(k, _)| k.to_string()).collect());
+        assert_eq!(sorted(config_values(&default_config()).iter().map(|(k, _)| k.to_string()).collect()), host, "config_values against settings::HOST_KEYS");
+        assert_eq!(sorted(paths(&p["settings"]).into_iter().map(|(k, _)| k).collect()), host, "the fixture's settings against the keys the host reads");
+        assert_eq!(sorted(p["host_defaults"].as_object().unwrap().keys().cloned().collect()), host, "the fixture's host_defaults against the keys the host reads");
+        for k in p["notes"].as_object().unwrap().keys() {
+            assert!(host.contains(k), "a note for {k}, which the host does not read");
+        }
+    }
+
+    #[test]
+    fn the_parity_fixture_settings_are_all_read_and_none_is_a_default() {
+        let p = parity();
+        let a = resolved(&[], &[], p["settings"].clone());
+        assert!(a.notes.is_empty(), "the fixture's settings must all be usable: {:?}", a.notes);
+        for (key, written) in paths(&p["settings"]) {
+            let got = value_of(&a, &key);
+            assert!(same_value(&got, &written), "{key}: the file says {written}, the host has {got} (a key the loader misspells or does not read)");
+            assert!(!same_value(&written, &p["host_defaults"][&key]), "{key}: the fixture's value {written} is the host's default");
+            assert_eq!(a.sources.get(key.as_str()), Some(&Json), "{key}");
+        }
+    }
+
+    #[test]
+    fn the_parity_fixture_defaults_are_the_hosts() {
+        let p = parity();
+        let a = resolved(&[], &[], json!({}));
+        for (key, value) in config_values(&a) {
+            assert!(same_value(&value, &p["host_defaults"][key]), "{key}: the host's default is {value}, the fixture says {}", p["host_defaults"][key]);
+        }
+        assert!(a.sources.is_empty(), "{:?}", a.sources);
+        // and it is what `effective_config` compares with
+        assert!(config_values(&a).iter().zip(config_values(&default_config())).all(|((_, x), (_, y))| same_value(x, &y)));
     }
 }

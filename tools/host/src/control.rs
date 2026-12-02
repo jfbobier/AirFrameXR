@@ -35,6 +35,12 @@ pub(crate) static MASK_FILL_REQ: AtomicI32 = AtomicI32::new(-1);
 /// `lab_identity 0..3` (the frame-identity lab arm, live, docs/PLAN_UNIVERSAL_OPENXR.md Phase B): -1 = nothing new
 pub(crate) static LAB_IDENTITY_REQ: AtomicI32 = AtomicI32::new(-1);
 
+/// The headset height handed to games (m), within its bounds: 0 (or less, or not a number) = the headset's own floor estimate, else 0.5 to 2.5 m.
+/// One rule for the `height` command and for the value the host starts with (`headset.height_m`, `--height-m`).
+pub(crate) fn clamp_height_m(h: f32) -> f32 {
+    if h > 0.0 { h.clamp(0.5, 2.5) } else { 0.0 }
+}
+
 /// Virtual-key codes of a combination like "Ctrl+Alt+R" (modifiers, then one key: a letter or digit, F1-F24, Insert, Delete, Home, End, PageUp,
 /// PageDown, Pause); None for "off" or a name that is not understood.
 pub(crate) fn parse_hotkey(s: &str) -> Option<Vec<i32>> {
@@ -128,7 +134,8 @@ pub(crate) fn spawn_stdin_control() {
                 }
                 (Some("height"), Some(h)) => {
                     if let Ok(h) = h.parse::<f32>() {
-                        HEIGHT_REQ.store(if h <= 0.0 { f32::MIN_POSITIVE } else { h.clamp(0.5, 2.5) }.to_bits(), Ordering::SeqCst);
+                        let h = clamp_height_m(h);
+                        HEIGHT_REQ.store(if h == 0.0 { f32::MIN_POSITIVE } else { h }.to_bits(), Ordering::SeqCst);   // (0 bits = nothing pending)
                     }
                 }
                 (Some("client_sharpen"), Some(v)) => CLIENT_SHARPEN_REQ.store((v == "on" || v == "1") as i32, Ordering::SeqCst),

@@ -35,7 +35,7 @@ def routing(main, run):
         m = LINE.match(l)
         if not m or not (t0 <= m.group(1) <= t1):
             continue
-        if m.group(3).strip() in ("WARN", "ERROR") or m.group(2).startswith("shim:") or "client frame gaps" in m.group(4):
+        if m.group(3).strip() in ("WARN", "ERROR") or m.group(2).startswith("shim:"):   # "client frame gaps" goes to the run log only since the refactor (Dest::RunOnly): it is no longer in the main log
             if (m.group(2), m.group(4)) not in have:
                 missing.append(l[:120])
     return not missing, {"window": [t0, t1], "missing": missing[:5], "missing_n": len(missing)}

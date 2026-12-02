@@ -69,10 +69,18 @@ pub(crate) fn flush_events() {
     }
 }
 
-/// `std::process::exit` after the queued events are out.
+/// `std::process::exit` after the queued events are out and the queued log lines are on disk.
 pub(crate) fn exit_now(code: i32) -> ! {
     flush_events();
+    logs::flush();
     std::process::exit(code)
+}
+
+/// An error the host cannot go on from: stderr (the lab reads it), an ERROR line in the general log, then exit with `code`.
+pub(crate) fn fatal(code: i32, message: &str) -> ! {
+    eprintln!("{message}");
+    logs::general("ERROR", message);
+    exit_now(code)
 }
 
 /// Exit code for a setup problem the user has to fix (missing or broken config); restarting the streamer cannot help.

@@ -39,7 +39,7 @@ pub fn load(config_dir: &Path, exe: &str) -> Value {
 fn save(config_dir: &Path, exe: &str, g: &Value) {
     if let Ok(t) = serde_json::to_string_pretty(g) {
         let _ = std::fs::create_dir_all(dir(config_dir));
-        let _ = std::fs::write(file(config_dir, exe), t);
+        let _ = alvr_common::write_atomic(&file(config_dir, exe), t.as_bytes());
     }
 }
 

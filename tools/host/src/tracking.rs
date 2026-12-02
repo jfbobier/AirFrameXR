@@ -4,9 +4,9 @@ use crate::{
     clock::{FOLLOW_RATE, NOMINAL_PERIOD_NS},
     control, display_clock,
     events::event,
-    fov, logs, nvh, phase, session,
+    fov, logs, nvh, nvidia_profile, phase, session,
     stats::{push_bounded, TRACKING_GAP_MS},
-    system, telemetry, Shared,
+    system, telemetry, timing, Shared,
 };
 use alvr_common::{BUTTON_INFO, HAND_LEFT_ID, HAND_RIGHT_ID, HEAD_ID};
 use alvr_packets::ButtonValue;
@@ -77,25 +77,32 @@ impl HandInputState {
 
 /// Keeps the last tracking samples for the frame generator (see `Shared::recent_samples`); a clock restart (the headset reconnected) clears it.
 pub(crate) fn push_recent_sample(shared: &Shared, ts: Duration, q: [f32; 4]) {
-    let mut ring = shared.recent_samples.lock();
-    if ring.back().map(|(t, _)| ts > *t).unwrap_or(true) {
-        ring.push_back((ts, q));
-        while ring.len() > 48 {
-            ring.pop_front();
+    {
+        let mut ring = shared.recent_samples.lock();
+        if ring.back().map(|(t, _)| ts > *t).unwrap_or(true) {
+            ring.push_back((ts, q));
+            while ring.len() > 48 {
+                ring.pop_front();
+            }
+        } else if ring.back().map(|(t, _)| ts + Duration::from_secs(1) < *t).unwrap_or(false) {
+            ring.clear();
+            ring.push_back((ts, q));
+        } else {
+            return;
         }
-    } else if ring.back().map(|(t, _)| ts + Duration::from_secs(1) < *t).unwrap_or(false) {
-        ring.clear();
-        ring.push_back((ts, q));
     }
+    shared.sample_wake.notify();   // frame generation may be waiting for this sample (pipeline.rs `fg_pick_sample`)
 }
 
-/// Starts the event thread. `vsync_period_ns` is the host clock's period (this thread sets it from the headset's cadence), `height_m` the headset
+/// Starts the event thread and returns it. It runs until `stop` is set (checked at every event and every 100 ms without one): the host
+/// joins it before it closes the shim's IPC block, which this thread publishes the poses to. `vsync_period_ns` is the host clock's period (this thread sets it from the headset's cadence), `height_m` the headset
 /// height handed to games (0 = the headset's own floor estimate; `height <m>` on stdin changes it), `ipc_addr` the shim's IPC block (0 = no shim).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ctx: Arc<ServerCoreContext>, shared: Arc<Shared>, vsync_period_ns: Arc<AtomicU64>, session_path: PathBuf,
-                    height_m: f32, ipc_addr: usize) {
+                    height_m: f32, ipc_addr: usize, stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
     let mut height_target = height_m;
-    thread::spawn(move || {
+    thread::Builder::new().name("events".into()).spawn(move || {
+        timing::set_thread_priority(2); // THREAD_PRIORITY_HIGHEST, as the clock / intake / encoder threads: every head and hand pose goes through here
         let ipc = ipc_addr as *mut std::ffi::c_void;
         let mut hands = [HandInputState::default(); 2];
         // Height calibration. VDXR treats our LibOVR as an eye-level-origin runtime (no Virtual Desktop server running): LOCAL space is the head
@@ -117,7 +124,16 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
         let mut clock_applied = false;
         let mut buttons_seen = 0usize;
         let mut invalid_views = 0usize;
-        for ev in events {
+        loop {
+            let ev = match events.recv_timeout(Duration::from_millis(100)) {
+                Ok(ev) => ev,
+                Err(mpsc::RecvTimeoutError::Timeout) if stop.load(Ordering::Relaxed) => break,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            };
+            if stop.load(Ordering::Relaxed) {
+                break; // the host is stopping: nothing more is published (the IPC block is about to be closed)
+            }
             match ev {
                 ServerCoreEvent::ClientConnected => {
                     phase::reset();
@@ -131,6 +147,7 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
                     recenter_pending = false;
                     shared.connect_pending.store(true, Ordering::SeqCst);
                     shared.client_connected.store(true, Ordering::SeqCst);
+                    shared.connection_idr_sent.store(false, Ordering::SeqCst);
                     shared.restart_from_idr.store(true, Ordering::SeqCst);
                     let hs = session::headset(&session_path, true);
                     if let Some((h, name, ip)) = &hs {
@@ -310,6 +327,18 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
                 }
                 ServerCoreEvent::RequestIDR => {
                     shared.idr_requests.fetch_add(1, Ordering::Relaxed);
+                    // intra refresh (lab switch, off by default): once this connection has its first key frame, a loss heals by the refresh
+                    // wave and the headset's request is only counted
+                    if nvidia_profile::intra_refresh_frames() > 0 && shared.connection_idr_sent.load(Ordering::SeqCst) {
+                        shared.idr_requests_ignored.fetch_add(1, Ordering::Relaxed);
+                    } else {
+                        shared.restart_from_idr.store(true, Ordering::SeqCst);
+                    }
+                }
+                // ALVR's video queue was full and a frame was dropped: always a key frame (with `avoid_video_glitching` the core lets nothing
+                // through until one comes), whatever the intra refresh switch says
+                ServerCoreEvent::VideoQueueOverflow => {
+                    shared.idr_requests.fetch_add(1, Ordering::Relaxed);
                     shared.restart_from_idr.store(true, Ordering::SeqCst);
                 }
                 ServerCoreEvent::ViewsConfig(cfg) if !ipc.is_null() => {
@@ -354,5 +383,5 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
                 _ => {}
             }
         }
-    });
+    }).expect("event thread")
 }

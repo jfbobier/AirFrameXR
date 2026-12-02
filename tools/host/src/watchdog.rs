@@ -18,6 +18,11 @@ pub fn main_beat(origin: Instant) {
     MAIN_BEAT_NS.store((origin.elapsed().as_nanos() as u64).max(1), Ordering::Relaxed);
 }
 
+/// The main loop ended (the host is stopping): its beat standing still from here on is not a stall (stopping ALVR's threads takes a second or two).
+pub fn main_stopped() {
+    MAIN_BEAT_NS.store(0, Ordering::Relaxed);
+}
+
 const TICK: Duration = Duration::from_millis(250);
 /// how long a counter may stand still while a headset is connected before it is called a stall
 const STALL: Duration = Duration::from_millis(1500);

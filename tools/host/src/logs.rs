@@ -8,12 +8,13 @@
 //! * Debug session (debug level only): `logs/debug/<yyyymmdd-hhmmss>/` per host run: `host_events.jsonl`, `alvr.log` (the raw ALVR
 //!   stream: events, `[STATS]`, `[CAPS]`), `gpu.csv` (NVML, 1 Hz), the CSVs and one `shim_<exe>_<pid>.log` per game.
 //!
-//! The host installs the logger behind server_core (ALVR): its client statistics events (`StatisticsSummary` every second,
-//! `GraphStatistics` per frame: total / encode / network / decode latency, packets lost, client fps) are captured here and aggregated
-//! in client_stats.rs for the status lines and the network benchmark.
+//! The host installs the logger behind server_core (ALVR) for its text lines, and a hook for its typed records (`alvr_record`): the
+//! client statistics events (`StatisticsSummary` every 500 ms, `GraphStatistics` per frame: total / encode / network / decode latency,
+//! packets lost, client fps) are aggregated in client_stats.rs for the status lines and the network benchmark, the headset's raw
+//! per-frame report feeds the phase lock. None of that depends on the log level.
 use crate::client_stats;
 use alvr_common::{log, parking_lot::Mutex};
-use alvr_events::EventType;
+use alvr_events::{EventType, Record};
 use serde_json::Value;
 use std::{
     fs,
@@ -99,6 +100,7 @@ pub fn init(logs_dir: Option<&Path>, alvr_default: Option<&Path>, debug: bool, l
     if debug {
         set_debug(true);
     }
+    alvr_events::set_record_hook(alvr_record);   // the core's typed records (statistics, capabilities): not through the log
     log::set_boxed_logger(Box::new(AlvrLogger)).ok();
     log::set_max_level(log::LevelFilter::Info);
     alvr_common::set_panic_hook();
@@ -271,6 +273,50 @@ pub fn qpc_at(instant: std::time::Instant) -> f64 {
     }
 }
 
+/// This host run's id: a random 64-bit number as 16 hex digits, made once. It is in the first events (`host_start`, `listening`) and in
+/// every `clock` line, so the logs, the event stream and the CSVs of one run can be told from another's and joined.
+pub fn run_id() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| {
+        use std::hash::{BuildHasher, Hasher};
+        // std's hash maps are keyed with random numbers from the system: one of them, mixed with the time and the process id
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        h.write_u32(std::process::id());
+        format!("{:016x}", h.finish())
+    })
+}
+
+/// The local clock's offset from UTC in minutes, from a local wall-clock reading and the UTC time (unix seconds) of the same moment
+/// (rounded to a quarter of an hour: the two readings are a few microseconds apart).
+fn utc_offset_minutes(local: &logsink::Stamp, unix_s: f64) -> i32 {
+    // days from 1970-01-01 to the local date (Hinnant's days_from_civil)
+    let (y, m, d) = (local.y as i64 - if local.mo <= 2 { 1 } else { 0 }, local.mo as i64, local.d as i64);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+    let local_s = days * 86400 + local.h as i64 * 3600 + local.mi as i64 * 60 + local.s as i64;
+    (((local_s as f64 + local.ms as f64 / 1000.0 - unix_s) / 900.0).round() * 15.0) as i32
+}
+
+/// "+01:00" / "-05:30"
+fn offset_text(minutes: i32) -> String {
+    format!("{}{:02}:{:02}", if minutes < 0 { '-' } else { '+' }, minutes.abs() / 60, minutes.abs() % 60)
+}
+
+/// The clocks of one moment, for putting the logs (local time), the events (`t_ms` from the host's start, `unix_s`) and the CSVs (QPC
+/// seconds, the shim's and VDXR's clock) on one timeline: a line in the general log (and the running game's log) and a `clock` event,
+/// at the start (in shim mode right after `set_clock`) and at every game start. `why`: "start" | "game_started".
+pub fn clock_line(origin: std::time::Instant, why: &str) {
+    let local = logsink::Stamp::now();
+    let unix_s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+    let (qpc_s, offset) = (unsafe { crate::nvh::nvh_qpc_seconds() }, utc_offset_minutes(&local, unix_s));
+    log_line_both(Level::Info, "host", format!("clock: local {} {}, unix {unix_s:.3} s, qpc {qpc_s:.6} s, run {}", local.full(), offset_text(offset), run_id()));
+    crate::events::event(origin, "clock", serde_json::json!({ "why": why, "local": local.full(), "utc_offset_min": offset, "unix_s": unix_s, "qpc_s": qpc_s,
+        "run_id": run_id() }));
+}
+
 /// Whether `csv` writes anything (a debug session is open): per-frame callers check it before formatting a row.
 pub fn csv_on() -> bool {
     debug_dir().is_some()
@@ -329,64 +375,10 @@ impl log::Log for AlvrLogger {
             return;
         }
         let msg = format!("{}", record.args());
-        // The headset's raw per-frame report (logged by alvr/server_core's report_statistics):
-        // one CSV row per frame the headset displayed, keyed by the frame's timestamp so it joins with host_frames.csv.
-        // What the headset advertised at the handshake (logged by alvr/server_core's connection.rs): the configure wizard's `client_capabilities` event.
-        if let Some(inner) = msg.strip_prefix("{\"va_client_caps\":").and_then(|s| s.strip_suffix('}')) {
-            if let (Ok(v), Some(o)) = (serde_json::from_str::<Value>(inner), crate::events::origin()) {
-                write_alvr("CAPS", inner);
-                log_line(Level::Verbose, "alvr", format!("client capabilities {inner}"));
-                *CLIENT_REFRESH_RATES.lock().unwrap() = v["supported_refresh_rates"].as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
-                let rates = CLIENT_REFRESH_RATES.lock().unwrap().iter().map(|r| format!("{r:.0}")).collect::<Vec<_>>().join(" / ");
-                general("INFO", &format!("headset refresh rates: {}", if rates.is_empty() { "none declared".to_string() } else { rates + " Hz" }));
-                crate::events::event(o, "client_capabilities", v);
-            }
-            return;
-        }
-        if let Some(inner) = msg.strip_prefix("{\"va_client_stats\":").and_then(|s| s.strip_suffix('}')) {
-            if let Ok(v) = serde_json::from_str::<Value>(inner) {
-                let ms = |k: &str| v[k].as_f64().unwrap_or(0.0) / 1000.0;
-                crate::phase::observe(ms("decoder_queue_us"));   // the phase lock's only input: how long the decoded frame waited for the headset's render tick
-                if csv_on() {
-                    csv("client_frames.csv",
-                        "t_recv,ts_ns,frame_interval_ms,decode_ms,decoder_queue_ms,client_comp_ms,vsync_queue_ms,total_ms",
-                        &format!("{:.6},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3}", qpc_now(), v["ts"].as_u64().unwrap_or(0), ms("frame_interval_us"),
-                            ms("decode_us"), ms("decoder_queue_us"), ms("rendering_us"), ms("vsync_queue_us"), ms("total_us")));
-                }
-            }
-            return;
-        }
+        // The headset's own display-tick counts arrive as one of its log messages (text on the wire): taken out here.
         if let Some(t) = client_stats::parse_ticks(&msg) {
-            client_stats::ticks(&t);   // the headset's own display-tick counts (not an error: the client sends it at error level so it is forwarded)
+            client_stats::ticks(&t);   // (not an error: the client sends it at error level so it is forwarded)
             return;
-        }
-        if msg.starts_with('{') && msg.ends_with('}') {
-            match serde_json::from_str::<EventType>(&msg) {
-                Ok(EventType::GraphStatistics(g)) => {
-                    client_stats::graph(&g); // per frame: aggregated for the windows
-                    // and one CSV row per frame the headset reported (debug mode): the client side of the timeline
-                    if csv_on() {
-                        csv("client_graph.csv",
-                            "t_recv,total_ms,game_ms,server_comp_ms,encode_ms,network_ms,decode_ms,decoder_queue_ms,client_comp_ms,vsync_queue_ms,client_fps,server_fps,bitrate_mbps",
-                            &format!("{:.6},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.3},{:.1},{:.1},{:.1}", qpc_now(),
-                                g.total_pipeline_latency_s * 1000.0, g.game_time_s * 1000.0, g.server_compositor_s * 1000.0, g.encoder_s * 1000.0,
-                                g.network_s * 1000.0, g.decoder_s * 1000.0, g.decoder_queue_s * 1000.0, g.client_compositor_s * 1000.0,
-                                g.vsync_queue_s as f64 * 1000.0, g.client_fps, g.server_fps, g.bitrate_bps / 1e6));
-                    }
-                    return;
-                }
-                Ok(EventType::StatisticsSummary(sum)) => {
-                    client_stats::summary(&sum);
-                    write_alvr("STATS", &serde_json::to_string(&sum).unwrap_or_default());
-                    return;
-                }
-                Ok(EventType::Tracking(_)) | Ok(EventType::Buttons(_)) => return, // only when ALVR's raw-event logging is on: too much
-                Ok(e) => {
-                    write_alvr("EVENT", &serde_json::to_string(&e).unwrap_or_default());
-                    return;
-                }
-                Err(_) => {}
-            }
         }
         // server_core logs this for every input sample of a button it has no mapping for (~400 lines/s from the AVP client):
         // keep the first line per button name
@@ -412,6 +404,55 @@ impl log::Log for AlvrLogger {
     fn flush(&self) {}
 }
 
+/// server_core's typed records (alvr_events::Record), on the core's threads: the headset's capabilities at the handshake, its raw report
+/// for every frame it displayed (the phase lock's input, `client_frames.csv`), and ALVR's events (the statistics the windows are made of).
+/// Until the refactor these were JSON text in the core's `info!` lines, parsed back by the logger above.
+fn alvr_record(record: Record) {
+    match record {
+        // what the headset advertised at the handshake: the configure wizard's `client_capabilities` event
+        Record::ClientCapabilities(caps) => {
+            let Ok(inner) = serde_json::to_string(caps) else { return };
+            if let (Ok(v), Some(o)) = (serde_json::from_str::<Value>(&inner), crate::events::origin()) {
+                write_alvr("CAPS", &inner);
+                log_line(Level::Verbose, "alvr", format!("client capabilities {inner}"));
+                *CLIENT_REFRESH_RATES.lock().unwrap() = v["supported_refresh_rates"].as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
+                let rates = CLIENT_REFRESH_RATES.lock().unwrap().iter().map(|r| format!("{r:.0}")).collect::<Vec<_>>().join(" / ");
+                general("INFO", &format!("headset refresh rates: {}", if rates.is_empty() { "none declared".to_string() } else { rates + " Hz" }));
+                crate::events::event(o, "client_capabilities", v);
+            }
+        }
+        // one CSV row per frame the headset displayed, keyed by the frame's timestamp so it joins with host_frames.csv
+        Record::ClientFrameStatistics(c) => {
+            let ms = |d: std::time::Duration| d.as_micros() as f64 / 1000.0;
+            crate::phase::observe(ms(c.video_decoder_queue));   // the phase lock's only input: how long the decoded frame waited for the headset's render tick
+            if csv_on() {
+                csv("client_frames.csv",
+                    "t_recv,ts_ns,frame_interval_ms,decode_ms,decoder_queue_ms,client_comp_ms,vsync_queue_ms,total_ms",
+                    &format!("{:.6},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3}", qpc_now(), c.target_timestamp.as_nanos() as u64, ms(c.frame_interval),
+                        ms(c.video_decode), ms(c.video_decoder_queue), ms(c.rendering), ms(c.vsync_queue), ms(c.total_pipeline_latency)));
+            }
+        }
+        Record::Event(EventType::GraphStatistics(g)) => {
+            client_stats::graph(g); // per frame: aggregated for the windows
+            // and one CSV row per frame the headset reported (debug mode): the client side of the timeline
+            if csv_on() {
+                csv("client_graph.csv",
+                    "t_recv,total_ms,game_ms,server_comp_ms,encode_ms,network_ms,decode_ms,decoder_queue_ms,client_comp_ms,vsync_queue_ms,client_fps,server_fps,bitrate_mbps",
+                    &format!("{:.6},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.3},{:.1},{:.1},{:.1}", qpc_now(),
+                        g.total_pipeline_latency_s * 1000.0, g.game_time_s * 1000.0, g.server_compositor_s * 1000.0, g.encoder_s * 1000.0,
+                        g.network_s * 1000.0, g.decoder_s * 1000.0, g.decoder_queue_s * 1000.0, g.client_compositor_s * 1000.0,
+                        g.vsync_queue_s as f64 * 1000.0, g.client_fps, g.server_fps, g.bitrate_bps / 1e6));
+            }
+        }
+        Record::Event(EventType::StatisticsSummary(sum)) => {
+            client_stats::summary(sum);
+            write_alvr("STATS", &serde_json::to_string(sum).unwrap_or_default());
+        }
+        Record::Event(EventType::Tracking(_)) | Record::Event(EventType::Buttons(_)) => {} // only when ALVR's raw-event logging is on: too much
+        Record::Event(e) => write_alvr("EVENT", &serde_json::to_string(e).unwrap_or_default()),
+    }
+}
+
 fn write_alvr(kind: &str, msg: &str) {
     let mut s = state().lock();
     if let Some(f) = s.alvr.as_mut() {
@@ -427,3 +468,30 @@ pub fn client_refresh_rates() -> Vec<f64> {
     CLIENT_REFRESH_RATES.lock().unwrap().clone()
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_utc_offset_comes_from_the_local_and_the_utc_reading() {
+        // 2026-12-02 18:25:04 UTC is unix 1796235904
+        let at = |h: u8, mi: u8, d: u8| logsink::Stamp { y: 2026, mo: 12, d, h, mi, s: 4, ms: 250 };
+        assert_eq!(utc_offset_minutes(&at(18, 25, 2), 1796235904.25), 0);
+        assert_eq!(utc_offset_minutes(&at(19, 25, 2), 1796235904.2501), 60);           // Paris in winter, the readings 0.1 ms apart
+        assert_eq!(utc_offset_minutes(&at(13, 25, 2), 1796235904.25), -300);           // New York
+        assert_eq!(utc_offset_minutes(&at(23, 55, 2), 1796235904.25), 330);            // India
+        assert_eq!(utc_offset_minutes(&at(4, 25, 3), 1796235904.25), 600);             // the next day already (Sydney, +10)
+        assert_eq!((offset_text(60), offset_text(-300), offset_text(330), offset_text(0)), ("+01:00".into(), "-05:00".into(), "+05:30".into(), "+00:00".into()));
+        // a leap day and a year's first day
+        assert_eq!(utc_offset_minutes(&logsink::Stamp { y: 2028, mo: 2, d: 29, h: 12, mi: 0, s: 0, ms: 0 }, 1835438400.0), 0);
+        assert_eq!(utc_offset_minutes(&logsink::Stamp { y: 2027, mo: 1, d: 1, h: 0, mi: 0, s: 0, ms: 0 }, 1798761600.0), 0);
+    }
+
+    #[test]
+    fn the_run_id_is_sixteen_hex_digits_and_stays() {
+        let id = run_id();
+        assert!(id.len() == 16 && id.chars().all(|c| c.is_ascii_hexdigit()), "{id}");
+        assert_eq!(id, run_id());
+    }
+}

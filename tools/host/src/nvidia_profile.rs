@@ -9,7 +9,8 @@
 //!
 //! The profile is applied in two places so server_core (which negotiates codec/bit depth/range with the client) and the NVENC
 //! code (which reads `openvr_config`-style numeric keys) always agree:
-//!  * `apply_to_session`: patches `session_settings.video` on disk before ALVR initialises, logging every value it overrides.
+//!  * `apply_to_session`: patches `session_settings.video` on disk before ALVR initialises, logging every value it overrides (and one
+//!    value of `session_settings.connection`: ALVR's video queue depth, `VIDEO_QUEUE_FRAMES`).
 //!  * `NVH_KEYS`: pushed into the encoder through `nvh_set`.
 //! To tune an encoder parameter, change it here (one place). Current values equal the author's session baseline.
 use serde_json::{json, Value};
@@ -193,31 +194,69 @@ pub fn apply_encode_profile(path: &Path, profile: EncodeProfile) -> Result<Vec<S
     }
     let old = node.clone();
     *node = json!(want);
-    std::fs::write(path, serde_json::to_string_pretty(&s).unwrap()).map_err(|e| e.to_string())?;
+    alvr_common::write_atomic(path, serde_json::to_string_pretty(&s).unwrap().as_bytes()).map_err(|e| e.to_string())?;
     Ok(vec![format!("foveated_encoding.enabled: session={old} forced={want}")])
 }
 
-/// Forces the profile into the session file. Returns "path: session=<old> forced=<new>" for each value that differed.
-pub fn apply_to_session(path: &Path) -> Result<Vec<String>, String> {
-    let mut s = crate::session::load(path).map_err(|e| e.to_string())?;
+/// ALVR's queue of encoded frames in front of its video send thread (`session_settings.connection.max_queued_server_video_frames`), forced
+/// to this many frames. The session ships 1024: behind a link that stalls (TCP over USB, a Wi-Fi outage) ALVR kept about 10 s of frames
+/// and sent them all, late, before anything was dropped. At 6 the backlog is 60 ms at 100 Hz; a full queue drops the frame and asks for
+/// a key frame (alvr/server_core `send_video_nal`), which is what a stalled link needs. Lab: env AIRFRAMEXR_VIDEO_QUEUE_FRAMES (1 to 1024).
+pub const VIDEO_QUEUE_FRAMES: u64 = 6;
+
+/// The video queue depth in force: AIRFRAMEXR_VIDEO_QUEUE_FRAMES (1..1024) or VIDEO_QUEUE_FRAMES.
+pub fn video_queue_frames() -> u64 {
+    std::env::var("AIRFRAMEXR_VIDEO_QUEUE_FRAMES").ok().and_then(|v| v.trim().parse::<u64>().ok()).map(|v| v.clamp(1, 1024)).unwrap_or(VIDEO_QUEUE_FRAMES)
+}
+
+/// Intra refresh (lab switch, off by default): env AIRFRAMEXR_INTRA_REFRESH=<period in frames> (0 or unset = off; 2 to 1000). On, NVENC
+/// refreshes the picture in a wave of that many frames instead of key frames (`enable_intra_refresh`, `intra_refresh_period` and
+/// `intra_refresh_count` of NVH_KEYS, pushed by encoder.rs), and after the first key frame of a connection the headset's requests for one are
+/// not honoured (tracking.rs; counted as `idr_requests_ignored`): a loss heals by the wave, without the bitrate spike of a key frame.
+pub fn intra_refresh_frames() -> i64 {
+    static N: std::sync::OnceLock<i64> = std::sync::OnceLock::new();   // read once (the tracking thread asks at every IDR request)
+    *N.get_or_init(|| intra_refresh_from(std::env::var("AIRFRAMEXR_INTRA_REFRESH").ok().as_deref()))
+}
+
+fn intra_refresh_from(v: Option<&str>) -> i64 {
+    match v.and_then(|v| v.trim().parse::<i64>().ok()) {
+        Some(n) if n > 0 => n.clamp(2, 1000),
+        _ => 0,
+    }
+}
+
+/// The forced values in a session (its JSON): the encoder profile under `session_settings.video`, the constant bitrate, and ALVR's video
+/// queue depth under `session_settings.connection`. Returns "path: session=<old> forced=<new>" for each value that differed.
+fn force_session(s: &mut Value, queue_frames: u64) -> Vec<String> {
     let mut changed = vec![];
-    for (p, v) in session_profile() {
-        let mut node = &mut s["session_settings"]["video"];
-        let keys: Vec<&str> = p.split('.').collect();
+    let mut force = |root: &mut Value, shown: String, path: &str, v: Value| {
+        let mut node = root;
+        let keys: Vec<&str> = path.split('.').collect();
         for k in &keys[..keys.len() - 1] {
             node = &mut node[*k];
         }
         let last = keys[keys.len() - 1];
         if node[last] != v {
-            changed.push(format!("{p}: session={} forced={}", node[last], v));
+            changed.push(format!("{shown}: session={} forced={}", node[last], v));
             node[last] = v;
         }
+    };
+    for (p, v) in session_profile() {
+        force(&mut s["session_settings"]["video"], p.to_string(), p, v);
     }
+    force(&mut s["session_settings"]["connection"], "connection.max_queued_server_video_frames".to_string(), "max_queued_server_video_frames", json!(queue_frames));
     if let Some(line) = constant_bitrate(&mut s["session_settings"]["video"]) {
         changed.push(line);
     }
+    changed
+}
+
+/// Forces the profile into the session file. Returns "path: session=<old> forced=<new>" for each value that differed.
+pub fn apply_to_session(path: &Path) -> Result<Vec<String>, String> {
+    let mut s = crate::session::load(path).map_err(|e| e.to_string())?;
+    let changed = force_session(&mut s, video_queue_frames());
     if !changed.is_empty() {
-        std::fs::write(path, serde_json::to_string_pretty(&s).unwrap()).map_err(|e| e.to_string())?;
+        alvr_common::write_atomic(path, serde_json::to_string_pretty(&s).unwrap().as_bytes()).map_err(|e| e.to_string())?;
     }
     Ok(changed)
 }
@@ -233,6 +272,31 @@ mod tests {
         }
         assert_eq!(EncodeProfile::parse("qp_map").unwrap(), EncodeProfile::QpMap);
         assert!(EncodeProfile::parse("qp").is_err());
+    }
+
+    #[test]
+    fn the_video_queue_is_forced_to_a_few_frames_with_the_encoder_profile() {
+        // the shipped session: 1024 frames (about 10 s behind a stalled link)
+        let mut s = json!({ "session_settings": { "video": {}, "connection": { "max_queued_server_video_frames": 1024, "stream_port": 9944 } } });
+        let changed = force_session(&mut s, VIDEO_QUEUE_FRAMES);
+        assert_eq!(s["session_settings"]["connection"]["max_queued_server_video_frames"], json!(6));
+        assert_eq!(s["session_settings"]["connection"]["stream_port"], json!(9944), "nothing else of the connection settings is touched");
+        assert!(changed.contains(&"connection.max_queued_server_video_frames: session=1024 forced=6".to_string()), "{changed:?}");
+        assert!(changed.iter().any(|c| c.starts_with("preferred_codec.variant: session=null forced=\"Hevc\"")), "the encoder profile is still forced: {changed:?}");
+        assert_eq!(s["session_settings"]["video"]["encoder_config"]["nvenc"]["quality_preset"]["variant"], json!("P3"));
+        // a second pass changes nothing; the lab's depth is forced the same way
+        assert!(force_session(&mut s, VIDEO_QUEUE_FRAMES).is_empty());
+        assert_eq!(force_session(&mut s, 64), vec!["connection.max_queued_server_video_frames: session=6 forced=64".to_string()]);
+        // a session without the key (an old file) gets it
+        let mut s = json!({ "session_settings": { "video": {} } });
+        force_session(&mut s, VIDEO_QUEUE_FRAMES);
+        assert_eq!(s["session_settings"]["connection"]["max_queued_server_video_frames"], json!(6));
+    }
+
+    #[test]
+    fn intra_refresh_is_off_unless_a_period_is_given() {
+        assert_eq!((intra_refresh_from(None), intra_refresh_from(Some("0")), intra_refresh_from(Some("")), intra_refresh_from(Some("on")), intra_refresh_from(Some("-5"))), (0, 0, 0, 0, 0));
+        assert_eq!((intra_refresh_from(Some("30")), intra_refresh_from(Some(" 100 ")), intra_refresh_from(Some("1")), intra_refresh_from(Some("99999"))), (30, 100, 2, 1000));
     }
 
     #[test]

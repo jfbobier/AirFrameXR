@@ -55,7 +55,7 @@ use annexb::{split_access_units, split_config};
 use args::Args;
 use clock::{FOLLOW_RATE, NOMINAL_PERIOD_NS};
 use encoder::{configure_encoder, describe_encoder, on_packet, on_params, run_bench, session_rate_fill, LiveCtx, NOISE_AMP, NOISE_BLOCK};
-use events::{event, exit_now, flush_events, setup_fail};
+use events::{event, exit_now, fatal, flush_events, setup_fail};
 use fov::{effective_fov_scale, load_views, log_fov_restriction, save_views};
 use frame_gen::{apply_fg_pacing, enable_frame_gen, fg_pacing, log_fg_config, set_frame_gen_live, PerfLog};
 use games::{fg_counts, fg_repeats, shim_submitted, GameRun, RunStats};
@@ -123,10 +123,16 @@ pub(crate) struct Shared {
     /// the last tracking samples with their head orientation (x y z w), oldest first (at most 48, half a second): frame generation
     /// (pipeline.rs) stamps every generated frame with the newest one newer than the last sent frame and rotates the picture to it
     pub(crate) recent_samples: Mutex<std::collections::VecDeque<(Duration, [f32; 4])>>,
+    /// wakes frame generation's wait for a sample newer than the last sent frame when one is stored in `recent_samples`
+    pub(crate) sample_wake: timing::Waker,
     client_connected: AtomicBool,
     restart_from_idr: AtomicBool,
     tracking_events: AtomicUsize,
     idr_requests: AtomicUsize,
+    /// intra refresh (lab switch AIRFRAMEXR_INTRA_REFRESH): this connection's first key frame went out, and the headset's requests for
+    /// another that were not honoured since (the refresh wave heals the picture instead)
+    pub(crate) connection_idr_sent: AtomicBool,
+    idr_requests_ignored: AtomicUsize,
     frames_sent: AtomicUsize,
     bytes_sent: AtomicU64,
     config_sent: AtomicUsize,
@@ -159,19 +165,21 @@ fn main() {
         fs::create_dir_all(&i.config).ok();
         // an explicit --session (seeded below) wins over the shipped default
         seeded = args.session.is_none() && session::seed_session(&i.config);
-        let st = settings::load(&i.config.join("airframexr.json"));
-        for (k, v) in st.color.iter().enumerate() {
+        let st = settings::load(&i.config.join("airframexr.json"), &mut args.notes);
+        args::apply_settings(&mut args, &st);
+        for (k, v) in args.color.iter().enumerate() {
             control::COLOR_REQ[k].store(v.to_bits(), Ordering::SeqCst);
         }
         control::COLOR_PENDING.store(true, Ordering::SeqCst);
-        args::apply_settings(&mut args, &st);
     } else if let Some(p) = args.settings_file.clone() {
         // lab (1.4-foundation E4): a settings file read as an installed host reads its own, the command line still wins
-        let st = settings::load(&p);
+        let st = settings::load(&p, &mut args.notes);
         args::apply_settings(&mut args, &st);
+        args.color = [0.0; 4];   // the colour correction is the installed host's (as before): not applied here, so not reported either
     } else {
         args::apply_settings(&mut args, &settings::Settings::default());
     }
+    phase::configure(args.phase_lock);
     fs::create_dir_all(&args.config_dir).expect("create config dir");
     // 1.4: what our client is told (sent with the first real-time update of every connection, again when it changes)
     alvr_server_core::set_headset_view_message(Some(fov::client_message(args.client_box, args.client_sharpen)));
@@ -187,7 +195,7 @@ fn main() {
     let mut debug_on = args.debug == Some(true);
     let mut user_gamma = args.gamma.unwrap_or(1.0).clamp(0.5, 2.0);
     event(origin, "host_start", json!({ "version": vision::VERSION, "alvr": env!("CARGO_PKG_VERSION"), "args": std::env::args().skip(1).collect::<Vec<_>>(),
-        "install_dir": args.install_dir, "debug_dir": logs::debug_dir(), "gpu": gpu_info }));
+        "install_dir": args.install_dir, "debug_dir": logs::debug_dir(), "gpu": gpu_info, "run_id": logs::run_id() }));
     logs::general("INFO", &format!(
         "AirFrameXR {} host start ({}) | GPU {} ({}, driver {}) | profile {:?} | debug {}{}",
         vision::VERSION, args.install_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| args.config_dir.display().to_string()),
@@ -197,6 +205,17 @@ fn main() {
     ));
     if seeded {
         logs::general("INFO", "first start: config/session.json created from config/session.default.json");
+    }
+    // what reading the settings had to say (they are read before the log exists: its level is one of them)
+    for (level, text) in std::mem::take(&mut args.notes) {
+        logs::general(level, &text);
+    }
+    {
+        // one line with everything that is not at its default and where it came from, and the lab's variables (also the C++ library's)
+        let env_vars: Vec<(String, String)> = std::env::vars_os().map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned())).collect();
+        let (line, data) = args::effective_config(&args, &args::default_config(), &env_vars);
+        logs::general("INFO", &line);
+        event(origin, "effective_config", data);
     }
     if args.gui {
         control::spawn_stdin_control();
@@ -251,10 +270,7 @@ fn main() {
         // encoder parameters are fixed (NVIDIA profile); log what differed from the session so nothing is overridden silently
         match nvidia_profile::apply_to_session(&args.config_dir.join("session.json")) {
             Ok(changed) => event(origin, "nvidia_profile", json!({ "overrides": changed })),
-            Err(e) => {
-                eprintln!("cannot apply NVIDIA profile to session.json: {e}");
-                exit_now(3);
-            }
+            Err(e) => fatal(3, &format!("cannot apply NVIDIA profile to session.json: {e}")),
         }
         // benchmarks try profiles without changing the user's session (they set the encoder's foveation directly)
         let profile_to_session = if args.bench.is_some() || args.bench_network.is_some() { nvidia_profile::EncodeProfile::Session } else { args.encode_profile };
@@ -287,10 +303,7 @@ fn main() {
                     "qp_map": args.qp_map, "split_encode_mode": args.split_encode, "foveated": session_on, "mask": args.encode_mask.as_ref().map(|m| m.profile.clone()),
                 }))
             }
-            Err(e) => {
-                eprintln!("cannot apply the encode profile to session.json: {e}");
-                exit_now(3);
-            }
+            Err(e) => fatal(3, &format!("cannot apply the encode profile to session.json: {e}")),
         }
     }
     if args.bench_quality {
@@ -307,8 +320,7 @@ fn main() {
         let idr_count = aus.iter().filter(|a| a.is_idr).count();
         event(origin, "source", json!({ "file": args.file, "bytes": stream.len(), "access_units": aus.len(), "idr": idr_count }));
         if aus.is_empty() || !aus[0].is_idr {
-            eprintln!("source must start with an IDR access unit");
-            exit_now(3);
+            fatal(3, "source must start with an IDR access unit");
         }
         (aus, idr_count)
     };
@@ -335,11 +347,7 @@ fn main() {
     let mut eye_size = (0i32, 0i32); // per-eye render size the app uses (the shim composes this; the encoder may see less)
     let mut enc_handle: *mut std::ffi::c_void = std::ptr::null_mut();
     let mut enc_size = (0, 0);
-    let qp_on = args.qp_map.unwrap_or_else(|| match std::env::var("AIRFRAMEXR_QP_MAP").as_deref() {
-        Ok("0") | Ok("off") => false,
-        Ok("1") | Ok("on") => true,
-        _ => nvidia_profile::QP_MAP_ENABLED,
-    });
+    let qp_on = args.qp_map.unwrap_or(nvidia_profile::QP_MAP_ENABLED);   // (flag, env AIRFRAMEXR_QP_MAP, settings, the profile's implication: args.rs)
     let mut nvenc_cfg = json!(null);
     let mut cur_cfg = session::read_stream_cfg(&layout.session());
     let host_keys = [
@@ -352,6 +360,16 @@ fn main() {
     event(origin, "game_audio", audio_cfg.clone());
     // The default output, the virtual cable and its volume are set up by the streamer (tools/gui/AudioRoute.cs); the capture below is ALVR's.
     let mut reconfigs = 0usize;
+    // lab switch, off by default: the packets of a frame spread over a window instead of one burst (ALVR's video send thread)
+    let packet_pace_ms = timing::packet_pace_ms(std::env::var("AIRFRAMEXR_PACKET_PACE_MS").ok().as_deref());
+    if packet_pace_ms > 0.0 {
+        alvr_server_core::set_video_packet_pacing(Duration::from_secs_f64(packet_pace_ms / 1000.0), timing::pace_until);
+        logs::general("INFO", &format!("packet pacing on (lab switch AIRFRAMEXR_PACKET_PACE_MS={packet_pace_ms}): the packets of each video frame leave in groups spread over {packet_pace_ms} ms"));
+    }
+    if args.live && nvidia_profile::intra_refresh_frames() > 0 {
+        logs::general("INFO", &format!("intra refresh on (lab switch AIRFRAMEXR_INTRA_REFRESH={0}): the picture is refreshed in a wave of {0} frames, and after the first key frame of a connection the headset's requests for a key frame are not honoured (counted as idr_requests_ignored)",
+            nvidia_profile::intra_refresh_frames()));
+    }
     if args.live {
         let (w, h, session_fps) = configure_encoder(&layout.session(), args.split_encode, qp_on, args.encode_mask.as_ref(), args.mask_fill.unwrap_or(false), &host_keys);
         eye_size = (w / 2, h);
@@ -401,8 +419,7 @@ fn main() {
     if args.shim {
         ipc = unsafe { nvh::nvh_ipc_open() };
         if ipc.is_null() {
-            eprintln!("cannot open the OVRShim IPC objects");
-            exit_now(4);
+            fatal(4, "cannot open the OVRShim IPC objects");
         }
         event(origin, "ipc", json!({ "shim_alive": unsafe { nvh::nvh_ipc_shim_alive(ipc) } }));
     }
@@ -419,11 +436,12 @@ fn main() {
         let l = live.take().expect("live encoder context");
         let h = std::mem::replace(&mut enc_handle, std::ptr::null_mut());
         let p = pipeline::Pipeline::new(
-            pipeline::Config { origin, period_ns: Arc::clone(&vsync_period_ns), daemon: args.daemon, fps: args.fps, frame_rows: args.frames_csv.is_some() },
+            pipeline::Config { origin, period_ns: Arc::clone(&vsync_period_ns), daemon: args.daemon, fps: args.fps, frame_rows: args.frames_csv.is_some(), intake_gate: args.intake_gate },
             ipc_addr, Arc::clone(&ctx), Arc::clone(&shared), pipeline::Encoder { handle: h, live: l });
         logs::set_clock(Instant::now(), unsafe { nvh::nvh_qpc_seconds() });
+        logs::clock_line(origin, "start");   // the logs, the events and the CSVs on one timeline
         unsafe { nvh::nvh_ipc_set_running_start(ipc, args.running_start_ms as f32) };
-        unsafe { nvh::nvh_ipc_set_intake_gate(ipc, if pipeline::intake_gate_enabled() { 1 } else { 0 }) };
+        unsafe { nvh::nvh_ipc_set_intake_gate(ipc, if args.intake_gate { 1 } else { 0 }) };
         unsafe { nvh::nvh_ipc_set_drop_duplicates(ipc, if args.drop_dup_frames { 1 } else { 0 }) };
         unsafe { nvh::nvh_ipc_set_lab_identity(ipc, args.lab_identity) };
         if args.lab_identity != 0 {
@@ -469,8 +487,11 @@ fn main() {
     let mut compose_ms: Vec<f64> = vec![];
     let mut ffr_ms: Vec<f64> = vec![];
     let mut frame_rows: Vec<String> = vec![]; // header added when written
+    if !args.shim {
+        logs::clock_line(origin, "start");   // (shim mode: said where the QPC clock is set, above)
+    }
     ctx.start_connection();
-    event(origin, "listening", json!({ "config_dir": args.config_dir }));
+    event(origin, "listening", json!({ "config_dir": args.config_dir, "run_id": logs::run_id() }));
     let discovery_stop = Arc::new(AtomicBool::new(false));
     {
         let stop = Arc::clone(&discovery_stop);
@@ -482,7 +503,8 @@ fn main() {
     }
 
     // the ALVR event thread: tracking, controller input, views, connection events (tracking.rs)
-    tracking::spawn(events, origin, Arc::clone(&ctx), Arc::clone(&shared), Arc::clone(&vsync_period_ns), layout.session(), args.height_m, ipc_addr);
+    let events_stop = Arc::new(AtomicBool::new(false));
+    let events_thread = tracking::spawn(events, origin, Arc::clone(&ctx), Arc::clone(&shared), Arc::clone(&vsync_period_ns), layout.session(), args.height_m, ipc_addr, Arc::clone(&events_stop));
 
     // the display clock's thread (clock.rs)
     let vsync_stop = Arc::new(AtomicBool::new(false));
@@ -656,6 +678,7 @@ fn main() {
                     logs::forget_run_log();   // the desktop mirror has no run log: its record must not point at the last game's
                 }
                 event(origin, "game_started", json!({ "exe": exe }));
+                logs::clock_line(origin, "game_started");   // in the run's log too: its lines, the events and the CSVs on one timeline
                 control::RECENTER_REQ.store(true, Ordering::SeqCst);   // the player's forward and position at game start are the game's forward and origin, on every headset, with or without the launcher
                 run_windows.clear();
                 run_stats = RunStats::default();
@@ -754,6 +777,9 @@ fn main() {
             if connect {
                 views_published = false;
                 real_views_seen = false;
+                if let Some(p) = pipeline.as_ref() {
+                    p.on_connect();   // the headset's timestamps start over (before stream_ready lets frames out again)
+                }
             }
             if connect || (deferred_reconfig && !app_alive()) {
                 // Rebuild the encoder if the negotiated stream (resolution, refresh rate, foveation) differs from what it was built
@@ -782,8 +808,7 @@ fn main() {
                     let mut err = [0 as std::ffi::c_char; 256];
                     g.handle = unsafe { nvh::nvh_create(ew, eh, args.noise, on_packet, on_params, user, err.as_mut_ptr(), 256) };
                     if g.handle.is_null() {
-                        eprintln!("NVENC re-init failed: {}", nvh::cstr(&err));
-                        exit_now(4);
+                        fatal(4, &format!("NVENC re-init failed: {}", nvh::cstr(&err)));
                     }
                     if let Some(duty) = args.gpu_keepalive {
                         unsafe { nvh::nvh_keepalive(g.handle, 1, duty) };
@@ -946,7 +971,7 @@ fn main() {
             // The pipeline threads do intake / pick / encode / send; this loop keeps the bookkeeping and the statistics.
             let p = pipeline.as_ref().expect("pipeline");
             if let Some(msg) = p.failed.lock().clone() {
-                eprintln!("encode failed: {msg}");
+                eprintln!("encode failed: {msg}");   // (the encoder thread logged it as an ERROR)
                 break;
             }
             let d = p.drain();
@@ -1007,6 +1032,7 @@ fn main() {
         };
         if shared.restart_from_idr.load(Ordering::SeqCst) && last_idr_restart.elapsed() >= min_idr_interval {
             shared.restart_from_idr.store(false, Ordering::SeqCst);
+            shared.connection_idr_sent.store(true, Ordering::SeqCst);
             last_idr_restart = Instant::now();
             idr_restarts_honoured += 1;
             idx = 0;
@@ -1022,6 +1048,7 @@ fn main() {
             let ms = unsafe { nvh::nvh_encode(enc_handle, frame_no as u32, ts.as_nanos() as u64, force_idr as i32, err.as_mut_ptr(), 256) };
             if ms < 0.0 {
                 eprintln!("encode failed: {}", nvh::cstr(&err));
+                logs::general("ERROR", &format!("encode failed: {}", nvh::cstr(&err)));
                 break;
             }
             encode_ms.push(ms);
@@ -1047,6 +1074,7 @@ fn main() {
         shared.bytes_sent.fetch_add(frame.len() as u64, Ordering::Relaxed);
     }
 
+    watchdog::main_stopped();
     if let Some(g) = game.take() {
         // the host stops while a game still runs (AirFrameXR.exe closed mid-game): its summary still belongs in the log
         games::log_ended(origin, &g, &shared, &pipeline, ipc, true);
@@ -1114,6 +1142,8 @@ fn main() {
         "distinct_timestamps_sent": distinct_ts,
         "config_nal_sends": shared.config_sent.load(Ordering::Relaxed),
         "idr_requests": shared.idr_requests.load(Ordering::Relaxed),
+        "idr_requests_ignored": shared.idr_requests_ignored.load(Ordering::Relaxed),
+        "packet_pacing": json!({ "window_ms": packet_pace_ms, "frames_paced": alvr_server_core::video_frames_paced() }),
         "idr_restarts_honoured": idr_restarts_honoured,
         "tracking_events": shared.tracking_events.load(Ordering::Relaxed),
         "frames_before_first_tracking": dropped_no_ts,
@@ -1149,19 +1179,44 @@ fn main() {
     if !enc_handle.is_null() {
         unsafe { nvh::nvh_destroy(enc_handle) };
     }
-    if !ipc.is_null() {
-        unsafe { nvh::nvh_ipc_close(ipc) };
-    }
+    // The shim's IPC block is closed last, once nothing can use it any more. Its users: this thread, the clock thread and the pipeline's
+    // threads (joined above), and the event thread, which publishes the head and hand poses for every tracking sample: stopped and joined
+    // here. (Until the refactor the block was closed while that thread still ran: it held the context, so the context's drop below never
+    // ended it, and a pose published after the close wrote through a dangling pointer.)
+    events_stop.store(true, Ordering::Relaxed);
+    events_thread.join().ok();
+    shared.client_connected.store(false, Ordering::SeqCst);   // the host is stopping: the watchdog expects no tracking and no frame from here on
     drop(live);
     if let Some(p) = &args.report {
         if let Err(e) = fs::write(p, serde_json::to_string_pretty(&report).unwrap()) {
             eprintln!("\ncannot write report {}: {e}", p.display());
+            logs::general("ERROR", &format!("cannot write report {}: {e}", p.display()));
         }
     }
     flush_events();
     println!("{}", json!({ "event": "report", "data": report }));
-    // dropping ServerCoreContext joins its threads (ALVR un-mutes the PC speakers here); do it explicitly before exit
-    drop(ctx);
+    logs::flush();   // everything so far is on disk before ALVR's threads are stopped (the streamer window kills a host that takes more than 6 s to quit)
+    // Dropping ServerCoreContext stops and joins ALVR's threads (the connection is closed, ALVR un-mutes the PC speakers, the session is saved
+    // with the stream settings for the next start). With the event thread gone this is the last reference, so the drop really runs here (it
+    // never did while that thread held one). Bounded: ALVR's threads poll their stop flags (0.5 to 1 s); a thread that does not stop must not
+    // keep the host from exiting.
+    let alvr_stop = Instant::now();
+    let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+    thread::Builder::new().name("alvr-stop".into()).spawn(move || {
+        drop(ctx);
+        let _ = done_tx.send(());
+    }).ok();
+    match done_rx.recv_timeout(Duration::from_secs(4)) {
+        Ok(()) => logs::log_line(logs::Level::Verbose, "host", format!("ALVR's threads stopped in {:.0} ms", alvr_stop.elapsed().as_secs_f64() * 1000.0)),
+        Err(_) => logs::general("WARN", "ALVR's threads did not stop within 4 s: exiting without them"),
+    }
+    #[cfg(feature = "simrig")]
+    let ipc_in_use = simrig::active();   // the rig's synthetic headset thread publishes until the process ends: the block is left to the OS
+    #[cfg(not(feature = "simrig"))]
+    let ipc_in_use = false;
+    if !ipc.is_null() && !ipc_in_use {
+        unsafe { nvh::nvh_ipc_close(ipc) };
+    }
     logs::general("INFO", &format!("host stop ({} frames streamed{})", frames, if encode_errors > 0 { format!(", {encode_errors} encode errors") } else { String::new() }));
     logs::flush();   // the writer thread owns the files: wait until the last lines are on disk
     exit_now(if !connected { 2 } else if pass { 0 } else { 1 });

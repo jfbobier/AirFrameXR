@@ -1,0 +1,176 @@
+{
+  "_comment": "Defaults parity between the host (tools/host/src/args.rs, settings.rs) and the windows (tools/gui). `settings`: an airframexr.json in which every key the host reads has a valid value that is NOT its default. `host_defaults`: the value in force in a host started with no flag, no variable and no settings file, by the key's path in airframexr.json (null = none). `notes`: why the windows' default legitimately differs, where it does. The host's unit tests (args.rs: the_parity_fixture_*) fail when a key is read and not listed here, listed and not read, or a default moves.",
+  "settings": {
+    "video": {
+      "idle_rgb": "102030",
+      "encode_profile": "foveated",
+      "qp_map": false,
+      "split_encode": "2",
+      "gpu_priority": 1,
+      "running_start_ms": 3.5,
+      "intake_gate": false,
+      "drop_duplicate_frames": true,
+      "phase_lock": false,
+      "gpu_keepalive": 40,
+      "frame_gen": true,
+      "frame_gen_synthesis": "edge",
+      "frame_gen_rate": "third",
+      "frame_gen_cap_fps": 45,
+      "frame_gen_neural_scale": 0.25,
+      "fov_override": true,
+      "fov_outer": 1.25,
+      "fov_inner": 0.75,
+      "fov_upper": 1.5,
+      "fov_lower": 0.875,
+      "fov_render_quality": 0.5,
+      "client_box": [
+        1.5,
+        1.0,
+        1.25,
+        1.125
+      ],
+      "client_sharpen": false,
+      "encode_mask": {
+        "kind": "polygon_uv_v1",
+        "profile": "parity",
+        "left": [
+          [
+            0.0,
+            0.25
+          ],
+          [
+            0.5,
+            0.0
+          ],
+          [
+            1.0,
+            0.25
+          ],
+          [
+            1.0,
+            0.75
+          ],
+          [
+            0.5,
+            1.0
+          ],
+          [
+            0.0,
+            0.75
+          ]
+        ],
+        "right": [
+          [
+            0.0,
+            0.25
+          ],
+          [
+            0.5,
+            0.0
+          ],
+          [
+            1.0,
+            0.25
+          ],
+          [
+            1.0,
+            0.75
+          ],
+          [
+            0.5,
+            1.0
+          ],
+          [
+            0.0,
+            0.75
+          ]
+        ]
+      },
+      "mask_fill": true
+    },
+    "debug": true,
+    "log_level": "verbose",
+    "display": {
+      "gamma": 1.5,
+      "brightness": 0.25,
+      "contrast": -0.25,
+      "saturation": 0.5,
+      "sharpening": 0.75
+    },
+    "headset": {
+      "height_m": 1.75
+    },
+    "controls": {
+      "recenter_key": "Ctrl+Alt+R"
+    },
+    "controllers": {
+      "hand_rotation_deg": [
+        -30,
+        5,
+        10
+      ],
+      "hand_position_m": [
+        0.01,
+        -0.02,
+        0.03
+      ]
+    }
+  },
+  "host_defaults": {
+    "video.idle_rgb": "00ff00",
+    "video.encode_profile": "session",
+    "video.qp_map": true,
+    "video.split_encode": "3",
+    "video.gpu_priority": 0,
+    "video.running_start_ms": 2.0,
+    "video.intake_gate": true,
+    "video.drop_duplicate_frames": false,
+    "video.phase_lock": true,
+    "video.gpu_keepalive": null,
+    "video.frame_gen": false,
+    "video.frame_gen_synthesis": "neural",
+    "video.frame_gen_rate": "half",
+    "video.frame_gen_cap_fps": 0,
+    "video.frame_gen_neural_scale": null,
+    "video.fov_override": false,
+    "video.fov_outer": null,
+    "video.fov_inner": null,
+    "video.fov_upper": null,
+    "video.fov_lower": null,
+    "video.fov_render_quality": 0,
+    "video.client_box": null,
+    "video.client_sharpen": true,
+    "video.encode_mask": null,
+    "video.mask_fill": false,
+    "debug": false,
+    "log_level": "info",
+    "display.gamma": 1.0,
+    "display.brightness": 0,
+    "display.contrast": 0,
+    "display.saturation": 0,
+    "display.sharpening": 0,
+    "headset.height_m": 1.3,
+    "controls.recenter_key": "End",
+    "controllers.hand_rotation_deg": [
+      -45,
+      0,
+      0
+    ],
+    "controllers.hand_position_m": [
+      0,
+      -0.048,
+      0.038
+    ]
+  },
+  "notes": {
+    "display.gamma": "the windows' default is 1.2 (AppSettings.DefaultGamma), the host's 1.0: the streamer window sends its value by the live command `gamma` at every host start, so the host's default is only what a host started without the window shows",
+    "headset.height_m": "the windows' default is \"auto\" (display.height_mode, the headset's own floor estimate = 0 for the host; AppSettings.DefaultHeight 1.3 when manual), the host's 1.3: the streamer window sends its value by the live command `height` at every host start",
+    "video.encode_profile": "the windows read an absent key as \"foveated\"; the host's \"session\" means the session file decides the foveation, and the session the windows compile is foveated unless they wrote another profile",
+    "video.gpu_keepalive": "the host's null (absent) is no keepalive; the windows' 0 means the same",
+    "video.frame_gen_neural_scale": "written by the launcher's session compile at every streamer start; absent = the generator's own 0.5",
+    "video.client_box": "written by the launcher's session compile; absent = the headset app declares its own whole frustum",
+    "video.encode_mask": "written by the launcher's session compile from the profile in force; absent = no mask",
+    "video.fov_outer": "the four tangents count only with video.fov_override true and all four present; null = the headset's own",
+    "video.idle_rgb": "the same colour in both (the windows' Chroma.DefaultRgb), listed because the host's default is the value it uses when the key is absent"
+  }
+}

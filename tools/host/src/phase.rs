@@ -44,8 +44,9 @@ pub fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
 }
 
+/// On or off, as the host's start resolved it (args.rs: env AIRFRAMEXR_PHASE_LOCK, then `video.phase_lock`, then on).
 pub fn configure(on: bool) {
-    ENABLED.store(on && std::env::var("AIRFRAMEXR_PHASE_LOCK").map(|v| v != "0").unwrap_or(true), Ordering::Relaxed);
+    ENABLED.store(on, Ordering::Relaxed);
 }
 
 /// the host's display period (ns) as the clock thread last set it

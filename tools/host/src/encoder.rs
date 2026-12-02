@@ -50,6 +50,15 @@ pub(crate) fn configure_encoder(session_path: &Path, split_mode: i64, qp_map: bo
         let ck = std::ffi::CString::new(*k).unwrap();
         unsafe { nvh::nvh_set(ck.as_ptr(), *n) };
     }
+    // lab switch AIRFRAMEXR_INTRA_REFRESH=<frames> (off by default: the three keys stay as NVH_KEYS has them)
+    let wave = nvidia_profile::intra_refresh_frames();
+    if wave > 0 {
+        unsafe {
+            nvh::nvh_set(c"enable_intra_refresh".as_ptr(), 1);
+            nvh::nvh_set(c"intra_refresh_period".as_ptr(), wave);
+            nvh::nvh_set(c"intra_refresh_count".as_ptr(), wave);
+        }
+    }
     let fset = &s["session_settings"]["video"]["foveated_encoding"]["content"];
     for (k, sk) in [
         ("foveation_center_size_x", "center_size_x"), ("foveation_center_size_y", "center_size_y"),
@@ -136,7 +145,8 @@ pub(crate) struct LiveCtx {
     pub(crate) bytes_total: u64,
     bitrate_sent: u64,
     fps: f32,
-    /// shim mode: on_packet queues the encoded frame in `pending` while this is set; the pipeline's sender thread sends it
+    /// shim mode: on_packet keeps the encoded frame's packets in `pending` while this is set; the pipeline's encoder thread sends them once
+    /// the encode has returned (a failed encode sends nothing)
     pub(crate) hold_now: bool,
     pub(crate) pending: Vec<(Duration, Vec<u8>, bool, Option<Vec<u8>>)>,
 }
@@ -155,7 +165,7 @@ pub(crate) extern "C" fn on_packet(user: *mut std::ffi::c_void, data: *const u8,
     let ts = Duration::from_nanos(ts_ns);
     let (config, frame) = split_config(buf);
     if live.hold_now {
-        live.pending.push((ts, frame.to_vec(), is_idr != 0, config.map(|c| c.to_vec())));   // the sender thread sends and counts it
+        live.pending.push((ts, frame.to_vec(), is_idr != 0, config.map(|c| c.to_vec())));   // the pipeline's encoder thread sends and counts it
     } else {
         if let Some(c) = config {
             live.ctx.set_video_config_nals(c.to_vec(), CodecType::Hevc);

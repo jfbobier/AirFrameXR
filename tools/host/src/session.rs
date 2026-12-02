@@ -87,7 +87,7 @@ pub(crate) fn refresh_manual_ips(session: &Path) -> Vec<String> {
         }
     }
     if !changes.is_empty() {
-        fs::write(session, serde_json::to_string_pretty(&s).unwrap()).ok();
+        alvr_common::write_atomic(session, serde_json::to_string_pretty(&s).unwrap().as_bytes()).ok();
     }
     changes
 }
@@ -238,6 +238,23 @@ mod loader_tests {
         let plain = file("plain.json", b"{\"openvr_config\":{}}");
         assert!(check(&plain, true).is_ok());
         assert!(check(&file("list.json", b"[1, 2]"), true).unwrap_err().contains("is not an ALVR session"));
+    }
+
+    #[test]
+    fn an_atomic_write_replaces_the_file_and_leaves_no_temporary_file() {
+        let p = file("atomic.json", b"{\"old\": true, \"padding\": \"a file longer than what replaces it\"}");
+        alvr_common::write_atomic(&p, b"{\"new\": 1}").unwrap();
+        assert_eq!(fs::read(&p).unwrap(), b"{\"new\": 1}");
+        // a file that does not exist yet is created
+        let fresh = p.with_file_name("atomic_fresh.json");
+        let _ = fs::remove_file(&fresh);
+        alvr_common::write_atomic(&fresh, b"[]").unwrap();
+        assert_eq!(fs::read(&fresh).unwrap(), b"[]");
+        let left: Vec<String> = fs::read_dir(p.parent().unwrap()).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".tmp")).collect();
+        assert!(left.is_empty(), "temporary files left behind: {left:?}");
+        // a folder that does not exist: an error, nothing created
+        assert!(alvr_common::write_atomic(&p.parent().unwrap().join("no_such_folder").join("x.json"), b"1").is_err());
     }
 
     #[test]

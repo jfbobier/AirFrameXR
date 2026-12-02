@@ -1,8 +1,8 @@
 use alvr_common::{info, DeviceMotion, Pose};
-use alvr_packets::ButtonValue;
+use alvr_packets::{ButtonValue, ClientStatistics, VideoStreamingCapabilities};
 use alvr_session::SessionConfig;
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
+use std::{sync::OnceLock, time::Duration};
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct StatisticsSummary {
@@ -76,9 +76,8 @@ pub struct HapticsEvent {
     pub amplitude: f32,
 }
 
-// AirFrameXR: the events the streamer's code still produces (the host's logger reads them from the log lines `send_event` writes). The
-// variants only ALVR's dashboard, web server and logging backend produced (Log, DebugGroup, DriversList, ServerRequestsSelfRestart, Adb,
-// NewVersionFound) and the dashboard's `Event` wrapper are gone with them.
+// AirFrameXR: the events the streamer's code still produces. The variants only ALVR's dashboard, web server and logging backend produced
+// (Log, DebugGroup, DriversList, ServerRequestsSelfRestart, Adb, NewVersionFound) and the dashboard's `Event` wrapper are gone with them.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(tag = "id", content = "data")]
 pub enum EventType {
@@ -90,6 +89,40 @@ pub enum EventType {
     Haptics(HapticsEvent),
 }
 
+/// AirFrameXR: what the core hands the streamer, typed (until the refactor these travelled as JSON text in `info!` lines that the host's
+/// logger parsed back, so the statistics, and the phase lock they feed, depended on the log level).
+pub enum Record<'a> {
+    /// one of ALVR's events (`send_event`)
+    Event(&'a EventType),
+    /// what the headset advertised at the handshake
+    ClientCapabilities(&'a VideoStreamingCapabilities),
+    /// the headset's raw report for one frame it displayed
+    ClientFrameStatistics(&'a ClientStatistics),
+}
+
+type RecordHook = Box<dyn Fn(Record) + Send + Sync>;
+static RECORD_HOOK: OnceLock<RecordHook> = OnceLock::new();
+
+/// The streamer's receiver of the core's records. It is called on the core's own threads (the statistics thread for the per-frame
+/// records, after the statistics lock is released), in order: it must not block. Set once, before the core starts.
+pub fn set_record_hook(hook: impl Fn(Record) + Send + Sync + 'static) {
+    let _ = RECORD_HOOK.set(Box::new(hook));
+}
+
+/// Hands `record` to the streamer's hook; false when none is installed.
+pub fn send_record(record: Record) -> bool {
+    match RECORD_HOOK.get() {
+        Some(hook) => {
+            hook(record);
+            true
+        }
+        None => false,
+    }
+}
+
+/// An event goes to the streamer's hook; with no hook installed it is logged as JSON text, as ALVR did.
 pub fn send_event(event_type: EventType) {
-    info!("{}", serde_json::to_string(&event_type).unwrap());
+    if !send_record(Record::Event(&event_type)) {
+        info!("{}", serde_json::to_string(&event_type).unwrap());
+    }
 }

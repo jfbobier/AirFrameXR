@@ -74,10 +74,25 @@ int nvh_ipc_wait_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slo
     }
     MemoryBarrier();
     if (now() == last || now() == 0) return 0;
-    // seqlock: the shim may start publishing the next frame while we read; all fields must belong to one frame
+    // seqlock: the shim may start publishing the next frame while we read; all fields must belong to one frame.
+    // A publish takes microseconds. A sequence that stays odd is a game killed in the middle of one: the loop gives up after 2 ms (it spun
+    // for ever, at the intake thread's priority, and the host could not stop) and reports no frame; while the same odd value stands, the
+    // next calls wait for the frame event instead of spinning again. The next game's first complete frame clears it.
+    static uint32_t stuckSeq = 0;
+    double spinStart = 0.0;
     for (;;) {
         uint32_t q1 = *(volatile uint32_t*)&s.frameSeq;
-        if (q1 & 1) { YieldProcessor(); continue; }
+        if (q1 & 1) {
+            if (spinStart == 0.0) spinStart = airframexr_ipc::QpcSeconds();
+            if (q1 == stuckSeq || airframexr_ipc::QpcSeconds() - spinStart > 0.002) {
+                stuckSeq = q1;
+                WaitForSingleObject(ipc->frame, timeout_ms < 0 ? 0 : timeout_ms);
+                return 0;
+            }
+            YieldProcessor();
+            continue;
+        }
+        stuckSeq = 0;
         MemoryBarrier();
         *counter = s.frameCounter; *slot = s.frameSlot; *ts = s.frameClientTsNs; *submit = s.frameSubmitTimeS;
         if (display_s) *display_s = s.frameDisplayTimeS;

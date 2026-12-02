@@ -1,24 +1,28 @@
-//! Staged frame pipeline for shim mode: the compositor, encoder and sender of a VR runtime as separate threads.
+//! Staged frame pipeline for shim mode: the compositor and encoder of a VR runtime as separate threads.
 //!
 //! ```text
 //!   shim (in the game) --IPC frame event-->  [intake]   newest-frame mailbox (the slot is marked busy for the shim)
 //!   [clock] (the vsync thread, clock.rs)     at each compositor boundary: mailbox -> encoder mailbox (newest wins)
-//!   [encoder]                                foveation pass + NVENC on the picked slot (or the green idle frame)
-//!   [sender]                                 releases each packet at its send time (asap | next tick | boundary + lead)
-//!                                            -> ServerCoreContext::send_video_nal (ALVR's own sender thread)
+//!   [encoder]                                foveation pass + NVENC on the picked slot (or the green idle frame), then the frame's
+//!                                            packets -> ServerCoreContext::send_video_nal (a non-blocking hand-over to ALVR's own
+//!                                            queue and video send thread)
 //! ```
 //!
 //! Every boundary has a one-deep buffer and a newest-wins rule, so a slow or irregular stage never moves the clock: the
 //! boundary cadence belongs to the clock thread alone, encode time only moves the send time, and the headset repeats its
 //! last frame on an empty boundary (what SteamVR's compositor does with a late app frame). The game is paced by the shim's
 //! running start (ovrshim/driver.cpp WaitForVsync) against the same boundaries, published to it through the IPC block.
+//!
+//! There was a sender thread of the host's own behind the encoder, with a queue, from the time it held each frame until a send time
+//! (`asap | vsync | phase`). The hold was removed (it measured no gain) and the stage only popped a frame and called `send_video_nal`,
+//! which never blocks: one thread, one queue and one wake-up per frame for nothing. The encoder thread sends since the refactor.
 
 use crate::{
     encoder::LiveCtx,
     events::event,
     logs, nvh,
     stats::{push_bounded, SAME_TS_FRAMES, SEND_PHASE_MS},
-    timing::set_thread_priority,
+    timing::{set_thread_priority, Waker},
     Shared,
 };
 use alvr_common::parking_lot::{Condvar, Mutex};
@@ -47,6 +51,8 @@ pub struct Config {
     pub fps: f64,
     /// keep one row per sent frame for `--frames-csv` (the lab); off, no row is formatted
     pub frame_rows: bool,
+    /// the intake gate (`video.intake_gate`, env AIRFRAMEXR_INTAKE_GATE=0; default on): see `Pipeline::intake_gate`
+    pub intake_gate: bool,
 }
 
 /// The columns of a sent frame's row (host_pipeline.csv, and host_frames.csv in a debug session): the telemetry build's per-frame files.
@@ -125,6 +131,22 @@ pub fn mirror_flush() {}
 pub fn mirror_flush() {
     use std::io::Write;
     if let Ok(mut g) = MIRRORS.lock() { if let Some((a, b, _)) = g.as_mut() { let _ = a.flush(); let _ = b.flush(); } }
+}
+
+/// The sample a frame-generation output is stamped with, from the ring of recent samples (oldest first, timestamps rising) and the last
+/// frame sent: None when no sample is newer than `last`; else (the sample, the regime: 1 = the older of the two newest with the newest
+/// kept in hand, 0 = the newest; whether the samples come at the display cadence). See `Pipeline::fg_pick_sample_now`.
+fn pick_fresh(ring: &VecDeque<(Duration, [f32; 4])>, last: Duration, period: Duration) -> Option<((Duration, [f32; 4]), u8, bool)> {
+    let n = ring.len();
+    let first_unused = ring.iter().position(|(t, _)| *t > last)?;
+    // samples at the display cadence (the two newest at least half a period apart); a faster tracker (Quest, 270 Hz) takes the newest
+    let display_cadence = n >= 2 && ring[n - 1].0.saturating_sub(ring[n - 2].0) >= period / 2;
+    if n - first_unused >= 2 && display_cadence {
+        // a bunch: the older of the two newest is stamped, the newest kept for the next boundary
+        Some((ring[n - 2], 1, display_cadence))
+    } else {
+        Some((ring[n - 1], 0, display_cadence))
+    }
 }
 
 enum Job {
@@ -215,23 +237,6 @@ struct Picked {
     boundary_idx: u64,
 }
 
-struct Outgoing {
-    boundary: Instant,
-    ts: Duration,
-    frame: Vec<u8>,
-    is_idr: bool,
-    config: Option<Vec<u8>>,
-    /// the last packet of its frame (the frame is counted, timed and logged once, with it)
-    last: bool,
-    /// CSV columns up to the send time (frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms); the telemetry build's per-frame files
-    #[cfg(feature = "telemetry")]
-    row: String,
-    #[cfg(feature = "telemetry")]
-    bytes: usize,
-    #[cfg(feature = "simrig")]
-    sim_ring: i32,
-}
-
 /// Per-frame histories the main thread drains into its own vectors (statistics windows, end-of-run report).
 #[derive(Default)]
 pub struct Drained {
@@ -251,9 +256,11 @@ pub struct Pipeline {
     pub enc: Mutex<Encoder>,
     /// frames the app finished and no boundary has taken yet, oldest first (at most INTAKE_DEPTH)
     intake: Mutex<VecDeque<Arrived>>,
+    /// wakes the encoder thread's wait for the expected rendered frame (`fg_wait_arrival`) when the intake thread queues one
+    arrival_wake: Waker,
     pub queue_picks: AtomicU64,
     /// the shim holds the game's next release while a frame a boundary passed over still waits here (ipc intakeWaiting, written at every
-    /// boundary): the queue drains at the next boundary without dropping a rendered frame. AIRFRAMEXR_INTAKE_GATE=0 disables it.
+    /// boundary): the queue drains at the next boundary without dropping a rendered frame. `video.intake_gate` false / AIRFRAMEXR_INTAKE_GATE=0 disables it.
     intake_gate: bool,
     /// consecutive boundaries with a frame left behind before the gate acts (AIRFRAMEXR_GATE_AFTER, default 3)
     gate_after: u64,
@@ -276,8 +283,6 @@ pub struct Pipeline {
     last_arrival: Mutex<Option<Instant>>,
     picked: Mutex<Option<Picked>>,
     picked_cv: Condvar,
-    outgoing: Mutex<VecDeque<Outgoing>>,
-    outgoing_cv: Condvar,
     threads: Mutex<Vec<thread::JoinHandle<()>>>,
     /// an OVR session exists and its heartbeat advances (updated by the clock thread)
     pub app_alive: AtomicBool,
@@ -347,22 +352,17 @@ pub struct Pipeline {
     pub fg_stale_stamps: AtomicU64,
 }
 
-/// AIRFRAMEXR_INTAKE_GATE (default on): see `Pipeline::intake_gate`
-pub fn intake_gate_enabled() -> bool {
-    std::env::var("AIRFRAMEXR_INTAKE_GATE").map(|v| v != "0").unwrap_or(true)
-}
-
 impl Pipeline {
     pub fn new(cfg: Config, ipc: usize, ctx: Arc<ServerCoreContext>, shared: Arc<Shared>, enc: Encoder) -> Arc<Self> {
         Arc::new(Self {
-            cfg,
             ipc,
             ctx,
             shared,
             enc: Mutex::new(enc),
             intake: Mutex::new(VecDeque::new()),
+            arrival_wake: Waker::default(),
             queue_picks: AtomicU64::new(0),
-            intake_gate: intake_gate_enabled(),
+            intake_gate: cfg.intake_gate,
             gate_after: std::env::var("AIRFRAMEXR_GATE_AFTER").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(3).max(1),
             last_empty_idx: AtomicU64::new(0),
             keepup_boundaries: std::env::var("AIRFRAMEXR_KEEPUP_BOUNDARIES").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(30),
@@ -375,8 +375,6 @@ impl Pipeline {
             last_arrival: Mutex::new(None),
             picked: Mutex::new(None),
             picked_cv: Condvar::new(),
-            outgoing: Mutex::new(VecDeque::new()),
-            outgoing_cv: Condvar::new(),
             threads: Mutex::new(vec![]),
             app_alive: AtomicBool::new(false),
             active: AtomicBool::new(false),
@@ -427,7 +425,15 @@ impl Pipeline {
             fg_dark_after: Duration::from_secs_f64(std::env::var("AIRFRAMEXR_FG_DARK_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(100.0).clamp(0.0, 60_000.0) / 1000.0),
             fg_dark: AtomicBool::new(false),
             fg_stale_stamps: AtomicU64::new(0),
+            cfg,
         })
+    }
+
+    /// A headset connected: its timestamps are a new clock (a headset that restarted counts from zero again), so "newer than the last
+    /// frame sent" starts over. Without this the last connection's highest timestamp stood for the whole host run and every sample of the
+    /// new connection read as old: frame generation found no fresh sample until the new clock passed the old one.
+    pub fn on_connect(&self) {
+        *self.last_sent_ts.lock() = Duration::ZERO;
     }
 
     /// Frame generation on/off (before `start`, or whenever the encoder is rebuilt).
@@ -475,20 +481,11 @@ impl Pipeline {
 
     fn fg_pick_fresh(&self) -> Option<(Duration, [f32; 4])> {
         let last = *self.last_sent_ts.lock();
-        let ring = self.shared.recent_samples.lock();
-        let n = ring.len();
-        let first_unused = ring.iter().position(|(t, _)| *t > last)?;
         let period = self.period();
-        // samples at the display cadence (the two newest at least half a period apart); a faster tracker (Quest, 270 Hz) takes the newest
-        let display_cadence = n >= 2 && ring[n - 1].0.saturating_sub(ring[n - 2].0) >= period / 2;
-        let (pick, regime) = if n - first_unused >= 2 && display_cadence {
-            // a bunch: the older of the two newest is stamped, the newest kept for the next boundary
+        let (pick, regime, display_cadence) = pick_fresh(&self.shared.recent_samples.lock(), last, period)?;
+        if regime == 1 {
             self.fg_in_hand.fetch_add(1, Ordering::Relaxed);
-            (ring[n - 2], 1u8)
-        } else {
-            (ring[n - 1], 0u8)
-        };
-        drop(ring);
+        }
         if display_cadence {
             let mut prev = self.fg_prev_regime.lock();
             if prev.map_or(false, |p| p != regime) {
@@ -500,7 +497,9 @@ impl Pipeline {
     }
 
     /// Like `fg_pick_sample_now`, waiting up to AIRFRAMEXR_FG_SAMPLE_WAIT_MS (3) for one to arrive: with one sample in hand the wait is
-    /// rare (a sample later than a whole period); a boundary that finds none sends nothing (a repeat on the headset).
+    /// rare (a sample later than a whole period); a boundary that finds none sends nothing (a repeat on the headset). The wait sleeps until
+    /// the tracking thread stores a sample (`Shared::sample_wake`, tracking.rs `push_recent_sample`) or the bound; until the refactor it
+    /// spun in 250 us slices for the whole wait, on the encoder thread, with the encoder's lock held.
     fn fg_pick_sample(&self) -> Option<(Duration, [f32; 4])> {
         if let Some(s) = self.fg_pick_sample_now() {
             return Some(s);
@@ -510,21 +509,10 @@ impl Pipeline {
             return None;
         }
         let t0 = Instant::now();
-        let deadline = t0 + wait;
         self.fg_sample_waits.fetch_add(1, Ordering::Relaxed);
-        loop {
-            let now = Instant::now();
-            if now >= deadline {
-                break;
-            }
-            crate::timing::sleep_until((now + Duration::from_micros(250)).min(deadline));
-            if let Some(s) = self.fg_pick_sample_now() {
-                self.fg_sample_wait_us.fetch_add(t0.elapsed().as_micros() as u64, Ordering::Relaxed);
-                return Some(s);
-            }
-        }
+        let s = self.shared.sample_wake.wait_until(t0 + wait, || self.fg_pick_sample_now());
         self.fg_sample_wait_us.fetch_add(t0.elapsed().as_micros() as u64, Ordering::Relaxed);
-        self.fg_stale_sample()
+        s.or_else(|| self.fg_stale_sample())
     }
 
     /// No fresh tracking sample after the wait. A late sample (Wi-Fi bunching, one boundary in a hundred) sends nothing: the pattern slides one boundary.
@@ -629,27 +617,21 @@ impl Pipeline {
         }
         let deadline = boundary + self.fg_arrival_wait;
         let t0 = Instant::now();
-        let mut waited = false;
-        loop {
-            if let Some(a) = self.intake.lock().pop_front() {
-                if waited {
-                    self.fg_arrival_hits.fetch_add(1, Ordering::Relaxed);
-                    self.fg_arrival_wait_us.fetch_add(t0.elapsed().as_micros() as u64, Ordering::Relaxed);
-                }
-                return Some(a);
-            }
-            if Instant::now() >= deadline {
-                if waited {
-                    self.fg_arrival_wait_us.fetch_add(t0.elapsed().as_micros() as u64, Ordering::Relaxed);
-                }
-                return None;
-            }
-            if !waited {
-                waited = true;
-                self.fg_arrival_waits.fetch_add(1, Ordering::Relaxed);
-            }
-            std::thread::sleep(Duration::from_micros(200));
+        // already here, or the wait is over: no wait is counted
+        if let Some(a) = self.intake.lock().pop_front() {
+            return Some(a);
         }
+        if t0 >= deadline {
+            return None;
+        }
+        // sleeps until the intake thread queues a frame (`arrival_wake`) or the bound; until the refactor it polled every 200 us
+        self.fg_arrival_waits.fetch_add(1, Ordering::Relaxed);
+        let a = self.arrival_wake.wait_until(deadline, || self.intake.lock().pop_front());
+        if a.is_some() {
+            self.fg_arrival_hits.fetch_add(1, Ordering::Relaxed);
+        }
+        self.fg_arrival_wait_us.fetch_add(t0.elapsed().as_micros() as u64, Ordering::Relaxed);
+        a
     }
 
     /// A boundary without a new rendered frame (frame generation on): the synthetic or the rendered frame still due, else the rendered frame again.
@@ -708,14 +690,11 @@ impl Pipeline {
         threads.push(thread::Builder::new().name("intake".into()).spawn(move || p.intake_loop()).expect("intake thread"));
         let p = Arc::clone(self);
         threads.push(thread::Builder::new().name("encoder".into()).spawn(move || p.encoder_loop()).expect("encoder thread"));
-        let p = Arc::clone(self);
-        threads.push(thread::Builder::new().name("sender".into()).spawn(move || p.sender_loop()).expect("sender thread"));
     }
 
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
         self.picked_cv.notify_all();
-        self.outgoing_cv.notify_all();
         let threads: Vec<_> = self.threads.lock().drain(..).collect();
         for t in threads {
             t.join().ok();
@@ -757,6 +736,7 @@ impl Pipeline {
                     }
                 }
             }
+            self.arrival_wake.notify();   // the encoder thread may be waiting for this frame (`fg_wait_arrival`)
             self.arrived.fetch_add(1, Ordering::Relaxed);
             let mut last = self.last_arrival.lock();
             if let Some(l) = *last {
@@ -956,6 +936,7 @@ impl Pipeline {
                 let mut last_idr = self.last_idr_restart.lock();
                 if self.shared.restart_from_idr.load(Ordering::SeqCst) && last_idr.elapsed() >= Duration::from_millis(100) {
                     self.shared.restart_from_idr.store(false, Ordering::SeqCst);
+                    self.shared.connection_idr_sent.store(true, Ordering::SeqCst);   // (read only with intra refresh on, tracking.rs)
                     *last_idr = Instant::now();
                     self.idr_restarts.fetch_add(1, Ordering::Relaxed);
                     self.frame_idx.store(0, Ordering::Relaxed);
@@ -973,7 +954,7 @@ impl Pipeline {
             l.packet_bytes = 0;
             l.packet_idr = false;
             l.pending.clear();
-            l.hold_now = true; // packets are queued for the sender thread
+            l.hold_now = true; // the frame's packets are kept until the encode has returned, then sent below
             if is_green {
                 self.ctx.report_present(ts, Duration::ZERO);
                 self.ctx.report_composed(ts, Duration::ZERO);
@@ -1064,14 +1045,14 @@ impl Pipeline {
             #[cfg(feature = "simrig")]
             let sim_ring = if crate::simrig::active() && !is_green {
                 if pending.is_empty() {
-                    pending.push((ts, vec![0u8], force_idr, None)); // the simulated encode produces no bitstream: a token for the sender
+                    pending.push((ts, vec![0u8], force_idr, None)); // the simulated encode produces no bitstream: a token for the send below
                 }
                 crate::simrig::last_ring()
             } else {
                 -1
             };
             let ffr_gpu_ms = unsafe { nvh::nvh_last_ffr_gpu_ms(handle) } as f64;
-            drop(enc);
+            drop(enc);   // the encoder is free (the main thread takes its lock): the send below needs none of it
             {
                 let mut d = self.drained.lock();
                 if d.encode_ms.len() < 1 << 16 {
@@ -1088,59 +1069,35 @@ impl Pipeline {
                 self.green_frames.fetch_add(1, Ordering::Relaxed);
             }
             self.shared.bytes_sent.fetch_add(bytes as u64, Ordering::Relaxed);
+            // ---- send: the frame's packets to ALVR, in order (the configuration NALs before the frame that needs them). `send_video_nal`
+            // does not block: it is a try_send into ALVR's queue for its video send thread (a full queue drops the frame and asks for an IDR).
             let n = pending.len();
-            let mut q = self.outgoing.lock();
             for (k, (pts, frame, is_idr, config)) in pending.into_iter().enumerate() {
-                q.push_back(Outgoing { boundary: p.boundary, ts: pts, frame, is_idr, config, last: k + 1 == n,
-                    #[cfg(feature = "telemetry")] row: if k + 1 == n { row.clone() } else { String::new() },
-                    #[cfg(feature = "telemetry")] bytes,
-                    #[cfg(feature = "simrig")] sim_ring });
-            }
-            drop(q);
-            self.outgoing_cv.notify_one();
-        }
-    }
-
-    // ---- sender -------------------------------------------------------------------------------------------------------
-
-    fn sender_loop(&self) {
-        set_thread_priority(2);
-        loop {
-            let o = {
-                let mut q = self.outgoing.lock();
-                while q.is_empty() && !self.stop.load(Ordering::Relaxed) {
-                    self.outgoing_cv.wait(&mut q);
+                let last = k + 1 == n;   // the last packet of the frame: the frame is counted, timed and logged once, with it
+                let now = Instant::now();
+                if let Some(c) = config {
+                    self.ctx.set_video_config_nals(c, CodecType::Hevc);
+                    self.shared.config_sent.fetch_add(1, Ordering::Relaxed);
                 }
-                if self.stop.load(Ordering::Relaxed) {
-                    return;
+                #[cfg(feature = "simrig")]
+                if crate::simrig::active() {
+                    if last {
+                        crate::simrig::delivered(sim_ring, pts.as_nanos() as u64);
+                    }
+                } else {
+                    self.ctx.send_video_nal(pts, frame, is_idr);
                 }
-                q.pop_front().unwrap()
-            };
-            let now = Instant::now();
-            if let Some(c) = o.config {
-                self.ctx.set_video_config_nals(c, CodecType::Hevc);
-                self.shared.config_sent.fetch_add(1, Ordering::Relaxed);
-            }
-            #[cfg(feature = "telemetry")]
-            let is_idr = o.is_idr;
-            #[cfg(feature = "simrig")]
-            if crate::simrig::active() {
-                if o.last {
-                    crate::simrig::delivered(o.sim_ring, o.ts.as_nanos() as u64);
-                }
-            } else {
-                self.ctx.send_video_nal(o.ts, o.frame, o.is_idr);
-            }
-            #[cfg(not(feature = "simrig"))]
-            self.ctx.send_video_nal(o.ts, o.frame, o.is_idr);
-            if o.last {
-                self.shared.frames_sent.fetch_add(1, Ordering::Relaxed);
-                push_bounded(&SEND_PHASE_MS, now.saturating_duration_since(o.boundary).as_secs_f64() * 1000.0);
-                #[cfg(feature = "telemetry")]
-                {
-                    let row = format!("{},{:.6},{},{}", o.row, logs::qpc_at(now), o.bytes, is_idr as u8);
-                    mirror_sent(&row);
-                    logs::csv("host_frames.csv", SENT_HEADER, &row);
+                #[cfg(not(feature = "simrig"))]
+                self.ctx.send_video_nal(pts, frame, is_idr);
+                if last {
+                    self.shared.frames_sent.fetch_add(1, Ordering::Relaxed);
+                    push_bounded(&SEND_PHASE_MS, now.saturating_duration_since(p.boundary).as_secs_f64() * 1000.0);
+                    #[cfg(feature = "telemetry")]
+                    {
+                        let row = format!("{row},{:.6},{bytes},{}", logs::qpc_at(now), is_idr as u8);
+                        mirror_sent(&row);
+                        logs::csv("host_frames.csv", SENT_HEADER, &row);
+                    }
                 }
             }
         }
@@ -1172,6 +1129,7 @@ impl Pipeline {
             "green_frames": self.green_frames.load(Ordering::Relaxed),
             "encode_errors": self.encode_errors.load(Ordering::Relaxed),
             "idr_restarts": self.idr_restarts.load(Ordering::Relaxed),
+            "frames_paced": alvr_server_core::video_frames_paced(),   // lab switch AIRFRAMEXR_PACKET_PACE_MS (0 while it is off)
             "gpu_scheduling": self.gpu_sched.lock().map(|(c, st)| json!({ "class": c, "status": st })),
             "frame_gen": {
                 "on": self.fg_on.load(Ordering::Relaxed), "synths": self.fg_synths.load(Ordering::Relaxed), "reals": self.fg_reals.load(Ordering::Relaxed),
@@ -1188,5 +1146,37 @@ impl Pipeline {
             },
             "shim": { "slot_busy_waits": waits, "app_frame_ms": app_ms, "releases": releases, "releases_late": late, "gate_holds": gate_holds, "gate_suppressed": gate_suppressed },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const Q: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+    fn ms(v: u64) -> Duration { Duration::from_millis(v) }
+    fn ring(ts_ms: &[u64]) -> VecDeque<(Duration, [f32; 4])> { ts_ms.iter().map(|t| (ms(*t), Q)).collect() }
+
+    #[test]
+    fn the_stamp_is_a_sample_newer_than_the_last_frame_sent() {
+        let p = ms(10);
+        // one unused sample: it is stamped; none newer than the last frame: nothing to stamp with
+        assert_eq!(pick_fresh(&ring(&[100, 110, 120]), ms(110), p).map(|(s, r, _)| (s.0, r)), Some((ms(120), 0)));
+        assert!(pick_fresh(&ring(&[100, 110, 120]), ms(120), p).is_none());
+        assert!(pick_fresh(&ring(&[]), Duration::ZERO, p).is_none());
+        // a bunch at the display cadence: the older of the two newest, the newest stays in hand
+        assert_eq!(pick_fresh(&ring(&[100, 110, 120]), ms(100), p).map(|(s, r, c)| (s.0, r, c)), Some((ms(110), 1, true)));
+        // a tracker faster than the display (samples 3.7 ms apart): the newest
+        assert_eq!(pick_fresh(&ring(&[100, 104, 108]), ms(100), p).map(|(s, r, c)| (s.0, r, c)), Some((ms(108), 0, false)));
+    }
+
+    #[test]
+    fn a_headset_whose_clock_restarted_is_stamped_again_once_the_last_frame_is_forgotten() {
+        // the first connection ended at 500 s; the headset restarted and its samples count from zero again (the ring was cleared by
+        // tracking.rs `push_recent_sample`): against the old last-sent timestamp every new sample is "old" ...
+        let (p, new_ring) = (ms(10), ring(&[1000, 1010, 1020]));
+        assert!(pick_fresh(&new_ring, Duration::from_secs(500), p).is_none());
+        // ... which is what `Pipeline::on_connect` resets
+        assert_eq!(pick_fresh(&new_ring, Duration::ZERO, p).map(|(s, _, _)| s.0), Some(ms(1010)));
     }
 }

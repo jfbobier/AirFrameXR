@@ -105,7 +105,7 @@ pub(crate) fn load_views(path: &Path) -> Option<([f32; 8], [f32; 6])> {
 
 /// Keeps the headset's views for the next start (`load_views`).
 pub(crate) fn save_views(path: &Path, v: &([f32; 8], [f32; 6])) {
-    std::fs::write(path, json!({ "fov_tan": v.0, "eye_offsets": v.1 }).to_string()).ok();
+    alvr_common::write_atomic(path, json!({ "fov_tan": v.0, "eye_offsets": v.1 }).to_string().as_bytes()).ok();
 }
 
 /// The views the benchmarks render with: the headset's last ones (`config/airframexr_views.json`), else the Vision Pro's defaults, as
@@ -170,8 +170,7 @@ pub(crate) fn guard_foveation_session(session: &Path) -> Vec<String> {
         changed = true;
     }
     if changed {
-        let tmp = session.with_extension("json.guard");
-        if std::fs::write(&tmp, serde_json::to_string_pretty(&s).unwrap_or_default()).is_ok() && std::fs::rename(&tmp, session).is_err() { let _ = std::fs::remove_file(&tmp); }
+        let _ = alvr_common::write_atomic(session, serde_json::to_string_pretty(&s).unwrap_or_default().as_bytes());
     }
     lines
 }

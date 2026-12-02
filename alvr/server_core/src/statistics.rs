@@ -1,5 +1,5 @@
 use alvr_common::{SlidingWindowAverage, HEAD_ID};
-use alvr_events::{BitrateDirectives, EventType, GraphStatistics, StatisticsSummary};
+use alvr_events::{BitrateDirectives, EventType, GraphStatistics, Record, StatisticsSummary};
 use alvr_packets::ClientStatistics;
 use std::{
     collections::{HashMap, VecDeque},
@@ -38,6 +38,27 @@ impl Default for HistoryFrame {
 struct BatteryData {
     gauge_value: f32,
     is_plugged: bool,
+}
+
+/// AirFrameXR: what one headset report produced, gathered under the statistics lock and delivered after it (`deliver`).
+#[derive(Default)]
+pub struct StatisticsReport {
+    summary: Option<StatisticsSummary>,
+    graph: Option<GraphStatistics>,
+}
+
+impl StatisticsReport {
+    /// Hands the headset's raw report and the events made from it to the streamer, in the order they were logged in until the
+    /// refactor: the raw report, the summary (every 500 ms), the per-frame graph statistics. Call it without the statistics lock.
+    pub fn deliver(self, client_stats: &ClientStatistics) {
+        alvr_events::send_record(Record::ClientFrameStatistics(client_stats));
+        if let Some(summary) = self.summary {
+            alvr_events::send_event(EventType::StatisticsSummary(summary));
+        }
+        if let Some(graph) = self.graph {
+            alvr_events::send_event(EventType::GraphStatistics(graph));
+        }
+    }
 }
 
 pub struct StatisticsManager {
@@ -181,24 +202,14 @@ impl StatisticsManager {
         self.last_throughput_directives = stats;
     }
 
-    // Called every frame. Some statistics are reported once every frame
-    // Returns (network latency, game time latency)
-    pub fn report_statistics(&mut self, client_stats: ClientStatistics) -> (Duration, Duration) {
+    // Called every frame. Some statistics are reported once every frame.
+    // AirFrameXR: returns the events of this report instead of sending them, so the caller hands them to the streamer after it has
+    // released the statistics lock (the streamer's encoder thread and the tracking receive thread take the same lock for every frame).
+    pub fn report_statistics(&mut self, client_stats: &ClientStatistics) -> StatisticsReport {
         self.motion_to_photon_latency_average
             .submit_sample(client_stats.total_pipeline_latency);
 
-        // AirFrameXR (tools/patches/client-stats-log.patch): the headset's per-frame report, raw, keyed by the frame's
-        // timestamp; the host turns it into one CSV row per displayed frame (client_frames.csv).
-        alvr_common::log::info!(
-            "{{\"va_client_stats\":{{\"ts\":{},\"frame_interval_us\":{},\"decode_us\":{},\"decoder_queue_us\":{},\"rendering_us\":{},\"vsync_queue_us\":{},\"total_us\":{}}}}}",
-            client_stats.target_timestamp.as_nanos(),
-            client_stats.frame_interval.as_micros(),
-            client_stats.video_decode.as_micros(),
-            client_stats.video_decoder_queue.as_micros(),
-            client_stats.rendering.as_micros(),
-            client_stats.vsync_queue.as_micros(),
-            client_stats.total_pipeline_latency.as_micros()
-        );
+        let mut report = StatisticsReport::default();
 
         if let Some(frame) = self
             .history_buffer
@@ -245,7 +256,7 @@ impl StatisticsManager {
 
                 let interval_secs = FULL_REPORT_INTERVAL.as_secs_f32();
 
-                alvr_events::send_event(EventType::StatisticsSummary(StatisticsSummary {
+                report.summary = Some(StatisticsSummary {
                     video_packets_total: self.video_packets_total,
                     video_packets_per_sec: (self.video_packets_partial_sum as f32 / interval_secs)
                         as _,
@@ -275,7 +286,7 @@ impl StatisticsManager {
                         .cloned()
                         .unwrap_or_default()
                         .is_plugged,
-                }));
+                });
 
                 self.video_packets_partial_sum = 0;
                 self.video_bytes_partial_sum = 0;
@@ -290,7 +301,7 @@ impl StatisticsManager {
 
             // todo: use target timestamp in nanoseconds. the dashboard needs to use the first
             // timestamp as the graph time origin.
-            alvr_events::send_event(EventType::GraphStatistics(GraphStatistics {
+            report.graph = Some(GraphStatistics {
                 total_pipeline_latency_s: client_stats.total_pipeline_latency.as_secs_f32(),
                 game_time_s: game_time_latency.as_secs_f32(),
                 server_compositor_s: server_compositor_latency.as_secs_f32(),
@@ -305,12 +316,10 @@ impl StatisticsManager {
                 bitrate_directives: self.last_throughput_directives.clone(),
                 throughput_bps,
                 bitrate_bps,
-            }));
-
-            (network_latency, game_time_latency)
-        } else {
-            (Duration::ZERO, Duration::ZERO)
+            });
         }
+
+        report
     }
 
     pub fn tracker_pose_time_offset(&self) -> Duration {

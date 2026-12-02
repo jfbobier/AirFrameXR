@@ -117,4 +117,28 @@ Behaviour that did change, on the PC only:
   `image_corruption_fix` stay in the schema; nothing reads them. The headset is not told the bitrate mode's result in any packet: it
   sees the stream.
 
+- **Fourth step (2026-12-02, the engine review): what the streamer needed from the core, on the PC only.** Nothing serialized was
+  touched (`packets/`, the wire format of `sockets/`, `session/src/settings.rs`, the handshake and keepalive order).
+  - *Typed records instead of log text* (`events/src/lib.rs`: `Record`, `set_record_hook`, `send_record`). The headset's capabilities,
+    its raw per-frame report and ALVR's events (`send_event`) are handed to the hook the streamer installs; they were JSON text in
+    `info!` lines that the streamer's logger parsed back, so the statistics and the phase lock they feed depended on the log level.
+    Without a hook `send_event` logs the JSON as before. `StatisticsManager::report_statistics` returns the events of a report
+    (`StatisticsReport`) and the statistics thread delivers them after it has released the statistics lock.
+  - *The headset's log messages* (`ClientControlPacket::Log`) are logged at the level the headset gave them (they were all `info`);
+    the text is the same.
+  - *Threads*: every thread of the core has a name (`alvr-handshake`, `alvr-connection`, `alvr-video-send`, `alvr-game-audio`,
+    `alvr-microphone`, `alvr-tracking-recv`, `alvr-statistics`, `alvr-realtime-config`, `alvr-keepalive`, `alvr-control-recv`,
+    `alvr-stream-recv`, `alvr-lifecycle`), and the stream receive, tracking receive and video send threads run at
+    THREAD_PRIORITY_HIGHEST (`server_core/src/lib.rs` `raise_thread_priority`: two kernel32 declarations, no crate).
+  - *`is_streaming`* took the session lock and looked the client up by name for every packet of every loop: the loops now read one
+    atomic per connection with the same meaning (`connection.rs` `Streaming`); a thread's first question still goes through the
+    session lock, which is what makes it wait for the end of the handshake.
+  - *The session file is written atomically* (`common/src/lib.rs` `write_atomic`: a temporary file in the same folder, flushed,
+    renamed over `session.json`): the streamer's windows read it while a connection rewrites it.
+  - *The warning for a dropped video packet* is one line a second at most, with the count (it was one per packet).
+  - *`ServerCoreEvent::VideoQueueOverflow`*: a full video queue reported itself as `RequestIDR`, like the headset's own request; it has
+    its own event so that the streamer's intra refresh switch can leave the headset's requests unanswered and still answer this one.
+  - *Shard pacing* (lab switch, off unless the streamer calls `set_video_packet_pacing`): `sockets/src/stream_socket.rs`
+    `StreamSender::set_shard_pacing` sends the shards of a packet in groups spread over a window. The bytes on the wire are the same.
+
 Later changes are in this repository's history.

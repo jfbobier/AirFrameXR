@@ -505,7 +505,7 @@ def evaluate(sc, a):
         if ck.get("log_routing"):
             runs = (il.get("game_logs") or {}).get("xr_probe.exe", {})
             ok, d = lh.routing(il.get("general", ""), next(iter(runs.values()), ""))
-            chk("log_routing", ok, d, "every WARN/ERROR, [shim: and client-frame-gaps line of the main log inside the run's window is in the run's log too")
+            chk("log_routing", ok, d, "every WARN/ERROR and [shim: line of the main log inside the run's window is in the run's log too")
     if "log_level_live" in ck:   # H6: after a live `log_level` line on stdin, the run log has the periodic lines and none of them is older than the change
         il = a.get("install_logs") or {}
         tag, what = ck["log_level_live"]["announce"], ck["log_level_live"]["line"]

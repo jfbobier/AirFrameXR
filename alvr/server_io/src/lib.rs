@@ -11,8 +11,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+// AirFrameXR: atomic (the streamer's windows read session.json while a connection rewrites it)
 fn save_session(session: &SessionConfig, path: &Path) -> Result<()> {
-    fs::write(path, json::to_string_pretty(session)?)?;
+    alvr_common::write_atomic(path, json::to_string_pretty(session)?.as_bytes())?;
 
     Ok(())
 }

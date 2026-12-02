@@ -1,7 +1,9 @@
 use crate::{
     bitrate::BitrateManager,
     input_mapping::ButtonMappingManager,
+    raise_thread_priority,
     sockets::WelcomeSocket,
+    spawn_named,
     statistics::StatisticsManager,
     tracking::{self, TrackingManager},
     ConnectionContext, ServerCoreEvent, ViewsConfig, FILESYSTEM_LAYOUT, SESSION_MANAGER,
@@ -12,8 +14,8 @@ use alvr_common::{
     info,
     parking_lot::{Condvar, Mutex, RwLock},
     settings_schema::Switch,
-    warn, AnyhowToCon, ConResult, ConnectionError, ConnectionState, LifecycleState, Pose,
-    BUTTON_INFO, CONTROLLER_PROFILE_INFO, QUEST_CONTROLLER_PROFILE_PATH,
+    warn, AnyhowToCon, ConResult, ConnectionError, ConnectionState, LifecycleState, LogSeverity,
+    Pose, BUTTON_INFO, CONTROLLER_PROFILE_INFO, QUEST_CONTROLLER_PROFILE_PATH,
 };
 use alvr_events::{ButtonEvent, EventType};
 use alvr_packets::{
@@ -33,7 +35,11 @@ use std::{
     collections::HashMap,
     net::IpAddr,
     process::Command,
-    sync::{mpsc::RecvTimeoutError, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::RecvTimeoutError,
+        Arc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -60,6 +66,30 @@ fn is_streaming(client_hostname: &str) -> bool {
         .client_list()
         .get(client_hostname)
         .is_some_and(|c| c.connection_state == ConnectionState::Streaming)
+}
+
+/// AirFrameXR: "this connection is streaming" for the loops of its threads, as one atomic read. Every loop asked the session
+/// (`is_streaming`: the session lock and a map lookup by host name) once per packet: the video send thread for every frame, the stream
+/// receive thread for every packet of the headset. The flag has the same meaning: it is set where the session's state becomes
+/// Streaming and cleared where it stops being so (the end of the connection; the lifecycle thread, which still reads the session
+/// every 500 ms, for a state changed from outside this connection: the context's drop).
+#[derive(Clone)]
+struct Streaming {
+    flag: Arc<AtomicBool>,
+    client_hostname: Arc<str>,
+}
+
+impl Streaming {
+    /// A thread's first question: it waits for the handshake to end (the session lock is held until then) and reads the session's
+    /// state, exactly as the first `is_streaming` of every loop did: a handshake that failed ends the thread here.
+    fn started(&self) -> bool {
+        is_streaming(&self.client_hostname)
+    }
+
+    /// Every later question.
+    fn get(&self) -> bool {
+        self.flag.load(Ordering::Relaxed)
+    }
 }
 
 pub fn contruct_openvr_config(session: &SessionConfig) -> OpenvrConfig {
@@ -385,7 +415,7 @@ fn try_connect(
 
     dbg_connection!("try_connect: Pushing new client connection thread");
 
-    ctx.connection_threads.lock().push(thread::spawn({
+    let connection_thread = spawn_named("alvr-connection", {
         let ctx = Arc::clone(&ctx);
         move || {
             if let Err(e) = connection_pipeline(
@@ -411,7 +441,8 @@ fn try_connect(
                 .write()
                 .update_client_list(client_hostname, action);
         }
-    }));
+    });
+    ctx.connection_threads.lock().push(connection_thread);
 
     Ok(())
 }
@@ -485,9 +516,7 @@ fn connection_pipeline(
         let caps = alvr_packets::decode_video_streaming_capabilities(&streaming_caps).to_con()?;
         // AirFrameXR (tools/patches/client-caps-log.patch): what the headset advertised at the handshake, raw, for the host's
         // `client_capabilities` event (the configure wizard shows it and bases its proposal on it).
-        if let Ok(j) = serde_json::to_string(&caps) {
-            info!("{{\"va_client_caps\":{j}}}");
-        }
+        alvr_events::send_record(alvr_events::Record::ClientCapabilities(&caps));
         caps
     } else {
         con_bail!("Only streaming clients are supported for now");
@@ -768,7 +797,17 @@ fn connection_pipeline(
         initial_settings.connection.packet_size as _,
     )?;
 
+    let streaming = Streaming {
+        flag: Arc::new(AtomicBool::new(false)),
+        client_hostname: client_hostname.as_str().into(),
+    };
+
     let mut video_sender = stream_socket.request_stream(VIDEO);
+    // AirFrameXR: the lab's packet pacing (off unless the streamer set it)
+    let video_pacing = crate::video_packet_pacing();
+    if let Some(pacing) = video_pacing {
+        video_sender.set_shard_pacing(pacing);
+    }
     let game_audio_sender: alvr_sockets::StreamSender<()> = stream_socket.request_stream(AUDIO);
     let mut microphone_receiver: alvr_sockets::StreamReceiver<()> =
         stream_socket.subscribe_to_stream(AUDIO, MAX_UNREAD_PACKETS);
@@ -783,10 +822,14 @@ fn connection_pipeline(
     *ctx.video_channel_sender.lock() = Some(video_channel_sender);
     *ctx.haptics_sender.lock() = Some(haptics_sender);
 
-    let video_send_thread = thread::spawn({
-        let client_hostname = client_hostname.clone();
+    let video_send_thread = spawn_named("alvr-video-send", {
+        let streaming = streaming.clone();
         move || {
-            while is_streaming(&client_hostname) {
+            raise_thread_priority(); // AirFrameXR: a frame's packets leave at the priority it was encoded at
+            if !streaming.started() {
+                return;
+            }
+            while streaming.get() {
                 let VideoPacket { header, payload } =
                     match video_channel_receiver.recv_timeout(STREAMING_RECV_TIMEOUT) {
                         Ok(packet) => packet,
@@ -800,6 +843,10 @@ fn connection_pipeline(
                     .get_range_mut(0, payload.len())
                     .copy_from_slice(&payload);
                 video_sender.send(buffer).ok();
+                if video_pacing.is_some() {
+                    crate::VIDEO_FRAMES_PACED
+                        .store(video_sender.paced_packets(), Ordering::Relaxed);
+                }
             }
         }
     });
@@ -810,17 +857,20 @@ fn connection_pipeline(
         #[cfg(windows)]
         let ctx = Arc::clone(&ctx);
 
-        let client_hostname = client_hostname.clone();
-        thread::spawn(move || {
-            while is_streaming(&client_hostname) {
+        let streaming = streaming.clone();
+        spawn_named("alvr-game-audio", move || {
+            if !streaming.started() {
+                return;
+            }
+            while streaming.get() {
                 {
                     // AirFrameXR: capture the PC's audio with Windows' process loopback, no device involved (tools/patches/audio-process-loopback.patch)
                     if alvr_audio::process_loopback_enabled() {
                         #[cfg(windows)]
                         if let Err(e) = alvr_audio::record_process_loopback_blocking(
                             Arc::new({
-                                let client_hostname = client_hostname.clone();
-                                move || is_streaming(&client_hostname)
+                                let streaming = streaming.clone();
+                                move || streaming.get()
                             }),
                             game_audio_sender.clone(),
                             2,
@@ -858,8 +908,8 @@ fn connection_pipeline(
 
                     if let Err(e) = alvr_audio::record_audio_blocking(
                         Arc::new({
-                            let client_hostname = client_hostname.clone();
-                            move || is_streaming(&client_hostname)
+                            let streaming = streaming.clone();
+                            move || streaming.get()
                         }),
                         game_audio_sender.clone(),
                         &device,
@@ -888,7 +938,7 @@ fn connection_pipeline(
             }
         })
     } else {
-        thread::spawn(|| ())
+        spawn_named("alvr-game-audio", || ())
     };
 
     let microphone_thread =
@@ -910,12 +960,15 @@ fn connection_pipeline(
                     .ok();
             }
 
-            let client_hostname = client_hostname.clone();
-            thread::spawn(move || {
+            let streaming = streaming.clone();
+            spawn_named("alvr-microphone", move || {
+                if !streaming.started() {
+                    return;
+                }
                 alvr_common::show_err(alvr_audio::play_audio_loop(
                     {
-                        let client_hostname = client_hostname.clone();
-                        move || is_streaming(&client_hostname)
+                        let streaming = streaming.clone();
+                        move || streaming.get()
                     },
                     &sink,
                     1,
@@ -925,30 +978,37 @@ fn connection_pipeline(
                 ));
             })
         } else {
-            thread::spawn(|| ())
+            spawn_named("alvr-microphone", || ())
         };
 
     *ctx.tracking_manager.write() =
         TrackingManager::new(initial_settings.connection.statistics_history_size);
 
-    let tracking_receive_thread = thread::spawn({
+    let tracking_receive_thread = spawn_named("alvr-tracking-recv", {
         let ctx = Arc::clone(&ctx);
-        let client_hostname = client_hostname.clone();
+        let streaming = streaming.clone();
         move || {
+            raise_thread_priority(); // AirFrameXR: the pose chain (see raise_thread_priority)
+            if !streaming.started() {
+                return;
+            }
             tracking::tracking_loop(
                 &ctx,
                 streaming_caps.multimodal_protocol,
                 tracking_receiver,
-                || is_streaming(&client_hostname),
+                || streaming.get(),
             );
         }
     });
 
-    let statistics_thread = thread::spawn({
+    let statistics_thread = spawn_named("alvr-statistics", {
         let ctx = Arc::clone(&ctx);
-        let client_hostname = client_hostname.clone();
+        let streaming = streaming.clone();
         move || {
-            while is_streaming(&client_hostname) {
+            if !streaming.started() {
+                return;
+            }
+            while streaming.get() {
                 let data = match statics_receiver.recv(STREAMING_RECV_TIMEOUT) {
                     Ok(stats) => stats,
                     Err(ConnectionError::TryAgain(_)) => continue,
@@ -958,8 +1018,15 @@ fn connection_pipeline(
                     return;
                 };
 
-                if let Some(stats) = &mut *ctx.statistics_manager.write() {
-                    stats.report_statistics(client_stats);
+                // AirFrameXR: gathered under the statistics lock, handed to the streamer after it (the streamer's encoder thread and
+                // the tracking receive thread take this lock for every frame; the streamer's side writes files in a debug session)
+                let report = ctx
+                    .statistics_manager
+                    .write()
+                    .as_mut()
+                    .map(|stats| stats.report_statistics(&client_stats));
+                if let Some(report) = report {
+                    report.deliver(&client_stats);
                 }
             }
         }
@@ -967,14 +1034,17 @@ fn connection_pipeline(
 
     let control_sender = Arc::new(Mutex::new(control_sender));
 
-    let real_time_update_thread = thread::spawn({
+    let real_time_update_thread = spawn_named("alvr-realtime-config", {
         let control_sender = Arc::clone(&control_sender);
-        let client_hostname = client_hostname.clone();
+        let streaming = streaming.clone();
         move || {
             // AirFrameXR: the headset view message goes out with the first real-time update (a Reserved packet before StartStream would be an
             // "Unexpected packet" to the client's handshake), then again whenever it changes
             let mut sent_view_message: Option<String> = None;
-            while is_streaming(&client_hostname) {
+            if !streaming.started() {
+                return;
+            }
+            while streaming.get() {
                 let config = {
                     let session_manager_lock = SESSION_MANAGER.read();
                     let settings = session_manager_lock.settings();
@@ -990,7 +1060,10 @@ fn connection_pipeline(
                 let message = crate::HEADSET_VIEW_MESSAGE.lock().clone();
                 if message != sent_view_message {
                     if let Some(m) = &message {
-                        control_sender.lock().send(&ServerControlPacket::Reserved(m.clone())).ok();
+                        control_sender
+                            .lock()
+                            .send(&ServerControlPacket::Reserved(m.clone()))
+                            .ok();
                     }
                     sent_view_message = message;
                 }
@@ -1000,12 +1073,15 @@ fn connection_pipeline(
         }
     });
 
-    let keepalive_thread = thread::spawn({
+    let keepalive_thread = spawn_named("alvr-keepalive", {
         let control_sender = Arc::clone(&control_sender);
         let disconnect_notif = Arc::clone(&disconnect_notif);
-        let client_hostname = client_hostname.clone();
+        let streaming = streaming.clone();
         move || {
-            while is_streaming(&client_hostname) {
+            if !streaming.started() {
+                return;
+            }
+            while streaming.get() {
                 if let Err(e) = control_sender.lock().send(&ServerControlPacket::KeepAlive) {
                     info!("Client disconnected. Cause: {e:?}");
 
@@ -1019,7 +1095,7 @@ fn connection_pipeline(
         }
     });
 
-    let control_receive_thread = thread::spawn({
+    let control_receive_thread = spawn_named("alvr-control-recv", {
         let ctx = Arc::clone(&ctx);
 
         let controllers_config = session_manager_lock
@@ -1047,9 +1123,13 @@ fn connection_pipeline(
         let disconnect_notif = Arc::clone(&disconnect_notif);
         let control_sender = Arc::clone(&control_sender);
         let client_hostname = client_hostname.clone();
+        let streaming = streaming.clone();
         move || {
             let mut disconnection_deadline = Instant::now() + KEEPALIVE_TIMEOUT;
-            while is_streaming(&client_hostname) {
+            if !streaming.started() {
+                return disconnect_notif.notify_one();
+            }
+            while streaming.get() {
                 let packet = match control_receiver.recv(STREAMING_RECV_TIMEOUT) {
                     Ok(packet) => packet,
                     Err(ConnectionError::TryAgain(_)) => {
@@ -1197,7 +1277,16 @@ fn connection_pipeline(
                         };
                     }
                     ClientControlPacket::Log { level, message } => {
-                        info!("Client {client_hostname}: [{level:?}] {message}")
+                        // AirFrameXR: at the level the headset logged it (it was always info); the text is unchanged
+                        match level {
+                            LogSeverity::Error => {
+                                error!("Client {client_hostname}: [{level:?}] {message}")
+                            }
+                            LogSeverity::Warning => {
+                                warn!("Client {client_hostname}: [{level:?}] {message}")
+                            }
+                            _ => info!("Client {client_hostname}: [{level:?}] {message}"),
+                        }
                     }
                     ClientControlPacket::Reserved(json_string) => {
                         let reserved: ReservedClientControlPacket =
@@ -1246,11 +1335,15 @@ fn connection_pipeline(
         }
     });
 
-    let stream_receive_thread = thread::spawn({
+    let stream_receive_thread = spawn_named("alvr-stream-recv", {
         let disconnect_notif = Arc::clone(&disconnect_notif);
-        let client_hostname = client_hostname.clone();
+        let streaming = streaming.clone();
         move || {
-            while is_streaming(&client_hostname) {
+            raise_thread_priority(); // AirFrameXR: the pose chain: every tracking packet comes through this thread
+            if !streaming.started() {
+                return;
+            }
+            while streaming.get() {
                 match stream_socket.recv() {
                     Ok(()) => (),
                     Err(ConnectionError::TryAgain(_)) => continue,
@@ -1266,9 +1359,10 @@ fn connection_pipeline(
         }
     });
 
-    let lifecycle_check_thread = thread::spawn({
+    let lifecycle_check_thread = spawn_named("alvr-lifecycle", {
         let disconnect_notif = Arc::clone(&disconnect_notif);
         let client_hostname = client_hostname.clone();
+        let streaming = streaming.clone();
         move || {
             while SESSION_MANAGER
                 .read()
@@ -1280,6 +1374,8 @@ fn connection_pipeline(
                 thread::sleep(STREAMING_RECV_TIMEOUT);
             }
 
+            // AirFrameXR: the session's state was changed from outside this connection (the context's drop), or the core is stopping
+            streaming.flag.store(false, Ordering::Relaxed);
             disconnect_notif.notify_one()
         }
     });
@@ -1304,6 +1400,7 @@ fn connection_pipeline(
         client_hostname.clone(),
         ClientListAction::SetConnectionState(ConnectionState::Streaming),
     );
+    streaming.flag.store(true, Ordering::Relaxed); // (under the session lock the threads' first question waits on)
 
     ctx.events_sender
         .send(ServerCoreEvent::ClientConnected)
@@ -1314,6 +1411,7 @@ fn connection_pipeline(
     dbg_connection!("connection_pipeline: Begin connection shutdown");
 
     // This requests shutdown from threads
+    streaming.flag.store(false, Ordering::Relaxed);
     *ctx.video_channel_sender.lock() = None;
     *ctx.haptics_sender.lock() = None;
 

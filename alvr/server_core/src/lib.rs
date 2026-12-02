@@ -28,14 +28,14 @@ use bitrate::{BitrateManager, DynamicEncoderParams};
 use statistics::StatisticsManager;
 use std::{
     collections::HashSet,
-    env,
+    env, mem,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, SyncSender, TrySendError},
         Arc, OnceLock,
     },
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tracking::TrackingManager;
 
@@ -80,6 +80,10 @@ pub enum ServerCoreEvent {
     },
     Buttons(Vec<ButtonEntry>), // Note: this is after mapping
     RequestIDR,
+    // AirFrameXR: the video queue was full and a frame was dropped (it was a RequestIDR): the streamer must send a key frame, as for
+    // RequestIDR. A separate event so that a streamer that does not honour the headset's own requests (intra refresh) still honours
+    // this one.
+    VideoQueueOverflow,
 }
 
 pub struct ConnectionContext {
@@ -101,6 +105,96 @@ pub static HEADSET_VIEW_MESSAGE: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn set_headset_view_message(message: Option<String>) {
     *HEADSET_VIEW_MESSAGE.lock() = message;
+}
+
+/// AirFrameXR (lab switch, off unless the streamer sets it before a headset connects): the packets of a video frame spread over a
+/// window instead of one burst (alvr_sockets `ShardPacing`; the streamer's env AIRFRAMEXR_PACKET_PACE_MS). The wait is the streamer's
+/// (timer based; this crate has none).
+static VIDEO_PACKET_PACING: Mutex<Option<alvr_sockets::ShardPacing>> = Mutex::new(None);
+static VIDEO_FRAMES_PACED: AtomicU64 = AtomicU64::new(0);
+
+pub fn set_video_packet_pacing(window: Duration, wait_until: fn(Instant)) {
+    *VIDEO_PACKET_PACING.lock() =
+        (!window.is_zero()).then_some(alvr_sockets::ShardPacing { window, wait_until });
+}
+
+pub(crate) fn video_packet_pacing() -> Option<alvr_sockets::ShardPacing> {
+    *VIDEO_PACKET_PACING.lock()
+}
+
+/// Video frames whose packets were spread so far (0 while the pacing is off).
+pub fn video_frames_paced() -> u64 {
+    VIDEO_FRAMES_PACED.load(Ordering::Relaxed)
+}
+
+/// AirFrameXR: the warning for a dropped video packet, at most one line a second per reason with the number dropped since the last
+/// line (it was one line per packet: a stalled link wrote the frame rate in warnings).
+struct DropWarning {
+    reason: &'static str,
+    // when the last line was written, packets dropped since
+    state: Mutex<(Option<Instant>, u64)>,
+}
+
+impl DropWarning {
+    const fn new(reason: &'static str) -> Self {
+        Self {
+            reason,
+            state: Mutex::new((None, 0)),
+        }
+    }
+
+    /// One more packet dropped at `now`: the number to report in a line now, None while the last line is less than a second old.
+    fn count_at(&self, now: Instant) -> Option<u64> {
+        let mut state = self.state.lock();
+        state.1 += 1;
+        if state
+            .0
+            .is_some_and(|last| now.saturating_duration_since(last) < Duration::from_secs(1))
+        {
+            return None;
+        }
+        state.0 = Some(now);
+        Some(mem::take(&mut state.1))
+    }
+
+    fn dropped(&self) {
+        match self.count_at(Instant::now()) {
+            Some(1) => warn!("Dropping video packet. Reason: {}", self.reason),
+            Some(n) => warn!(
+                "Dropping video packet. Reason: {} ({n} packets since the last line)",
+                self.reason
+            ),
+            None => (),
+        }
+    }
+}
+
+/// AirFrameXR: every thread of the core has a name (the debugger's and the profiler's thread list).
+pub(crate) fn spawn_named<T: Send + 'static>(
+    name: &str,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> JoinHandle<T> {
+    thread::Builder::new()
+        .name(name.into())
+        .spawn(f)
+        .expect("failed to spawn thread")
+}
+
+/// AirFrameXR: THREAD_PRIORITY_HIGHEST for the calling thread, what the streamer's clock, intake and encoder threads run at. For the
+/// pose chain (stream receive, tracking receive) and the video send thread: at the default priority a busy game could hold a pose or
+/// a frame's packets behind its own threads. Windows only; the declarations are kernel32's (no crate for two functions).
+pub(crate) fn raise_thread_priority() {
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn GetCurrentThread() -> *mut std::ffi::c_void;
+            fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+        }
+        const THREAD_PRIORITY_HIGHEST: i32 = 2;
+        unsafe {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        }
+    }
 }
 
 pub struct ServerCoreContext {
@@ -172,7 +266,7 @@ impl ServerCoreContext {
 
         let connection_context = Arc::clone(&self.connection_context);
         let lifecycle_state = Arc::clone(&self.lifecycle_state);
-        *self.connection_thread.write() = Some(thread::spawn(move || {
+        *self.connection_thread.write() = Some(spawn_named("alvr-handshake", move || {
             connection::handshake_loop(connection_context, lifecycle_state);
         }));
     }
@@ -279,12 +373,14 @@ impl ServerCoreContext {
                     STREAM_CORRUPTED.store(true, Ordering::SeqCst);
                     self.connection_context
                         .events_sender
-                        .send(ServerCoreEvent::RequestIDR)
+                        .send(ServerCoreEvent::VideoQueueOverflow)
                         .ok();
-                    warn!("Dropping video packet. Reason: Can't push to network");
+                    static DROPPED: DropWarning = DropWarning::new("Can't push to network");
+                    DROPPED.dropped();
                 }
             } else {
-                warn!("Dropping video packet. Reason: Waiting for IDR frame");
+                static DROPPED: DropWarning = DropWarning::new("Waiting for IDR frame");
+                DROPPED.dropped();
             }
 
             if let Some(stats) = &mut *self.connection_context.statistics_manager.write() {
@@ -395,5 +491,24 @@ impl Drop for ServerCoreContext {
         {
             thread::sleep(Duration::from_millis(100));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dropped_packet_warning_is_one_line_a_second_with_the_count() {
+        let w = DropWarning::new("test");
+        let t0 = Instant::now();
+        // the first drop is reported at once, the next ones inside the second are only counted
+        assert_eq!(w.count_at(t0), Some(1));
+        assert_eq!(w.count_at(t0 + Duration::from_millis(10)), None);
+        assert_eq!(w.count_at(t0 + Duration::from_millis(999)), None);
+        // a second later: one line for the three dropped since (the two counted and this one)
+        assert_eq!(w.count_at(t0 + Duration::from_millis(1000)), Some(3));
+        assert_eq!(w.count_at(t0 + Duration::from_millis(1500)), None);
+        assert_eq!(w.count_at(t0 + Duration::from_millis(2100)), Some(2));
     }
 }

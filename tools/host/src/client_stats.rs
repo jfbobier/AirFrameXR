@@ -1,5 +1,5 @@
 //! ALVR's client statistics, aggregated per window (status lines every 10 s, encoder_stats every 2 s, benchmark steps), and the headset's
-//! own count of the display periods it repeated. Fed by the host's logger (logs.rs), which sees server_core's statistics events.
+//! own count of the display periods it repeated. Fed by logs.rs: server_core's typed records (`alvr_record`), and the headset's `va_ticks` log line.
 use crate::logs::{self, debug_file_line, qpc_now, Level};
 use serde_json::{json, Value};
 
@@ -72,7 +72,7 @@ static PACKETS_LOST_TOTAL: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
 static CLIENT_FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static CLIENT_MISSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// The gaps between two displayed frames, in display periods, binned (1.3.10, read-only): below 0.75, about 1, 1.25 to 1.75 (not a whole
-/// number of periods: a late frame, not a skipped refresh), about 2, 2.25 to 3.25, above 3.25. One line per minute in the general log, so
+/// number of periods: a late frame, not a skipped refresh), about 2, 2.25 to 3.25, above 3.25. One line per minute in the game's run log, so
 /// "headset repeated" can be checked against what the gaps really are. See `gap_bin`.
 static GAP_BINS: [std::sync::atomic::AtomicU64; 6] = [
     std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0),
@@ -98,7 +98,8 @@ fn log_gap_bins() {
     let n: u64 = b.iter().sum();
     if n == 0 { return; }
     let skipped = b[3] + 2 * b[4] + 3 * b[5];   // periods without a new frame, from the whole-period bins (the >3.25 bin counted as 3 at least)
-    logs::log_line_both(Level::Info, "host", format!(
+    // in the running game's log only (it was a third of the main log's lines in a real session)
+    logs::run_line(Level::Info, "host", format!(
         "client frame gaps (display periods) over the last minute, {n} frames: <0.75 {}, ~1 {}, 1.25-1.75 {} ({:.1} %, late but not skipped), ~2 {}, 2.25-3.25 {}, >3.25 {}; periods skipped {:.1} % of periods shown",
         b[0], b[1], b[2], 100.0 * b[2] as f64 / n as f64, b[3], b[4], b[5], 100.0 * skipped as f64 / (n + skipped) as f64));
 }
