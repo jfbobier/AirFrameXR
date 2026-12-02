@@ -219,24 +219,19 @@ namespace AirFrameXR
         }
     }
 
-    /// The "Windows power plan while streaming" box of the two settings forms. The list of plans comes from powercfg.exe: it is read off the window's thread and the
-    /// box is filled when it arrives; until then the box is disabled and says nothing about the plan (Value is null: a save leaves the setting as it is).
+    /// The "Windows power plan while streaming" box of the two settings forms. The list of plans comes from powercfg.exe, read on the caller's thread as in
+    /// 1.5.4. (Reading it on a pool thread was tried in the refactor after 1.5.4: a process that ended while that powercfg was starting hung at exit and left
+    /// the powercfg.exe behind; every uitest self-test that builds a settings form did, harness/mask_compile_check.py found it.)
     public sealed class PowerPlanBox
     {
         readonly ComboBox box;
         List<PowerPlan.Plan> plans;
-        int reads;
         public PowerPlanBox(ComboBox box) { this.box = box; }
 
         /// shows `current` (the plan's GUID, "" = none) once the list is there
         public void Show(string current)
         {
-            plans = null;
-            box.Items.Clear(); box.Items.Add("(leave unchanged)"); box.SelectedIndex = 0; box.Enabled = false;
-            var ui = SynchronizationContext.Current;
-            if (ui == null) { Fill(PowerPlan.List(), current); return; }   // no message loop to come back to
-            int mine = ++reads;
-            Task.Run(() => PowerPlan.List()).ContinueWith(t => ui.Post(_ => { if (mine == reads && !box.IsDisposed) Fill(t.Result, current); }, null));
+            Fill(PowerPlan.List(), current);
         }
 
         void Fill(List<PowerPlan.Plan> list, string current)

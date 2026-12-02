@@ -146,7 +146,10 @@ def compile_case(work, name, headset, box, prof, restriction, encode_profile="fo
 
 def fit_profile(with_mask=True, pid="fit"):
     p = {"id": pid, "name": FIT["name"], "headset": "Apple Vision Pro", "source": "author", "created": "2026-11-20T01:00:00", "tan": FIT["tan"],
-         "tan_left": FIT["tan_left"], "tan_right": FIT["tan_right"], "render_quality": 0}
+         "render_quality": 0}
+    for k in ("tan_left", "tan_right"):   # per-eye windows are optional (the shipped profile has one window for both eyes since its revision 2)
+        if k in FIT:
+            p[k] = FIT[k]
     if with_mask:
         p["mask"] = FIT["mask"]
     return p
@@ -178,7 +181,7 @@ def main():
             checks["no_mask"] = got is None
             checks["log"] = ("no foveation" in line) if enc == "full-split" else ("no mask" in line)
         else:
-            want = {e: to_uv(polygon(FIT[f"tan_{e}"], FIT["mask"][e]), view) for e in ("left", "right")}
+            want = {e: to_uv(polygon(FIT.get(f"tan_{e}", FIT["tan"]), FIT["mask"][e]), view) for e in ("left", "right")}   # one window for both eyes unless the profile has per-eye ones
             checks["kind"] = got is not None and got.get("kind") == "polygon_uv_v1" and got.get("profile") == FIT["name"]
             checks["left"] = same_poly((got or {}).get("left"), want["left"])
             checks["right"] = same_poly((got or {}).get("right"), want["right"])
