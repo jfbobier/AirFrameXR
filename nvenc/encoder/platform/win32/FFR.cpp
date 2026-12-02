@@ -92,45 +92,72 @@ FFR::FFR(ID3D11Device* device)
 
 void FFR::Initialize(ID3D11Texture2D* compositionTexture) {
     auto fovVars = CalculateFoveationVars();
-    ComPtr<ID3D11Buffer> foveatedRenderingBuffer = CreateBuffer(mDevice.Get(), fovVars);
+    mFovBuffer = CreateBuffer(mDevice.Get(), fovVars);
+    mComposition = compositionTexture;
+    mFoveated = Settings::Instance().m_enableFoveatedEncoding;
 
     std::vector<uint8_t> quadShaderCSO(
         QUAD_SHADER_CSO_PTR, QUAD_SHADER_CSO_PTR + QUAD_SHADER_CSO_LEN
     );
     mQuadVertexShader = CreateVertexShader(mDevice.Get(), quadShaderCSO);
 
+    if (!mFoveated) {
+        mOptimizedTexture = compositionTexture;   // no foveation: the output is the source itself
+    }
+}
+
+// The foveated frame in a texture of its own, with the pass that fills it: only the copy path needs it (Render + GetOutputTexture: zero-copy
+// switched off, the benchmark). The streamer's path renders straight into the encoder's input (RenderTo), so the texture is made on first
+// use: until the refactor after 1.5.4 every FFR made one at Initialize (one per shim slot and one for the generator) and never read it.
+void FFR::EnsureIntermediate() {
+    if (!mFoveated || mOptimizedTexture) {
+        return;
+    }
+    auto fovVars = CalculateFoveationVars();
     mOptimizedTexture = CreateTexture(
         mDevice.Get(),
         fovVars.optimizedEyeWidth * 2,
         fovVars.optimizedEyeHeight,
         Settings::Instance().m_enableHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT
-                                         : DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+                                         : (Settings::Instance().m_use10bitEncoder ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM)
     );
-
-    if (Settings::Instance().m_enableFoveatedEncoding) {
-        std::vector<uint8_t> compressAxisAlignedShaderCSO(
-            COMPRESS_AXIS_ALIGNED_CSO_PTR,
-            COMPRESS_AXIS_ALIGNED_CSO_PTR + COMPRESS_AXIS_ALIGNED_CSO_LEN
-        );
-        auto compressAxisAlignedPipeline = RenderPipeline(mDevice.Get());
-        compressAxisAlignedPipeline.Initialize(
-            { compositionTexture },
-            mQuadVertexShader.Get(),
-            compressAxisAlignedShaderCSO,
-            mOptimizedTexture.Get(),
-            foveatedRenderingBuffer.Get()
-        );
-
-        mPipelines.push_back(compressAxisAlignedPipeline);
-    } else {
-        mOptimizedTexture = compositionTexture;
-    }
+    std::vector<uint8_t> compressAxisAlignedShaderCSO(
+        COMPRESS_AXIS_ALIGNED_CSO_PTR,
+        COMPRESS_AXIS_ALIGNED_CSO_PTR + COMPRESS_AXIS_ALIGNED_CSO_LEN
+    );
+    auto compressAxisAlignedPipeline = RenderPipeline(mDevice.Get());
+    compressAxisAlignedPipeline.Initialize(
+        { mComposition.Get() },
+        mQuadVertexShader.Get(),
+        compressAxisAlignedShaderCSO,
+        mOptimizedTexture.Get(),
+        mFovBuffer.Get()
+    );
+    mPipelines.push_back(compressAxisAlignedPipeline);
 }
 
 void FFR::Render() {
+    EnsureIntermediate();
     for (auto& p : mPipelines) {
         p.Render();
     }
 }
 
-ID3D11Texture2D* FFR::GetOutputTexture() { return mOptimizedTexture.Get(); }
+ID3D11Texture2D* FFR::GetOutputTexture() {
+    EnsureIntermediate();
+    return mOptimizedTexture.Get();
+}
+
+// The foveation pass straight into a caller-owned texture (the encoder's input frame): no intermediate texture, no copy.
+bool FFR::CanRenderDirect() const { return mFoveated; }
+
+void FFR::RenderTo(ID3D11Texture2D* target) {
+    auto it = mDirect.find(target);
+    if (it == mDirect.end()) {
+        std::vector<uint8_t> cso(COMPRESS_AXIS_ALIGNED_CSO_PTR, COMPRESS_AXIS_ALIGNED_CSO_PTR + COMPRESS_AXIS_ALIGNED_CSO_LEN);
+        d3d_render_utils::RenderPipeline p(mDevice.Get());
+        p.Initialize({ mComposition.Get() }, mQuadVertexShader.Get(), cso, target, mFovBuffer.Get());
+        it = mDirect.emplace(target, p).first;
+    }
+    it->second.Render();
+}

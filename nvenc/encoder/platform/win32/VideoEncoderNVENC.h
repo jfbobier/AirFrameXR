@@ -15,6 +15,9 @@ public:
 
     void Initialize();
     void Shutdown();
+    int GetEncoderEngineCount();
+    std::string DescribeConfig();
+    NvEncoder* GetNvEncoder() { return m_NvNecoder.get(); }
 
     void Transmit(
         ID3D11Texture2D* pTexture,

@@ -18,5 +18,15 @@ for f in *.hlsl; do
     echo "== $f ($prof): FAILED"; echo "$out" | grep -i "error" | head -8; rc=1
   fi
 done
+# --- the encoder's foveation pass (nvenc/encoder): the two shaders are linked as committed bytecode (tools/host/build.rs reads the .cso files);
+# their sources must compile to exactly those bytes (fxc /Qstrip_reflect), so a change of a source without its .cso, or the reverse, fails here
+E=$R/nvenc/encoder
+cp "$E/alvr_server/shader/"*.hlsl* "$E/platform/win32/d3d-render-utils/QuadVertexShader.hlsl" "$T/"
+for pair in "CompressAxisAlignedPixelShader ps_5_0" "QuadVertexShader vs_5_0"; do
+  set -- $pair
+  "$FXC" /nologo /T "$2" /E main /Qstrip_reflect /Fo "$1.new.cso" "$1.hlsl" >/dev/null 2>&1
+  if cmp -s "$1.new.cso" "$E/platform/win32/$1.cso"; then echo "== nvenc/encoder $1 ($2): ok; the source compiles to the committed .cso ($(stat -c %s "$1.new.cso") bytes)"
+  else echo "== nvenc/encoder $1 ($2): FAILED; the source does not compile to platform/win32/$1.cso (rebuild it: fxc /T $2 /E main /Qstrip_reflect)"; rc=1; fi
+done
 rm -rf "$T"
 exit $rc

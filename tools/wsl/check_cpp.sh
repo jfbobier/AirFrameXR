@@ -2,7 +2,7 @@
 # clang-cl syntax/semantic check (no codegen, no shaders, no link) of the OVRShim driver and the host's C++ library against
 # the MSVC + Windows SDK headers (run tools/wsl/setup.sh once). Catches type and API errors before the builder does.
 R=$(cd "$(dirname "$0")/../.." && pwd); D=$R/external/_wslcheck
-B=$D/shim; mkdir -p "$B" "$D/nvhinc"
+B=$D/shim; mkdir -p "$B"
 W="/imsvc $D/win/msvc /imsvc $D/win/ucrt /imsvc $D/win/um /imsvc $D/win/shared /imsvc $D/win/winrt /imsvc $D/win/cppwinrt"
 NOWARN="-Wno-microsoft-include -Wno-unknown-pragmas -Wno-pragma-pack -Wno-ignored-attributes -Wno-ignored-pragma-intrinsic -Wno-nonportable-include-path -Wno-deprecated-enum-enum-conversion -Wno-deprecated-anon-enum-enum-conversion -Wno-switch"
 rc=0
@@ -13,28 +13,16 @@ for n in ReprojectVS ReprojectPS LayerVS LayerPS LayerCubePS; do printf '#pragma
 echo "== ovrshim/driver.cpp"
 clang-cl /std:c++20 /EHsc -fsyntax-only /W3 /D OVR_DLL_BUILD /D NDEBUG /D _WINDOWS /D _USRDLL $EXTRA_DEFS /D _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING $NOWARN \
   /I"$B" /I"$R/external/VDXR/external/LibOVR/Include" /I"$R/external/VDXR/external/LibOVR/Include/Extras" /I"$D/wil/include" $W "$B/driver.cpp" || rc=1
-# --- host library: the build.rs header patches reproduced for the two headers nvh.cpp needs
-python3 -I - "$D/nvhinc" "$R/nvenc/upstream/platform/win32/" <<'PY'
-import sys, shutil
-out, up = sys.argv[1], sys.argv[2]
-h = open(up + 'VideoEncoderNVENC.h').read().replace('\r\n', '\n')
-h = h.replace('    void Shutdown();', '    void Shutdown();\n    int GetEncoderEngineCount();\n    std::string DescribeConfig();\n    NvEncoder* GetNvEncoder() { return m_NvNecoder.get(); }')
-open(out + '/VideoEncoderNVENC.h', 'w').write(h)
-nv = open(up + 'NvEncoder.h').read().replace('\r\n', '\n')
-acc = '    uint32_t GetEncoderBufferCount() const { return m_nEncoderBuffer; }'
-nv = nv.replace(acc, acc + '\n    void* GetSessionHandle() const { return m_hEncoder; }\n    const NV_ENCODE_API_FUNCTION_LIST& GetApi() const { return m_nvenc; }')
-open(out + '/NvEncoder.h', 'w').write(nv)
-for f in ['NvEncoderD3D11.h', 'VideoEncoder.h']: shutil.copy(up + f, out)
-fh = open(up + 'FFR.h').read().replace('\r\n', '\n')
-fh = fh.replace('    ID3D11Texture2D* GetOutputTexture();', '    ID3D11Texture2D* GetOutputTexture();\n    bool CanRenderDirect() const;\n    void RenderTo(ID3D11Texture2D* target);')
-fh = fh.replace('    std::vector<d3d_render_utils::RenderPipeline> mPipelines;', '    std::vector<d3d_render_utils::RenderPipeline> mPipelines;\n    Microsoft::WRL::ComPtr<ID3D11Buffer> mFovBuffer;\n    Microsoft::WRL::ComPtr<ID3D11Texture2D> mComposition;\n    std::map<ID3D11Texture2D*, d3d_render_utils::RenderPipeline> mDirect;').replace('#pragma once', '#pragma once\n#include <map>', 1)
-open(out + '/FFR.h', 'w').write(fh)
-PY
-for f in nvh.cpp nvh_ipc.cpp nvh_fg.cpp nvh_gpu.cpp framegen.cpp neural.cpp bench.cpp simviewer.cpp; do   # (STBI_NO_SIMD below: stb_image.h's cpuid probe trips clang-cl; MSVC builds it as is)
-  echo "== nvenc/hostlib/$f"
-  clang-cl /std:c++17 /EHsc -fsyntax-only /DNOMINMAX /DSTBI_NO_SIMD /DAIRFRAMEXR_SIMRIG -Wno-everything /I"$D/nvhinc" /I"$R/nvenc/nvenc_sdk_12_2" /I"$R/nvenc/alvr_stubs" /I"$R/nvenc/upstream" \
-    /I"$R/nvenc/upstream/platform/win32/d3d-render-utils" /I"$R/nvenc/upstream/platform/win32" /I"$R/nvenc" /I"$R/nvenc/hostlib" /I"$R/ovrshim" \
-    /I"$R/third_party/stb" /I"$R/third_party/nvof" /I"$R/nvenc/rife" $W "$R/nvenc/hostlib/$f" || rc=1
+# --- host library and the encoder (nvenc/encoder: our own sources since the refactor after 1.5.4), with tools/host/build.rs's include paths
+E=$R/nvenc/encoder
+for f in hostlib/nvh.cpp hostlib/nvh_ipc.cpp hostlib/nvh_fg.cpp hostlib/nvh_gpu.cpp hostlib/framegen.cpp hostlib/neural.cpp hostlib/bench.cpp hostlib/simviewer.cpp \
+         encoder/alvr_stubs.cpp encoder/platform/win32/VideoEncoderNVENC.cpp encoder/platform/win32/NvEncoder.cpp encoder/platform/win32/NvEncoderD3D11.cpp \
+         encoder/platform/win32/FFR.cpp encoder/platform/win32/shared/d3drender.cpp encoder/platform/win32/d3d-render-utils/RenderPipeline.cpp \
+         encoder/platform/win32/d3d-render-utils/RenderUtils.cpp encoder/ALVR-common/exception.cpp; do   # (STBI_NO_SIMD below: stb_image.h's cpuid probe trips clang-cl; MSVC builds it as is)
+  echo "== nvenc/$f"
+  clang-cl /std:c++17 /EHsc -fsyntax-only /DNOMINMAX /DSTBI_NO_SIMD /DAIRFRAMEXR_SIMRIG -Wno-everything /I"$E" \
+    /I"$E/platform/win32/d3d-render-utils" /I"$E/platform/win32" /I"$R/nvenc" /I"$R/nvenc/hostlib" /I"$R/ovrshim" \
+    /I"$R/third_party/stb" /I"$R/third_party/nvof" /I"$R/nvenc/rife" $W "$R/nvenc/$f" || rc=1
 done
 echo "== tools/probe/xr_probe.cpp"
 clang-cl /std:c++17 /EHsc -fsyntax-only /DNOMINMAX /DSTBI_NO_SIMD -Wno-everything /I"$R/external/VDXR/external/OpenXR-SDK/include" /I"$R/nvenc/hostlib" /I"$R/third_party/stb" $W "$R/tools/probe/xr_probe.cpp" || rc=1

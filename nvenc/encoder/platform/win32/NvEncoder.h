@@ -254,6 +254,8 @@ public:
     *  @brief This function returns the number of allocated buffers.
     */
     uint32_t GetEncoderBufferCount() const { return m_nEncoderBuffer; }
+    void* GetSessionHandle() const { return m_hEncoder; }
+    const NV_ENCODE_API_FUNCTION_LIST& GetApi() const { return m_nvenc; }
 protected:
 
     /**

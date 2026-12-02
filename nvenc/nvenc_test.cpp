@@ -1,4 +1,4 @@
-// Standalone NVENC test: synthetic SBS stereo texture -> unmodified ALVR VideoEncoderNVENC -> .hevc + stats.
+// Standalone NVENC test: synthetic SBS stereo texture -> the encoder (nvenc/encoder VideoEncoderNVENC) -> .hevc + stats.
 // nvenc_test.exe --out f.hevc [--w 7104 --h 3200 --frames 120 --fps 90 --mbps 250 --bits 10|8 --codec hevc|h264]
 #define NOMINMAX
 #include "VideoEncoderNVENC.h"
@@ -12,6 +12,9 @@
 #include <string>
 #include <algorithm>
 #include <numeric>
+
+// what the host library (nvenc/hostlib/nvh.cpp) hands the encoder: none of it in this test (no QP map, no reconstructed frame, no prepared input)
+extern "C" { int8_t* g_nvh_qp_map = nullptr; uint32_t g_nvh_qp_map_size = 0; void* g_nvh_recon_ptr = nullptr; int g_nvh_recon_enable = 0; void* g_nvh_prepared_input = nullptr; }
 
 static double nowMs() { using namespace std::chrono; return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count(); }
 

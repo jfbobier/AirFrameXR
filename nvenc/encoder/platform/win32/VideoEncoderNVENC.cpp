@@ -1,4 +1,7 @@
 #include "VideoEncoderNVENC.h"
+#include <cstdio>
+#include <string>
+extern "C" { extern int8_t* g_nvh_qp_map; extern uint32_t g_nvh_qp_map_size; extern void* g_nvh_recon_ptr; extern int g_nvh_recon_enable; extern void* g_nvh_prepared_input; }
 #include "NvCodecUtils.h"
 
 #include "alvr_server/Logger.h"
@@ -61,7 +64,7 @@ void VideoEncoderNVENC::Initialize() {
     } catch (NVENCException e) {
         if (e.getErrorCode() == NV_ENC_ERR_INVALID_PARAM) {
             throw MakeException(
-                "This GPU does not support H.265 encoding. (NvEncoderCuda NV_ENC_ERR_INVALID_PARAM)"
+                "NVENC rejected the encoder parameters (NV_ENC_ERR_INVALID_PARAM): %hs", e.what()
             );
         }
         throw MakeException("NvEnc CreateEncoder failed. Code=%d %hs", e.getErrorCode(), e.what());
@@ -115,16 +118,26 @@ void VideoEncoderNVENC::Transmit(
 
     std::vector<std::vector<uint8_t>> vPacket;
 
-    const NvEncInputFrame* encoderInputFrame = m_NvNecoder->GetNextInputFrame();
+    const NvEncInputFrame* encoderInputFrame = g_nvh_prepared_input ? (const NvEncInputFrame*)g_nvh_prepared_input : m_NvNecoder->GetNextInputFrame();
 
     ID3D11Texture2D* pInputTexture
         = reinterpret_cast<ID3D11Texture2D*>(encoderInputFrame->inputPtr);
-    m_pD3DRender->GetContext()->CopyResource(pInputTexture, pTexture);
+    if (!g_nvh_prepared_input) {
+        m_pD3DRender->GetContext()->CopyResource(pInputTexture, pTexture);
+    }
 
     NV_ENC_PIC_PARAMS picParams = {};
     if (insertIDR) {
         Debug("Inserting IDR frame.\n");
         picParams.encodePicFlags = NV_ENC_PIC_FLAG_FORCEIDR;
+    }
+    if (g_nvh_qp_map && Settings::Instance().m_qpMapEnabled) {
+        picParams.qpDeltaMap = g_nvh_qp_map;
+        picParams.qpDeltaMapSize = g_nvh_qp_map_size;
+    }
+    if (g_nvh_recon_ptr) {
+        picParams.outputReconBuffer = g_nvh_recon_ptr;
+        picParams.encodePicFlags |= NV_ENC_PIC_FLAG_OUTPUT_RECON_FRAME;
     }
     m_NvNecoder->EncodeFrame(vPacket, &picParams);
 
@@ -216,6 +229,8 @@ void VideoEncoderNVENC::FillEncodeConfig(
         &initializeParams, encoderGUID, qualityPreset, tuningPreset
     );
 
+    initializeParams.splitEncodeMode = (NV_ENC_SPLIT_ENCODE_MODE)Settings::Instance().m_nvencSplitEncodeMode;
+    initializeParams.enableReconFrameOutput = g_nvh_recon_enable ? 1 : 0;
     initializeParams.encodeWidth = initializeParams.darWidth = renderWidth;
     initializeParams.encodeHeight = initializeParams.darHeight = renderHeight;
     initializeParams.frameRateNum = refreshRate;
@@ -302,7 +317,7 @@ void VideoEncoderNVENC::FillEncodeConfig(
         config.idrPeriod = gopLength;
 
         if (Settings::Instance().m_use10bitEncoder) {
-            encodeConfig.encodeCodecConfig.hevcConfig.pixelBitDepthMinus8 = 2;
+            encodeConfig.encodeCodecConfig.hevcConfig.outputBitDepth = encodeConfig.encodeCodecConfig.hevcConfig.inputBitDepth = NV_ENC_BIT_DEPTH_10;
         }
 
         if (Settings::Instance().m_fillerData) {
@@ -342,7 +357,7 @@ void VideoEncoderNVENC::FillEncodeConfig(
         config.idrPeriod = gopLength;
 
         if (Settings::Instance().m_use10bitEncoder) {
-            config.pixelBitDepthMinus8 = 2;
+            config.outputBitDepth = config.inputBitDepth = NV_ENC_BIT_DEPTH_10;
         }
 
         if (Settings::Instance().m_fillerData) {
@@ -383,6 +398,9 @@ void VideoEncoderNVENC::FillEncodeConfig(
     encodeConfig.rcParams.multiPass
         = static_cast<NV_ENC_MULTI_PASS>(Settings::Instance().m_nvencMultiPass);
     encodeConfig.rcParams.lowDelayKeyFrameScale = 1;
+    if (Settings::Instance().m_qpMapEnabled) {
+        encodeConfig.rcParams.qpMapMode = NV_ENC_QP_MAP_DELTA;
+    }
 
     if (Settings::Instance().m_nvencLowDelayKeyFrameScale != -1) {
         encodeConfig.rcParams.lowDelayKeyFrameScale
@@ -417,4 +435,45 @@ void VideoEncoderNVENC::FillEncodeConfig(
     if (Settings::Instance().m_nvencRcAverageBitrate != -1) {
         encodeConfig.rcParams.averageBitRate = Settings::Instance().m_nvencRcAverageBitrate;
     }
+}
+
+std::string VideoEncoderNVENC::DescribeConfig() {
+    if (!m_NvNecoder) return "{}";
+    NV_ENC_INITIALIZE_PARAMS ip = { NV_ENC_INITIALIZE_PARAMS_VER };
+    NV_ENC_CONFIG cfg = { NV_ENC_CONFIG_VER };
+    ip.encodeConfig = &cfg;
+    m_NvNecoder->GetInitializeParams(&ip);
+    const GUID hevc = NV_ENC_CODEC_HEVC_GUID;
+    auto cap = [&](NV_ENC_CAPS c) { return m_NvNecoder->GetCapabilityValue(hevc, c); };
+    const auto& hv = cfg.encodeCodecConfig.hevcConfig;
+    const bool isHevc = memcmp(&ip.encodeGUID, &hevc, sizeof(GUID)) == 0;
+    const int engines = cap(NV_ENC_CAPS_NUM_ENCODER_ENGINES);
+    const bool conditions = isHevc && !ip.enableWeightedPrediction && !hv.enableAlphaLayerEncoding && !ip.enableSubFrameWrite && !ip.enableOutputInVidmem;
+    const uint32_t mode = ip.splitEncodeMode;
+    int strips = 1;
+    if (!conditions || mode == 15) strips = 1;
+    else if (mode == 2) strips = engines >= 2 ? 2 : 1;
+    else if (mode == 3) strips = engines >= 3 ? 3 : (engines >= 1 ? engines : 1);
+    else strips = -1;   // auto / auto-forced: chosen by the driver
+    char b[3600];
+    snprintf(b, sizeof b,
+        "{\"hevc\":%d,\"size\":[%u,%u],\"fps\":%.1f,\"preset_tuning\":%d,\"rc_mode\":%d,\"avg_bps\":%u,\"max_bps\":%u,\"vbv\":%u,\"aq_spatial\":%d,\"aq_temporal\":%d,\"multi_pass\":%d,"
+        "\"qp_map_mode\":%d,\"gop\":%u,\"frame_interval_p\":%d,\"idr_period\":%u,\"bit_depth_out\":%d,\"chroma_idc\":%u,\"cu_min\":%d,\"cu_max\":%d,"
+        "\"split\":{\"requested_mode\":%u,\"engines\":%d,\"conditions_met\":%d,\"weighted_pred\":%d,\"alpha\":%d,\"subframe_write\":%d,\"vidmem_output\":%d,\"timing_sei\":%d,\"expected_strips\":%d},"
+        "\"caps\":{\"width_max\":%d,\"height_max\":%d,\"width_min\":%d,\"height_min\":%d,\"10bit\":%d,\"dyn_bitrate_change\":%d,\"dyn_res_change\":%d,\"lookahead\":%d,\"temporal_aq\":%d,\"weighted_pred\":%d,\"mb_per_sec_max\":%d,\"multi_ref\":%d,\"recon_output\":%d,\"output_stats\":%d}}",
+        isHevc ? 1 : 0, ip.encodeWidth, ip.encodeHeight, ip.frameRateDen ? (double)ip.frameRateNum / ip.frameRateDen : 0.0, (int)ip.tuningInfo,
+        (int)cfg.rcParams.rateControlMode, cfg.rcParams.averageBitRate, cfg.rcParams.maxBitRate, cfg.rcParams.vbvBufferSize,
+        (int)cfg.rcParams.enableAQ, (int)cfg.rcParams.enableTemporalAQ, (int)cfg.rcParams.multiPass,
+        (int)cfg.rcParams.qpMapMode, cfg.gopLength, (int)cfg.frameIntervalP, hv.idrPeriod, (int)hv.outputBitDepth, hv.chromaFormatIDC, (int)hv.minCUSize, (int)hv.maxCUSize,
+        mode, engines, conditions ? 1 : 0, (int)ip.enableWeightedPrediction, (int)hv.enableAlphaLayerEncoding, (int)ip.enableSubFrameWrite, (int)ip.enableOutputInVidmem,
+        (int)hv.outputPictureTimingSEI, strips,
+        cap(NV_ENC_CAPS_WIDTH_MAX), cap(NV_ENC_CAPS_HEIGHT_MAX), cap(NV_ENC_CAPS_WIDTH_MIN), cap(NV_ENC_CAPS_HEIGHT_MIN), cap(NV_ENC_CAPS_SUPPORT_10BIT_ENCODE),
+        cap(NV_ENC_CAPS_SUPPORT_DYN_BITRATE_CHANGE), cap(NV_ENC_CAPS_SUPPORT_DYN_RES_CHANGE), cap(NV_ENC_CAPS_SUPPORT_LOOKAHEAD), cap(NV_ENC_CAPS_SUPPORT_TEMPORAL_AQ),
+        cap(NV_ENC_CAPS_SUPPORT_WEIGHTED_PREDICTION), cap(NV_ENC_CAPS_MB_PER_SEC_MAX), cap(NV_ENC_CAPS_SUPPORT_MULTIPLE_REF_FRAMES),
+        cap(NV_ENC_CAPS_OUTPUT_RECON_SURFACE), cap(NV_ENC_CAPS_OUTPUT_BLOCK_STATS));
+    return b;
+}
+
+int VideoEncoderNVENC::GetEncoderEngineCount() {
+    return m_NvNecoder ? m_NvNecoder->GetCapabilityValue(NV_ENC_CODEC_HEVC_GUID, NV_ENC_CAPS_NUM_ENCODER_ENGINES) : 0;
 }
