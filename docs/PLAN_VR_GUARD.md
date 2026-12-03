@@ -218,10 +218,36 @@ GUI: the zip has no GUI verdict, only the host's live "game ran at 54.6 fps" lin
 3. **The advice, ranked by what the case supports:** (a) a lighter stream (`video.stream_density` performance, smaller stream; the existing `LighterStream`);
    (b) text: the headset's 90 Hz (set in the headset app) gives 11.1 ms, still below this case's 12.2 ms median, so it only helps when the median is under about
    10 ms; (c) text: the game's own settings, since the GPU is shared (game 92-94 %).
-4. **Not part of this item:** changing the overrun policy (newest wins); why encode time rises under GPU load (10.5 ms at 55 fps, 12.3 ms with generation, 3.7 ms
-   idle) is a lab measurement (the 5090 with the game GPU-saturated), not a guard rule.
+4. **Not part of this item:** why encode time rises under GPU load (10.5 ms at 55 fps, 12.3 ms with generation, 3.7 ms idle) is a lab measurement (the 5090 with
+   the game GPU-saturated), not a guard rule. NVENC itself is separate silicon and only 53-64 % busy in the case; `encode_ms` spans the host's whole encode call
+   (the work before NVENC, the wait for the packet), so the extra time is more likely data movement or queueing behind the game on the shared GPU engines and
+   memory than NVENC contention. `ffr_gpu_ms` is 0 in this record, so the parts cannot be split from it (the send-after-tick median was 10.3 ms without
+   generation and 18.4 ms with it: the backlog). Not read: the native encode code.
 5. **Check:** a `vr_guard_check.py` case built from this tester's record (fixture: `game_run` with the overrun count added by hand), and one clean 5090 record
    that must stay silent.
+
+### 9.1b Overrun policy under frame generation: drop a generated frame, keep the real ones (idea, owner 2026-12-03; engine, ask first)
+
+**Today.** When the encoder is still busy at a boundary, the new picked frame replaces the waiting one ("newest wins", `pipeline.rs` `on_boundary`, `picked.replace`;
+the loser is counted in `encoder_overruns`). Under generation either kind can lose: in the field case about a quarter of the game's real frames never reached the
+stream (about 100 arrived per 2 s, about 75 sent), so the headset got stale content where the game had a fresh frame.
+
+**Idea.** Under frame generation, at an overrun drop the **generated** frame (synthetic) and keep the **real** one; never replace a waiting real frame with a
+generated one, and never drop a real frame while a generated one could go instead. The game's own frames all arrive, the stream carries fewer generated frames
+(a lower rate than 100, as today, but made of the game's content first), and the headset's repeats fall on the generated slots.
+
+**Open, to settle by measurement, not by argument:**
+- Whether it looks better. A dropped generated slot is a repeat of the previous picture (a visible 2-period hold between two real frames at a 20 ms rhythm);
+  a dropped real frame is a hold and also 20 ms of stale content. The judge (`fg_judge.rs`, the head-locked HUD baseline and the walks) and a headset A/B decide.
+- Whether it changes the encoder's backlog (send-after-tick 18.4 ms median with generation): fewer replaced frames should not change the encoder's work, since
+  both kinds cost the same to encode; it changes which frames are lost, not how many.
+- Interaction with the real frame's arrival wait and the order rule (the stream shows B, S(B, C), C in order: `fg_queue`, `fg_plan_app`): a real frame that
+  arrives while a generated one waits must still go out in order.
+- A way back: behind a switch (default = today's policy) until the A/B says otherwise (the project's rule: no new setting without a measurement; this one is
+  for the lab first, an env/stdin switch, not the Advanced window).
+
+**Order.** After 9.1 step 1 (the overrun count recorded), so the lab can count real and generated frames lost under both policies on the tester's setup (5090,
+Enshrouded or a GPU-saturating scene, x2 at 100 Hz, 3648 x 3200 foveated, 300 Mbps).
 
 ### 9.2 The headset's fps: three counters that disagree (same case)
 
