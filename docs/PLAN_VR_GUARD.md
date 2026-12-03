@@ -539,18 +539,19 @@ drop-before-encode (15-30 % of frames lost); debug logging on for the overrun co
 
 ### 10.10 Hardware-accelerated GPU scheduling off: a check of its own [owner, 2026-12-03; windows only, no engine change; not built]
 
-- **Evidence.** The owner's telemetry: always better on, in VR. The one A/B we have in numbers (RTX 5090, Vision Pro, Gears of War: E-Day, 2026-10-23, the
+- **Evidence.** The owner's measurements across many games, UEVR titles among them: always better on, whatever the advice of two years ago said (turn it
+  off for VR). The one A/B written down in numbers (RTX 5090, Vision Pro, Gears of War: E-Day, 2026-10-23, the
   realtime GPU class in both arms): with it off the headset's holes rose from under 1 % to 5-11 % of the periods per 10-second window and the run record's
-  repeated periods from 1.5 % to 7.6 %, the stream at 90-97 fps instead of about 99. One game, one night, one PC.
+  repeated periods from 1.5 % to 7.6 %, the stream at 90-97 fps instead of about 99.
 - **Why a check and not a symptom rule.** That session's 7.6 % is under the guard's 10 % limit for a headset that repeats: judged on its symptoms it would
   have passed. So the state is read, not inferred.
 - **Reading it.** The windows read it themselves, once per judged session: registry `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers`, value
   `HwSchMode` (2 = on, 1 = off; 1 is what the 2026-10-23 off run read). No value, or any other: unknown, nothing is raised. Nothing in the host, the shim or
   the record changes; it is a `Context` field of `VrGuardRules`, as Smooth Motion's flag is.
-- **The finding.** A **warning** (the footer; no notification), its own finding as Smooth Motion is, never a consequence of a stage and never hiding one.
-  Text: "Hardware-accelerated GPU scheduling is off in Windows: with it on, the headset gets its frames more evenly." Outside the streamer, heading "Windows":
-  "Settings > System > Display > Graphics > default (or advanced) graphics settings > Hardware-accelerated GPU scheduling: On, then restart the PC." Not
-  clickable: it is a machine-wide setting behind an administrator prompt and a restart, which the streamer does not write.
+- **The finding [owner, 2026-12-03: read whether it is off, recommend to try it on; nothing more].** A **warning** (the footer; no notification), its own
+  finding as Smooth Motion is, never a consequence of a stage and never hiding one. Text: "Hardware-accelerated GPU scheduling is off in Windows. Try it on:
+  in our measurements across many games it was always better in VR." Outside the streamer, heading "Windows": "Settings > System > Display > Graphics >
+  default (or advanced) graphics settings > Hardware-accelerated GPU scheduling: On, then restart the PC." Not clickable: it is a machine-wide setting behind an administrator prompt and a restart, which the streamer does not write.
 - **To check when it is built:** the Settings path's wording on Windows 10 and on Windows 11 24H2 / 25H2; a PC where the value is absent (which default the
   driver takes); `vr_guard_check.py` cases for on, off and unknown; whether a laptop with two GPUs reports it for the NVIDIA one.
 - It joins step 2 of 10.7 (the windows only).

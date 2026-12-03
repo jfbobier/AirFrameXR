@@ -18,7 +18,8 @@ It is not the prettiest setup a fast PC can run. It is the one that behaves the 
 ## One Windows setting
 
 Turn **Hardware-accelerated GPU scheduling** on: Windows Settings > System > Display > Graphics > default (or advanced) graphics settings, then restart
-the PC. In our own sessions the headset got its frames more evenly with it on.
+the PC. Older advice says to turn it off for VR. Our measurements across many games, UEVR titles among them, say the opposite: it was always better
+on. If yours is off, try it.
 
 ## If the graphics card is the limit
 
