@@ -188,6 +188,49 @@ in the headset itself (we own the clients; the host's message channel to our app
 3. The gaps (engine, ask): what categories 2-4, 6 and 9 still need.
 4. The UI (section 7).
 
+## 9. Improvements to implement later
+
+Candidates from field feedback, not built, not scheduled. Each needs the owner's go.
+
+### 9.1 Encoder overruns: the guard should say which frames were lost and why (2026-12-03, the Discord "maxer", Enshrouded)
+
+**Field case.** RTX 5090, Vision Pro, 3648 x 3200 foveated, 100 Hz, 300 Mbps, edge, game GPU-bound (GPU 90-94 %). Frame generation x2 delivered 75 fps, not 100;
+with generation off the stream was 55 fps and the headset's stat reports said 47-50.
+
+**What the logs show** (`host_events.jsonl`, `encoder_stats`, deltas per 2 s in the 75 fps window): 200 boundaries = about 75 real + 75 generated + about 50
+`pipeline.encoder_overruns`. Encode p50 12.2 ms, p95 15.5 ms against a 10 ms boundary (10.5 ms without generation, 3.7 ms in the wizard's idle-GPU test). An
+overrun is a boundary whose frame replaced the previous one still waiting for the encoder ("newest wins", `pipeline.rs` `on_boundary`), so the encoder's
+throughput (about 1 / 12.2 ms, 75-82 fps) became the stream's rate, and about a quarter of the game's real frames never reached the stream (about 100 arrived
+per 2 s, about 75 sent). Not an old `two_thirds` config: the record says `rate half` throughout, and 1.5.0 runs a leftover `two_thirds` as x2 anyway.
+
+**What the guard says today.** Rules 2 (frame generation) and 3 (encoder) of `VrGuardRules.Diagnose` would fire on this record (game 50 of 50, stream 75 < 95 %
+of 100; encode p95 15.5 > 10). The text is right but incomplete: rule 2 offers the edge synthesis (already on) or `LighterStream`, and nothing says that real
+frames are being dropped, nor that the cause is the encoder's time on a saturated GPU rather than frame generation's own cost. (Not checked against the real
+GUI: the zip has no GUI verdict, only the host's live "game ran at 54.6 fps" line.)
+
+**Proposal (small, in this order):**
+1. **Record the count** (engine, ask first): `encoder_overruns` and the boundary count in the `game_run` record's `pipeline` (the live counter exists, `pipeline.rs`
+   `encoder_overruns`; it is not in the record today, checked on the tester's `game/enshrouded.json`: 0 matches).
+2. **A refinement of rule 3, no new category**: when `encoder_overruns` / boundaries is above a share (provisional 5 %; the case is 25 %, healthy runs to be read
+   from the owner's 24 records and the lab's clean runs before the number is fixed), the encoder finding's text names the loss: "N % of the display periods lost
+   a picture because the encoder was still busy (encode median X ms for a Y ms period)". Rule 2 then does not offer the synthesis when the encoder is the
+   cause: with overruns present, the encoder check runs before the frame-generation one (the plan's ordering: the first stage past its threshold is the cause).
+3. **The advice, ranked by what the case supports:** (a) a lighter stream (`video.stream_density` performance, smaller stream; the existing `LighterStream`);
+   (b) text: the headset's 90 Hz (set in the headset app) gives 11.1 ms, still below this case's 12.2 ms median, so it only helps when the median is under about
+   10 ms; (c) text: the game's own settings, since the GPU is shared (game 92-94 %).
+4. **Not part of this item:** changing the overrun policy (newest wins); why encode time rises under GPU load (10.5 ms at 55 fps, 12.3 ms with generation, 3.7 ms
+   idle) is a lab measurement (the 5090 with the game GPU-saturated), not a guard rule.
+5. **Check:** a `vr_guard_check.py` case built from this tester's record (fixture: `game_run` with the overrun count added by hand), and one clean 5090 record
+   that must stay silent.
+
+### 9.2 The headset's fps: three counters that disagree (same case)
+
+With generation off: the host sends 55.6 fps, the headset's own tick counts say about 53.6 new frames per second (the `headset ticks` lines), ALVR's per-frame stat
+reports (`client_fps`, `displayed_fps`) say 47-50, with 0 packets lost and at most 0.8 fps dropped by the client's queue. With generation on the ticks agree with the
+stream (about 75). Reading: the tester's "5 fps lower" is most likely the stat reports undercounting, and the headset really shows about 54. Not proven (the visionOS
+client was not read). **To do later:** use the tick counts, not `displayed_fps`, wherever the guard or a report quotes the headset's rate; ask testers which number
+they read. The headset's repeat rule (rule 4) already uses the ticks.
+
 ## Appendix: what the probe's sources cost (measured for the Black Box, 2026-10-30)
 
 Kept from the retired Black Box's plan (`docs/permanent_record/TELEMETRY_PLAN.md`) for the gaps of section 5. "The probe" was the Black Box's separate sampling
