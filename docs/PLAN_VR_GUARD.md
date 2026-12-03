@@ -522,7 +522,7 @@ drop-before-encode (15-30 % of frames lost); debug logging on for the overrun co
    only where the advice is specific", and the per-case lists an earlier draft of 10.9 put in the report.
 
 9. **HAGS is read only when the guard finds the game does not produce enough frames** (10.10), and then one line recommends trying it on. No finding
-   of its own: point 6 holds without exception.
+   of its own. The only state the guard raises without a symptom stays Smooth Motion (it breaks VR mods outright).
 
 ### 10.9 The game's column: one line and a link [owner, 2026-12-03]
 
