@@ -2,8 +2,9 @@
 
 Status: **steps 2 and 4 built 2026-12-01** (the detector on today's data and its UI, `tools/gui/VrGuard.cs`; checked by `harness/vr_guard_check.py`, not yet in a
 real session); steps 1 and 3 (the cost measurement, the engine's gaps) and the thresholds' calibration are plan. The owner reviews the thresholds. Owner decisions marked **[owner]**; everything else is a proposal.
-**Amended 2026-12-03 (section 10, a proposal):** every finding ends on a lever (resolution, refresh rate, frame generation, bitrate), the frame path as a
+**Amended 2026-12-03 (section 10; decided by the owner the same day, 10.8; nothing built):** every finding ends on a lever (resolution, refresh rate, frame generation, bitrate), the frame path as a
 ledger of eight stations under the constant bitrate, and what becomes of sections 3 to 9. Read section 10 before implementing anything below.
+**Order [owner, 2026-12-03]: the `refactor` branch is debugged first; this plan is what follows it.**
 This copy is on the `refactor` branch and is implemented after it: file names follow this branch (the limits are in `tools/gui/Thresholds.cs`, the saturated
 lab scenarios in `harness/scenarios/measure/`).
 Rules that apply (CLAUDE.md): the engine (`ovrshim/`, `nvenc/`, `tools/host/`) is touched only after asking; no logging change unless it is really needed
@@ -348,10 +349,10 @@ they read. The headset's repeat rule (rule 4) already uses the ticks.
 
 ## 10. Amendment 2026-12-03: every finding ends on a lever, and the frame path is a ledger
 
-**Proposal, nothing built.** Written from evidence already collected (the source is named on each line), for the implementation that follows the `refactor`
+**Decided by the owner 2026-12-03 (10.8); nothing built.** Written from evidence already collected (the source is named on each line), for the implementation that follows the `refactor`
 branch. The owner's two aims: findings the user can act on (nothing in the streamer changes a game's fps or latency directly; its big levers are the
 **resolution**, the **refresh rate** and **frame generation**), and a firmer frame path now that the bitrate is constant by construction. What this section
-changes in sections 3 to 9 is listed in 10.5; where the two disagree, this section is the newer reading. Owner decisions it would reverse are marked **[decide]**.
+changes in sections 3 to 9 is listed in 10.5; where the two disagree, this section is the newer reading. The points that were open when it was written are settled in 10.8.
 
 ### 10.0 What the guard is for [owner, 2026-12-03]
 
@@ -422,13 +423,13 @@ NVIDIA App, the headset's tracking). A symptom with neither is a line in the log
 
 | Finding | Today | Amended | From |
 |---|---|---|---|
-| The game below its target | without generation the target is 0.9 x the display rate (90 fps at 100 Hz); generation on, or x3; the note "nothing in the streamer makes the game faster" | **Without generation the target is 70 fps** (10.0; 0.9 x the rate where that is lower, a 72 Hz Quest), judged on the average **[decide: or on the slowest tenth, which is the record's reading of "or stutters"]**; between 70 fps and the display rate nothing is raised. With generation on the target stays 0.9 x its cap. Actions: 1. generation on, or x3 (a certain effect: it divides the target). 2. **a smaller stream** (the game renders fewer pixels), only when the game is GPU-bound (below): the headset's own size first when the stream is above it, else one step. 3. on a Quest, the next lower offered rate. The note goes: it is wrong; when the game is GPU-bound the game's line is the owner's reference, medium settings | SWGR (both ways: 80 fps is not a finding; the size moves the fps); the fixed regimes |
+| The game below its target | without generation the target is 0.9 x the display rate (90 fps at 100 Hz); generation on, or x3; the note "nothing in the streamer makes the game faster" | **Without generation the target is 70 fps** (10.0; 0.9 x the rate where that is lower, a 72 Hz Quest), judged on the average **[owner, 2026-12-03]** (a rule on the slowest tenth, the record's reading of "or stutters", only if 10.8 point 1 asks for it); between 70 fps and the display rate nothing is raised. With generation on the target stays 0.9 x its cap. Actions: 1. generation on, or x3 (a certain effect: it divides the target). 2. **a smaller stream** (the game renders fewer pixels), only when the game is GPU-bound (below): the headset's own size first when the stream is above it, else one step. 3. on a Quest, the next lower offered rate. The note goes: it is wrong; when the game is GPU-bound the game's line is the owner's reference, medium settings | SWGR (both ways: 80 fps is not a finding; the size moves the fps); the fixed regimes |
 | Frame generation cannot keep up | the edge synthesis, then x2, then a lighter stream | unchanged; with losses at the encoder mailbox the encoder is judged first (9.1) | 9.1 |
 | The encoder over its period | a lighter stream | 1. the foveated profile when the full frame is on. 2. the size: on a Vision Pro one preset down (a step is about half the pixels, so one or two sessions), with a typed size the rule of 10.4. 3. on a Quest the highest offered rate that clears it. 4. x3 instead of x2 **only if 10.6 B shows the encode time follows the GPU's load** | the lab's table; the Discord case |
 | The headset repeats on a full stream; stutter with the game holding | the bitrate a fifth lower, the Wi-Fi | unchanged | 2026-11-26 |
 | Latency, the network part and spikes | the bitrate (proportional), the Wi-Fi | unchanged; the fixed 3.6 ms means the proposal undershoots on a good link, and the next session corrects it | 2026-11-26 |
 | Latency, the decode part | the sharpness preset, then the bitrate | **the bitrate first** (0.017 ms per Mbps), the size second and only once 10.6 A has a number for it | 2026-11-26 |
-| Latency, the total above 85 ms with every part inside its limit | a warning with the note "most of it is the game" | **[decide]** no finding: nothing in the streamer moves it. The one case with a lever is a game free-running below the display rate without generation (86 -> 57 ms), and the first row already raises it. The total stays a line of the report when a part is over | the lever rule; Mortal Shell 2 at 77 ms |
+| Latency, the total above 85 ms with every part inside its limit | a warning with the note "most of it is the game" | **[owner, 2026-12-03]** no footer and no notification, the log line stays: nothing in the streamer moves it. The one case with a lever is a game free-running below the display rate without generation (86 -> 57 ms), and the first row already raises it. The total stays a line of the report when a part is over | the lever rule; Mortal Shell 2 at 77 ms |
 | Tracking drop-outs, Smooth Motion, the compatibility mode (category 9) | as built / as planned | unchanged: each has an action | |
 | CPU and memory (categories 3 and 4) | advice for the game's own settings | **category 3 is not a finding of its own: it is what picks the lever** in the first row (GPU-bound: the smaller stream helps; CPU-bound: only generation does). Category 4 goes: paging and RAM have no lever; VRAM returns only with a field case | the lever rule |
 | Considered and not added: the realtime GPU class refused | a WARN in the log | no rule: the class was granted in 156 of 156 statistics windows of the field logs read for it (the owner's 5090, the Enshrouded tester, a Quest session; 2026-11-20 to 11-30), so there is no field case. The WARN stays in the log for the day one appears | class 0: stream 70-86 fps, 25 % holes (2026-10-23) |
@@ -491,13 +492,28 @@ the loopback); a second send queue (0.013 ms a hop); the GPU scheduling class an
 drop-before-encode (15-30 % of frames lost); debug logging on for the overrun count (it changes the A/B, and its cost was 4.6 ms of send delay when last measured).
 **Not tonight, needs a build:** the ledger, 9.1c D.
 
-### 10.7 Order (replaces section 8 for what is left)
+### 10.7 Order (replaces section 8 for what is left; all of it after the `refactor` branch is debugged)
 
 1. From tonight's logs: 10.6 A and B, into 10.2.
 2. GUI only, no engine: the selector check on existing records (10.3); the rules of 10.3 and the size function of 10.4 in `VrGuard.cs`, one function with the
    wizard; the Discord record and the owner's clean ones as `vr_guard_check.py` cases; a first real session with the footer, Apply and the notification.
 3. Engine, one ask: the ledger and category 9's bit, with the IPC and record changes they need.
 4. Lab: 9.1c D; 9.1b only if the ledger's field counts ask for it (10.5).
+
+### 10.8 Decisions [owner, 2026-12-03: "go with your recommendations"]
+
+1. **A game without frame generation is a finding below 70 fps on the average** (0.9 x the rate where that is lower), not below 0.9 x the display rate. Before
+   a rule on dips is considered, the slowest tenth of the owner's SWGR record is read from the 2026-12-03 session's logs: a dip rule must stay silent on it.
+2. **The total latency alone raises nothing in the footer**; the finding is logged as today, so a tester's zip still shows it. The parts keep their limits.
+3. **9.1c B (planned drops) and C (the send lead) are withdrawn. 9.1b is parked**: built only if the ledger shows rendered frames lost at the encoder
+   mailbox in sessions at the recommended setup.
+4. **The engine is opened once, for the ledger and category 9's bit together** (10.5; approved as one change to the host's run record, the shim's VR guard
+   bits and the IPC version, after the `refactor` branch is debugged). Anything beyond those two is asked again.
+5. **GPU-bound or not: the encode ratio is checked first** on the owner's 24 records and the lab's saturated runs (no engine change). Only if it does not
+   separate them does the GPU-load average join the change of point 4.
+6. **The guard nudges on a symptom only**, never on the configuration alone (9.3 stands). When it does, the proposal lands on the recommended setup of 10.0:
+   a stream above the headset's size goes back to that size first, and the game's line is "medium settings" once the game is known to be GPU-bound.
+7. **No rule for a refused GPU class** (granted in 156 of 156 field windows).
 
 ## Appendix: what the probe's sources cost (measured for the Black Box, 2026-10-30)
 
