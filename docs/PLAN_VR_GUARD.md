@@ -515,39 +515,22 @@ drop-before-encode (15-30 % of frames lost); debug logging on for the overrun co
 6. **The guard nudges on a symptom only**, never on the configuration alone (9.3 stands). When it does, the proposal lands on the recommended setup of 10.0:
    a stream above the headset's size goes back to that size first, and the game's column is the list of 10.9 for the case (GPU-bound, CPU-bound, or the short one when the guard cannot tell).
 7. **No rule for a refused GPU class** (granted in 156 of 156 field windows).
-8. **The game's column is a short list of things to try, per case** (10.9), not advice worked out per game. This replaces the 2026-12-01 rule "a game column
-   only where the advice is specific": the list is specific to the case (GPU-bound or CPU-bound), which is as far as the streamer can know.
+8. **The game's column is one line with a link** (10.9): "Optimize your in-game settings (more details here)". The advice itself is general good
+   practice for VR games and lives on a page of the repository, not in the window: the UI stays minimal. This replaces the 2026-12-01 rule "a game column
+   only where the advice is specific", and the per-case lists an earlier draft of 10.9 put in the report.
 
-### 10.9 The game's column: things to try [owner, 2026-12-03]
+### 10.9 The game's column: one line and a link [owner, 2026-12-03]
 
-Shown next to a finding whose cause is the game (below its target, or stutter where the game dips), under the heading "The game", never clickable. The
-order is the order to try them in. The owner's own practice is the first source (medium, DLSS Balanced, ray tracing off; shadows and reflections for a game
-held back by the CPU); the rest is what hardware guides agree on (Gamers Nexus's Starfield guide, PC Gamer's settings explainers, Intel's and MSI's CPU / GPU
-notes, NVIDIA's ray tracing guidance; searched 2026-12-03). Nothing here is measured by us, and no guide specific to UEVR was found: a setting's cost differs
-by game, which is why the column says "try".
-
-**The GPU is the limit** (a smaller picture helps):
-
-- Start from the game's Medium preset.
-- DLSS Balanced (or the game's own upscaler at its middle level).
-- Ray tracing off; in an Unreal Engine 5 game, global illumination and reflections one level down (Lumen).
-- Shadows one level down.
-- Reflections one level down.
-- Volumetric fog and clouds, ambient occlusion: one level down.
-
-**The CPU is the limit** (a smaller picture does not help: the upscaler and the resolution change nothing here; fewer things to draw and simulate do):
-
-- Shadows down: their distance first, then their quality (the CPU decides every frame what casts a shadow).
-- Reflections down.
-- View distance and level of detail down.
-- Crowd, traffic and foliage density down.
-- Ray tracing off (moving objects are rebuilt for it on the CPU every frame).
-- Frame generation is the streamer's answer to a CPU limit and is in the streamer's column, with Apply.
-
-**The guard cannot tell which** (no selector yet, 10.8 point 5): the Medium preset, ray tracing off, shadows and reflections one level down. These four are
-in both lists.
-
-To settle when it is built: the exact wording at the report's width, and whether the lists live in `VrGuard.cs` or in a text file the owner can edit without a build.
+- **In the report**, next to a finding whose cause is the game (below its target, or stutter where the game dips), under the heading "The game": the one
+  line **"Optimize your in-game settings (more details here)"**, "more details here" a link that opens the browser. No list, no button, nothing per game.
+- **The link**: `https://github.com/jfbobier/AirFrameXR/blob/main/docs/GAME_SETTINGS.md` (one constant in the windows' code, next to the other links). It
+  resolves once this branch is `main`; the page is written (`docs/GAME_SETTINGS.md`).
+- **The page**: the recommended setup of 10.0 (Medium, DLSS Balanced, ray tracing off, a stream at or slightly under the headset's size, frame generation
+  under about 70 fps or on stutter), the things to try when the graphics card is the limit, when the processor is, and how to tell which (one step down in
+  resolution: the frame rate moves or it does not). The owner's practice and what hardware guides agree on; nothing in it is measured by us.
+- **What this takes off the guard**: the report no longer needs to know whether the game is GPU-bound to word the game's column (the page covers both). The
+  selector of 10.8 point 5 is still needed for the streamer's own action in the first row of 10.3 (a smaller stream helps only a GPU-bound game).
+- The first row of 10.3 and 10.8 point 6 read "the list of 10.9": that is now this line and its link.
 
 ## Appendix: what the probe's sources cost (measured for the Black Box, 2026-10-30)
 
