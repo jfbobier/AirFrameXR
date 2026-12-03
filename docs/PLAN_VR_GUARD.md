@@ -297,7 +297,7 @@ shows NVENC is a large share of `encode_ms`.
 
 ### 9.3 A maxed configuration: the guard's feedback loop recommends resolution and Hz (owner 2026-12-03; guard and UI only; nothing built)
 
-(Section 10.4, 2026-12-03, replaces the linear size rule below; the rate is never proposed for a Vision Pro; the loop itself stands.)
+(Section 10.4, 2026-12-03: the linear size rule below is kept as it is, the user iterates; the rate is never proposed for a Vision Pro.)
 
 **Case.** The tester streamed 4096 x 3840 per eye (set as 4096 x 4096), full frame, split in 3 slices: about 31 Mpx per frame against 9.7 Mpx foveated, on a Vision Pro whose
 client downscales it anyway (golden 3648 x 3200). "Maxers" will always push the number.
@@ -410,9 +410,10 @@ configuration the guard must get the user out of (10.5, the fate of 9.1c B and C
 
 What the table says about the rules as written:
 
-1. **Time is not proportional to the pixels, in either direction.** A fixed part makes a proportional rule promise too much (Sharp to Balanced is 0.53 of the
-   pixels: proportional says 98 fps, SWGR gave 73.7; on the 3080 Ti the 9.3 rule would take three proposals in a row to bring Sharp's 26.9 ms p95 under an 11.1 ms period).
-   The GPU's load makes it promise too little (the Discord case: 3.7 ms on an idle GPU, 10.5 to 12.4 ms in the game, the same pixels).
+1. **Time is not exactly proportional to the pixels** (a fixed part: Sharp to Balanced is 0.53 of the pixels, proportional says 98 fps, SWGR gave 73.7; the
+   GPU's load: the Discord case reads 3.7 ms on an idle GPU and 10.5 to 12.4 ms in the game at the same pixels). **The guard assumes it is anyway [owner,
+   2026-12-03]:** the encode time is taken as a linear cost of the pixels, and the user iterates. A proposal that falls short is followed by another after
+   the next session, on that session's numbers, until the finding is gone. No law more complex than that is built (10.4).
 2. **The resolution is a lever for a station that is over its budget, not for the feel of a healthy session** (render scale 0.75 changed nothing in a session
    that held its rate, PERFORMANCE_FINDINGS "Tried and removed"). The guard proposes it only on a throughput finding.
 3. **On a Vision Pro the refresh rate is not a lever** (owner 2026-12-03: 100 Hz is the measured sweet spot, the M2 is nudged to it, and it stayed at 100
@@ -426,9 +427,9 @@ NVIDIA App, the headset's tracking). A symptom with neither is a line in the log
 
 | Finding | Today | Amended | From |
 |---|---|---|---|
-| The game below its target | without generation the target is 0.9 x the display rate (90 fps at 100 Hz); generation on, or x3; the note "nothing in the streamer makes the game faster" | **Without generation the target is 70 fps** (10.0; 0.9 x the rate where that is lower, a 72 Hz Quest), judged on the average **[owner, 2026-12-03]** (a rule on the slowest tenth, the record's reading of "or stutters", only if 10.8 point 1 asks for it); between 70 fps and the display rate nothing is raised. With generation on the target stays 0.9 x its cap. Actions: 1. generation on, or x3 (a certain effect: it divides the target). 2. **a smaller stream** (the game renders fewer pixels), only when the game is GPU-bound (below): the headset's own size first when the stream is above it, else one step. 3. on a Quest, the next lower offered rate. The note goes: it is wrong; the game's column is the list of 10.9 for the case | SWGR (both ways: 80 fps is not a finding; the size moves the fps); the fixed regimes |
+| The game below its target | without generation the target is 0.9 x the display rate (90 fps at 100 Hz); generation on, or x3; the note "nothing in the streamer makes the game faster" | **Without generation the target is 70 fps** (10.0; 0.9 x the rate where that is lower, a 72 Hz Quest), judged on the average **[owner, 2026-12-03]** ("or stutters" is the stutter finding as built, 10.8 point 11; no rule on dips is added); between 70 fps and the display rate nothing is raised. With generation on the target stays 0.9 x its cap. Actions: 1. generation on, or x3 (a certain effect: it divides the target). 2. **a smaller stream** (the game renders fewer pixels), only when the game is GPU-bound (below): the headset's own size first when the stream is above it, else one step. 3. on a Quest, the next lower offered rate. The note goes: it is wrong; the game's column is the list of 10.9 for the case | SWGR (both ways: 80 fps is not a finding; the size moves the fps); the fixed regimes |
 | Frame generation cannot keep up | the edge synthesis, then x2, then a lighter stream | unchanged; with losses at the encoder mailbox the encoder is judged first (9.1) | 9.1 |
-| The encoder over its period | a lighter stream | 1. the foveated profile when the full frame is on. 2. the size: on a Vision Pro one preset down (a step is about half the pixels, so one or two sessions), with a typed size the rule of 10.4. 3. on a Quest the highest offered rate that clears it. 4. x3 instead of x2 **only if 10.6 B shows the encode time follows the GPU's load** | the lab's table; the Discord case |
+| The encoder over its period | a lighter stream | 1. the foveated profile when the full frame is on. 2. the size: on a Vision Pro one preset down (a step is about half the pixels, so one or two sessions), with a typed size the linear rule of 10.4. 3. on a Quest the highest offered rate that clears it. 4. x3 instead of x2 **only if 10.6 B shows the encode time follows the GPU's load** | the lab's table; the Discord case |
 | The headset repeats on a full stream; stutter with the game holding | the bitrate a fifth lower, the Wi-Fi | unchanged | 2026-11-26 |
 | Latency, the network part and spikes | the bitrate (proportional), the Wi-Fi | unchanged; the fixed 3.6 ms means the proposal undershoots on a good link, and the next session corrects it | 2026-11-26 |
 | Latency, the decode part | the sharpness preset, then the bitrate | **the bitrate first** (0.017 ms per Mbps), the size second and only once 10.6 A has a number for it | 2026-11-26 |
@@ -439,22 +440,23 @@ NVIDIA App, the headset's tracking). A symptom with neither is a line in the log
 
 **GPU-bound or not, without new data first.** Hypothesis to check on the records we have before any engine change: the session's encode median over the
 wizard's idle-GPU encode median (the wizard's result file has it with its encoded size, `Wizard.cs` `encode_p50` / `enc_size`; a stream changed since
-the wizard ran needs the size correction of 10.4, or the ratio is not computed). The Discord case reads 12.2 / 3.7 = 3.3; a session with
+the wizard ran is scaled by its pixels, or the ratio is not computed). The Discord case reads 12.2 / 3.7 = 3.3; a session with
 room on the GPU should read near 1. If the owner's 24 records and the lab's saturated runs (`e2e_nsizeL_sat_*`) separate on it, the ratio is the selector and
 the GPU-load average of section 5 is not needed. If they do not, that average is the one gap of section 5 that earns its engine change, because it picks the lever.
 
-### 10.4 The size proposal (replaces 9.3's linear rule; the loop itself is unchanged)
+### 10.4 The size proposal: 9.3's linear rule, kept [owner, 2026-12-03]
 
-Stateless, clickable, one proposal a session, as the owner decided. Three things change:
+**Encoding is assumed a linear cost of the pixels; the user iterates.** Stateless, clickable, one proposal a session: when the next session still shows the
+finding, the same rule runs on that session's numbers and proposes again. An earlier draft of this section replaced 9.3's rule by one with a fixed part
+(pixels x (0.9 P - a) / (p95 - a)); it is withdrawn: one more constant to measure per PC for a step the loop takes by itself.
 
-- **A stream above the headset's own size is first brought back to it** (10.0: equal to or slightly under what the headset can show; the Discord case's
-  4096 x 3840 on a 3648 x 3200 Vision Pro). Only on a finding, as 9.3 decided: no alert for the configuration alone.
-- **A Vision Pro whose size follows the presets takes the ladder**, not a formula: the foveated profile, then Sharp -> Balanced -> Performance (each step about
-  half the pixels). This is what `LighterStream` already does.
-- **A typed size (a Quest, a manual Vision Pro) takes the affine form:** pixels x (0.9 P - a) / (p95 - a), then 9.3's rounding and floor; a = the part of the
-  encode time that does not follow the pixels. a = 0 is 9.3's rule. The lab's 3080 Ti reads a = 6 ms at the p95 with generation on, which brings Sharp under
-  the period in one step instead of three; the 5090's value comes from 10.6 A. The wizard already scales by the square root of the same ratio
-  (`WizardModel.cs`, "encode time follows the pixel count"): one function for both, so the two cannot drift apart.
+- **The rule is 9.3's, unchanged:** pixel scale k = 0.9 x P / p95, the per-axis scale its square root, rounded down to a multiple of 16, nothing when
+  k >= 1. The wizard already scales by the square root of the same ratio (`WizardModel.cs`, "encode time follows the pixel count"): one function for both,
+  so the two cannot drift apart.
+- **A stream above the headset's own size is first brought back to it** (10.0; the Discord case's 4096 x 3840 on a 3648 x 3200 Vision Pro). Only on a
+  finding, as 9.3 decided: no alert for the configuration alone.
+- **A Vision Pro whose size follows the presets** takes the preset the rule's size falls on or under (the foveated profile first, then Sharp -> Balanced ->
+  Performance): the presets are the sizes it has. This is what `LighterStream` does, one preset at a time.
 - Already in the record, so nothing to add for it: `pipeline.stream_eye`, `encoded`, `game_render`, `foveated` (9.3 lists the size as "may need adding").
 
 ### 10.5 What this changes above
@@ -475,7 +477,8 @@ Stateless, clickable, one proposal a session, as the owner decided. Three things
   Auto controller were removed for (a rate that is not a whole fraction of the display's has no fixed pattern on the boundary grid); C reopens the 1.5.1 lock
   for a state the guard should end, and the early hand-over showed that a narrower spread on the host does not reach the headset. With them go T3's third
   policy and T6. **9.1c D** (the backgrounded headset) stands as its own small item; the guard's part is not to judge those windows. T0 and T1 wait for 10.6 B.
-- **9.3**: the loop, the order of advice and "no notice, no memory" stand; the size rule is 10.4; the rate is never proposed for a Vision Pro.
+- **9.3** stands whole, its linear size rule included (10.4); added: a stream above the headset's size goes back to it first, and the rate is never
+  proposed for a Vision Pro.
 
 ### 10.6 What the 2026-12-03 headset session can add, without a build
 
@@ -483,7 +486,7 @@ The session's purpose is the `refactor` branch (docs/REFACTOR_TESTING_PLAN.md on
 
 | | What | Cost | Gives |
 |---|---|---|---|
-| A | Nothing new to do: play scenario 5 at the same spot as scenario 1, then read `enc p50 / p95` and `decode` of 5 against 1 | none | the two numbers 10.2 lacks: encode and decode time per encoded Mpx at one bitrate, under a real game's load on the 5090 (the full frame against the foveated one, same eye) |
+| A | Nothing new to do: play scenario 5 at the same spot as scenario 1, then read `enc p50 / p95` and `decode` of 5 against 1 | none | the two numbers 10.2 lacks: encode and decode time per encoded Mpx at one bitrate, under a real game's load on the 5090 (the full frame against the foveated one, same eye). Not needed for the size rule any more (10.4: linear, the user iterates); it still says whether the size is a lever for the decode at all |
 | B | At the end of a scenario 1 run, at a GPU-heavy spot: x3 with the streamer's button for 2 minutes, then back to x2 | 4 min | whether the encode time follows the GPU's load (`encoder:` and `frame generation perf` lines, 10 s each): decides x3 as an encoder action, and whether 9.1c's T0 / T1 are worth a lab day |
 | C | Optional: one more start of scenario 1 one sharpness preset down, same spot | 5 to 10 min | the guard's own Apply measured end to end (game fps, encode, decode); only worth it where the game sits at its cap or the GPU above 90 % |
 | D | At the end of a run: the headset's Home for about 25 s, then back | 1 min | what the new send path does with a headset in the background (the 6-frame queue, key-frame requests, Mbps) and how fast the picture returns: the baseline for 9.1c D, and the queue row of PLAN_REFACTOR_LIVE_TESTS section 5 |
@@ -498,15 +501,15 @@ drop-before-encode (15-30 % of frames lost); debug logging on for the overrun co
 ### 10.7 Order (replaces section 8 for what is left; all of it after the `refactor` branch is debugged)
 
 1. From tonight's logs: 10.6 A and B, into 10.2.
-2. GUI only, no engine: the selector check on existing records (10.3); the rules of 10.3 and the size function of 10.4 in `VrGuard.cs`, one function with the
+2. GUI only, no engine: the selector check on existing records (10.3); the rules of 10.3 and 9.3's size rule in `VrGuard.cs`, one function with the
    wizard; the Discord record and the owner's clean ones as `vr_guard_check.py` cases; a first real session with the footer, Apply and the notification.
 3. Engine, one ask: the ledger and category 9's bit, with the IPC and record changes they need.
 4. Lab: 9.1c D; 9.1b only if the ledger's field counts ask for it (10.5).
 
 ### 10.8 Decisions [owner, 2026-12-03: "go with your recommendations"]
 
-1. **A game without frame generation is a finding below 70 fps on the average** (0.9 x the rate where that is lower), not below 0.9 x the display rate. Before
-   a rule on dips is considered, the slowest tenth of the owner's SWGR record is read from the 2026-12-03 session's logs: a dip rule must stay silent on it.
+1. **A game without frame generation is a finding below 70 fps on the average** (0.9 x the rate where that is lower), not below 0.9 x the display rate. No
+   rule on dips is added (point 11).
 2. **The total latency alone raises nothing in the footer**; the finding is logged as today, so a tester's zip still shows it. The parts keep their limits.
 3. **9.1c B (planned drops) and C (the send lead) are withdrawn. 9.1b is parked**: built only if the ledger shows rendered frames lost at the encoder
    mailbox in sessions at the recommended setup.
@@ -523,6 +526,12 @@ drop-before-encode (15-30 % of frames lost); debug logging on for the overrun co
 
 9. **HAGS is read only when the guard finds the game does not produce enough frames** (10.10), and then one line recommends trying it on. No finding
    of its own. The only state the guard raises without a symptom stays Smooth Motion (it breaks VR mods outright).
+
+10. **Encoding is a linear cost of the pixels, and the user iterates** (10.4): 9.3's size rule is kept as it is, no law with a fixed part or a load term.
+11. **Stutter is judged on what the record measures, nothing else**: the percentiles it already has (the worst tenth of the 10-second windows for the
+    headset's repeats and for the game's rate, the p95 of the latency against its median, the encoder's p95). The stutter finding stays as built (section 3);
+    no new detector, no new data. Known and accepted: a game without generation between 70 fps and the display rate is not judged for stutter (its typical
+    window already repeats more than the finding's 10 %).
 
 ### 10.9 The game's column: one line and a link [owner, 2026-12-03]
 
