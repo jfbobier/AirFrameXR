@@ -2,6 +2,10 @@
 
 Status: **steps 2 and 4 built 2026-12-01** (the detector on today's data and its UI, `tools/gui/VrGuard.cs`; checked by `harness/vr_guard_check.py`, not yet in a
 real session); steps 1 and 3 (the cost measurement, the engine's gaps) and the thresholds' calibration are plan. The owner reviews the thresholds. Owner decisions marked **[owner]**; everything else is a proposal.
+**Amended 2026-12-03 (section 10, a proposal):** every finding ends on a lever (resolution, refresh rate, frame generation, bitrate), the frame path as a
+ledger of eight stations under the constant bitrate, and what becomes of sections 3 to 9. Read section 10 before implementing anything below.
+This copy is on the `refactor` branch and is implemented after it: file names follow this branch (the limits are in `tools/gui/Thresholds.cs`, the saturated
+lab scenarios in `harness/scenarios/measure/`).
 Rules that apply (CLAUDE.md): the engine (`ovrshim/`, `nvenc/`, `tools/host/`) is touched only after asking; no logging change unless it is really needed
 (logging costs performance) and measured; no setting or mode without a measurement; a manual toggle over an auto mode; the UI stays minimal.
 
@@ -172,7 +176,7 @@ sessions; 2026-12-01 on the RTX 3080 Ti) and the report window rendered by `uite
 
 The candidates before the decision, kept for the record: Candidates: the footer line (today) made clickable when it shows a finding, opening one window with the diagnosis and the two columns (apply
 buttons); a Windows notification only for the worst findings (the user is in the headset during the game, so everything is after the fact); later, a line
-in the headset itself (we own the clients; the host's message channel to our app exists, `headset-view-message.patch`). If M1 needs an opt-in, the nudge is
+in the headset itself (we own the clients; the host's message channel to our app exists, `vision.rs`). If M1 needs an opt-in, the nudge is
 "turn on the VR guard for your next session" with one sentence on why.
 
 ## 8. Order
@@ -187,6 +191,313 @@ in the headset itself (we own the clients; the host's message channel to our app
    calibration, the apply buttons (step 4).
 3. The gaps (engine, ask): what categories 2-4, 6 and 9 still need.
 4. The UI (section 7).
+
+## 9. Improvements to implement later
+
+Candidates from field feedback, not built, not scheduled. Each needs the owner's go.
+
+### 9.1 Encoder overruns: the guard should say which frames were lost and why (2026-12-03, the Discord "maxer", Enshrouded)
+
+**Field case.** RTX 5090, Vision Pro, 4096 x 3840 per eye FullSplit (the encode profile full-split, foveation off, the whole 8192 x 3840 frame encoded in 3 slices), 100 Hz, 300 Mbps, edge, game GPU-bound (GPU 90-94 %). Frame generation x2 delivered 75 fps, not 100;
+with generation off the stream was 55 fps and the headset's stat reports said 47-50.
+
+**Correction (2026-12-03).** An earlier reading took the tester's stream for the foveated 3520 x 3104 / 2400 x 2016 session of the 16:56 wizard run. The runs analysed (22:40-22:48) are all `profile FullSplit`, "foveation off (full frame)", 4096 x 3840 per eye, sharp: about 31 Mpx encoded per frame against 9.7 Mpx foveated. That is 3 to 3.5 times the encoder's pixels, and it fits the owner's numbers (about 5 ms foveated, under 8 ms split at the Vision Pro's resolution) against the tester's 10.5-12.4 ms. His own remark that foveated is smoother and keeps the headset fps at the cap agrees. The zip holds no game run with the foveated profile, so the comparison is not measured here. (Owner, 2026-12-03: split encoding is always on now, whatever the foveation; choosing between them was an old design. So "foveated vs split" in the tester's remark means the foveated profile vs the full-frame profile, both split.) The advice for this case is therefore the foveated profile or a smaller stream first, then the game's settings.
+
+**What the logs show** (`host_events.jsonl`, `encoder_stats`, deltas per 2 s in the 75 fps window): 200 boundaries = about 75 real + 75 generated + about 50
+`pipeline.encoder_overruns`. Encode p50 12.2 ms, p95 15.5 ms against a 10 ms boundary (10.5 ms without generation, 3.7 ms in the wizard's idle-GPU test). An
+overrun is a boundary whose frame replaced the previous one still waiting for the encoder ("newest wins", `pipeline.rs` `on_boundary`), so the encoder's
+throughput (about 1 / 12.2 ms, 75-82 fps) became the stream's rate, and about a quarter of the game's real frames never reached the stream (about 100 arrived
+per 2 s, about 75 sent). Not an old `two_thirds` config: the record says `rate half` throughout, and 1.5.0 runs a leftover `two_thirds` as x2 anyway.
+
+**What the guard says today.** Rules 2 (frame generation) and 3 (encoder) of `VrGuardRules.Diagnose` would fire on this record (game 50 of 50, stream 75 < 95 %
+of 100; encode p95 15.5 > 10). The text is right but incomplete: rule 2 offers the edge synthesis (already on) or `LighterStream`, and nothing says that real
+frames are being dropped, nor that the cause is the encoder's time on a saturated GPU rather than frame generation's own cost. (Not checked against the real
+GUI: the zip has no GUI verdict, only the host's live "game ran at 54.6 fps" line.)
+
+**Proposal (small, in this order):**
+1. **Record the count** (engine, ask first): `encoder_overruns` and the boundary count in the `game_run` record's `pipeline` (the live counter exists, `pipeline.rs`
+   `encoder_overruns`; it is not in the record today, checked on the tester's `game/enshrouded.json`: 0 matches).
+2. **A refinement of rule 3, no new category**: when `encoder_overruns` / boundaries is above a share (provisional 5 %; the case is 25 %, healthy runs to be read
+   from the owner's 24 records and the lab's clean runs before the number is fixed), the encoder finding's text names the loss: "N % of the display periods lost
+   a picture because the encoder was still busy (encode median X ms for a Y ms period)". Rule 2 then does not offer the synthesis when the encoder is the
+   cause: with overruns present, the encoder check runs before the frame-generation one (the plan's ordering: the first stage past its threshold is the cause).
+3. **The advice, ranked by what the case supports:** (a) a lighter stream (`video.stream_density` performance, smaller stream; the existing `LighterStream`);
+   (b) text: the headset's 90 Hz (set in the headset app) gives 11.1 ms, still below this case's 12.2 ms median, so it only helps when the median is under about
+   10 ms; (c) text: the game's own settings, since the GPU is shared (game 92-94 %).
+4. **Not part of this item:** why encode time rises under GPU load (10.5 ms at 55 fps, 12.3 ms with generation, 3.7 ms idle) is a lab measurement (the 5090 with
+   the game GPU-saturated), not a guard rule. NVENC itself is separate silicon and only 53-64 % busy in the case; `encode_ms` spans the host's whole encode call
+   (the work before NVENC, the wait for the packet), so the extra time is more likely data movement or queueing behind the game on the shared GPU engines and
+   memory than NVENC contention. `ffr_gpu_ms` is 0 in this record, so the parts cannot be split from it (the send-after-tick median was 10.3 ms without
+   generation and 18.4 ms with it: the backlog). Not read: the native encode code.
+5. **Check:** a `vr_guard_check.py` case built from this tester's record (fixture: `game_run` with the overrun count added by hand), and one clean 5090 record
+   that must stay silent.
+
+### 9.1b Overrun policy under frame generation: drop a generated frame, keep the real ones (idea, owner 2026-12-03; engine, ask first)
+
+**Today.** When the encoder is still busy at a boundary, the new picked frame replaces the waiting one ("newest wins", `pipeline.rs` `on_boundary`, `picked.replace`;
+the loser is counted in `encoder_overruns`). Under generation either kind can lose: in the field case about a quarter of the game's real frames never reached the
+stream (about 100 arrived per 2 s, about 75 sent), so the headset got stale content where the game had a fresh frame.
+
+**Idea.** Under frame generation, at an overrun drop the **generated** frame (synthetic) and keep the **real** one; never replace a waiting real frame with a
+generated one, and never drop a real frame while a generated one could go instead. The game's own frames all arrive, the stream carries fewer generated frames
+(a lower rate than 100, as today, but made of the game's content first), and the headset's repeats fall on the generated slots.
+
+**Open, to settle by measurement, not by argument:**
+- Whether it looks better. A dropped generated slot is a repeat of the previous picture (a visible 2-period hold between two real frames at a 20 ms rhythm);
+  a dropped real frame is a hold and also 20 ms of stale content. The judge (`fg_judge.rs`, the head-locked HUD baseline and the walks) and a headset A/B decide.
+- Whether it changes the encoder's backlog (send-after-tick 18.4 ms median with generation): fewer replaced frames should not change the encoder's work, since
+  both kinds cost the same to encode; it changes which frames are lost, not how many.
+- Interaction with the real frame's arrival wait and the order rule (the stream shows B, S(B, C), C in order: `fg_queue`, `fg_plan_app`): a real frame that
+  arrives while a generated one waits must still go out in order.
+- A way back: behind a switch (default = today's policy) until the A/B says otherwise (the project's rule: no new setting without a measurement; this one is
+  for the lab first, an env/stdin switch, not the Advanced window).
+
+**Order.** After 9.1 step 1 (the overrun count recorded), so the lab can count real and generated frames lost under both policies on the tester's setup (5090,
+Enshrouded or a GPU-saturating scene, x2 at 100 Hz, 4096 x 3840 FullSplit, 300 Mbps).
+
+### 9.1c The session's typical encode time, known to the chain; the backgrounded headset (idea, owner 2026-12-03; engine, ask first; nothing built)
+
+(Section 10.5, 2026-12-03, proposes to withdraw ideas B and C and steps T3's planned drops and T6; A is already in the record; D stands.)
+
+**Observation.** The median encode time is a stable property of a session: 10.4-10.6 ms for 50 s without generation, 12.1-12.4 ms with it (the case's `encoder_stats`).
+Nothing downstream knows it: the pick, the pacing and the send all assume the encoder is free at every boundary. Overruns (about a quarter of the boundaries in
+the case) and a send-after-tick median of 18.4 ms with generation (10.3 ms without) are what that costs.
+
+**Second observation, same record.** The headset app was in the background for about 25 s (22:46:33-22:46:58: "app in the background", 281 ticks in 25 s). The host kept
+encoding at 55 fps and about 160 Mbps, and the headset asked for about 29 IDRs (1.3 per second, honoured at most every 100 ms: `RequestIDR`, `tracking.rs`
+`ServerCoreEvent::RequestIDR`, `pipeline.rs` `restart_from_idr`). Encode time did not move (average 10.4-10.6 ms, max 12-13), so the IDRs are not the cause of the
+12 ms; the bitrate went from 119 to 156-181 Mbps. Not checked: what the host does with the "app in the background" state today, and why the client asks for IDRs there.
+
+**Ideas, each to be tested before any is built:**
+- **A. The typical encode time as a session figure.** The median of the encode times after a warm-up (a few seconds), excluding windows where the headset is in the background
+  and the IDR frames, so one odd stretch does not move it. Published in the record and the log line (it is half of 9.1 step 1's data).
+- **B. A planned drop instead of a random overrun** (the generalisation of 9.1b): when the typical encode time exceeds the display period under frame generation,
+  the host plans which generated outputs it will not encode (never a real frame) instead of letting overruns pick. The cadence stays regular, which random overruns do not give.
+- **C. The send lead.** The phase lock and the display clock take the typical encode time into account as part of their lead (the 18.4 ms send-after-tick suggests
+  the lead is too short under load). Only if the A/B shows a gain; 1.5.1's lock is already delicate.
+- **D. The backgrounded headset.** While the headset reports the app in the background, the host lowers its output (no frame generation, a low frame rate, or a hold)
+  and the guard does not judge that window. Saves GPU and bandwidth for a display nobody sees.
+
+**Test plan** (lab first, the 5090, the tester's setup: x2 at 100 Hz, 4096 x 3840 FullSplit, plus the same run foveated for the comparison, 300 Mbps, a GPU-saturating scene; harness lab scenarios in
+the project's style, one switch each with a way back, default = today's behaviour):
+
+| Step | What | Pass / decision |
+|---|---|---|
+| T0 | Reproduce the field symptom: the game saturating the GPU (a synthetic load if the real game is not at hand), x2 at 100 Hz, record the encode p50 / p95, `encoder_overruns`, real and generated frames sent, send-after-tick. | The lab reproduces about 25 % overruns and a stream below 80 fps; otherwise find the load that does, before anything else |
+| T1 | Split `encode_ms` into the work before NVENC, NVENC and the wait for the packet (counters in the engine, ask). Also: is the encode call blocking the loop? | Tells which stage grows under load (data movement vs queueing); decides whether a preset dial (p3 to p1) can help at all |
+| T2 | p1 / p3 and spatial AQ on / off hardcoded in the lab at T0's load: the slope in ms and the quality cost (judge, bits per frame). | A preset dial is worth designing only if p1 saves 1 ms or more and the judge shows no visible loss |
+| T3 | Idea B and 9.1b under T0's load: policies (newest wins, drop generated first, planned generated drops) compared on frames lost by kind, cadence (client frame gaps, repeats) and the judge's score. | Keep the one that holds the most real frames with an even cadence; a headset A/B (AVP) before it becomes default |
+| T4 | Idea A: the typical encode time on every lab scenario, healthy and loaded, with a backgrounded-headset window (the mock client's background state, or the AVP's Home during a run). | Within 5 % of a hand computation; not moved by the background window or by IDRs |
+| T5 | Idea D: a lab run that backgrounds the headset for 25 s: GPU, bandwidth, IDR count and the guard's verdict with and without the hold; the headset's recovery time (first fresh frame after the app returns). | Saves GPU and bits; recovery is not slower than today's; no visible hiccup on return |
+| T6 | Idea C last, only if T3 shows the lead matters: pacing A/B on the pacing rig (`e2e_pacing_*`). | No regression in the 1.5.1 lock's checks |
+
+**Order.** After 9.1 step 1 (the counts recorded) and the refactor branch: T0 and T1 first, since they say whether the rest is worth doing. T2 only if T1
+shows NVENC is a large share of `encode_ms`.
+
+### 9.3 A maxed configuration: the guard's feedback loop recommends resolution and Hz (owner 2026-12-03; guard and UI only; nothing built)
+
+(Section 10.4, 2026-12-03, replaces the linear size rule below; the rate is never proposed for a Vision Pro; the loop itself stands.)
+
+**Case.** The tester streamed 4096 x 3840 per eye (set as 4096 x 4096), full frame, split in 3 slices: about 31 Mpx per frame against 9.7 Mpx foveated, on a Vision Pro whose
+client downscales it anyway (golden 3648 x 3200). "Maxers" will always push the number.
+
+**Decision (owner, 2026-12-03): no fixed limit, no 20 % alert, no cap and no popup.** An earlier draft of this section had a per-axis 20 % limit on the golden size with an alert
+popup; it is removed for a simpler design. What stays is the VR guard's own feedback loop: the guard must **chase maxed configurations** and give a **clear recommendation on
+resolution and refresh rate**, because those are the two things the user can act on.
+
+**The loop.** Each session the guard judges (the existing `VrGuardRules.Diagnose` on the `game_run` record). When the encoder or the stream rate is the limit, the finding
+names the configuration (stream size per eye, Hz, the profile, encode p50 / p95 against the period) and recommends a concrete next step with the setting it writes (Apply):
+- **Resolution, the rule of thumb (linear gain: encode time proportional to the encoded pixels).** With P = the display period (ms) and p95 = the session's encode p95 (ms):
+  1. pixel scale k = 0.9 x P / p95 (the p95 because an overrun is any single frame past the period; 0.9 leaves a tenth of the period as margin);
+  2. per-axis scale a = sqrt(k), the aspect ratio kept;
+  3. the proposed size = the current size per eye x a, **rounded down** to a multiple of 16 on each axis, and never above the client's golden size;
+  4. no finding (nothing to propose) when k >= 1.
+  Worked on the case (P = 10, p95 = 15.5, 4096 x 3840): k = 0.58, a = 0.76, proposed 3120 x 2912 (58 % of the pixels), which is **below the Vision Pro's golden
+  3648 x 3200**: the proposal goes under the golden when the encoder demands it. (With the median instead, 12.2 ms: k = 0.74, a = 0.86; the p95 is the one that matches the
+  overruns.) The foveated profile shortcut: foveation off in the session means the first proposal is the profile (the encoded pixels fall from 31 to 9.7 Mpx, k = 0.31, which clears
+  the same budget with room), and only when it is already on does the size rule apply.
+  The gain is **assumed** linear and probably is not: in the case the encode time was mostly load (3.7 ms idle against 10-12 ms in the game), and a smaller render also frees the GPU
+  for the encoder, so the real gain may be larger or smaller. The rule is a first step; if the next session still reports the finding, the same rule runs again on that session's
+  numbers (geometric convergence, no memory needed).
+- **Refresh rate, same linear logic:** the encode time does not depend on the rate, so the rate that fits is Hz <= 900 / p95 (the case: 900 / 15.5 = 58 Hz, which no client offers); propose the highest offered rate at or below it, and none when there is none. So Hz only helps when the encoder is just over the period, and the resolution is the lever otherwise.
+- **Refresh rate (the offered rates):** the next lower rate the client offers (the host logs them, "headset refresh rates: 100 / 96 / 90 Hz"), only when it would clear the budget: 90 Hz gives
+  11.1 ms, which would not have cleared this case's 12.2 ms median. **The Vision Pro (M2) is effectively locked at 100 Hz** (owner), so for it the recommendation is the
+  resolution, the foveated profile and the game's settings; the Hz advice is for clients that can move (Quest).
+- **Profile:** when foveation is off, the foveated profile first (the tester's own remark: foveated is smoother and keeps the headset's fps at the cap). Foveation
+  cuts the encoder's pixels by 3 to 3.5 times.
+- The order of advice: profile, then resolution, then Hz (where the client allows it), then the game's own settings.
+
+**What the loop needs:** the overrun count and the typical encode time in the record (9.1 step 1 and 9.1c A), the chosen size and Hz in the record (to be checked: the
+`game_run` record has the display Hz; the chosen stream size per eye may need adding), and each client's golden size and offered rates from the views record
+(`airframexr_views.json`).
+
+**Clickable, stateless (owner, 2026-12-03).** The recommendation is a clickable proposal on resolution and Hz (the guard's existing Apply: it writes the setting). If the user
+ignores it, the next session simply raises the same finding again: **the guard remembers nothing** across sessions, and compares nothing with the session before. The
+"did it work" check is the next session's own verdict (clean = no finding). No history file, no suppression, no counter.
+
+**No notice before the session** (owner, 2026-12-03: simple). **Open:** whether the Hz proposal is
+shown at all for a client that offers only 100 Hz (the Vision Pro: then the resolution proposal only).
+
+### 9.2 The headset's fps: three counters that disagree (same case)
+
+With generation off: the host sends 55.6 fps, the headset's own tick counts say about 53.6 new frames per second (the `headset ticks` lines), ALVR's per-frame stat
+reports (`client_fps`, `displayed_fps`) say 47-50, with 0 packets lost and at most 0.8 fps dropped by the client's queue. With generation on the ticks agree with the
+stream (about 75). Reading: the tester's "5 fps lower" is most likely the stat reports undercounting, and the headset really shows about 54. Not proven (the visionOS
+client was not read). **To do later:** use the tick counts, not `displayed_fps`, wherever the guard or a report quotes the headset's rate; ask testers which number
+they read. The headset's repeat rule (rule 4) already uses the ticks.
+
+## 10. Amendment 2026-12-03: every finding ends on a lever, and the frame path is a ledger
+
+**Proposal, nothing built.** Written from evidence already collected (the source is named on each line), for the implementation that follows the `refactor`
+branch. The owner's two aims: findings the user can act on (nothing in the streamer changes a game's fps or latency directly; its big levers are the
+**resolution**, the **refresh rate** and **frame generation**), and a firmer frame path now that the bitrate is constant by construction. What this section
+changes in sections 3 to 9 is listed in 10.5; where the two disagree, this section is the newer reading. Owner decisions it would reverse are marked **[decide]**.
+
+### 10.0 What the guard is for [owner, 2026-12-03]
+
+- **Performance is not traded for users who max.** The engine is tuned for a sound configuration; a maxed one is the guard's job (get the user out of it),
+  not a state the frame path grows machinery for.
+- **The setup the guard nudges to:** medium settings in the game; a stream size equal to or slightly under what the headset can show; frame generation when
+  the game goes under 70 fps or stutters.
+- **Field case, the owner's own:** SWGR (Unreal Engine 5) on the RTX 5090 at about 4K per eye, 80 fps without frame generation, 100 Hz. The guard warned (the
+  built rule: the game below 0.9 x the display rate) on a session the owner calls a feat. A rule that fires on the recommended setup is wrong, not the setup.
+
+### 10.1 The frame path, left to right
+
+One frame per display period leaves the host (docs/ARCHITECTURE.md). On its way a frame passes eight stations; each has a depth, a rule for when it is full
+or late, and a counter that already exists in the engine (`pipeline.rs` `stats_json`, `server_core`, the headset's reports):
+
+| # | Station | Holds | When full or late | Counter | In the run record today |
+|---|---|---|---|---|---|
+| 1 | The game's release (shim) | one release per boundary (per 2 or 3 under generation), one frame in flight on the GPU | a game slower than a period free-runs; a standing queue skips one release (the gate) | `releases_late`, `gate_holds` | no |
+| 2 | Intake queue (host) | 3 frames, in order | a fourth frame drops the oldest; under generation the newest wins; a queue standing 30 boundaries drops one | `superseded`, `intake_drains` | no |
+| 3 | Boundary pick (clock thread) | one job per display period | nothing arrived: the boundary stays empty (generation: a re-sent frame, or a skip without a tracking sample) | `slots_empty`, `fg.repeats`, `fg.no_sample` | `host_repeats_typ`, `skipped` |
+| 4 | Encoder mailbox | 1 job | the encoder still busy at the next boundary: the new job replaces the waiting one, whatever its kind | `encoder_overruns`, `fg.dropped` | no |
+| 5 | Encoder thread | the generator's passes, the foveation pass, NVENC | (its time is station 4's cause) | encode p50 / p95 | yes |
+| 6 | ALVR's video queue | 6 frames (`refactor`) | full: the frame is dropped and a key frame asked for | `server_core`'s dropped count, `idr_restarts` | no |
+| 7 | The link | about 250 shards per frame at the owner's 275 Mbps | a lost shard loses the frame: a key frame request (no parity, no retransmit) | packets lost, the network part | yes |
+| 8 | The headset | the decoder, two decoded frames, the pick | the pick drops the older frame (Vision Pro target pick: about 15 per 1000, 2026-11-26) | the decode part, frames dropped by its queue, repeated periods | decode and repeats; the queue's drops are in the log only |
+
+**What the constant bitrate fixes** (NVENC CBR, VBV of 1.1 frames, a key frame capped at one frame's budget, the rate fill loop):
+
+- Every frame carries about bitrate / Hz bits whatever is in it. So **after the encoder no station's work depends on the game**: the network and decode times
+  are properties of the configuration (bitrate, link, headset). The owner's 24 field sessions read 5.9-8.2 ms and 3.9-7.0 ms across every game; lowering the
+  bitrate from 275 to 150 Mbps moved both and nothing else (2026-11-26).
+- **Before the encoder the work follows the pixels and the GPU's load, never the bits.** The bitrate is not a lever for stations 1 to 5, and the resolution is
+  not a lever for station 7.
+- A stream below the display rate also sends fewer bits than the setting (the budget is per frame): the Discord case sent about 160 Mbps of its 300 at 55 fps
+  (300 x 0.55 = 165). A picture that stutters is also a picture encoded below its setting.
+
+**The rule for a full station (proposal).** One rule at every station instead of one per station: the frame that loses is the one with the least new content,
+a re-sent frame before a generated one before a rendered one, and **a rendered frame is never dropped for a generated one**. Stations 1 to 3 already follow it
+(the gate loses nothing; in order, every rendered frame is shown). Station 4 does not (newest wins, a quarter of the game's frames lost in the Discord case):
+9.1b is this rule applied there, and it stays behind a lab switch until its A/B. An encoder that cannot hold the period is not a regime to optimise; it is a
+configuration the guard must get the user out of (10.5, the fate of 9.1c B and C).
+
+### 10.2 What each lever buys, from the measurements we have
+
+| Lever | The game (1) | The generator (5) | The encoder (4, 5) | The network (7) | The decode (8) |
+|---|---|---|---|---|---|
+| **Resolution** (the stream's size; the game renders the stream's density, `PipelineModel`) | SWGR on the 5090: 92.9 / 73.7 / 52.1 fps at the 1.3 sizing / Balanced / Sharp (2026-11-19): about 1 ms per Mpx per eye on top of 7 to 8 ms that do not move (with the presets' lab sizes, 3.2 / 6.2 / 11.7 Mpx) | output pass 0.04-0.06 ms per Mpx; the network is held at the reference density (1.66 ms per Mpx per eye, RTX 5090), so above Sharp it does not grow | lab, RTX 3080 Ti, generation on, idle GPU (2026-11-20): p50 about 2.2 + 1.2 ms per encoded Mpx, p95 about 6 + 1.7; a part that does not follow the pixels | none (the bitrate is in Mbps) | **not measured** at a constant bitrate (10.6 A) |
+| **Encode profile** (foveated instead of the full frame) | none | none | 3 to 3.5 times fewer pixels | none | **not measured** (10.6 A) |
+| **Bitrate** | none | none | none expected (not measured) | 7.6 -> 5.8 ms for 275 -> 150 Mbps: about 0.014 ms per Mbps on top of 3.6 ms (the owner's link) | 6.0 -> 3.9 ms: about 0.017 ms per Mbps (Vision Pro) |
+| **Refresh rate** (a Quest; never a Vision Pro, below) | the target falls with it (x2: 50 fps at 100 Hz, 45 at 90, 36 at 72) | fewer outputs per second | the budget grows (10 -> 11.1 -> 13.9 ms), fewer frames per second | more bits per frame (+11 % from 100 to 90 Hz: +0.4 ms by the slope above) | the same (+0.5 ms) |
+| **Frame generation** (off -> x2 -> x3) | the target is halved or cut to a third: headset repeats 38-52 % -> 0.3-2 %; total latency 86 -> 57 ms on a 73 fps game; under its x2 cap 15-31 % re-sent frames, 0.2 % at x3 (Valor Mortis) | its own GPU time | every display slot is encoded | none | none |
+
+What the table says about the rules as written:
+
+1. **Time is not proportional to the pixels, in either direction.** A fixed part makes a proportional rule promise too much (Sharp to Balanced is 0.53 of the
+   pixels: proportional says 98 fps, SWGR gave 73.7; on the 3080 Ti the 9.3 rule would take three proposals in a row to bring Sharp's 26.9 ms p95 under an 11.1 ms period).
+   The GPU's load makes it promise too little (the Discord case: 3.7 ms on an idle GPU, 10.5 to 12.4 ms in the game, the same pixels).
+2. **The resolution is a lever for a station that is over its budget, not for the feel of a healthy session** (render scale 0.75 changed nothing in a session
+   that held its rate, PERFORMANCE_FINDINGS "Tried and removed"). The guard proposes it only on a throughput finding.
+3. **On a Vision Pro the refresh rate is not a lever** (owner 2026-12-03: 100 Hz is the measured sweet spot, the M2 is nudged to it, and it stayed at 100
+   with the app set to 90, 2026-10-23). This closes 9.3's open point: no rate proposal is ever shown for a Vision Pro.
+4. **The decode's measured lever is the bitrate**, and the built rule offers the sharpness preset first (`LighterStream`), which is not measured.
+
+### 10.3 The rules, amended
+
+**No finding without a lever.** A finding is raised only when a streamer setting moves it (Apply) or a named thing outside the streamer does (the Wi-Fi, the
+NVIDIA App, the headset's tracking). A symptom with neither is a line in the log, not a footer. This extends the owner's "no dumb game column" to the whole report.
+
+| Finding | Today | Amended | From |
+|---|---|---|---|
+| The game below its target | without generation the target is 0.9 x the display rate (90 fps at 100 Hz); generation on, or x3; the note "nothing in the streamer makes the game faster" | **Without generation the target is 70 fps** (10.0; 0.9 x the rate where that is lower, a 72 Hz Quest), judged on the average **[decide: or on the slowest tenth, which is the record's reading of "or stutters"]**; between 70 fps and the display rate nothing is raised. With generation on the target stays 0.9 x its cap. Actions: 1. generation on, or x3 (a certain effect: it divides the target). 2. **a smaller stream** (the game renders fewer pixels), only when the game is GPU-bound (below): the headset's own size first when the stream is above it, else one step. 3. on a Quest, the next lower offered rate. The note goes: it is wrong; when the game is GPU-bound the game's line is the owner's reference, medium settings | SWGR (both ways: 80 fps is not a finding; the size moves the fps); the fixed regimes |
+| Frame generation cannot keep up | the edge synthesis, then x2, then a lighter stream | unchanged; with losses at the encoder mailbox the encoder is judged first (9.1) | 9.1 |
+| The encoder over its period | a lighter stream | 1. the foveated profile when the full frame is on. 2. the size: on a Vision Pro one preset down (a step is about half the pixels, so one or two sessions), with a typed size the rule of 10.4. 3. on a Quest the highest offered rate that clears it. 4. x3 instead of x2 **only if 10.6 B shows the encode time follows the GPU's load** | the lab's table; the Discord case |
+| The headset repeats on a full stream; stutter with the game holding | the bitrate a fifth lower, the Wi-Fi | unchanged | 2026-11-26 |
+| Latency, the network part and spikes | the bitrate (proportional), the Wi-Fi | unchanged; the fixed 3.6 ms means the proposal undershoots on a good link, and the next session corrects it | 2026-11-26 |
+| Latency, the decode part | the sharpness preset, then the bitrate | **the bitrate first** (0.017 ms per Mbps), the size second and only once 10.6 A has a number for it | 2026-11-26 |
+| Latency, the total above 85 ms with every part inside its limit | a warning with the note "most of it is the game" | **[decide]** no finding: nothing in the streamer moves it. The one case with a lever is a game free-running below the display rate without generation (86 -> 57 ms), and the first row already raises it. The total stays a line of the report when a part is over | the lever rule; Mortal Shell 2 at 77 ms |
+| Tracking drop-outs, Smooth Motion, the compatibility mode (category 9) | as built / as planned | unchanged: each has an action | |
+| CPU and memory (categories 3 and 4) | advice for the game's own settings | **category 3 is not a finding of its own: it is what picks the lever** in the first row (GPU-bound: the smaller stream helps; CPU-bound: only generation does). Category 4 goes: paging and RAM have no lever; VRAM returns only with a field case | the lever rule |
+| Considered and not added: the realtime GPU class refused | a WARN in the log | no rule: the class was granted in 156 of 156 statistics windows of the field logs read for it (the owner's 5090, the Enshrouded tester, a Quest session; 2026-11-20 to 11-30), so there is no field case. The WARN stays in the log for the day one appears | class 0: stream 70-86 fps, 25 % holes (2026-10-23) |
+
+**GPU-bound or not, without new data first.** Hypothesis to check on the records we have before any engine change: the session's encode median over the
+wizard's idle-GPU encode median (the wizard's result file has it with its encoded size, `Wizard.cs` `encode_p50` / `enc_size`; a stream changed since
+the wizard ran needs the size correction of 10.4, or the ratio is not computed). The Discord case reads 12.2 / 3.7 = 3.3; a session with
+room on the GPU should read near 1. If the owner's 24 records and the lab's saturated runs (`e2e_nsizeL_sat_*`) separate on it, the ratio is the selector and
+the GPU-load average of section 5 is not needed. If they do not, that average is the one gap of section 5 that earns its engine change, because it picks the lever.
+
+### 10.4 The size proposal (replaces 9.3's linear rule; the loop itself is unchanged)
+
+Stateless, clickable, one proposal a session, as the owner decided. Three things change:
+
+- **A stream above the headset's own size is first brought back to it** (10.0: equal to or slightly under what the headset can show; the Discord case's
+  4096 x 3840 on a 3648 x 3200 Vision Pro). Only on a finding, as 9.3 decided: no alert for the configuration alone.
+- **A Vision Pro whose size follows the presets takes the ladder**, not a formula: the foveated profile, then Sharp -> Balanced -> Performance (each step about
+  half the pixels). This is what `LighterStream` already does.
+- **A typed size (a Quest, a manual Vision Pro) takes the affine form:** pixels x (0.9 P - a) / (p95 - a), then 9.3's rounding and floor; a = the part of the
+  encode time that does not follow the pixels. a = 0 is 9.3's rule. The lab's 3080 Ti reads a = 6 ms at the p95 with generation on, which brings Sharp under
+  the period in one step instead of three; the 5090's value comes from 10.6 A. The wizard already scales by the square root of the same ratio
+  (`WizardModel.cs`, "encode time follows the pixel count"): one function for both, so the two cannot drift apart.
+- Already in the record, so nothing to add for it: `pipeline.stream_eye`, `encoded`, `game_render`, `foveated` (9.3 lists the size as "may need adding").
+
+### 10.5 What this changes above
+
+- **Section 3, categories:** 3 becomes the lever selector, 4 is dropped, the others stand. **Section 4:** the table of 10.3 replaces the rows it names.
+- **Section 5, the gaps:** the list shrinks to two engine asks. (a) **The ledger**: the counters of 10.1 that are not in the record (`superseded`,
+  `intake_drains`, `encoder_overruns` split by the kind of frame lost, `fg.dropped`, the video queue's drops, key frames sent, the headset queue's drops) and
+  the boundary count, written once at the end of the run. They are atomics that exist; nothing is added per frame, so M1 has nothing left to measure for them
+  and there is no user-facing logging switch. This is 9.1 step 1, widened from one counter to all of them: frames in = frames shown + the losses, each loss
+  named by its station. (b) **Category 9's bit**, as planned. Dropped: network and decode p95 per window (the spikes rule covers the first; under a constant
+  bitrate the decode median is stable), paging. The GPU-load average only if the selector of 10.3 fails.
+- **With the ledger the cause is counted, not inferred**: the first-failing-stage walk of section 2 stays for the stations that have no drop (the game below
+  its target, latency), and for the others the cause is the station where the frames were lost.
+- **9.1** stands, step 1 becoming the ledger. **9.1b** is 10.1's rule at station 4, and by 10.0 it is built only if the ledger shows rendered
+  frames lost there in sessions at the recommended setup (a load spike in a sound configuration); for a maxed configuration alone it is not (lab switch and A/B if built). **9.2** stands.
+- **9.1c A** (the typical encode time) is the record's `encode_p50_ms` already; what is left is to leave the backgrounded windows out of it.
+  **9.1c B (planned drops) and C (the send lead) are withdrawn**: B is a cadence that follows the load, which is what the 2/3 rate, the uncapped mode and the
+  Auto controller were removed for (a rate that is not a whole fraction of the display's has no fixed pattern on the boundary grid); C reopens the 1.5.1 lock
+  for a state the guard should end, and the early hand-over showed that a narrower spread on the host does not reach the headset. With them go T3's third
+  policy and T6. **9.1c D** (the backgrounded headset) stands as its own small item; the guard's part is not to judge those windows. T0 and T1 wait for 10.6 B.
+- **9.3**: the loop, the order of advice and "no notice, no memory" stand; the size rule is 10.4; the rate is never proposed for a Vision Pro.
+
+### 10.6 What the 2026-12-03 headset session can add, without a build
+
+The session's purpose is the `refactor` branch (docs/REFACTOR_TESTING_PLAN.md on that branch); these ride on the same bundle, after its planned order (1 2 1 2, then 5).
+
+| | What | Cost | Gives |
+|---|---|---|---|
+| A | Nothing new to do: play scenario 5 at the same spot as scenario 1, then read `enc p50 / p95` and `decode` of 5 against 1 | none | the two numbers 10.2 lacks: encode and decode time per encoded Mpx at one bitrate, under a real game's load on the 5090 (the full frame against the foveated one, same eye) |
+| B | At the end of a scenario 1 run, at a GPU-heavy spot: x3 with the streamer's button for 2 minutes, then back to x2 | 4 min | whether the encode time follows the GPU's load (`encoder:` and `frame generation perf` lines, 10 s each): decides x3 as an encoder action, and whether 9.1c's T0 / T1 are worth a lab day |
+| C | Optional: one more start of scenario 1 one sharpness preset down, same spot | 5 to 10 min | the guard's own Apply measured end to end (game fps, encode, decode); only worth it where the game sits at its cap or the GPU above 90 % |
+| D | At the end of a run: the headset's Home for about 25 s, then back | 1 min | what the new send path does with a headset in the background (the 6-frame queue, key-frame requests, Mbps) and how fast the picture returns: the baseline for 9.1c D, and the queue row of PLAN_REFACTOR_LIVE_TESTS section 5 |
+
+**Not tonight, already answered** (so nobody spends headset time on them): a bitrate step (275 against 150 Mbps, 2026-11-26: the numbers of 10.2); 90 against
+100 Hz on the Vision Pro (10.2, point 3); packet pacing and intra refresh (out of the session by decision: frame-level pacing was a dead end, an open defect in
+the loopback); a second send queue (0.013 ms a hop); the GPU scheduling class and HAGS (class 0 and HAGS off both worse, 2026-10-23); a smaller network input
+(below 0.5 it loses to edge); the link load as bitrate over throughput (removed 2026-12-01); the just-in-time release (parked twice); newest-wins and
+drop-before-encode (15-30 % of frames lost); debug logging on for the overrun count (it changes the A/B, and its cost was 4.6 ms of send delay when last measured).
+**Not tonight, needs a build:** the ledger, 9.1c D.
+
+### 10.7 Order (replaces section 8 for what is left)
+
+1. From tonight's logs: 10.6 A and B, into 10.2.
+2. GUI only, no engine: the selector check on existing records (10.3); the rules of 10.3 and the size function of 10.4 in `VrGuard.cs`, one function with the
+   wizard; the Discord record and the owner's clean ones as `vr_guard_check.py` cases; a first real session with the footer, Apply and the notification.
+3. Engine, one ask: the ledger and category 9's bit, with the IPC and record changes they need.
+4. Lab: 9.1c D; 9.1b only if the ledger's field counts ask for it (10.5).
 
 ## Appendix: what the probe's sources cost (measured for the Black Box, 2026-10-30)
 

@@ -25,6 +25,10 @@ Keep after the session (from the folder the zip was unzipped to): the whole `log
 paper, because no log has it: what the eye saw (edges of generated frames, turning with the stick, the mask's corners, the picture in
 scenario 5), per scenario.
 
+Four extras ride on the same session after that order, none needs a build (`docs/PLAN_VR_GUARD.md` section 10.6: scenario 5 at scenario 1's spot, two
+minutes of x3 at a GPU-heavy spot, optionally one sharpness preset down, the headset's Home for about 25 s). They feed the VR guard's plan, which is
+implemented after this branch; read them from the same logs in section 2.
+
 ## 2. Pull the logs and read them
 
 ```bash
