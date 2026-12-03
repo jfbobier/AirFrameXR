@@ -358,7 +358,7 @@ changes in sections 3 to 9 is listed in 10.5; where the two disagree, this secti
 
 - **Performance is not traded for users who max.** The engine is tuned for a sound configuration; a maxed one is the guard's job (get the user out of it),
   not a state the frame path grows machinery for.
-- **The setup the guard nudges to:** medium settings in the game; a stream size equal to or slightly under what the headset can show; frame generation when
+- **The setup the guard nudges to:** medium settings in the game, with DLSS Balanced where the game has it; a stream size equal to or slightly under what the headset can show; frame generation when
   the game goes under 70 fps or stutters.
 - **Field case, the owner's own:** SWGR (Unreal Engine 5) on the RTX 5090 at about 4K per eye, 80 fps without frame generation, 100 Hz. The guard warned (the
   built rule: the game below 0.9 x the display rate) on a session the owner calls a feat. A rule that fires on the recommended setup is wrong, not the setup.
@@ -423,7 +423,7 @@ NVIDIA App, the headset's tracking). A symptom with neither is a line in the log
 
 | Finding | Today | Amended | From |
 |---|---|---|---|
-| The game below its target | without generation the target is 0.9 x the display rate (90 fps at 100 Hz); generation on, or x3; the note "nothing in the streamer makes the game faster" | **Without generation the target is 70 fps** (10.0; 0.9 x the rate where that is lower, a 72 Hz Quest), judged on the average **[owner, 2026-12-03]** (a rule on the slowest tenth, the record's reading of "or stutters", only if 10.8 point 1 asks for it); between 70 fps and the display rate nothing is raised. With generation on the target stays 0.9 x its cap. Actions: 1. generation on, or x3 (a certain effect: it divides the target). 2. **a smaller stream** (the game renders fewer pixels), only when the game is GPU-bound (below): the headset's own size first when the stream is above it, else one step. 3. on a Quest, the next lower offered rate. The note goes: it is wrong; when the game is GPU-bound the game's line is the owner's reference, medium settings | SWGR (both ways: 80 fps is not a finding; the size moves the fps); the fixed regimes |
+| The game below its target | without generation the target is 0.9 x the display rate (90 fps at 100 Hz); generation on, or x3; the note "nothing in the streamer makes the game faster" | **Without generation the target is 70 fps** (10.0; 0.9 x the rate where that is lower, a 72 Hz Quest), judged on the average **[owner, 2026-12-03]** (a rule on the slowest tenth, the record's reading of "or stutters", only if 10.8 point 1 asks for it); between 70 fps and the display rate nothing is raised. With generation on the target stays 0.9 x its cap. Actions: 1. generation on, or x3 (a certain effect: it divides the target). 2. **a smaller stream** (the game renders fewer pixels), only when the game is GPU-bound (below): the headset's own size first when the stream is above it, else one step. 3. on a Quest, the next lower offered rate. The note goes: it is wrong; when the game is GPU-bound the game's line is the owner's reference, medium settings and DLSS Balanced | SWGR (both ways: 80 fps is not a finding; the size moves the fps); the fixed regimes |
 | Frame generation cannot keep up | the edge synthesis, then x2, then a lighter stream | unchanged; with losses at the encoder mailbox the encoder is judged first (9.1) | 9.1 |
 | The encoder over its period | a lighter stream | 1. the foveated profile when the full frame is on. 2. the size: on a Vision Pro one preset down (a step is about half the pixels, so one or two sessions), with a typed size the rule of 10.4. 3. on a Quest the highest offered rate that clears it. 4. x3 instead of x2 **only if 10.6 B shows the encode time follows the GPU's load** | the lab's table; the Discord case |
 | The headset repeats on a full stream; stutter with the game holding | the bitrate a fifth lower, the Wi-Fi | unchanged | 2026-11-26 |
@@ -512,7 +512,7 @@ drop-before-encode (15-30 % of frames lost); debug logging on for the overrun co
 5. **GPU-bound or not: the encode ratio is checked first** on the owner's 24 records and the lab's saturated runs (no engine change). Only if it does not
    separate them does the GPU-load average join the change of point 4.
 6. **The guard nudges on a symptom only**, never on the configuration alone (9.3 stands). When it does, the proposal lands on the recommended setup of 10.0:
-   a stream above the headset's size goes back to that size first, and the game's line is "medium settings" once the game is known to be GPU-bound.
+   a stream above the headset's size goes back to that size first, and the game's line is "medium settings, DLSS Balanced" once the game is known to be GPU-bound.
 7. **No rule for a refused GPU class** (granted in 156 of 156 field windows).
 
 ## Appendix: what the probe's sources cost (measured for the Black Box, 2026-10-30)
