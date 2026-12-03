@@ -15,6 +15,11 @@ differs from game to game, so take the lists as things to try, in order, one at 
 
 It is not the prettiest setup a fast PC can run. It is the one that behaves the same from one game to the next.
 
+## One Windows setting
+
+Turn **Hardware-accelerated GPU scheduling** on: Windows Settings > System > Display > Graphics > default (or advanced) graphics settings, then restart
+the PC. In our own sessions the headset got its frames more evenly with it on.
+
 ## If the graphics card is the limit
 
 A smaller picture helps here.
@@ -45,7 +50,8 @@ move, the processor is.
 ## Where this comes from
 
 The maintainer's own practice (Medium, DLSS Balanced, ray tracing off; shadows and reflections for a game held back by its processor) and what hardware
-guides agree on. None of it is a measurement of AirFrameXR, and no guide specific to UEVR was found.
+guides agree on. Only the Windows setting above comes from AirFrameXR's own sessions; the game settings are not measured by us, and no guide specific to
+UEVR was found.
 
 - [Gamers Nexus: Starfield graphics optimization guide](https://gamersnexus.net/game-benchmarks-graphics-guides/starfield-graphics-optimization-guide-benchmarks-settings)
 - [PC Gamer: PC graphics options explained](https://www.pcgamer.com/au/pc-graphics-options-explained)

@@ -361,6 +361,8 @@ changes in sections 3 to 9 is listed in 10.5; where the two disagree, this secti
 - **The setup the guard nudges to:** medium settings in the game, with DLSS Balanced where the game has it and ray tracing off (the owner plays with DLSS
   Quality himself: the recommendation is what behaves reliably, not what looks best on a 5090; the lists are in 10.9); a stream size equal to or slightly under what the headset can show; frame generation when
   the game goes under 70 fps or stutters.
+- **And one Windows setting: hardware-accelerated GPU scheduling (HAGS) on** ("my telemetry proves it's always better in VR"). The one item of the list the
+  guard can check by itself (10.10).
 - **Field case, the owner's own:** SWGR (Unreal Engine 5) on the RTX 5090 at about 4K per eye, 80 fps without frame generation, 100 Hz. The guard warned (the
   built rule: the game below 0.9 x the display rate) on a session the owner calls a feat. A rule that fires on the recommended setup is wrong, not the setup.
 
@@ -519,6 +521,9 @@ drop-before-encode (15-30 % of frames lost); debug logging on for the overrun co
    practice for VR games and lives on a page of the repository, not in the window: the UI stays minimal. This replaces the 2026-12-01 rule "a game column
    only where the advice is specific", and the per-case lists an earlier draft of 10.9 put in the report.
 
+9. **HAGS off is checked by the guard** (10.10): a warning with one action in Windows. The one exception to point 6, as Smooth Motion is: a state with
+   a measured cost and a single action, raised whether or not a threshold was crossed.
+
 ### 10.9 The game's column: one line and a link [owner, 2026-12-03]
 
 - **In the report**, next to a finding whose cause is the game (below its target, or stutter where the game dips), under the heading "The game": the one
@@ -531,6 +536,24 @@ drop-before-encode (15-30 % of frames lost); debug logging on for the overrun co
 - **What this takes off the guard**: the report no longer needs to know whether the game is GPU-bound to word the game's column (the page covers both). The
   selector of 10.8 point 5 is still needed for the streamer's own action in the first row of 10.3 (a smaller stream helps only a GPU-bound game).
 - The first row of 10.3 and 10.8 point 6 read "the list of 10.9": that is now this line and its link.
+
+### 10.10 Hardware-accelerated GPU scheduling off: a check of its own [owner, 2026-12-03; windows only, no engine change; not built]
+
+- **Evidence.** The owner's telemetry: always better on, in VR. The one A/B we have in numbers (RTX 5090, Vision Pro, Gears of War: E-Day, 2026-10-23, the
+  realtime GPU class in both arms): with it off the headset's holes rose from under 1 % to 5-11 % of the periods per 10-second window and the run record's
+  repeated periods from 1.5 % to 7.6 %, the stream at 90-97 fps instead of about 99. One game, one night, one PC.
+- **Why a check and not a symptom rule.** That session's 7.6 % is under the guard's 10 % limit for a headset that repeats: judged on its symptoms it would
+  have passed. So the state is read, not inferred.
+- **Reading it.** The windows read it themselves, once per judged session: registry `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers`, value
+  `HwSchMode` (2 = on, 1 = off; 1 is what the 2026-10-23 off run read). No value, or any other: unknown, nothing is raised. Nothing in the host, the shim or
+  the record changes; it is a `Context` field of `VrGuardRules`, as Smooth Motion's flag is.
+- **The finding.** A **warning** (the footer; no notification), its own finding as Smooth Motion is, never a consequence of a stage and never hiding one.
+  Text: "Hardware-accelerated GPU scheduling is off in Windows: with it on, the headset gets its frames more evenly." Outside the streamer, heading "Windows":
+  "Settings > System > Display > Graphics > default (or advanced) graphics settings > Hardware-accelerated GPU scheduling: On, then restart the PC." Not
+  clickable: it is a machine-wide setting behind an administrator prompt and a restart, which the streamer does not write.
+- **To check when it is built:** the Settings path's wording on Windows 10 and on Windows 11 24H2 / 25H2; a PC where the value is absent (which default the
+  driver takes); `vr_guard_check.py` cases for on, off and unknown; whether a laptop with two GPUs reports it for the NVIDIA one.
+- It joins step 2 of 10.7 (the windows only).
 
 ## Appendix: what the probe's sources cost (measured for the Black Box, 2026-10-30)
 
