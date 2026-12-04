@@ -72,6 +72,11 @@ def cases():
     add("headset_decoder_quest_normal", variant(clean, net__decode_ms=14.0), "", kind="quest")   # 12-15 ms is a Quest's usual decode (Virtual Desktop users)
     add("headset_repeats_full_stream", variant(clean, headset_repeated_typ=0.2), "headset", "session.bitrate_mbps=240", bitrate=300)
     add("tracking", variant(clean, skipped=0.2), "tracking", alert="yes")
+    # split encoding not in effect on a GPU with the engines (owner 2026-12-04): 3 engines, 3 strips expected, one slice seen; a one-engine GPU or the user's split-off is quiet
+    add("split_not_in_effect", variant(clean, pipeline__nvenc__engines=3, pipeline__nvenc__expected_strips=3, pipeline__nvenc__slices_seen=1.0, pipeline__nvenc__split_mode=3), "split")
+    add("split_in_effect_quiet", variant(clean, pipeline__nvenc__engines=3, pipeline__nvenc__expected_strips=3, pipeline__nvenc__slices_seen=3.0, pipeline__nvenc__split_mode=3), "")
+    add("split_one_engine_quiet", variant(clean, pipeline__nvenc__engines=1, pipeline__nvenc__expected_strips=1, pipeline__nvenc__slices_seen=1.0, pipeline__nvenc__split_mode=3), "")
+    add("split_off_by_choice_quiet", variant(clean, pipeline__nvenc__engines=3, pipeline__nvenc__expected_strips=1, pipeline__nvenc__slices_seen=1.0, pipeline__nvenc__split_mode=15), "")
     # the frames tracking took away are not frame generation's or the encoder's: the lab's e2e_vrg_tracking record (x2, 12.6 % skipped, the stream at 78.5 of 90)
     add("tracking_explains_the_stream", variant(clean, skipped=0.126, streamed_fps=78.5, pipeline__nvenc__encode_p95_ms=14.2), "tracking", alert="yes")
     add("encoder_then_network", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder, net__network_ms=25.0), "encoder,latency", "video.stream_density=performance")

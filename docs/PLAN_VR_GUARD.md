@@ -162,6 +162,23 @@ the guard needs, the analysis runs after every game, and no user has to be talke
   - Not covered end to end: stutter in the heavy parts (it needs 10 windows, 100 s), a steady network part between 20 and 30 ms (the mock cannot make one); both are
     in `vr_guard_check.py`.
 
+### 6.1 Results of 2026-12-04 (RTX 5090, `refactor` build, debug flavour; the lab's second pass)
+
+- **M1, the log level (warn / info / verbose), part measured.** `e2e_m1_baseline_*` and `e2e_m1_fg_neural_small_*` (`harness/scenarios`), two interleaved rounds per
+  level, read with `ab_report.py` (`harness/results/refactor_ab/m1_logging.csv`): baseline encode p50 2.80-2.84 ms and p95 4.76-5.18 ms at every level, client fps
+  86.3-86.9; neural-small encode p95 4.31-4.53 ms, stream 89.99-90.00 fps at every level. **No difference at any level beyond the run-to-run spread**, so
+  the log level alone needs no switch. **Not measured:** the aggregates of section 5 (they are engine work, not built), host CPU (not in the lab's table), the
+  3080 Ti. The baseline scenario's own pacing checks fail in 5 of 6 runs at every level (p99 22.2 ms against 20): a lab pacing property of this build, not a level effect.
+- **10.6 A, the full frame against the foveated one (headset session 2026-12-03, same game, scenarios 5 and 1 at x2 neural):** encode p50 4.17 against 3.03 ms, p95 6.89
+  against 5.68; **decode 5.3 against 5.5 ms** (3840 x 2368 encoded against 3264 x 1824, 1.5 times the pixels): the decode did not move. The size is not a decode lever
+  at these sizes on a Vision Pro. The lab's `qp-map` numbers (the map costs no encode time; the full frame costs the pixels): `docs/QP_MAP_TUNING.md`.
+- **A new finding, split encoding not in effect** (owner, 2026-12-04): the record already carries `pipeline.nvenc.engines`, `expected_strips`, `conditions_met`,
+  `slices_seen` and `split_mode`. The guard reports it when the GPU has two or more engines, the user did not turn split off, and the frame was one slice.
+  NVIDIA's accepted bounds (programming guide 13.1, 8.15): implicit mode needs two or more engines, a frame at least 2112 high (HEVC), a low-latency preset up to P4;
+  no mode works with weighted prediction, an alpha layer, sub-frame readback or video-memory output. Built in `VrGuard.cs` (id `split`, advice only), cases in
+  `harness/vr_guard_check.py` (`split_*`). Not seen in the field: the streamer asks for the forced three strips, which the live logs show as 3.0 slices.
+- **Still to measure from the plan:** M1's aggregates and 3080 Ti; M2 thresholds and M3 verdicts on a real second session (`vr_guard_e2e.py` was not re-run on this build).
+
 ## 7. The UI (decided 2026-12-01, built)
 
 **[owner, 2026-12-01]** The footer line, red and clickable, for every finding; a Windows notification only for severe findings and only when the streamer

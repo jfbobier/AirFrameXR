@@ -308,7 +308,7 @@ def bench_quality(plan, qp=None, eye=None, mbps=None):
         json.dump(d, open(sess, "w"), indent=1)
     lib.b_put(sess, f"runs/{rid}/session.json")
     frames = ["-Frames", "30", "-Warmup", "10", "-Every", "10"] if plan == "quick" else []
-    r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/run_bench_quality.ps1", "-Label", rid, "-Plan", plan, *frames, *(["-QpMap", qp] if qp else []), *(["-Mbps", str(mbps)] if mbps else [])],
+    r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/run_bench_quality.ps1", "-Label", rid, "-Plan", plan, *frames, *(["-QpMap", qp] if qp else []), *(["-EnvVars", os.environ["AIRFRAMEXR_BQ_ENV"]] if os.environ.get("AIRFRAMEXR_BQ_ENV") else []), *(["-Mbps", str(mbps)] if mbps else [])],
                        cwd=lib.ROOT, capture_output=True, timeout=900)
     o = r.stdout.decode(errors="replace").replace("\x00", "")
     for f in ("stdout.jsonl", "stderr.txt", "bq.json", "preview.png"):

@@ -120,6 +120,22 @@ namespace AirFrameXR
                 f.Streamer = LighterStream(ctx, f, run);
                 Add(f);
             }
+            // 3b. split encoding is not in effect on a GPU that has the engines for it (owner 2026-12-04: outside NVIDIA's accepted boundaries): the record says how many
+            // NVENC engines there are, how many strips the settings should give and how many slices a frame really had. One engine, or the user's own split-off
+            // choice, is no finding. The conditions are the programming guide's section 8.15 (implicit mode: 2+ engines, a frame at least 2112 high for HEVC, a
+            // low-latency preset up to P4; any mode: no weighted prediction, alpha layer, sub-frame readback or video-memory output)
+            double engines = Json.Val(nvenc, "engines"), strips = Json.Val(nvenc, "expected_strips"), slicesSeen = Json.Val(nvenc, "slices_seen"), splitMode = Json.Val(nvenc, "split_mode");
+            if (!double.IsNaN(engines) && engines >= 2 && splitMode != 15 && !double.IsNaN(slicesSeen) && slicesSeen > 0 && slicesSeen < 1.5 && (double.IsNaN(strips) || strips != 1 || Json.Val(nvenc, "conditions_met") == 0))
+            {
+                double condMet = Json.Val(nvenc, "conditions_met"), preset = Json.Val(nvenc, "preset");
+                double encH = pipeline != null && pipeline.TryGetValue("encoded", out var encObj) && encObj is System.Collections.IList encList && encList.Count > 1 ? Convert.ToDouble(encList[1], CultureInfo.InvariantCulture) : double.NaN;
+                var f = new Finding { Id = "split", Text = $"Split encoding was not in effect: the GPU has {F(engines, "0")} NVENC engines but a frame was one slice, so the encoder works on one engine ({F(encP50)} ms median)." };
+                if (condMet == 0) f.Details.Add("A feature that NVIDIA's encoder does not allow with split encoding (weighted prediction, alpha layer, sub-frame readback or video-memory output) was in use.");
+                if (splitMode <= 1 && !double.IsNaN(encH) && encH < 2112) f.Details.Add($"In automatic mode NVIDIA splits only frames at least 2112 pixels high for HEVC; this one was {F(encH, "0")}.");
+                if (splitMode <= 1 && !double.IsNaN(preset) && preset > 4) f.Details.Add($"In automatic mode NVIDIA splits only with the presets P1 to P4; the encoder used P{F(preset, "0")}.");
+                f.Streamer = "Report this with the session's log: the streamer asks for three strips, and the driver gave one.";
+                found.Add(f);
+            }
             var net = Json.Obj(run, "net");
             double outl = Json.Val(net, "latency_outliers"), samples = Json.Val(net, "latency_samples"), netMs = Json.Val(net, "network_ms");
             bool Ok(double v) => !double.IsNaN(v) && !Latency.Absurd(v, outl, samples);
