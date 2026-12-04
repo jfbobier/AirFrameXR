@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}: wireless PCVR for Apple Vision Pro and Meta Quest on NVIDIA RTX</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{site}}">
+<link rel="icon" href="favicon.ico">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{site}}">
+<meta property="og:image" content="{{image}}">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --soft: #f6f8fa;
+  --link: #0969da; --accent: #76b900; --accent-fg: #0b1400; --warn: #9a6700; --warn-bg: #fff8c5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --line: #3d444d; --soft: #151b23;
+    --link: #4493f8; --accent: #76b900; --accent-fg: #0b1400; --warn: #d29922; --warn-bg: #272115;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+header.top {
+  position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line);
+}
+header.top .in {
+  max-width: 1012px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+}
+header.top .name { font-weight: 700; font-size: 18px; color: var(--fg); text-decoration: none; margin-right: auto; }
+header.top a.nav { color: var(--muted); text-decoration: none; font-size: 14px; }
+header.top a.nav:hover { color: var(--fg); }
+header.top a.get {
+  background: var(--accent); color: var(--accent-fg); font-weight: 600; font-size: 14px; text-decoration: none;
+  padding: 6px 14px; border-radius: 6px;
+}
+header.top a.get:hover { filter: brightness(1.08); }
+main { max-width: 1012px; margin: 0 auto; padding: 24px 24px 64px; overflow-wrap: break-word; }
+main h1 { font-size: 2em; margin: 0.9em 0 0.5em; }
+main h2 { font-size: 1.5em; margin: 1.8em 0 0.6em; padding-bottom: 0.3em; border-bottom: 1px solid var(--line); scroll-margin-top: 64px; }
+main h3 { font-size: 1.2em; margin: 1.5em 0 0.5em; scroll-margin-top: 64px; }
+main a { color: var(--link); text-decoration: none; }
+main a:hover { text-decoration: underline; }
+main img { max-width: 100%; height: auto; border-radius: 6px; }
+main sub { color: var(--muted); }
+main li { margin: 0.3em 0; }
+main code {
+  font: 0.86em ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  background: var(--soft); padding: 0.15em 0.4em; border-radius: 4px;
+}
+main pre { background: var(--soft); padding: 14px 16px; border-radius: 6px; overflow-x: auto; }
+main pre code { background: none; padding: 0; }
+main table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; margin: 1em 0; }
+main table[align="center"] { display: table; margin-left: auto; margin-right: auto; }
+main th, main td { border: 1px solid var(--line); padding: 7px 13px; vertical-align: top; }
+main th { background: var(--soft); text-align: left; }
+main table[align="center"] td { border: 0; }
+main table[align="center"] img { max-height: 430px; width: auto; }
+.markdown-alert { border-left: 4px solid var(--warn); background: var(--warn-bg); padding: 10px 16px; border-radius: 0 6px 6px 0; margin: 1.2em 0; }
+.markdown-alert p { margin: 0.4em 0; }
+.markdown-alert-title { color: var(--warn); font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.markdown-alert-title svg { fill: currentColor; }
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+footer .in { max-width: 1012px; margin: 0 auto; padding: 18px 24px 40px; }
+footer a { color: var(--muted); }
+@media (max-width: 600px) {
+  main { padding: 16px 16px 48px; }
+  header.top .in { padding: 8px 16px; }
+}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="name" href="{{site}}">{{title}}</a>
+  <a class="nav" href="{{github}}">Source on GitHub</a>
+  <a class="nav" href="{{github}}/tree/main/docs/releases">Release notes</a>
+  <a class="get" href="{{github}}/releases/latest">Download</a>
+</div></header>
+<main>
+{{body}}
+</main>
+<footer><div class="in">
+  This page is the project's <a href="{{github}}/blob/main/README.md">README</a>, published as it is.
+</div></footer>
+</body>
+</html>
