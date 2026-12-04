@@ -15,6 +15,7 @@ exist; the steps marked **engine edit** need the owner's go first, and each land
 | 3 | Generation: the rendered frame no longer waits a display period | in 20 of 24 runs the rendered frame waits one period in the intake (`fg_queued` on every pair): its generated frame leaves 16 ms after its arrival, itself 27 ms after (x3: 20 and 38); in the other regime 4.7 and 16.5 ms, with 229 re-sent frames of 1800 in the one run that held it | one display period (10 to 11 ms) on the age of the game's content, sticks and hands under generation; the head pose is not concerned | step 0 none; step 1 yes (host) |
 | 4 | The camera-turn wait gets a bound | on the headset (2026-12-03) the first output of a turning pair waited 2.2 ms on average and 9.9 ms once; the wait has no limit | fewer late outputs during stick turns, if there are any | step 0 none; step 1 yes (generator) |
 | 5 | The send path: one call per frame, not per packet | from the code: two copies of each encoded frame, about 250 `send` calls per frame at 250 Mbps, two locks per frame; the cost was never measured | CPU only (the hop itself measures 0.01 ms) | step 0 none; step 1 yes (`alvr/sockets`) |
+| 6 | The late pick: a frame up to 3 ms late fills the boundary it missed (added 2026-12-04, experiment 6) | one late frame starts a standing queue that lasts until an empty boundary, a skipped release or a drain | the standing period itself, without a lost frame | yes (host); built, on by default as a candidate |
 
 Already tried, not to be repeated here (docs/PERFORMANCE_FINDINGS.md): the pick `newest` (lost 15 to 30 % of a heavy game's frames), a gate on a single
 boundary (skipped 16 % of the releases), the drain at 8 boundaries (77 drops in 206 s), the early hand-over under generation (2026-11-25: late host
@@ -169,6 +170,28 @@ Otherwise closed and recorded: the hop's latency is already known to be 0.01 ms.
 (Windows' UDP send offload, a proven mechanism, where the stream runs over UDP); the two per-frame locks last, and only if a profile shows them.
 Checked by the loopback replay (`tools/wsl/loopback_test.sh`: the wire must stay byte-identical) and the same CPU measurement.
 
+### Experiment 6: the late pick (added 2026-12-04; built, on by default as a candidate)
+
+**The rule (`pipeline.rs`, the intake thread; `AIRFRAMEXR_LATE_PICK_MS`, default 3, 0 = off, at most 5).** A frame that arrives up to 3 ms after a
+boundary that found the intake empty goes to the encoder at once, as that boundary's frame. Today it waits for the next boundary, meets the next
+on-time frame there and starts the standing queue that the gate or the drain later ends with a lost frame. It attacks the cause where experiment 1
+shortens the cure. Not under frame generation (the rule never runs there); with the switch at 0 the code is the one before it.
+
+**What it costs.** The frame leaves up to 3 ms after the grid, out of the headset's wait for its render tick (the phase lock holds its 90th percentile
+at 8 ms). A frame that misses its tick is shown one tick later, as it is without the rule, and the headset's queue then holds two for one tick (the
+Vision Pro's target pick or the Quest's limit removes one). Rare late frames: no worse than before. A game below the display rate without generation
+fires the rule on a large share of its frames (88 fps on 100 Hz with a 3 ms window: about one frame in four by the arrival phases): that is where
+regular misses would show as judder, and it was not run.
+
+**Counters.** `late_picks` (the pipeline's statistics and the run record's ledger); a late-picked boundary counts as filled, not empty (the lab runs
+of section 7 were made before that correction: their `empty` includes the late picks). The gate's keep-up window still starts at such a boundary.
+`follow_frame.py`'s "intake -> the boundary that picks it" is negative for a late pick, which flatters its mean; the standing share is right. The
+send phase (`pace_p95`) of a late pick includes its lateness.
+
+**Owed.** Lab: `pacing/pace_gpu_bound_88_on_100`, `pacing/pace_slow`, `pace_game_fgoff_95_99`, `pace_probe_100`, `pacing/pace_spikes`, and the
+window at 1, 2 and 5 ms. Headset: a variety of games against their earlier run records (the headset's repeated share and its queue drops, rendered
+fps, `late_picks` and `empty` in the ledger); one game below the display rate without generation; a Quest 3.
+
 ## 4. Order and time
 
 | Session | Content | Engine edits | Runs (about 2 min each) |
@@ -207,4 +230,22 @@ Every outcome, kept or not, gets its row in docs/PERFORMANCE_FINDINGS.md and its
 
 ## 7. Results
 
-(empty: filled per experiment with the arms' table, the verdict lines of `ab_report.py`, the result folders, and what was not run)
+(experiments 1 to 5: empty, filled per experiment with the arms' table, the verdict lines of `ab_report.py`, the result folders, and what was not run)
+
+### Experiment 6, 2026-12-04 (RTX 5090, mock headset, debug flavour): one scenario, the second run of the rule's arm incomplete
+
+`e2e_openxr_probe` (trivial app, 90 Hz), off / 3 ms interleaved; result folders `harness/results/20261204T204232Z`, `T204559Z`, `T204925Z`,
+`T205251Z` (`_e2e_openxr_probe`). The lab was stopped during the fourth run: it has its host report and no analysis.
+
+| Run | Arm | Late picks | Boundaries left standing | Drain drops | Frames a whole period in the intake | Intake wait p95 | Headset latency (total) | App fps |
+|---|---|---|---|---|---|---|---|---|
+| T204232Z | off | 0 | 770 | 12 | 46.4 % | 16.2 ms | 16.4 ms | 89.1 |
+| T204559Z | 3 ms | 30 | 3 | 0 | 0.0 % | 5.2 ms | 12.2 ms | 88.9 |
+| T204925Z | off | 0 | 566 | 10 | 32.4 % | 16.0 ms | 18.3 ms | 89.5 |
+| T205251Z | 3 ms | 30 | 30 | 1 | not analysed | not analysed | not analysed | not analysed |
+
+By `ab_report.py`'s rule only the send phase's 99th percentile (22.2 -> 14.3 ms) and the late share (1.3 -> 0 %) count as changed: one analysed
+run of the rule's arm is not a spread. The standing queue is gone in both runs of the arm (30 late picks for 30 and 31 empty boundaries: every late
+frame of this app is under 3 ms late). Not run: every other scenario (none below the display rate, none at 100 Hz, none with a real game), the
+other windows, a headset. The owner's decision the same day: on by default at 3 ms on `main` as a candidate, the headset sessions of the weekend
+decide.

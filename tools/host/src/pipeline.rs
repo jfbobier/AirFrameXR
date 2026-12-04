@@ -88,13 +88,14 @@ struct Arrived {
 /// The frame ledger (docs/PLAN_VR_GUARD.md 10.1): one counter per station of the frame path that can lose or repeat a picture, cumulative
 /// since the host's start. They are atomics the pipeline already keeps: nothing is added per frame. A run's record carries their change over
 /// the run (`since`), so the VR guard counts where pictures were lost instead of inferring it: display periods = the ones that got a picture
-/// + the ones left empty; superseded and intake_drains are game frames dropped before the pick; encoder_overruns are jobs replaced at the
+/// + the ones left empty; late_picks are the periods whose picture arrived just after the boundary and was sent at once (counted with the
+/// ones that got a picture, see `late_pick_ms`); superseded and intake_drains are game frames dropped before the pick; encoder_overruns are jobs replaced at the
 /// encoder's mailbox while it was still busy (`_frames`: the ones that were a game frame's); fg_* are frame generation's dropped late frames,
 /// re-sent frames and boundaries skipped for want of a tracking sample; key_frames the key frames sent on request; video_queue_drops the
 /// frames ALVR's send queue refused (a stalled link).
 #[derive(Clone, Copy, Default)]
 pub struct Ledger {
-    pub filled: u64, pub empty: u64, pub superseded: u64, pub intake_drains: u64, pub encoder_overruns: u64, pub encoder_overruns_frames: u64,
+    pub filled: u64, pub empty: u64, pub late_picks: u64, pub superseded: u64, pub intake_drains: u64, pub encoder_overruns: u64, pub encoder_overruns_frames: u64,
     pub fg_dropped: u64, pub fg_repeats: u64, pub fg_no_sample: u64, pub key_frames: u64, pub video_queue_drops: u64,
 }
 
@@ -104,6 +105,7 @@ impl Ledger {
         let d = |a: u64, b: u64| a.wrapping_sub(b);
         json!({
             "boundaries": d(self.filled, start.filled) + d(self.empty, start.empty), "empty": d(self.empty, start.empty),
+            "late_picks": d(self.late_picks, start.late_picks),
             "superseded": d(self.superseded, start.superseded), "intake_drains": d(self.intake_drains, start.intake_drains),
             "encoder_overruns": d(self.encoder_overruns, start.encoder_overruns), "encoder_overruns_frames": d(self.encoder_overruns_frames, start.encoder_overruns_frames),
             "fg_dropped": d(self.fg_dropped, start.fg_dropped), "fg_repeats": d(self.fg_repeats, start.fg_repeats), "fg_no_sample": d(self.fg_no_sample, start.fg_no_sample),
@@ -307,6 +309,14 @@ pub struct Pipeline {
     drain_after: u64,
     drain_every_s: f64,
     pub intake_drains: AtomicU64,
+    /// late pick (AIRFRAMEXR_LATE_PICK_MS, default 3; 0 = off; docs/FOLLOW_THE_FRAME_LAB.md, experiment 6): a frame that arrives within this many ms after a
+    /// boundary that found the intake empty is handed to the encoder at once, under that boundary's index, instead of waiting a whole period for the next
+    /// boundary, where it would meet the next on-time frame and start a standing queue. Not with frame generation. On by default since 2026-12-04 as a
+    /// candidate (lab: one scenario; the headset decides, docs/progress.md).
+    late_pick_ms: f64,
+    /// the last boundary that found the intake empty with the app alive, until the next boundary: what a late pick may fill
+    last_empty_boundary: Mutex<Option<(u64, Instant)>>,
+    pub late_picks: AtomicU64,
     last_arrival: Mutex<Option<Instant>>,
     picked: Mutex<Option<Picked>>,
     picked_cv: Condvar,
@@ -401,6 +411,9 @@ impl Pipeline {
             drain_after: std::env::var("AIRFRAMEXR_DRAIN_AFTER").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(30).max(1),
             drain_every_s: std::env::var("AIRFRAMEXR_DRAIN_EVERY_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1000.0).max(0.0) / 1000.0,
             intake_drains: AtomicU64::new(0),
+            late_pick_ms: std::env::var("AIRFRAMEXR_LATE_PICK_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(3.0).clamp(0.0, 5.0),
+            last_empty_boundary: Mutex::new(None),
+            late_picks: AtomicU64::new(0),
             last_arrival: Mutex::new(None),
             picked: Mutex::new(None),
             picked_cv: Condvar::new(),
@@ -768,6 +781,27 @@ impl Pipeline {
             }
             self.arrival_wake.notify();   // the encoder thread may be waiting for this frame (`fg_wait_arrival`)
             self.arrived.fetch_add(1, Ordering::Relaxed);
+            if self.late_pick_ms > 0.0 && !self.fg_on.load(Ordering::Relaxed) {
+                // late pick: the boundary just before this frame found nothing, and the frame is only a few ms late: send it now, as that boundary's frame
+                let mut lb = self.last_empty_boundary.lock();
+                if let Some((bidx, binst)) = *lb {
+                    if now.saturating_duration_since(binst).as_secs_f64() * 1000.0 <= self.late_pick_ms {
+                        let mut q = self.intake.lock();
+                        if q.len() == 1 {   // still alone: no boundary has taken it meanwhile
+                            let a = q.pop_back().unwrap();
+                            drop(q);
+                            *lb = None;
+                            drop(lb);
+                            fate(a.counter, "P", binst, bidx, 2);
+                            self.slots_empty.fetch_sub(1, Ordering::Relaxed);   // the boundary counted itself empty: it is filled after all
+                            self.slots_filled.fetch_add(1, Ordering::Relaxed);
+                            self.standing.store(0, Ordering::Relaxed);
+                            self.late_picks.fetch_add(1, Ordering::Relaxed);
+                            self.hand_over(Job::App(a), binst, bidx);
+                        }
+                    }
+                }
+            }
             let mut last = self.last_arrival.lock();
             if let Some(l) = *last {
                 let mut d = self.drained.lock();
@@ -788,6 +822,9 @@ impl Pipeline {
         let ipc = self.ipc();
         let alive = unsafe { nvh::nvh_ipc_shim_alive(ipc) } != 0;
         self.app_alive.store(alive, Ordering::Relaxed);
+        if self.late_pick_ms > 0.0 {
+            *self.last_empty_boundary.lock() = None;   // a late pick only fills the boundary just before it
+        }
         if !self.active.load(Ordering::Relaxed) {
             if self.intake_gate {
                 unsafe { nvh::nvh_ipc_set_intake(ipc, 0) }; // nothing is picked while inactive: never hold the app for it
@@ -868,6 +905,9 @@ impl Pipeline {
                     Job::FgHold
                 } else {
                     self.slots_empty.fetch_add(1, Ordering::Relaxed);
+                    if self.late_pick_ms > 0.0 {
+                        *self.last_empty_boundary.lock() = Some((idx, boundary));
+                    }
                     return;
                 }
             }
@@ -880,6 +920,12 @@ impl Pipeline {
                 Job::Green
             }
         };
+        self.hand_over(job, boundary, idx);
+    }
+
+    /// Gives the encoder what boundary `idx` (time `boundary`) picked; a job it had not started yet is replaced (newest wins).
+    fn hand_over(&self, job: Job, boundary: Instant, idx: u64) {
+        let ipc = self.ipc();
         let mut picked = self.picked.lock();
         if let Some(old) = picked.replace(Picked { job, boundary, boundary_idx: idx }) {
             // the encoder is still busy with the previous boundary's frame and had this one waiting: newest wins
@@ -1143,7 +1189,7 @@ impl Pipeline {
     pub fn ledger(&self) -> Ledger {
         let c = |a: &AtomicU64| a.load(Ordering::Relaxed);
         Ledger {
-            filled: c(&self.slots_filled), empty: c(&self.slots_empty), superseded: c(&self.superseded), intake_drains: c(&self.intake_drains),
+            filled: c(&self.slots_filled), empty: c(&self.slots_empty), late_picks: c(&self.late_picks), superseded: c(&self.superseded), intake_drains: c(&self.intake_drains),
             encoder_overruns: c(&self.encoder_overruns), encoder_overruns_frames: c(&self.encoder_overruns_frames), fg_dropped: c(&self.fg_dropped),
             fg_repeats: c(&self.fg_repeats), fg_no_sample: c(&self.fg_no_sample), key_frames: c(&self.idr_restarts),
             video_queue_drops: self.shared.video_queue_drops.load(Ordering::Relaxed) as u64,
@@ -1163,6 +1209,8 @@ impl Pipeline {
             "intake_gate": self.intake_gate,
             "gate_after": self.gate_after,
             "keepup_boundaries": self.keepup_boundaries,
+            "late_pick_ms": self.late_pick_ms,
+            "late_picks": self.late_picks.load(Ordering::Relaxed),
             "intake_depth": INTAKE_DEPTH,
             "slots_filled": self.slots_filled.load(Ordering::Relaxed),
             "slots_empty": self.slots_empty.load(Ordering::Relaxed),

@@ -13,6 +13,14 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **Late pick (2026-12-04, `main`; a candidate, on by default; the owner's decision, the weekend's headset sessions decide):** without frame
+  generation, a game frame that arrives up to 3 ms after a display boundary that found nothing is sent at once as that boundary's frame, where
+  it used to wait a whole period and start a standing queue (`AIRFRAMEXR_LATE_PICK_MS`, default 3, 0 = off; docs/FOLLOW_THE_FRAME_LAB.md,
+  experiment 6). The run record's ledger carries `late_picks`. **tested-pass** in the lab on one scenario only (`e2e_openxr_probe`, RTX 5090,
+  mock headset, off against 3 ms: frames standing a whole period 46 and 32 % -> 0 %, drain drops 12 and 10 -> 0 and 1, the mock headset's
+  latency 16.4 and 18.3 -> 12.2 ms; the second run of the rule's arm was cut short). **Not tested:** a game below the display rate without
+  generation (where the rule fires most), 100 Hz, the other windows, any game, any headset, a Quest. **built** only: the default of 3, the
+  ledger field and the corrected empty count (laptop compile checks and host unit tests; the lab runs were made with the switch set by hand).
 - **2.0.0 (2026-12-04, branch `2.0`: the `refactor` branch, renamed `1.6`, then `2.0`; the owner's decisions after the headset session of
   2026-12-03 and the lab's batches; nothing here has been on a headset yet). Named 2.0.0 the same day (owner: the baseline release; notes
   `docs/releases/v2.0.0.md`, a draft): the lab runs below were made on the build numbered 1.6.0, and only the version number and the documents

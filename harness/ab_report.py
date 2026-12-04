@@ -34,6 +34,8 @@ COUNTERS = [   # shown without a verdict: which of the generator's paths ran (th
     ("prep_reused", _GEN + ("neural", "prep_reused")),
     ("turn_meas", _GEN + ("cam_turn", "measured")), ("turn_doubt", _GEN + ("cam_turn", "doubtful")), ("turn_corr", _GEN + ("cam_turn", "corrections")),
     ("turn_wait", _GEN + ("cam_turn", "wait_ms_avg")),
+    ("late_picks", ("host", "pipeline", "late_picks")), ("empty", ("host", "pipeline", "slots_empty")),   # the intake: late picks (AIRFRAMEXR_LATE_PICK_MS), boundaries that found nothing,
+    ("drains", ("host", "pipeline", "intake_drains")), ("superseded", ("host", "pipeline", "superseded")),   # frames dropped by the drain, frames replaced by a newer one
 ]
 SHOWN_ONLY = ["gpu_busy0"] + [c[0] for c in COUNTERS]   # columns without a verdict (gpu_busy0: gpu.csv's first utilization sample, %)
 
