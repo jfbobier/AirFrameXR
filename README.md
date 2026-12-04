@@ -7,8 +7,8 @@
 **Free wireless PCVR for Apple Vision Pro and Meta Quest on an NVIDIA RTX card: UEVR and flat-to-VR mods without SteamVR, with built-in frame generation.**
 
 <p align="center">
-  <a href="https://youtu.be/Ph9Q9iA0AhY"><img src="https://img.youtube.com/vi/Ph9Q9iA0AhY/maxresdefault.jpg" alt="Watch the 3-minute AirFrameXR overview on YouTube" width="640"></a><br>
-  <sub>Watch the 3-minute overview (YouTube). Narration is synthetic; charts use the maintainer's measurements.</sub>
+  <a href="https://youtu.be/Kv51gcCeC2E"><img src="docs/images/airframexr-video.jpg" alt="Watch the AirFrameXR overview on YouTube (3.5 minutes)" width="640"></a><br>
+  <sub>Watch the 3.5-minute overview (YouTube). Narration is synthetic; charts use the maintainer's measurements.</sub>
 </p>
 
 **Questions, profiles, test reports: join the [AirFrameXR Discord](https://discord.gg/T2jQep5h6).**
