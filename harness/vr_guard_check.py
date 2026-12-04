@@ -124,7 +124,7 @@ def cases():
     # the encoder's actions in order: the foveated profile when the whole frame is encoded; a typed size above the headset's own back to it first
     add("encoder_full_frame_to_foveated", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "video.encode_profile=foveated", profile="qp-map")
     add("encoder_above_headset_size", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "session.stream_eye=1600x2000", manual="true", headset_eye="1600x2000")
-    # the frame ledger (records since 1.6): pictures lost at the encoder's mailbox make the encoder the cause, frame generation its consequence (9.1)
+    # the frame ledger (records since 2.0): pictures lost at the encoder's mailbox make the encoder the cause, frame generation its consequence (9.1)
     lost = dict(streamed_fps=70.0, pipeline__nvenc__encode_p95_ms=15.0)
     add("ledger_encoder_loses", variant(clean, **lost, pipeline__ledger__boundaries=54000, pipeline__ledger__encoder_overruns=13500), "encoder,framegen*", "video.stream_density=performance,video.frame_gen_synthesis=edge", alert="yes")
     add("ledger_no_loss_framegen_first", variant(clean, **lost, pipeline__ledger__boundaries=54000, pipeline__ledger__encoder_overruns=300), "framegen,encoder*", "video.frame_gen_synthesis=edge,video.stream_density=performance", alert="yes")

@@ -117,7 +117,7 @@ namespace AirFrameXR
             // only the streamer-side throughput stages take their level from the stream rate (a slow game is its own choice)
             void Add(Finding f) { f.Consequence = cause; if (f.Id == "framegen" || f.Id == "encoder" || f.Id == "headset") f.Alert = streamAlert; found.Add(f); cause = true; }
 
-            // the frame ledger (docs/PLAN_VR_GUARD.md 10.1; records since 1.6): pictures replaced at the encoder's mailbox while the encoder was still busy
+            // the frame ledger (docs/PLAN_VR_GUARD.md 10.1; records since 2.0): pictures replaced at the encoder's mailbox while the encoder was still busy
             var ledger = Json.Obj(pipeline, "ledger");
             double boundaries = Json.Val(ledger, "boundaries"), overruns = Json.Val(ledger, "encoder_overruns");
             double overrunShare = boundaries > 0 && overruns >= 0 ? overruns / boundaries : double.NaN;

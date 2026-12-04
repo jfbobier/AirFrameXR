@@ -23,10 +23,18 @@ AirFrameXR is for the games that are hardest on a GPU: flat games brought to VR 
 |---|---|---|
 | Runtime | SteamVR runtime and compositor | A dedicated OpenXR runtime ([VirtualDesktop-OpenXR](https://github.com/mbucchia/VirtualDesktop-OpenXR), our fork) with our own driver |
 | Streaming | Separate ALVR PC streamer | Integrated pipeline on ALVR's server code, protocol v20 |
-| Encoding | General-purpose configuration | NVIDIA only: NVENC HEVC 10-bit, split encoding |
+| Encoding | General-purpose configuration | NVIDIA only: NVENC HEVC 10-bit at a constant bitrate, split encoding, foveated by a warp or by the encoder's own QP map |
 | Frame generation | A separate tool, if wanted | Optional, built in: a neural interpolator (RIFE) on our own small CUDA engine, with an optical-flow synthesis as the fallback |
 | Headset | ALVR client | ALVR v20 clients work; the AirFrameXR apps are optimized for it |
 | Compatibility | The whole SteamVR ecosystem | OpenXR first; OpenVR-only games through the bundled [OpenComposite](#games-that-work-and-games-that-do-not) translation; the rest need SteamVR |
+
+## 2.0: the baseline
+
+**2.0 is the version the project builds on from here.** It is in pre-release testing: tested in the lab, the headset test of the final build is pending ([what was tested, what was not](docs/progress.md)).
+
+- **One pipeline, a short list of settings.** After 1.5 the engine was reworked from its foundations: ALVR's server code and the NVENC encoder are part of this repository, cut down to what the streamer uses, and every experimental switch was measured, then kept without its switch or removed with its code.
+- **Removed features stay removed.** Each one went on a measurement, or because nothing used it: [what was removed, and why](docs/releases/v2.0.0.md#removed-and-why). Bringing one back needs a measurement that shows a gain ([the development philosophy](docs/DEVELOPMENT_PHILOSOPHY.md)).
+- **1.5 and earlier** stay on the [releases page](https://github.com/jfbobier/AirFrameXR/releases); they are not maintained.
 
 ## Headset apps
 
@@ -53,7 +61,7 @@ For people with a wireless headset and an NVIDIA GPU who want their games to run
 
 - **A leaner engine.** Games talk to a small, fast OpenXR runtime instead of the SteamVR runtime and compositor; composition, pacing and encoding pass frames in shared GPU memory, with no copies between programs.
 - **A proven network layer.** [ALVR](https://github.com/alvr-org/ALVR)'s protocol and server code, stabilised by a large community.
-- **Made for NVIDIA.** NVENC HEVC 10-bit, and split encoding across all of the GPU's NVENC units (the RTX 5090 has three).
+- **Made for NVIDIA.** NVENC HEVC 10-bit, and split encoding across all of the GPU's NVENC units (the RTX 5090 has three). On a GPU with encoder time to spare, the whole frame can be sent without the foveation warp: the encoder itself gives the centre more bits than the edges, and the periphery arrives as real pixels ([measurements](docs/QP_MAP_TUNING.md)).
 - **The game renders only what you see.** The game can be told a smaller field of view than the headset declares (a window measured on a Vision Pro ships; your own takes a minute in the headset). A game that renders less is a faster game. [How it works](docs/FOV_RESTRICTION.md).
 - **Frame generation in the pipeline.** Optional, off by default, experimental: a [RIFE](https://github.com/hzwer/Practical-RIFE) network finds how the picture moved between two game frames and the streamer draws the frames in between at full resolution. It helps a game that cannot hold the headset's rate, and it **adds latency**: it is not a free fps boost. [Details](docs/FRAME_GENERATION.md).
 - **Measured per game.** Fps, latency, network and GPU are recorded for each game, and after every game the streamer says what went wrong, if anything, and what to change.
@@ -120,7 +128,7 @@ The windows at 1080p and 125 % scale, rendered by the project's UI harness with 
 - **Frame generation** (off by default): **x2** (the game runs at half the display rate) or **x3** (a third). The frames in between are neural (RIFE 4.4 on our own CUDA engine, 11 MB, no TensorRT, no Python; RTX 30 series or newer) or, as the fallback and on older GPUs, the GPU's optical flow with an edge-aware synthesis (ideas from [VectorXR](https://github.com/DienerTech/vectorxr), re-implemented). Head turns and stick turns are removed before the motion is searched, and every output is rotated to the newest tracking sample. It costs one game period of latency by construction; a game that holds a steady 70-75 fps is often better left alone. Verified on a Vision Pro at 100 Hz with an RTX 5090 (missed display periods 38 % -> 1 % at half rate); also run on a Quest 3. [docs/FRAME_GENERATION.md](docs/FRAME_GENERATION.md), [docs/NEURAL_RIFE_CUDA.md](docs/NEURAL_RIFE_CUDA.md).
 - **Field of view restriction**, with the savings shown, a percentage to spend them on render quality, and on a Vision Pro a foveation computed from Apple's rate map. [docs/FOV_RESTRICTION.md](docs/FOV_RESTRICTION.md).
 - **Each eye at its own pose**: mods that render the eyes one after the other (Luke Ross's mods, NoMoreFlat) show each eye where it was rendered. The *Maximum OpenXR compatibility mode* (Advanced, off by default) is for games that submit each picture two or three times. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#frames-repeats-and-the-pose-each-eye-is-shown-at-150).
-- **The VR guard**: after every game, a line at the bottom of the streamer window says what went wrong with that session's own numbers (the game's rate, frame generation, the encoder, the network, the headset's decoder, latency, tracking) and what to change, with an Apply button for what the streamer can do. It also warns when NVIDIA Smooth Motion was left on for a VR game. The thresholds are provisional. [docs/PLAN_VR_GUARD.md](docs/PLAN_VR_GUARD.md).
+- **The VR guard**: after every game, a line at the bottom of the streamer window says what went wrong with that session's own numbers (the game's rate, frame generation, the encoder, the network, the headset's decoder, latency, tracking) and what to change, with an Apply button for what the streamer can do. It counts the display periods that got no new picture and where the picture was lost (the game, the encoder, frame generation, the send queue), and it warns when NVIDIA Smooth Motion was left on for a VR game. The thresholds are provisional. [docs/PLAN_VR_GUARD.md](docs/PLAN_VR_GUARD.md); in-game settings that suit VR: [docs/GAME_SETTINGS.md](docs/GAME_SETTINGS.md).
 - **Game audio without installing anything** (Windows' process loopback; your default output is left alone). The headset's microphone into a game needs a virtual cable. [docs/INSTALL.md](docs/INSTALL.md#game-audio-and-headset-microphone).
 - **Advanced settings**, grouped by what you want to change; each says when it takes effect and what was measured. [docs/EXPERIMENTAL_SWITCHES.md](docs/EXPERIMENTAL_SWITCHES.md), [docs/PERFORMANCE_KNOBS.md](docs/PERFORMANCE_KNOBS.md).
 - **Firewall and OpenXR-layer reviews**, a log export, and the lab tools below.
@@ -202,8 +210,8 @@ MIT, see [LICENSE](LICENSE). Third-party components keep their own licences ([TH
 
 ## Documentation
 
-- **Start here:** [INSTALL](docs/INSTALL.md), [PERFORMANCE_KNOBS](docs/PERFORMANCE_KNOBS.md), [EXPERIMENTAL_SWITCHES](docs/EXPERIMENTAL_SWITCHES.md) (the Advanced window), [HMD_PROFILES](docs/HMD_PROFILES.md) (community profiles).
-- **How it works:** [ARCHITECTURE](docs/ARCHITECTURE.md), [FRAME_GENERATION](docs/FRAME_GENERATION.md), [NEURAL_RIFE_CUDA](docs/NEURAL_RIFE_CUDA.md), [FOV_RESTRICTION](docs/FOV_RESTRICTION.md), [AVP_FOV](docs/AVP_FOV.md), [FOV_GRID](docs/FOV_GRID.md), [DESKTOP_MIRROR](docs/DESKTOP_MIRROR.md), [CHROMA_KEY_PROTOCOL](docs/CHROMA_KEY_PROTOCOL.md).
+- **Start here:** [INSTALL](docs/INSTALL.md), [GAME_SETTINGS](docs/GAME_SETTINGS.md) (in-game settings for VR), [PERFORMANCE_KNOBS](docs/PERFORMANCE_KNOBS.md), [EXPERIMENTAL_SWITCHES](docs/EXPERIMENTAL_SWITCHES.md) (the Advanced window), [HMD_PROFILES](docs/HMD_PROFILES.md) (community profiles).
+- **How it works:** [ARCHITECTURE](docs/ARCHITECTURE.md), [FRAME_GENERATION](docs/FRAME_GENERATION.md), [NEURAL_RIFE_CUDA](docs/NEURAL_RIFE_CUDA.md), [FOV_RESTRICTION](docs/FOV_RESTRICTION.md), [AVP_FOV](docs/AVP_FOV.md), [FOV_GRID](docs/FOV_GRID.md), [DESKTOP_MIRROR](docs/DESKTOP_MIRROR.md), [CHROMA_KEY_PROTOCOL](docs/CHROMA_KEY_PROTOCOL.md), [QP_MAP_TUNING](docs/QP_MAP_TUNING.md) (the whole-frame encoding).
 - **What we learned:** [PERFORMANCE_FINDINGS](docs/PERFORMANCE_FINDINGS.md) (what was tried, so nobody repeats the dead ends).
 - **Contributing:** [CONTRIBUTING](CONTRIBUTING.md), [DEVELOPMENT](docs/DEVELOPMENT.md), [DEVELOPMENT_PHILOSOPHY](docs/DEVELOPMENT_PHILOSOPHY.md), [UPSTREAM](docs/UPSTREAM.md), [harness/README](harness/README.md).
 - **Status and history:** [progress](docs/progress.md), [releases](docs/releases/); older plans and logs are archived in [PERMANENT_RECORD](docs/PERMANENT_RECORD.md).

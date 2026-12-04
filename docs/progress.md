@@ -13,8 +13,10 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
-- **1.6.0 (2026-12-04, branch `1.6`, the `refactor` branch renamed; the owner's decisions after the headset session of 2026-12-03 and the
-  lab's batches; nothing here has been on a headset yet):**
+- **2.0.0 (2026-12-04, branch `2.0`: the `refactor` branch, renamed `1.6`, then `2.0`; the owner's decisions after the headset session of
+  2026-12-03 and the lab's batches; nothing here has been on a headset yet). Named 2.0.0 the same day (owner: the baseline release; notes
+  `docs/releases/v2.0.0.md`, a draft): the lab runs below were made on the build numbered 1.6.0, and only the version number and the documents
+  changed after them (the renamed build has not been built or run):**
   *Encoding:* Settings' second Encoding choice is the whole frame foveated by the encoder's QP map (`qp-map`, with the mask; transition 0.25 on
   the whole frame); the map-less `full-split` is retired and read as `qp-map`; the warp stays the default. The rate fill loop's cap is 2
   (1.30) and it comes down in one step.

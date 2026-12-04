@@ -5,7 +5,7 @@ host_pipeline_fates.csv for those; docs/FOLLOW_THE_FRAME_LAB.md, experiment 3, s
 
     python3 harness/follow_frame.py harness/results/<run> [<run> ...]
 
-The first fifth of a run is left out (start-up). Times in ms. This is the script behind docs/PERFORMANCE_FINDINGS.md, "Following a frame through 1.6".
+The first fifth of a run is left out (start-up). Times in ms. This is the script behind docs/PERFORMANCE_FINDINGS.md, "Following a frame through 2.0".
 """
 import csv,sys,os,statistics as st
 def q(v,p): v=sorted(v); return v[int(p*(len(v)-1))] if v else float('nan')

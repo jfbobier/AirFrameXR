@@ -1,6 +1,6 @@
 # Following the frame: the lab plan (written 2026-12-04, nothing in it has been run)
 
-On 2026-12-04 a frame was followed through 1.6 in the lab, station by station (docs/PERFORMANCE_FINDINGS.md, "Following a frame through 1.6").
+On 2026-12-04 a frame was followed through 2.0 in the lab, station by station (docs/PERFORMANCE_FINDINGS.md, "Following a frame through 2.0").
 Compose, IPC, encode and the hand-over to the send queue add up to about 3 ms; what is left of a frame's time on the PC is waiting. That reading
 produced five candidates. This plan says how the lab verifies each one: the question, the arms, the scenarios, the numbers read, what counts as a
 gain, and what the result decides. No engine code changes because of this plan: experiments 1 and 2 and every "step 0" use switches that already
@@ -23,7 +23,7 @@ release (parked), frame-level send pacing (no gain).
 
 ## 2. Method, common to every experiment
 
-- **Machine:** the RTX 5090 (the owner starts it and says so; shut down after), builder root `vision-alvr-refactor`, branch `1.6`, the debug
+- **Machine:** the RTX 5090 (the owner starts it and says so; shut down after), builder root `vision-alvr-refactor`, branch `2.0`, the debug
   (telemetry) flavour: only it writes the per-frame files. `AIRFRAMEXR_BUILDER=jean-@192.168.1.2 AIRFRAMEXR_BUILDER_ROOT=vision-alvr-refactor`.
 - **An arm is an environment variable, not a scenario:** `AIRFRAMEXR_LAB_HOST_ENV="NAME=value;NAME=value"` (and `AIRFRAMEXR_LAB_APP_ENV` for the game
   side) in front of `python3 harness/run.py run <scenario>` (`harness/lib_run.py`).
@@ -79,7 +79,7 @@ signature).
 until a headset has seen it). Gain and harm: the window stays; the fallback is a second look at the condition itself (a queue that has stood
 `gate_after` boundaries with no empty boundary *since it formed*), which is an engine edit and a new plan. No gain: closed, recorded under "Tried".
 
-**Free field data, before or after the lab:** 1.6.0's run record carries the frame ledger (`pipeline.ledger`: display periods, empty ones,
+**Free field data, before or after the lab:** 2.0.0's run record carries the frame ledger (`pipeline.ledger`: display periods, empty ones,
 superseded, drains). The owner's next headset session gives, per game, how often a boundary is empty. Empty more often than one in 30 means the gate
 is out for that whole game today: that number says how much of the field experiment 1 concerns. Read from `private/logs` after the session.
 

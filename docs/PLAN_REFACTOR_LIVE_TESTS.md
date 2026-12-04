@@ -1,7 +1,7 @@
 # What to measure in a live test: the `refactor` branch against 1.5.4
 
 **CLOSED 2026-12-04.** The headset session of 2026-12-03 and the lab's batches of 2026-12-03/04 (RTX 5090) settled every switch this plan lists;
-the branch is `1.6`. Kept: the camera turn from the network's fields, the precise release, the 6-frame video queue, the host without its sender
+the branch is `2.0`. Kept: the camera turn from the network's fields, the precise release, the 6-frame video queue, the host without its sender
 stage, constant bitrate. Removed with their code: the layer rectangle, packet pacing, intra refresh, the direct output, the prep reuse, and every
 way-back variable. The scenario files (`tools/live_test`) and `harness/refactor_ab.py` went with them. Results: `docs/progress.md` and
 `docs/PERFORMANCE_FINDINGS.md` ("Tried and removed"). What follows is the plan as it was written.

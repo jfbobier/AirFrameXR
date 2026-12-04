@@ -229,7 +229,7 @@ pass that writes the camera turn's record from the network's fields; the optical
 output is one pass at the stream size, then the encoder's foveation pass when the warp is on. The edge synthesis (the user's fallback, or no
 network) runs the flow for every pair, as it always did.
 
-**The camera turn is measured from the network's fields** (since 1.6; until 1.5.4 the optical flow ran for every pair only to feed it). The
+**The camera turn is measured from the network's fields** (since 2.0; until 1.5.4 the optical flow ran for every pair only to feed it). The
 estimator (`harvestTurn`) is unchanged and reads the same record per flow block: xy = the backward vector in full-resolution pixels (the
 block's content in the newer frame B is at centre + xy in the older frame A as aligned into B's camera), z = our luma match cost of that
 vector on the flow-size prep, w = 1 where the block has texture. Only the vector's source differs: RIFE gives, at the output-time pixel o,

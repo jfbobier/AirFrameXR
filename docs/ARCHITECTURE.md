@@ -11,7 +11,7 @@ VR stack does (SteamVR's running start, Meta's Phase Sync, the OpenXR `xrWaitFra
    last frame (what the SteamVR compositor does with a late app frame).
 3. **Poses are predicted for the real display time, late, and never over-predicted** (prediction amplifies tracking noise).
 
-**This document describes 1.6** (the `refactor` branch, from `release-1.5.4`, 2026-12-02 to 12-04): the same pipeline as 1.5.4 with its foundations
+**This document describes 2.0** (the `refactor` branch, then `1.6`, now `2.0`; from `release-1.5.4`, 2026-12-02 to 12-04): the same pipeline as 1.5.4 with its foundations
 reworked. ALVR's code is in this repository and cut down to what the streamer uses (`alvr/`, the encoder in `nvenc/encoder`), the large
 files are split by responsibility ("Source layout" below), the send path has one queue instead of two, the bitrate is constant by
 construction, the settings have one order of precedence and atomic writes, and the headset's statistics travel as typed records instead of
@@ -121,7 +121,7 @@ later presents from its own thread). A finding goes to the run log (WARN), to th
 | Stage | Thread | Clock / rule | Blocks on |
 |---|---|---|---|
 | Game render → VDXR async submission → shim `ovr_EndFrame` compose into a ring slot | VDXR submission thread | the game's own loop | `PickSlot()`: never a slot the host holds, one still on the GPU, or the last published |
-| Shim `ovr_WaitToBeginFrame` (**running start**) | VDXR submission thread | release = next host boundary − app frame-time envelope − `running_start_ms` (2 ms); one release per boundary; a game slower than a period free-runs. The release time is met by a sleep that stops 1 ms short, then a spin of at most 1.5 ms (since 1.6; against the millisecond-granular wait alone: late frames 1.19 against 1.77 %, lab, RTX 5090). The game's `xrWaitFrame` waits for this release (VDXR patch 5, 2026-10-23: VDXR's own running start woke the app a period earlier). With the compatibility mode acting, the waits after a real picture return at once (free waits, see "Frames, repeats and the pose each eye is shown at") | the boundary grid (host ticks); GPU throttle ≤ 1 frame in flight |
+| Shim `ovr_WaitToBeginFrame` (**running start**) | VDXR submission thread | release = next host boundary − app frame-time envelope − `running_start_ms` (2 ms); one release per boundary; a game slower than a period free-runs. The release time is met by a sleep that stops 1 ms short, then a spin of at most 1.5 ms (since 2.0; against the millisecond-granular wait alone: late frames 1.19 against 1.77 %, lab, RTX 5090). The game's `xrWaitFrame` waits for this release (VDXR patch 5, 2026-10-23: VDXR's own running start woke the app a period earlier). With the compatibility mode acting, the waits after a real picture return at once (free waits, see "Frames, repeats and the pose each eye is shown at") | the boundary grid (host ticks); GPU throttle ≤ 1 frame in flight |
 | Shim GPU-complete wait → IPC publish | shim publisher thread (time-critical) | DXGI completion event per slot | the GPU |
 | Shim display clock (predicted display time to the game) | shim server thread (time-critical) | host vsync event | the host tick |
 | **Host clock**: display ticks to the shim, **compositor boundary** pick (newest complete frame → encoder mailbox; green idle frame at 30 fps with no game; empty boundary left empty) | host vsync thread (HIGHEST, sleep-then-spin) | ALVR's `duration_until_next_vsync` grid at the headset's refresh | nothing (one-deep mailboxes, newest wins) |
@@ -191,7 +191,7 @@ Two syntheses (`video.frame_gen_synthesis`): **neural** (default, below) and **e
 driver's `nvofapi64.dll`), its vectors with a 3 x 3 median, the vector solved where the content comes from, a per-pixel choice at motion
 boundaries, doubtful motion shrinking toward the real frame (ideas studied in VectorXR, re-implemented).
 
-**The optical flow runs only for the edge synthesis** (since 1.6). Under neural it used to run for every pair with one consumer left, the
+**The optical flow runs only for the edge synthesis** (since 2.0). Under neural it used to run for every pair with one consumer left, the
 camera-turn measurement (a turn of the game's own camera with the stick, which the head pose does not carry); that measurement reads the
 network's fields (the per-block record the estimator takes is built from them, same layout and thresholds), and the flow engine runs only
 when an output is drawn by the edge synthesis. The measurements, and the two things the same refactor built and then removed (the prep reused
@@ -285,7 +285,7 @@ What follows from it:
   `OVRSHIM_*` variable in its environment), and what reading the file had to say: invalid JSON, a value it cannot use, a key it does not
   know. Start values outside their bounds are clamped with a warning.
 - **Encode profiles** (`video.encode_profile`, `nvidia_profile.rs`): `foveated` (the warp + the QP map + the mask; the default), `qp-map`
-  (the whole frame in three strips, foveated by the encoder's QP map alone, the mask kept: Settings' second Encoding choice since 1.6;
+  (the whole frame in three strips, foveated by the encoder's QP map alone, the mask kept: Settings' second Encoding choice since 2.0;
   it costs the encoder the pixels the warp removes, docs/QP_MAP_TUNING.md) and `session` (the session file as it is; set by hand, shown as
   a lab profile and kept by a save). `full-split`, the whole frame without the map and the mask, is retired: the name is read as `qp-map`.
 - **Every writer is atomic** (a temporary file, flushed, renamed over the target): the windows' two files, the host's files, ALVR's
