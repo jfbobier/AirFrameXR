@@ -1,4 +1,4 @@
-# OpenXR app behaviours that stress the chain (catalogue, 2026-11-13, updated 2026-11-21)
+# OpenXR app behaviours that stress the chain (catalogue, 2026-11-13, updated 2026-12-04)
 
 What the engine assumes of an OpenXR app, and the apps that do not follow it. Measurements are lab or field logs; "inferred" marks what no trace proved.
 Where each one is handled: `docs/EXPERIMENTAL_SWITCHES.md` (`drop_duplicate_frames`, shown as "Maximum OpenXR compatibility mode" in Advanced), `docs/PERFORMANCE_FINDINGS.md`.
@@ -26,6 +26,8 @@ effects (GPU-bound queues, bursts of pose reads), not a different frame loop.
 | 8 | Not OpenXR at all: D3D12 libOVR games | Lone Echo 2 | shim is D3D11 only; the bridge route works in the lab | experiment |
 | 9 | Single-pass stereo: one texture-array swapchain, eye = array slice (`imageArrayIndex`) | Unity single-pass instanced and similar (no field log has shown one yet) | inferred from code: the shim made a plain 2D view of every swapchain texture, which D3D11 very likely refuses for an array, so swapchain creation would fail | suspected bug, fixed on `vdxr-fork` (b74fe99: array views, `Texture2DArray` shaders); the fork lab's R1 control confirms or refutes it |
 | 10 | VDXR's copy paths: array slices above 0 and MSAA swapchains are copied (resolved) into a second swapchain at every `xrEndFrame`, released or not; the same with upscale/sharpen on (precompositor) | any app with those swapchains or settings | code read 2026-11-18: commit counts there say "new" on every frame, and the copy costs GPU on repeats | copy paths: fork dirty gate (06a8a9e) skips them when nothing was released; precompositor unchanged; the identity signal is counted before both (lab rows `id_mod_dup_array`, `id_mod_dup_msaa`) |
+| 11 | Alternate-eye rendering (AER) with one head-pose set for two pictures: every second submit carries render poses bit-identical to the previous one, each with a new image released; the two eyes were rendered at different head orientations | the owner's Resonance (A Plague Tale) mod, AER (owner, 2026-12-04) | debug run 2026-12-04 (RTX 5090, Vision Pro 100 Hz, generation off, 99.3 fps, 25 200 submits): same poses with an image released on 50.0 % of submits, window after window; eyes at different orientations on 85-98 % (the newer eye left or right about half the time, mean 0.14 deg, max 3.1 deg); host same-timestamp frames 90-100 of 200 per window; the reported timestamps step 20 ms on 68 %; tracking gaps median 10 ms, over 15 ms on 1-3 % (the uplink is not the cause). Run record `displayed_fps` about 50 and the "client frame gaps" line 45-47 % skipped, while the headset's ticks show a new frame on 97-99 %. With generation on (the host stamps every output itself): 94-96 displayed, 1 % skipped | **works as designed**: the stamp follows the declared poses, so about 50 distinct poses a second is the mod's own pose rate, and the low figure is not a streamer fault; the eye map (arm 3) rotates the older eye on about 90 % of the frames |
+| 12 | A game clock below the display rate, submitted at the display rate: 60 new pictures a second, a submit every display period, the other 40 % resubmit the last picture (nothing released) | the owner's Gravity Rush 2 mod (`tlg-probe.exe`, 60 fps fixed by the game clock) | field, generation off. 1.4.1 (2026-11-21): 99.1 "rendered", 10 % skipped (each resubmit was matched to a fresh pose: a new stamp on an old picture). 1.5.0 and later (11-25, 11-26): 59.5-59.9 rendered, 98.8-99.3 streamed, 57 distinct timestamps a second, 42 % skipped, headset ticks 99 % new (a resubmit decodes as a new frame). At 100 Hz each picture is shown 2, 2, 1 ticks, at 90 Hz 2, 1; no Vision Pro rate (90, 96, 100) is a multiple of 60. Generation x2 (1.5.4, 11-30): the game held at 42-50 fps, 58 % of releases late, 2-3 % repeated ticks | **by design since 1.5.0**: a resubmit leaves with its picture's timestamp (arm 2/3), so the drop of the figures from 1.4.1 is the honest stamp, the content was 60 a second in every version. The uneven cadence is the clock ratio, not the streamer. The compatibility mode does not fit this shape: it frees one or two waits per picture for a fixed repeat count, while 60 on 100 repeats 1, 1, 0; 40 % sits on its detector's lower edge (16 repeats in a window of 40 is a pattern, 15 is not), and at 90 Hz (33 %) it never engages. Not measured: whether anything holds a picture 3 ticks on top of 2, 2, 1 (every boundary gets a submit, so the intake gate's keep-up test is always true) |
 
 ## Why most apps just work and some do not
 
@@ -37,6 +39,17 @@ effects (GPU-bound queues, bursts of pose reads), not a different frame loop.
 - The two bad actors differ: acbfvr resubmits the SAME picture (a true duplicate: drop it, free the second wait); OFXR submits a NEW picture under the same pose (keep it). A pose-only test cannot tell
   them apart; whether an image was released since the previous submit can (VDXR knows it; the fork sends it to the shim before the submit), unless a mod
   re-releases a copy of its last picture (lab row `id_mod_dup_rerelease`; acbfvr does not, row 1).
+
+## Reading a low "displayed fps"
+
+`displayed_fps` and the "client frame gaps" line count **distinct timestamps**, not pictures (`docs/MEASUREMENT_FIX_LOG.md`, section 2): a frame that repeats the
+previous timestamp is shown but not counted. The headset's ticks (`va_ticks`, "headset repeated") count every decoded frame, resubmits included. Which case a run is:
+
+- rendered about equal to streamed, displayed about half, and the debug log's identity line shows "same poses with an image released" on about half the submits:
+  one pose set for two pictures (row 11, AER; row 2, OFXR). The headset shows a new picture every tick; the figure is the app's pose rate.
+- rendered below streamed (the debug log's "re-stamped" count grows): resubmits of the last picture (row 12; row 1). The gap line is the real picture rate and the
+  headset ticks overstate it.
+- neither, a share of 5 to 20 %: two pose reads inside one tracking sample (row 4); the host's `tracking_gap_ms` in the debug stats says whether the uplink bunched.
 
 ## Lab tools
 
