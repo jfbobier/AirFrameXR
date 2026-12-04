@@ -176,7 +176,7 @@ namespace AirFrameXR
         Control Strip(Dictionary<string, object> s)
         {
             var net = Json.Obj(s, "net"); var pipe = Json.Obj(s, "pipeline"); var nv = Json.Obj(pipe, "nvenc");
-            var rep = Json.Val(s, "headset_repeated_typ") * 100; var hostRep = Json.Val(s, "host_repeats_typ") * 100;
+            var rep = HeadsetShown.Repeated(s) * 100; var hostRep = Json.Val(s, "host_repeats_typ") * 100; var resub = HeadsetShown.Resubmits(s) * 100;
             var strip = new PipelineStrip();
             var game = Json.Val(s, "rendered_fps_low");
             strip.Stages.Add(new Stage { Title = "Game", Value = N(Json.Val(s, "rendered_fps")) + " fps", Note = "slowest tenth " + N(game) + (I2(pipe, "game_render") != null ? ", " + X(I2(pipe, "game_render")) + " per eye" : "") });
@@ -189,7 +189,7 @@ namespace AirFrameXR
             var lost = Json.Val(net, "packets_lost");
             strip.Stages.Add(new Stage { Title = "Network", Value = net != null ? N(Json.Val(net, "bitrate_mbps"), "0") + " Mbps" : "-", Note = $"{N(tr, "0")} ms, {N(lost, "0")} packets lost", Alarm = lost > 0 ? Color.Firebrick : (Color?)null });
             strip.Stages.Add(new Stage { Title = "Decode", Value = N(dec, "0") + " ms", Note = "on the headset" });
-            strip.Stages.Add(new Stage { Title = "Headset", Value = net != null ? N(HeadsetShown.Fps(Json.Val(s, "display_hz"), Json.Val(s, "headset_repeated_typ"), Json.Val(net, "displayed_fps"))) + " fps" : "-", Note = "shown, repeated periods " + N(rep) + " %, " + N(Json.Val(net, "displayed_fps"), "0") + " reported by timestamp", Alarm = rep >= 5 ? Color.Firebrick : (Color?)null });
+            strip.Stages.Add(new Stage { Title = "Headset", Value = net != null ? N(HeadsetShown.Fps(s)) + " fps" : "-", Note = "shown, repeated periods " + N(rep) + " %" + (resub > 0 ? " (" + N(resub) + " % resubmits)" : "") + ", " + N(Json.Val(net, "displayed_fps"), "0") + " reported by timestamp", Alarm = rep >= 5 ? Color.Firebrick : (Color?)null });
             if (net != null)
             {
                 bool bad = Latency.Absurd(Json.Val(net, "latency_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) || Latency.Absurd(Json.Val(net, "latency_p95_ms")) || double.IsNaN(enc) || double.IsNaN(tr) || double.IsNaN(dec);
@@ -204,7 +204,7 @@ namespace AirFrameXR
             var net = Json.Obj(s, "net");
             int maxW = Math.Max(400, Ui.Design(right, right.ClientSize.Width - 40));
             var more = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(maxW, 0), Margin = new Padding(0) };
-            var rep = Json.Val(s, "headset_repeated_typ") * 100; var hostRep = Json.Val(s, "host_repeats_typ") * 100;
+            var rep = HeadsetShown.Repeated(s) * 100; var hostRep = Json.Val(s, "host_repeats_typ") * 100;
             more.Controls.Add(Ui.MakeTile("Streamed", N(Json.Val(s, "streamed_fps")) + " fps", "display " + N(Json.Val(s, "display_hz"), "0") + " Hz"));
             more.Controls.Add(Ui.MakeTile("Host repeats", N(hostRep) + " %", "of its outputs"));
             if (net != null)
@@ -263,12 +263,12 @@ namespace AirFrameXR
             var blue = Ui.Accent; var orange = Color.FromArgb(0xF5, 0x8A, 0x1F); var grey = Color.FromArgb(0x7A, 0x84, 0x99);
             var fps = new TrendChart { Title = "Frames per second", Unit = "", Labels = labels };
             fps.Series.Add(new TrendSeries { Name = "game", Color = blue, V = V(x => Json.Val(x, "rendered_fps")) });
-            fps.Series.Add(new TrendSeries { Name = "headset shows", Color = orange, V = V(x => { var n = Json.Obj(x, "net"); return n == null ? double.NaN : HeadsetShown.Fps(Json.Val(x, "display_hz"), Json.Val(x, "headset_repeated_typ"), Json.Val(n, "displayed_fps")); }) });
+            fps.Series.Add(new TrendSeries { Name = "headset shows", Color = orange, V = V(x => Json.Obj(x, "net") == null ? double.NaN : HeadsetShown.Fps(x)) });
             var lat = new TrendChart { Title = "Latency (ms)", Unit = " ms", Labels = labels };
             lat.Series.Add(new TrendSeries { Name = "total", Color = blue, V = V(Lat) });
             lat.Series.Add(new TrendSeries { Name = "enc + net + dec", Color = grey, V = V(Str) });
             var rpt = new TrendChart { Title = "Repeated frames (%)", Unit = " %", Labels = labels };
-            rpt.Series.Add(new TrendSeries { Name = "headset", Color = orange, V = V(x => Json.Val(x, "headset_repeated_typ") * 100) });
+            rpt.Series.Add(new TrendSeries { Name = "headset", Color = orange, V = V(x => HeadsetShown.Repeated(x) * 100) });
             rpt.Series.Add(new TrendSeries { Name = "host", Color = grey, V = V(x => Json.Val(x, "host_repeats_typ") * 100) });
             var row = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Margin = new Padding(3, 0, 3, 6), Tag = "noscale", Height = Ui.Px(this, 140) };
             for (int i = 0; i < 3; i++) row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
@@ -316,8 +316,8 @@ namespace AirFrameXR
             foreach (var s in Enumerable.Reverse(sessions))
             {
                 var net = Json.Obj(s, "net");
-                lv.Items.Add(new ListViewItem(new[] { When(s), Json.Text(s, "headset"), Mode(Json.Text(s, "level")).Replace("generation ", ""), N(Json.Val(s, "seconds") / 60), N(Json.Val(s, "rendered_fps")), net != null ? N(HeadsetShown.Fps(Json.Val(s, "display_hz"), Json.Val(s, "headset_repeated_typ"), Json.Val(net, "displayed_fps"))) : "-",
-                    N(Json.Val(s, "headset_repeated_typ") * 100), net != null ? Latency.Text(Json.Val(net, "latency_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) : "-",
+                lv.Items.Add(new ListViewItem(new[] { When(s), Json.Text(s, "headset"), Mode(Json.Text(s, "level")).Replace("generation ", ""), N(Json.Val(s, "seconds") / 60), N(Json.Val(s, "rendered_fps")), net != null ? N(HeadsetShown.Fps(s)) : "-",
+                    N(HeadsetShown.Repeated(s) * 100), net != null ? Latency.Text(Json.Val(net, "latency_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) : "-",
                     net != null ? (Latency.Streamer(Json.Val(net, "encode_ms"), Json.Val(net, "network_ms"), Json.Val(net, "decode_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) is double sl ? N(sl, "0") : "n/a") : "-" }));
             }
             Ui.FitColumns(lv);

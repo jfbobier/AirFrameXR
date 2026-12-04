@@ -189,6 +189,28 @@ namespace AirFrameXR
             var good = Advice.From(null, hs, 90, false, fine);
             check("a healthy session: nothing above Info", good.All(x => x.Sev == Sev.Info), Titles(good));
 
+            // a 60 fps game clock submitting at the headset's rate (Gravity Rush 2, field 2026-12-04, docs/OPENXR_APP_BEHAVIORS.md row 12): the headset decodes the
+            // resubmits as new frames (1 % repeated) while the streamer sent 99.3 frames for 59.5 new pictures. Shown and repeated count new pictures (HeadsetShown);
+            // the frame generation rule sees it as any 60 fps game. Controls: the Dead Space record of the fixtures (98.0 rendered, 99.3 streamed: unchanged) and
+            // the same clock with generation on (the host's outputs are the pictures: unchanged).
+            string Rec(string exe, string level, double rendered, double streamed, double rep) =>
+                "{\"exe\":\"" + exe + "\",\"name\":\"" + exe + "\",\"sessions\":[{\"start\":" + now + ",\"headset\":\"Apple Vision Pro\",\"level\":\"" + level + "\",\"display_hz\":100,\"rendered_fps\":" +
+                rendered.ToString(CultureInfo.InvariantCulture) + ",\"streamed_fps\":" + streamed.ToString(CultureInfo.InvariantCulture) + ",\"headset_repeated_typ\":" + (rep / 100).ToString(CultureInfo.InvariantCulture) +
+                ",\"headset_repeated_p90\":" + (rep / 50).ToString(CultureInfo.InvariantCulture) + ",\"host_repeats_typ\":0,\"net\":{\"displayed_fps\":57,\"latency_ms\":60}}]}";
+            Dictionary<string, object> S(string json) => (J.Parse(json)["sessions"] as object[])[0] as Dictionary<string, object>;
+            var clock = S(Rec("clock60.exe", "off", 59.5, 99.3, 1.0));
+            check("a resubmitting 60 fps clock: shown 59.5 (not 99), repeated 40.5 %, resubmits 39.5 %",
+                Math.Abs(HeadsetShown.Fps(clock) - 59.5) < 0.01 && Math.Abs(HeadsetShown.Repeated(clock) - 0.405) < 1e-6 && Math.Abs(HeadsetShown.Resubmits(clock) - 0.395) < 1e-6,
+                $"shown {HeadsetShown.Fps(clock)} repeated {HeadsetShown.Repeated(clock)} resubmits {HeadsetShown.Resubmits(clock)}");
+            var ds = S(Rec("deadspace.exe", "off", 98.0, 99.3, 3.0));
+            check("an ordinary run is unchanged (98.0 rendered, 99.3 streamed: shown 97, repeated 3 %)", Math.Abs(HeadsetShown.Fps(ds) - 97.0) < 0.01 && Math.Abs(HeadsetShown.Repeated(ds) - 0.03) < 1e-6,
+                $"shown {HeadsetShown.Fps(ds)} repeated {HeadsetShown.Repeated(ds)}");
+            var gen = S(Rec("clock60.exe", "half", 49.5, 99.1, 0.8));
+            check("with generation the figure is the headset's count (shown 99.2)", Math.Abs(HeadsetShown.Fps(gen) - 99.2) < 0.01 && HeadsetShown.Resubmits(gen) == 0, $"shown {HeadsetShown.Fps(gen)}");
+            var cf = LogFacts.Read(MakeLogs("clock", 4.0, 6, 3, "P0", 1500, 55), MakeGames("clock", Rec("clock60.exe", "off", 59.5, 99.3, 1.0)));
+            var ca = Advice.From(null, hs, 100, false, cf);
+            check("the resubmitting 60 fps clock gets the frame generation suggestion", ca.Any(x => x.Title.Contains("clock60.exe") && x.Title.Contains("frame generation")), Titles(ca));
+
             File.WriteAllText(Path.Combine(outDir, "advice.txt"), o.ToString());
             return fails == 0 ? 0 : 1;
         }

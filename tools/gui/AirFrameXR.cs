@@ -847,10 +847,10 @@ namespace AirFrameXR
                         var rec = Recommend(Json.Text(d, "exe"), Json.Text(d, "headset"));
                         var ri = rec == null ? -1 : Array.IndexOf(FgRates, rec.Value.level);
                         var net = d != null && d.TryGetValue("net", out var no) ? no as Dictionary<string, object> : null;
-                        var rep = Json.Val(d, "headset_repeated_typ") * 100;
+                        var rep = HeadsetShown.Repeated(d) * 100; var resub = HeadsetShown.Resubmits(d) * 100;
                         tGame.Set(F(Json.Val(d, "rendered_fps"), "0.0") + " fps", $"average, slowest tenth {F(Json.Val(d, "rendered_fps_low"), "0.0")}");
                         tStreamed.Set(F(Json.Val(d, "streamed_fps"), "0.0") + " fps", $"{F(Json.Val(d, "seconds") / 60, "0.0")} min at {(li >= 0 ? names[li] : lvl)}");
-                        tShown.Set(F(HeadsetShown.Fps(Json.Val(d, "display_hz"), Json.Val(d, "headset_repeated_typ"), Json.Val(net, "displayed_fps")), "0.0") + " fps", $"repeated periods {F(rep, "0.0")} %, {F(Json.Val(net, "displayed_fps"), "0")} reported by timestamp", rep >= 5 ? Color.Firebrick : (Color?)null);
+                        tShown.Set(F(HeadsetShown.Fps(d), "0.0") + " fps", $"repeated periods {F(rep, "0.0")} %{(resub > 0 ? $" ({F(resub, "0.0")} % resubmits)" : "")}, {F(Json.Val(net, "displayed_fps"), "0")} reported by timestamp", rep >= 5 ? Color.Firebrick : (Color?)null, resub > 0 ? HeadsetShown.ResubmitWhy : null);
                         tBitrate.Set(F(Json.Val(net, "bitrate_mbps"), "0") + " Mbps", "average");
                         var latBad = Latency.Absurd(Json.Val(net, "latency_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) || Latency.Absurd(Json.Val(net, "latency_p95_ms"));
                         tLatency.Set(latBad ? "n/a" : F(Json.Val(net, "latency_ms"), "0") + " ms", latBad ? "not measured" : $"p95 {F(Json.Val(net, "latency_p95_ms"), "0")}, streamer {F(Json.Val(net, "encode_ms") + Json.Val(net, "network_ms") + Json.Val(net, "decode_ms"), "0")}", null, latBad ? Latency.Why : Latency.Meaning + "  This run: " + Latency.Split(Json.Val(net, "latency_ms"), Json.Val(net, "encode_ms"), Json.Val(net, "network_ms"), Json.Val(net, "decode_ms")));

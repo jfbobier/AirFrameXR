@@ -105,13 +105,34 @@ namespace AirFrameXR
     /// "Headset shows" (1.3.10): frames the headset really displayed per second = its display rate x the share of its display ticks that showed a new frame
     /// (`headset_repeated_typ` is made of the headset's own tick counts). The host's `displayed_fps` counts unique timestamps, which under-counts when
     /// two frames carry one timestamp (Dead Space: 86 reported, 97 shown), so it stays as the "reported" figure only.
+    /// A tick counts every decoded frame, and a game that submits at the headset's rate with fewer new pictures (a 60 fps game clock: 2026-12-04, Gravity
+    /// Rush 2 read 99 shown for 60 new pictures, docs/OPENXR_APP_BEHAVIORS.md row 12) sends its last picture again, which the headset decodes as new. So
+    /// without generation, when the streamer sent clearly more frames than the game rendered, "shown" is capped at the game's new pictures (`rendered_fps`
+    /// counts the submits that released a picture, a resubmit not since 1.5.0) and those periods count as repeated: the same figures as a game that leaves
+    /// the periods empty. Displays only: the VR guard and the advice judge delivery from the headset's own count.
     public static class HeadsetShown
     {
-        /// run record `s` (display_hz, headset_repeated_typ, net.displayed_fps); falls back to the reported figure when the rate or the share is missing
-        public static double Fps(double displayHz, double repeatedShare, double reportedFps)
+        /// frames with a new picture the headset showed per second, run record `s` (display_hz, headset_repeated_typ, net.displayed_fps, level, rendered_fps,
+        /// streamed_fps); the reported figure when the rate or the share is missing
+        public static double Fps(Dictionary<string, object> s) => Calc(s).fps;
+        /// the share of display periods without a new picture: the headset's own count plus the periods that showed a resubmit (NaN without the count)
+        public static double Repeated(Dictionary<string, object> s) { var c = Calc(s); return c.rep + c.resub; }
+        /// the share of display periods that showed the game's resubmit of its last picture (0: none seen)
+        public static double Resubmits(Dictionary<string, object> s) => Calc(s).resub;
+        public const string ResubmitWhy = "This game sends its last picture again when it has no new one (a game clock below the headset's rate, e.g. 60 fps on 100 Hz). "
+            + "The headset counts those as frames; shown and repeated count new pictures only, like a game that leaves the refresh empty. Frame generation fills them.";
+
+        static (double fps, double rep, double resub) Calc(Dictionary<string, object> s)
         {
-            if (!double.IsNaN(displayHz) && displayHz > 0 && !double.IsNaN(repeatedShare) && repeatedShare >= 0 && repeatedShare <= 1) return displayHz * (1 - repeatedShare);
-            return reportedFps;
+            double hz = Json.Val(s, "display_hz"), rep = Json.Val(s, "headset_repeated_typ");
+            bool ticks = !double.IsNaN(hz) && hz > 0 && !double.IsNaN(rep) && rep >= 0 && rep <= 1;
+            double fps = ticks ? hz * (1 - rep) : Json.Val(Json.Obj(s, "net"), "displayed_fps");
+            var lvl = Json.Text(s, "level");
+            double rendered = Json.Val(s, "rendered_fps"), streamed = Json.Val(s, "streamed_fps");
+            // the 2 % margin keeps ordinary runs as they were (Dead Space: 98.0 rendered, 99.3 streamed, the green start frames)
+            if (ticks && (lvl == "off" || lvl.Length == 0) && rendered > 0 && streamed - rendered >= Math.Max(1.0, 0.02 * streamed) && rendered < fps)
+                return (rendered, rep, (fps - rendered) / hz);
+            return (fps, rep, 0);
         }
     }
 

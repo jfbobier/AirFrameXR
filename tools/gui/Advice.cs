@@ -56,7 +56,7 @@ namespace AirFrameXR
                         f.Games.Add(new Game
                         {
                             Name = name, Exe = g.TryGetValue("exe", out var ex) ? Convert.ToString(ex) : "", Headset = s.TryGetValue("headset", out var h) ? Convert.ToString(h) : "", Level = s.TryGetValue("level", out var l) ? Convert.ToString(l) : "",
-                            When = DateTimeOffset.FromUnixTimeSeconds((long)Json.Val(s, "start", 0)).LocalDateTime, Fps = Json.Val(s, "rendered_fps"), Hz = Json.Val(s, "display_hz"), RepTyp = Json.Val(s, "headset_repeated_typ") * 100, RepP90 = Json.Val(s, "headset_repeated_p90") * 100,
+                            When = DateTimeOffset.FromUnixTimeSeconds((long)Json.Val(s, "start", 0)).LocalDateTime, Fps = Json.Val(s, "rendered_fps"), Hz = Json.Val(s, "display_hz"), RepTyp = HeadsetShown.Repeated(s) * 100, RepP90 = Json.Val(s, "headset_repeated_p90") * 100,
                             HostRep = Json.Val(s, "host_repeats_typ") * 100, LatencyMs = Json.Val(net, "latency_ms"),
                         });
                     }
