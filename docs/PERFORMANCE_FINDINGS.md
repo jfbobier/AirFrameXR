@@ -121,6 +121,7 @@ the 3 x spread rule). The pass saves less than the hidden share (27 % against 41
   turned to a fresh sample: the headset's latency figure reads the same, 28-31 ms); the game's content, stick and controller input are one display
   period older in the first regime. Which regime the field runs in is not known (the release flavour has no per-frame file; the ledger has
   `fg_repeats`, not `fg_queued`). Open: whether the release can aim at the generated frame's boundary with a margin that holds.
+  The lab plan for these candidates: [FOLLOW_THE_FRAME_LAB.md](FOLLOW_THE_FRAME_LAB.md) (nothing in it run yet).
 
 ## Future work on the ALVR visionOS client (why re-stamped frames tremble there and not on the Quest)
 
