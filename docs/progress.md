@@ -18,9 +18,13 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   it used to wait a whole period and start a standing queue (`AIRFRAMEXR_LATE_PICK_MS`, default 3, 0 = off; docs/FOLLOW_THE_FRAME_LAB.md,
   experiment 6). The run record's ledger carries `late_picks`. **tested-pass** in the lab on one scenario only (`e2e_openxr_probe`, RTX 5090,
   mock headset, off against 3 ms: frames standing a whole period 46 and 32 % -> 0 %, drain drops 12 and 10 -> 0 and 1, the mock headset's
-  latency 16.4 and 18.3 -> 12.2 ms; the second run of the rule's arm was cut short). **Not tested:** a game below the display rate without
-  generation (where the rule fires most), 100 Hz, the other windows, any game, any headset, a Quest. **built** only: the default of 3, the
-  ledger field and the corrected empty count (laptop compile checks and host unit tests; the lab runs were made with the switch set by hand).
+  latency 16.4 and 18.3 -> 12.2 ms; the second run of the rule's arm was cut short). **tested-pass** on a headset for one case (2026-12-05,
+  RTX 5090, Apple Vision Pro at 100 Hz, release flavour, STAR WARS Galactic Racer at 85 fps without generation, one off / on pair back to
+  back): the frame's wait in the host 4.7 -> 1.4 ms, the total latency one display period lower in most windows (76 -> 67 ms median), the
+  same frame rate, nothing worse on the headset (ticks without a new frame, queue drops, long gaps); three other games played with the rule,
+  no harm in the logs, little for the rule to do (they fill nearly every boundary). The default of 3, the ledger field and the corrected
+  empty count are the ones those sessions ran. **Not tested:** a second off / on pair, a Quest, 90 and 120 Hz, a weaker GPU, the lab's other
+  scenarios. The owner's keep-or-remove decision is open.
 - **2.0.0 (2026-12-04, branch `2.0`: the `refactor` branch, renamed `1.6`, then `2.0`; the owner's decisions after the headset session of
   2026-12-03 and the lab's batches; nothing here has been on a headset yet). Named 2.0.0 the same day (owner: the baseline release; notes
   `docs/releases/v2.0.0.md`, a draft): the lab runs below were made on the build numbered 1.6.0, and only the version number and the documents

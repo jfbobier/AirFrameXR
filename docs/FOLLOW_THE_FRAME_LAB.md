@@ -249,3 +249,37 @@ run of the rule's arm is not a spread. The standing queue is gone in both runs o
 frame of this app is under 3 ms late). Not run: every other scenario (none below the display rate, none at 100 Hz, none with a real game), the
 other windows, a headset. The owner's decision the same day: on by default at 3 ms on `main` as a candidate, the headset sessions of the weekend
 decide.
+
+### Experiment 6 in the field, 2026-12-04 and 12-05 (RTX 5090, Apple Vision Pro at 100 Hz, release flavour, generation off)
+
+The released logs only (run records and run logs). "Host wait" is the record's `net.encode_ms` (submit to sent) less its `nvenc.encode_p50_ms`.
+The record's total latency sits on steps of one display period (67 or 77 ms here): read it as a step, the host wait as the measure.
+
+One off / on pair on the same build, the same game and the same spot, back to back (STAR WARS Galactic Racer, 3840 x 2368 full frame with the
+QP map; off = the streamer started with `AIRFRAMEXR_LATE_PICK_MS=0`). The ticks, queue drops and gaps are over the race only (the last 150 s).
+
+| | Off (00:33, 200 s) | 3 ms (00:36, 205 s) |
+|---|---|---|
+| Late picks / boundaries | 0 / 20,024 | 4,892 / 20,528 (24 %) |
+| Rendered fps (slowest tenth) | 85.1 (84.8) | 85.5 (85.8) |
+| Host wait | 4.72 ms | 1.39 ms |
+| Total latency, median (p95) | 76.4 (77.1) ms | 67.2 (76.9) ms |
+| Headset ticks without a new frame | 11.9 % | 12.1 % |
+| Frames dropped by the headset's queue, per 1000 ticks | 10.0 | 6.6 |
+| Frame gaps of more than two periods | 2.42 % | 1.59 % |
+| Drain drops, encoder overruns, video queue drops | 2, 0, 0 | 1, 0, 0 |
+
+The off arm reproduces the five sessions of 2026-12-03 on the build before the rule (host wait 4.56 to 4.70 ms, latency 73.8 to 76.9 ms); the
+3 ms arm reproduces the 788 s session of 12-04 (host wait 1.54 ms, latency 67.1 ms, 19,024 late picks of 78,795 boundaries). So the 3.3 ms is
+the rule's, on this rig, for a game at 85 fps on a 100 Hz headset, and it costs no frame rate. The headset's side shows no harm; its two
+improvements (queue drops, long gaps) are one pair, inside the spread between the earlier sessions (queue drops 10.3 to 14.3, long gaps 1.1 to
+3.0 %): not a finding.
+
+Other games with the rule, no off arm (12-04): Mortal Shell 2 at 97 fps, 2,072 late picks (5.9 % of boundaries), host wait 2.25 ms; Killzone
+Shadow Fall (three sessions, a mod that resubmits to the display rate), 887 to 1,743 late picks (1.5 to 2 %), host wait 2.9 ms, latency 97 ms
+in all three; Gravity Rush 2 (60 fps resubmitted to the display rate), 183 late picks, host wait 3.3 ms. No encoder overrun and no video queue
+drop in any session. A game that fills every boundary (by itself or by resubmitting) gives the rule almost nothing to do.
+
+Not tested: frame generation on with the rule's build beyond the code path being closed, a Quest, 90 and 120 Hz, a weaker GPU (encode + 3 ms
+against the period), a second off / on pair (the spread of the pair itself). Logs: the owner's machine, `private/logs/latepick3-2026-12-04` and
+`latepick3-2026-12-05` (not in the repository).
