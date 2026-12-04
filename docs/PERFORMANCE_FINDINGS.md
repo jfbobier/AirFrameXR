@@ -105,6 +105,23 @@ the 3 x spread rule). The pass saves less than the hidden share (27 % against 41
 - Whether foveated or full-frame looks better at the same bitrate on the headset (unjudged).
 - The Vision Pro's two queues, about 31 of 57-67 ms at 100 Hz (2026-11-25/26): a decoded frame waits about 10 ms for the client's render loop, then about 20.5 ms pass between the client's submit and the display. **The first is explained and solved in the experiment** (a standing second frame; the target pick takes 5 to 6 ms of it, see the 2026-11-26 campaign below; not released). The second did not move with any arm of the campaign.
 
+- **Following a frame through 1.6 (lab, RTX 5090, mock headset, 2026-12-04; per-frame files of the runs under `harness/results/20261204T*`):**
+  without generation (`e2e_openxr_probe`, 90 Hz, a trivial app) a frame costs 0.3 ms of compose (p95 2.7: the wait for the GPU), 0.01 ms across the
+  IPC, 2.4 ms of encode (p95 4.4) and 0.01 ms into the send queue; the rest of its time on the PC is **the wait in the host's intake for a boundary:
+  4.3 ms at the median, but 29 to 36 % of the frames stand a whole period behind another one** (mean 7.0 to 7.7 ms). Cause, from the code
+  (`pipeline.rs` `on_boundary`): after one late frame the queue holds two and frames go out in order, a period late, until the gate skips a release, and
+  the gate only acts once no boundary was empty for `AIRFRAMEXR_KEEPUP_BOUNDARIES` (30); with a late frame every 60 to 90 boundaries that is most of the
+  time. **One experiment, two runs per arm: at 5 instead of 30 the standing share falls to 9-10 %, the mean wait to 4.9-5.0 ms, the headset's latency
+  from 15.8-16.2 to 13.0-13.8 ms, and no frame is dropped by the drain (10-11 before); empty boundaries rise from 19-21 to 29-30 of about 1800 and the
+  late-frame share from 1.0-1.1 to 1.6-1.7 %.** Not judged: a GPU-bound game (where the gate fired uselessly, 2026-10-13), a headset.
+  With generation (x2, `e2e_fg_neural_small`, `pace_fg_on`): **in 20 of 24 runs of two days the rendered frame arrives 4.8 ms before a boundary at which
+  the previous pair's rendered frame is still due, waits there (`fg_queued` on every pair), and its generated frame leaves 16 ms after its arrival, the
+  frame itself 27 ms after** (x3: 20 and 38 ms). In the other regime (one run held it, three were mixed) the generated frame leaves 4.7 ms after the
+  arrival and the frame 16.5 ms after, with 229 re-sent frames in 1800 outputs against 1. The head pose is not affected (every output is stamped and
+  turned to a fresh sample: the headset's latency figure reads the same, 28-31 ms); the game's content, stick and controller input are one display
+  period older in the first regime. Which regime the field runs in is not known (the release flavour has no per-frame file; the ledger has
+  `fg_repeats`, not `fg_queued`). Open: whether the release can aim at the generated frame's boundary with a margin that holds.
+
 ## Future work on the ALVR visionOS client (why re-stamped frames tremble there and not on the Quest)
 
 Observations, 2026-10-13 night (Cyberpunk intro, same host build, A/B by the user): shim-side re-stamp (nearly every frame stamped with the
