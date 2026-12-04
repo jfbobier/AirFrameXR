@@ -4,7 +4,7 @@ use crate::{
     clock::{FOLLOW_RATE, NOMINAL_PERIOD_NS},
     control, display_clock,
     events::event,
-    fov, logs, nvh, nvidia_profile, phase, session,
+    fov, logs, nvh, phase, session,
     stats::{push_bounded, TRACKING_GAP_MS},
     system, telemetry, timing, Shared,
 };
@@ -147,7 +147,6 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
                     recenter_pending = false;
                     shared.connect_pending.store(true, Ordering::SeqCst);
                     shared.client_connected.store(true, Ordering::SeqCst);
-                    shared.connection_idr_sent.store(false, Ordering::SeqCst);
                     shared.restart_from_idr.store(true, Ordering::SeqCst);
                     let hs = session::headset(&session_path, true);
                     if let Some((h, name, ip)) = &hs {
@@ -327,17 +326,12 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
                 }
                 ServerCoreEvent::RequestIDR => {
                     shared.idr_requests.fetch_add(1, Ordering::Relaxed);
-                    // intra refresh (lab switch, off by default): once this connection has its first key frame, a loss heals by the refresh
-                    // wave and the headset's request is only counted
-                    if nvidia_profile::intra_refresh_frames() > 0 && shared.connection_idr_sent.load(Ordering::SeqCst) {
-                        shared.idr_requests_ignored.fetch_add(1, Ordering::Relaxed);
-                    } else {
-                        shared.restart_from_idr.store(true, Ordering::SeqCst);
-                    }
+                    shared.restart_from_idr.store(true, Ordering::SeqCst);
                 }
-                // ALVR's video queue was full and a frame was dropped: always a key frame (with `avoid_video_glitching` the core lets nothing
-                // through until one comes), whatever the intra refresh switch says
+                // ALVR's video queue was full and a frame was dropped: a key frame (with `avoid_video_glitching` the core lets nothing
+                // through until one comes)
                 ServerCoreEvent::VideoQueueOverflow => {
+                    shared.video_queue_drops.fetch_add(1, Ordering::Relaxed);
                     shared.idr_requests.fetch_add(1, Ordering::Relaxed);
                     shared.restart_from_idr.store(true, Ordering::SeqCst);
                 }

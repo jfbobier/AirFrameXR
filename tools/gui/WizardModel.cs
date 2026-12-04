@@ -233,7 +233,7 @@ namespace AirFrameXR
             }
             else if (r.EncodeP95 > 0 && r.EncodeP95 > Reference.Get("encode_ok") * budget)
             {
-                share = Math.Sqrt(Reference.Get("encode_ok") * budget / r.EncodeP95);   // encode time follows the pixel count
+                share = GuardLimits.EncodeAxisScale(Reference.Get("encode_ok"), budget, r.EncodeP95);   // encode time follows the pixel count (the VR guard's rule too)
                 share = Math.Max(0.4, Math.Min(1.0, share));
             }
             if (!(r.QualityEyeW > 0 && r.QualityEyeH > 0)) { p.EyeW = Align32(sw * share); p.EyeH = Align32(sh * share); }

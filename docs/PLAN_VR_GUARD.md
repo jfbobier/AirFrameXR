@@ -5,6 +5,15 @@ real session); steps 1 and 3 (the cost measurement, the engine's gaps) and the t
 **Amended 2026-12-03 (section 10; decided by the owner the same day, 10.8; nothing built):** every finding ends on a lever (resolution, refresh rate, frame generation, bitrate), the frame path as a
 ledger of eight stations under the constant bitrate, and what becomes of sections 3 to 9. Read section 10 before implementing anything below.
 **Order [owner, 2026-12-03]: the `refactor` branch is debugged first; this plan is what follows it.**
+
+**Built 2026-12-04 (1.6; owner: "code the VR guard improvement defined in the vr guard md"), what and how it was checked in docs/progress.md:** the
+rules of 10.3 (a game without generation judged at 70 fps, the encoder's actions in the order profile / size / rate, the decode's action the
+bitrate, the total latency alone in the log only), 9.3's size rule as one function with the wizard (`GuardLimits.EncodeAxisScale`), a typed
+stream above the headset's size brought back to it, a Quest's next lower rate, the game's column as one line and a link (10.9), the HAGS line
+(10.10), the frame ledger in the run record (`pipeline.ledger`, 10.1 / 10.5) with the encoder judged first when it loses pictures (9.1), and
+category 9 (the shim's second VR guard bit; no IPC version change: the field existed). **Not built:** the GPU-bound selector (10.3: it waits
+for the check on the records, so the game's finding does not propose a smaller stream), the headset queue's drops in the ledger (they are in
+the headset's log only), 9.1b, 9.1c D, the dip rule (withdrawn).
 This copy is on the `refactor` branch and is implemented after it: file names follow this branch (the limits are in `tools/gui/Thresholds.cs`, the saturated
 lab scenarios in `harness/scenarios/measure/`).
 Rules that apply (CLAUDE.md): the engine (`ovrshim/`, `nvenc/`, `tools/host/`) is touched only after asking; no logging change unless it is really needed

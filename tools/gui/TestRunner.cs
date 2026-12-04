@@ -47,7 +47,7 @@ namespace AirFrameXR
         public string ExistingEncodeProfile = "foveated";
         /// a fixed configuration to verify (a profile or the existing settings), as opposed to the generic path with its searches
         public bool Fixed => Profile != null || Existing;
-        public string EncodeProfileArg => Profile != null ? (Profile.Foveated ? "foveated" : "full-split") : Existing ? ExistingEncodeProfile : "foveated";
+        public string EncodeProfileArg => Profile != null ? (Profile.Foveated ? "foveated" : "qp-map") : Existing ? ExistingEncodeProfile : "foveated";
         public int StepSecs = 6;
         public Action<string> Status = s => { };
         /// called when the encoder test is done: the wizard applies the interim proposal (so the later tests run at a configuration the encoder can sustain)

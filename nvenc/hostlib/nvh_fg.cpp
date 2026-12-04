@@ -31,27 +31,14 @@ int nvh_fg_ingest(void* hh, void* i, uint32_t slot, const float* q_render8, doub
     return n->fg->Ingest(src, q_render8, &ipc->state->host.eyeFovTan[0][0], err, errlen, frame_s);
 }
 
-// The generator's foveation pass, bound to the generator's output texture (made again when that texture is). Two passes: it resamples the
-// output into the encoder's input. Direct output: it only says whether foveated encoding is on and gives the foveation's constants.
+// The generator's foveation pass, bound to the generator's output texture (made again when that texture is): it resamples the output into
+// the encoder's input.
 static bool ensureFgFfr(Nvh* n, ID3D11Texture2D* tex, char* err, int errlen) {
     if (n->fgFfr && n->fgFfrTex == tex) return true;
     try { n->fgFfr = std::make_unique<FFR>(n->render->GetDevice()); n->fgFfr->Initialize(tex); n->fgFfrTex = tex; }
     catch (Exception& e) { n->fgFfr.reset(); n->fgFfrTex = nullptr; seterr(err, errlen, e.what()); return false; }
     catch (std::exception& e) { n->fgFfr.reset(); n->fgFfrTex = nullptr; seterr(err, errlen, e.what()); return false; }
     return true;
-}
-
-// AIRFRAMEXR_FG_DIRECT (read once): unset = the direct output wherever it is possible (foveated encoding on, zero copy on: encodeFgDirect
-// decides); "0" = the two passes of before, always. A sim-rig build always takes the two passes: its viewer shows FrameGen::Output(), the
-// stream-size picture (nvh_sim_slot), which the direct output does not draw. The lab's own callers (the judge, the benchmark) call
-// FrameGen::Render themselves, without a direct target.
-static bool fgDirectWanted() {
-    static const bool on = !(getenv("AIRFRAMEXR_FG_DIRECT") && strcmp(getenv("AIRFRAMEXR_FG_DIRECT"), "0") == 0);
-#ifdef AIRFRAMEXR_SIMRIG
-    return false;
-#else
-    return on;
-#endif
 }
 
 double nvh_fg_encode(void* hh, void* i, int mode, double t, const float* q_out4, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
@@ -68,15 +55,6 @@ double nvh_fg_encode(void* hh, void* i, int mode, double t, const float* q_out4,
         for (int e = 0; e < 2; e++) n->fg->SetMask(e, off ? nullptr : g_maskUv[e].data(), off ? 0 : (int)g_maskUv[e].size() / 2, g_maskBand);
     }
     const float* fov8 = &ipc->state->host.eyeFovTan[0][0];
-    // the direct output: one pass in the foveated layout into the encoder's input, where that is possible; else (and with the switch off) the
-    // two passes below, unchanged. A failed attempt to make the foveation pass here is left to the two-pass path to report.
-    if (fgDirectWanted() && n->fg->Output() && ensureFgFfr(n, n->fg->Output(), nullptr, 0)) {
-        double ms = -1;
-        if (encodeFgDirect(n, n->fgFfr.get(), mode, t, q_out4, fov8, frame_no, ts_ns, force_idr, err, errlen, &ms)) {
-            n->fg->CollectTimings();
-            return ms < 0 ? ms : nowMs() - a;
-        }
-    }
     ID3D11Texture2D* tex = n->fg->Render(mode, (float)t, q_out4, fov8, err, errlen);
     if (!tex) { n->fg->stats.renderErrors++; return -1; }
     if (!ensureFgFfr(n, tex, err, errlen)) return -1;
@@ -101,10 +79,9 @@ int nvh_fg_stats(void* hh, char* buf, int len) {
     return snprintf(buf, len, "{\"on\":1,\"ready\":%d,\"info\":\"%s\",\"ingests\":%llu,\"pairs\":%llu,\"synths\":%llu,\"reals\":%llu,\"copies\":%llu,\"flow_errors\":%llu,\"render_errors\":%llu,"
                     "\"flow_ms\":%.2f,\"flow_ms_avg\":%.2f,\"synth_ms\":%.2f,\"synth_ms_avg\":%.2f,\"flow_size\":[%d,%d],\"blocks\":[%d,%d],\"mask_pts\":[%d,%d],\"mask_visible\":[%.3f,%.3f],"
                     "\"cam_turn\":{\"on\":%d,\"last_deg\":%.3f,\"pred_deg\":%.3f,\"agree\":%.2f,\"blocks\":%d,\"cpu_ms\":%.2f,\"measured\":%llu,\"doubtful\":%llu,\"not_ready\":%llu,\"late\":%llu,\"corrections\":%llu,\"waits\":%llu,\"wait_ms_avg\":%.2f,\"wait_ms_max\":%.2f,"
-                    "\"source\":\"%s\",\"from_fields\":%llu,\"from_flow\":%llu},"   // the turn source (AIRFRAMEXR_FG_TURN_SOURCE) and the pairs measured from each
+                    "\"source\":\"%s\",\"from_fields\":%llu,\"from_flow\":%llu},"   // the turn source and the pairs measured from each
                     "\"flow_runs\":%llu,"                                                // optical-flow engine runs (fields source: only for outputs the edge synthesis drew)
-                    "\"neural\":{\"on\":%d,\"size\":[%d,%d],\"runs\":%llu,\"outputs\":%llu,\"failures\":%llu,\"ms\":%.2f,\"ms_avg\":%.2f,\"cpu_ms\":%.2f,\"prep_reused\":%llu,\"info\":\"%s\"},"
-                    "\"direct\":{\"ready\":%d,\"outputs\":%llu}}",   // the direct output (AIRFRAMEXR_FG_DIRECT): the pass exists; outputs drawn straight into the encoder's input
+                    "\"neural\":{\"on\":%d,\"size\":[%d,%d],\"runs\":%llu,\"outputs\":%llu,\"failures\":%llu,\"ms\":%.2f,\"ms_avg\":%.2f,\"cpu_ms\":%.2f,\"info\":\"%s\"}}",
                     s.nvofReady ? 1 : 0, info, (unsigned long long)s.ingests, (unsigned long long)s.pairs, (unsigned long long)s.synths, (unsigned long long)s.reals, (unsigned long long)s.copies,
                     (unsigned long long)s.flowErrors, (unsigned long long)s.renderErrors, s.lastFlowMs, s.flowN ? s.flowMsSum / s.flowN : 0.0, s.lastSynthMs,
                     s.synthN ? s.synthMsSum / s.synthN : 0.0, s.flowW, s.flowH, s.blocksW, s.blocksH, s.maskPts[0], s.maskPts[1], s.maskVisible[0], s.maskVisible[1],
@@ -114,6 +91,5 @@ int nvh_fg_stats(void* hh, char* buf, int len) {
                     s.turnFromFields ? "fields" : "flow", (unsigned long long)s.camTurnFromFields, (unsigned long long)s.camTurnFromFlow,
                     (unsigned long long)s.flowRuns,
                     s.neuralOn ? 1 : 0, s.neuralW, s.neuralH, (unsigned long long)s.neuralRuns, (unsigned long long)s.neuralOutputs, (unsigned long long)s.neuralFailures,
-                    s.neuralMs, s.neuralMsAvg, s.neuralCpuMs, (unsigned long long)s.neuralPrepReused, ninfo,
-                    s.directReady ? 1 : 0, (unsigned long long)s.directOutputs);
+                    s.neuralMs, s.neuralMsAvg, s.neuralCpuMs, ninfo);
 }

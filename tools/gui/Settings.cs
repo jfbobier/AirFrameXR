@@ -19,18 +19,17 @@ namespace AirFrameXR
         public static string FromHost(string host) => host.EndsWith(".client.alvr") ? "Apple Vision Pro" : host.EndsWith(".client") ? "Headset (Quest or other ALVR client)" : host;
     }
 
-    /// The encode profiles (video.encode_profile; tools/host/src/nvidia_profile.rs). The Settings forms offer two: "foveated" (ALVR's foveation warp, the mask of the
-    /// profile in use) and "full-split" (the whole frame, 3 strips, no mask). Set by hand in airframexr.json: "qp-map" (the lab's: the whole frame like full-split,
-    /// foveated by the encoder's QP map alone, the mask kept) and "session" (whatever the session says). Two questions, asked apart: the frame's geometry, and the mask.
+    /// The encode profiles (video.encode_profile; tools/host/src/nvidia_profile.rs). The Settings forms offer two: "foveated" (ALVR's foveation warp, the default) and
+    /// "qp-map" (the whole frame in 3 strips, foveated by the encoder's QP map alone); both take the mask of the profile in use. "full-split" (the whole frame without
+    /// the map and the mask) was retired on 2026-12-04 (owner): the name is read as "qp-map", here and by the host. Set by hand in airframexr.json: "session".
     public static class EncodeProfiles
     {
-        static string Name(string p) => (p ?? "").Replace('_', '-');   // the host takes full_split and qp_map too
+        /// the name as the host reads it: full_split and qp_map too, the retired full-split as qp-map
+        public static string Name(string p) { var n = (p ?? "").Replace('_', '-'); return n == "full-split" ? "qp-map" : n; }
         /// one of the two the Settings forms offer; anything else is shown as it is and kept by a save
-        public static bool Offered(string p) => p == "foveated" || p == "full-split";
-        /// geometry: the whole frame goes to the encoder (no foveation warp, 3 strips): full-split and qp-map
-        public static bool FullFrame(string p) => Name(p) == "full-split" || Name(p) == "qp-map";
-        /// the encoder takes the mask of the profile in use: every profile but full-split
-        public static bool Masked(string p) => Name(p) != "full-split";
+        public static bool Offered(string p) => Name(p) == "foveated" || Name(p) == "qp-map";
+        /// geometry: the whole frame goes to the encoder (no foveation warp, 3 strips)
+        public static bool FullFrame(string p) => Name(p) == "qp-map";
     }
 
     /// config\airframexr.json: AirFrameXR's own settings (the ALVR ones stay in session.base.json).

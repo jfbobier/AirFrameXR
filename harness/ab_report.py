@@ -31,7 +31,7 @@ METRICS = [   # (name, path in analysis.json, unit)
 _GEN = ("host", "pipeline", "frame_gen", "gen")
 COUNTERS = [   # shown without a verdict: which of the generator's paths ran (the refactor's switches), the camera turn's counters
     ("turn_fields", _GEN + ("cam_turn", "from_fields")), ("turn_flow", _GEN + ("cam_turn", "from_flow")), ("flow_runs", _GEN + ("flow_runs",)),
-    ("prep_reused", _GEN + ("neural", "prep_reused")), ("direct_out", _GEN + ("direct", "outputs")),
+    ("prep_reused", _GEN + ("neural", "prep_reused")),
     ("turn_meas", _GEN + ("cam_turn", "measured")), ("turn_doubt", _GEN + ("cam_turn", "doubtful")), ("turn_corr", _GEN + ("cam_turn", "corrections")),
     ("turn_wait", _GEN + ("cam_turn", "wait_ms_avg")),
 ]

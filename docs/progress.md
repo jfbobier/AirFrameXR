@@ -13,6 +13,35 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **1.6.0 (2026-12-04, branch `1.6`, the `refactor` branch renamed; the owner's decisions after the headset session of 2026-12-03 and the
+  lab's batches; nothing here has been on a headset yet):**
+  *Encoding:* Settings' second Encoding choice is the whole frame foveated by the encoder's QP map (`qp-map`, with the mask; transition 0.25 on
+  the whole frame); the map-less `full-split` is retired and read as `qp-map`; the warp stays the default. The rate fill loop's cap is 2
+  (1.30) and it comes down in one step.
+  *Removed with their code* (each row in docs/PERFORMANCE_FINDINGS.md, "Tried and removed"): the shim's layer rectangle, packet pacing, intra
+  refresh, the generator's direct output, the network's prep reuse at x3, and the way back to the optical flow under neural
+  (`AIRFRAMEXR_FG_TURN_SOURCE`); the lab arm `AIRFRAMEXR_RATE_FILL_FIXED`. Kept, their switches removed: the shim's precise release (late
+  frames 1.19 against 1.77 %, the headset's transit median 10.2 against 18.4 ms on the probe at 90 Hz; nothing moved under generation) and
+  ALVR's 6-frame video queue (`client_freeze_5s`, `reconnect_storm` pass).
+  *VR guard* (docs/PLAN_VR_GUARD.md section 10): a game without generation is judged at 70 fps; the encoder's actions in the order foveated
+  profile, size (the wizard's rule, one function), a Quest's rate; the decode's action is the bitrate; a high total latency alone stays in
+  the log; the game's column is one line with a link to docs/GAME_SETTINGS.md; a HAGS line when the game is short of frames; the frame
+  ledger in the run record (`pipeline.ledger`: display periods, empty ones, frames superseded, encoder overruns, generation's drops and
+  repeats, key frames, send-queue drops) with the encoder judged before frame generation when it loses pictures; the repeat pattern seen
+  with the compatibility mode off (the shim's second VR guard bit) proposes that mode.
+  **tested-pass** on the RTX 5090 (debug flavour, the tree before the last removals and the VR guard): `e2e_layers` (every layer check, the
+  shim without the rectangle), `e2e_fg_neural_small` (two passes only: 89.99 fps, 0 errors), `optional/e2e_fg_stick_turn_off` and the new
+  `optional/e2e_ratefill_full_frame` (247.7 and 248.6 Mbps for 250, the factor at 1.55 and 1.78; with the old cap and the same build 251.7 at
+  1.03 when the VBV follows the target: the pin that needed the higher factor was removed), `e2e_fg_neural_13` four times (x3).
+  **tested-pass on the final tree** (RTX 5090, debug flavour, built there): `e2e_layers`, `e2e_fg_neural_small`, `e2e_fg_neural_13`, `e2e_fg_edge`,
+  `e2e_qpmap_only` (its oracle at the whole frame's transition), `e2e_qpmap_mask_fill`, `optional/e2e_fg_stick_turn_on`, `optional/e2e_ratefill_full_frame`
+  (249.4 Mbps for 250, the factor at 1.02), `e2e_daemon_reconnect`, `e2e_app_lifecycle`; the run record of `e2e_fg_neural_small` carries the ledger;
+  `vr_guard_check.py` 62 cases, `settings_save_check.py`, `encoding_radios_check.py`, `ui_matrix --only configure-advanced` 9 renders 0 FAIL; host unit
+  tests 72 + 2 (laptop). **tested-fail:** `e2e_openxr_probe`, two pacing checks by a hair (client p99 20.2 ms for 20, late frames 1.04 % for 1 %), as on
+  this branch before these changes (22.2 ms, 1.1 %) and on 1.5.4's lab note; `mask_compile_check` case `quest3_mask` (open since 1.5.4; its two new
+  whole-frame cases pass). **Not run:** the whole suite, `vr_guard_e2e.py`, `host_tests.py` on the builder, the 3080 Ti, a Quest, **a headset**: the
+  guard's new findings, the report's link, Apply for a refresh rate, the qp-map radio in a real Settings window and the map's 0.25 transition have
+  been seen by nobody yet.
 - **Performance, threading, settings and logging batch (2026-12-02, branch `refactor`; the owner: "go with all the proposals, we aim at best
   performance, we'll debug and verify as a whole"):** built from reading the code, **not run on a GPU, in a game or with a headset**; what to look
   at first and the switch that goes back for each: `docs/PLAN_REFACTOR_LIVE_TESTS.md` section 5.

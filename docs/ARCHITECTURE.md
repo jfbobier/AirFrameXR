@@ -11,13 +11,13 @@ VR stack does (SteamVR's running start, Meta's Phase Sync, the OpenXR `xrWaitFra
    last frame (what the SteamVR compositor does with a late app frame).
 3. **Poses are predicted for the real display time, late, and never over-predicted** (prediction amplifies tracking noise).
 
-**This document describes the `refactor` branch** (from `release-1.5.4`, 2026-12-02): the same pipeline as 1.5.4 with its foundations
+**This document describes 1.6** (the `refactor` branch, from `release-1.5.4`, 2026-12-02 to 12-04): the same pipeline as 1.5.4 with its foundations
 reworked. ALVR's code is in this repository and cut down to what the streamer uses (`alvr/`, the encoder in `nvenc/encoder`), the large
 files are split by responsibility ("Source layout" below), the send path has one queue instead of two, the bitrate is constant by
 construction, the settings have one order of precedence and atomic writes, and the headset's statistics travel as typed records instead of
 log text. The v20 wire protocol and the session schema are unchanged, so every existing headset app connects as before. What of this has
 been tested and how is in `docs/progress.md` (a fact lives in one place); where a paragraph below says "built, not run", no GPU or headset
-has executed it yet. The plan for testing it: `docs/REFACTOR_TESTING_PLAN.md`.
+has executed it yet. How it was tested: `docs/progress.md` (the plan, closed: `docs/REFACTOR_TESTING_PLAN.md`).
 
 ## Processes
 
@@ -47,18 +47,11 @@ resubmitted frame costs no GPU copy, and an OVR commit always means a new pictur
 only the experiment on fork branch `airframexr-slices` sets that flag (`docs/PLAN_VDXR_FORK_LAB.md`). Every 2D swapchain image is composed
 through an array view, so a single-pass stereo swapchain (OpenXR `arraySize` 2) is read slice by slice.
 
-**Layer composition** (`SubmitFrame`, `ComposeLayers`; the three paths are counted at the end of the debug log's `frames` line). A frame with
+**Layer composition** (`SubmitFrame`, `ComposeLayers`; the two paths are counted at the end of the debug log's `frames` line). A frame with
 one composed layer is drawn in **one pass** straight into the ring slot (`ReprojectPS`: FoV mapping, sRGB encode, colour correction, output
 gamma). A frame with several layers is blended in linear light: every layer into an FP16 target, then an encode pass into the slot (**two
-passes** over the whole frame). The refactor after 1.5.4 added a lab switch (`OVRSHIM_LAYER_RECT=1`; off by default, built, not run): a frame with one projection layer and a
-HUD or menu of up to four quad / cylinder layers then takes the **layer-rectangle path** when the other layers cover only part of the view: the projection layer goes
-into the slot as in a single-layer frame, and the linear compose + encode run only inside one scissor rectangle per eye around what the quads
-and cylinders can touch (their vertices projected with the draw's own matrices, padded). Inside the rectangle a pixel is what the two-pass
-path gives, outside what the one-pass path gives; where only the projection layer lands the two are the same function up to the FP16 store.
-They are not with sharpening on (one pass sharpens the source, two passes the composed picture), nor outside the game's field of view with
-brightness or contrast changed, so those frames keep the two full passes, as do a cube layer, a layer that crosses the eye's plane, more than
-four flat layers and a rectangle above half an eye. The exact conditions, the seam analysis and the switch `OVRSHIM_LAYER_RECT`:
-`LayerRectPlan` in `ovrshim/driver.cpp` and docs/EXPERIMENTAL_SWITCHES.md section 4b.
+passes** over the whole frame). A path that composed a HUD only inside a rectangle per eye was built in the refactor after 1.5.4 and removed
+before it ran (docs/PERFORMANCE_FINDINGS.md, "Tried and removed").
 
 **Pose reads** (`ReadHostHead`, `ReadHostHand`): the host publishes the head and the hands under one seqlock in the IPC block. A read retries
 for 200 microseconds; when the host's writer is preempted in mid-write for longer, the read returns the last pose it got successfully (the
@@ -83,7 +76,7 @@ fits together", "Repository layout"). The code, by module:
 | **Windows** `tools/gui/` | C# (WinForms, .NET Framework 4.8) | programs: `Stub.cs` (root `AirFrameXR.exe`), `Launcher.cs`, `AirFrameXR.cs` (the streamer window), `Configure.cs` + `Wizard.cs`, `GameStats.cs`, `Calibrate.cs`, `Tray.cs`; shared: `Settings.cs` + `SettingsValues.cs` (`airframexr.json`), `SessionCompiler.cs` + `PipelineModel.cs` (the session compile), `Host.cs` (starting the host, its events and error output), `Ui.cs`, `Common.cs` (JSON, log, paths), `OpenXr.cs`, `Firewall.cs`, `GameRecords.cs`, `VrGuard.cs`, `Advice.cs`, the FOV files (`FovCard`, `FovPanel`, `FovFit`, `UserFovProfiles`, `Profiles`); `UiTest.cs` (the self-tests the harness runs) | everything the user sees. Never on the frame path: they write the two settings files, compile the session, start the host and read its events |
 | **Clients of the engine** `tools/mirrordesktop/`, `tools/probe/` | C++ | the desktop mirror; `xr_probe` (the lab's OpenXR app, also the calibration scene) | OpenXR apps like any game |
 | **Build and checks** `tools/remote/`, `tools/wsl/`, `tools/builder.sh` | PowerShell, bash | one script per build target, named by what it builds (`build_host.ps1`, `build_shim.ps1`, `build_vdxr.ps1`, `build_gui.ps1`, `build_neural.ps1`, `package.ps1`, `bundle.ps1`, ...); `tools/wsl/*.sh`: the checks that need no builder (compile, link and unit tests, the loopback replay, MSVC, shaders) | builds run on a Windows PC through `tools/builder.sh` (over SSH, or `AIRFRAMEXR_BUILDER=local` on a PC that is its own builder) |
-| **Lab** `harness/` | Python (stdlib) | `run.py` (build, scenarios), `lib_builder.py` / `lib_run.py` / `lib_artifacts.py` / `lib_analyse.py` / `lib_evaluate.py` (`lib.py` re-exports them), `scenarios/**.json`, the check scripts, `stability/`, `simrig/`, `refactor_ab.py`, `live_test_report.py` | every automated test (`harness/README.md`) |
+| **Lab** `harness/` | Python (stdlib) | `run.py` (build, scenarios), `lib_builder.py` / `lib_run.py` / `lib_artifacts.py` / `lib_analyse.py` / `lib_evaluate.py` (`lib.py` re-exports them), `scenarios/**.json`, the check scripts, `stability/`, `simrig/`, `live_test_report.py` | every automated test (`harness/README.md`) |
 
 **Seams that keep a change local.** The game's process and the streamer meet only in the shared block (`ipc.h`). Rust and C++ meet only in
 `nvh.h`. The streamer and the headset meet only in ALVR's v20 packets. The windows and the engine meet only in three files and one pipe
@@ -128,7 +121,7 @@ later presents from its own thread). A finding goes to the run log (WARN), to th
 | Stage | Thread | Clock / rule | Blocks on |
 |---|---|---|---|
 | Game render → VDXR async submission → shim `ovr_EndFrame` compose into a ring slot | VDXR submission thread | the game's own loop | `PickSlot()`: never a slot the host holds, one still on the GPU, or the last published |
-| Shim `ovr_WaitToBeginFrame` (**running start**) | VDXR submission thread | release = next host boundary − app frame-time envelope − `running_start_ms` (2 ms); one release per boundary; a game slower than a period free-runs. The release time is met by a sleep that stops 1 ms short, then a spin of at most 1.5 ms (refactor after 1.5.4, built, not run; `OVRSHIM_PRECISE_RELEASE=0` = the millisecond-granular wait alone). The game's `xrWaitFrame` waits for this release (VDXR patch 5, 2026-10-23: VDXR's own running start woke the app a period earlier). With the compatibility mode acting, the waits after a real picture return at once (free waits, see "Frames, repeats and the pose each eye is shown at") | the boundary grid (host ticks); GPU throttle ≤ 1 frame in flight |
+| Shim `ovr_WaitToBeginFrame` (**running start**) | VDXR submission thread | release = next host boundary − app frame-time envelope − `running_start_ms` (2 ms); one release per boundary; a game slower than a period free-runs. The release time is met by a sleep that stops 1 ms short, then a spin of at most 1.5 ms (since 1.6; against the millisecond-granular wait alone: late frames 1.19 against 1.77 %, lab, RTX 5090). The game's `xrWaitFrame` waits for this release (VDXR patch 5, 2026-10-23: VDXR's own running start woke the app a period earlier). With the compatibility mode acting, the waits after a real picture return at once (free waits, see "Frames, repeats and the pose each eye is shown at") | the boundary grid (host ticks); GPU throttle ≤ 1 frame in flight |
 | Shim GPU-complete wait → IPC publish | shim publisher thread (time-critical) | DXGI completion event per slot | the GPU |
 | Shim display clock (predicted display time to the game) | shim server thread (time-critical) | host vsync event | the host tick |
 | **Host clock**: display ticks to the shim, **compositor boundary** pick (newest complete frame → encoder mailbox; green idle frame at 30 fps with no game; empty boundary left empty) | host vsync thread (HIGHEST, sleep-then-spin) | ALVR's `duration_until_next_vsync` grid at the headset's refresh | nothing (one-deep mailboxes, newest wins) |
@@ -198,27 +191,22 @@ Two syntheses (`video.frame_gen_synthesis`): **neural** (default, below) and **e
 driver's `nvofapi64.dll`), its vectors with a 3 x 3 median, the vector solved where the content comes from, a per-pixel choice at motion
 boundaries, doubtful motion shrinking toward the real frame (ideas studied in VectorXR, re-implemented).
 
-Three things changed in the refactor after 1.5.4 (built, not run on a GPU; each has a way back, docs/FRAME_GENERATION.md "Passes per pair
-and per output"). **The optical flow runs only for the edge synthesis.** Under neural it used to run for every pair with one consumer left,
-the camera-turn measurement (a turn of the game's own camera with the stick, which the head pose does not carry); that measurement now reads
-the network's fields (the per-block record the estimator takes is built from them, same layout and thresholds), and the flow engine runs
-only when an output is going to be drawn by the edge synthesis (`AIRFRAMEXR_FG_TURN_SOURCE=flow`: as before). **The network's prep is
-reused** for the second output of a pair at x3 (`AIRFRAMEXR_FG_NEURAL_PREP_CACHE=0`: redone). **A generated output is drawn straight into
-the encoder's input**: with foveated encoding and zero copy on, the output pass shades each pixel of the foveated frame at its source
-position (the foveation shader's mapping, ported into the generator's shader and checked against it byte for byte at build-check time)
-instead of drawing the full-size picture and resampling it in the foveation pass: one pass and one resample less per output
-(`AIRFRAMEXR_FG_DIRECT=0`: the two passes; the lab's consumers of the full-size output keep them).
+**The optical flow runs only for the edge synthesis** (since 1.6). Under neural it used to run for every pair with one consumer left, the
+camera-turn measurement (a turn of the game's own camera with the stick, which the head pose does not carry); that measurement reads the
+network's fields (the per-block record the estimator takes is built from them, same layout and thresholds), and the flow engine runs only
+when an output is drawn by the edge synthesis. The measurements, and the two things the same refactor built and then removed (the prep reused
+at x3, the output drawn straight into the encoder's input): docs/FRAME_GENERATION.md "Passes per pair".
 
 **The neural fields** (synthesis `neural`, the default since 1.4.2; `nvenc/hostlib/neural.cpp`, `nvenc/rife/`, docs/NEURAL_RIFE_CUDA.md), per network run:
 
 | Step | Where | What |
 |---|---|---|
-| prep | D3D11 compute pass | both frames of the pair at the network's scale of the eye (half at most, `video.frame_gen_neural_scale` since 1.5.4; padded to multiples of 32), the older one in the newer camera, as planar floats into structured buffers registered with CUDA. At x3 the second output of a pair reuses it (same pair, views and constants) |
+| prep | D3D11 compute pass | both frames of the pair at the network's scale of the eye (half at most, `video.frame_gen_neural_scale` since 1.5.4; padded to multiples of 32), the older one in the newer camera, as planar floats into structured buffers registered with CUDA. |
 | map | CUDA driver API (`nvcuda.dll`, no toolkit), the D3D11 adapter's primary context, one stream | `cuGraphicsMapResources` orders the network after the D3D11 work |
 | network | `bin\neural\airframexr_rife.dll` (our CUDA + CUTLASS, loaded by name, interface number checked), weights `rife44.afxw` | RIFE 4.4: per block a pack kernel (the warp computed only where the downscale reads), 10 implicit-GEMM convolutions, the last one, an upscale-and-add into the fields (flow to each frame, blend mask) |
 | unmap | CUDA | orders the D3D11 output pass after the network |
 | camera turn | D3D11 pixel shader (`PSTurnNeural`), once per pair | the per-block record the camera-turn estimator reads, from the fields (the backward vector newer to older, a match cost on the small prep pictures, a has-detail flag), then the staging copy the estimator harvests on the CPU |
-| output | the edge synthesis's pixel shader (`neuralSynth`) | one sample of each original frame through the fields and the rotation chain, the older frame outside the newer view, still content kept exact; drawn in the foveated layout straight into the encoder's input when foveated encoding is on |
+| output | the edge synthesis's pixel shader (`neuralSynth`) | one sample of each original frame through the fields and the rotation chain, the older frame outside the newer view, still content kept exact |
 
 The fields belong to one output time: x2, one network run per game frame at t = 1/2 (run as soon as the pair exists); x3, one per output,
 at 1/3 and 2/3. The edge synthesis draws every output when the user picks `edge`, when the network's files are missing, on a GPU before
@@ -296,9 +284,10 @@ What follows from it:
   outcome once at start (`effective configuration: ...`: every value not at its default with its source, and every `AIRFRAMEXR_*` /
   `OVRSHIM_*` variable in its environment), and what reading the file had to say: invalid JSON, a value it cannot use, a key it does not
   know. Start values outside their bounds are clamped with a warning.
-- **Encode profiles** (`video.encode_profile`, `nvidia_profile.rs`): `foveated` (the warp + the QP map + the mask), `full-split` (the whole
-  frame in three strips), `session` (the session file as it is), and for the lab `qp-map` (the whole frame, foveated by the encoder's QP
-  map and the mask only). The windows offer the first two; a profile they do not offer is shown as a lab profile and kept by a save.
+- **Encode profiles** (`video.encode_profile`, `nvidia_profile.rs`): `foveated` (the warp + the QP map + the mask; the default), `qp-map`
+  (the whole frame in three strips, foveated by the encoder's QP map alone, the mask kept: Settings' second Encoding choice since 1.6;
+  it costs the encoder the pixels the warp removes, docs/QP_MAP_TUNING.md) and `session` (the session file as it is; set by hand, shown as
+  a lab profile and kept by a save). `full-split`, the whole frame without the map and the mask, is retired: the name is read as `qp-map`.
 - **Every writer is atomic** (a temporary file, flushed, renamed over the target): the windows' two files, the host's files, ALVR's
   `session.json`. A crash or a power cut leaves the old file or the new one, never half of one.
 - **A file that cannot be read is never overwritten silently.** Before the first save over an unreadable `airframexr.json`,
@@ -313,17 +302,17 @@ What follows from it:
 
 - **NVENC, HEVC 10-bit**, preset P3 with the low-latency tuning (the NVIDIA profile the host forces at every start, `nvidia_profile.rs`),
   split encode in three strips where the GPU has the engines. The encoder's input is the foveated frame: the foveation pass (`FFR.cpp`) renders straight
-  into NVENC's input texture (zero copy), and so does the frame generator's direct output.
+  into NVENC's input texture (zero copy).
 - **Constant bitrate by construction.** NVENC runs CBR with a VBV of 1.1 frames, an endless GOP, and a key frame only when the headset
   asks for one (a lost packet, a new connection, a full queue), capped at one frame's budget (`lowDelayKeyFrameScale` 1). ALVR's adaptive
   bitrate is removed (`alvr/server_core/src/bitrate.rs` hands the setting and the frame rate to the encoder, once per connection and on
   change); a session that still says "adaptive" is rewritten to its constant value at start. The **rate fill loop** (`encoder.rs`) raises
-  NVENC's target by up to 1.30 so the bits produced meet the setting (the QP map's hidden blocks would otherwise leave it short).
+  NVENC's target by up to 2 so the bits produced meet the setting (NVENC under-fills its target with a 1.1-frame VBV, and the QP map's
+  deltas come on top), and brings it down in one step when the content gets harder. Lab, RTX 5090, 250 Mbps: 248 produced with either profile.
 - **Foveation moves bits twice**: the warp shrinks the edges (fewer pixels to encode and to decode), and the **QP map** gives the centre
-  3 QP less and the edge 6 more, and climbs to +51 over the blocks the mask hides ("Field of view in 1.4").
+  3 QP less and the edge 6 more (the ramp between them narrower on the whole frame, where the map is the only foveation), and climbs to +51 over the blocks the mask hides ("Field of view in 1.4").
 - **After the encoder**: the encoder thread hands the frame to ALVR's queue (6 frames), ALVR's send thread cuts it into shards and sends
-  them (see "Threads"). Two lab switches, off: a frame's shards spread over 1-2 ms (`AIRFRAMEXR_PACKET_PACE_MS`), and an intra refresh
-  wave instead of key frames on request (`AIRFRAMEXR_INTRA_REFRESH`). Their rows: docs/EXPERIMENTAL_SWITCHES.md.
+  them (see "Threads").
 
 ## Telemetry
 

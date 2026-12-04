@@ -21,7 +21,7 @@ namespace AirFrameXR
         readonly NumericUpDown eyeW = Num(SettingsValues.WindowMinEye, Nvenc.MaxEyeWidth, 32), eyeH = Num(SettingsValues.WindowMinEye, Nvenc.MaxEyeHeight, 32), bitrate = Num(SettingsValues.MinBitrate, SettingsValues.MaxBitrate, 10);
         readonly ComboBox fps = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
         readonly RadioButton profFov = new RadioButton { Text = "Foveated (ALVR foveated encoding; recommended)", AutoSize = true };
-        readonly RadioButton profFull = new RadioButton { Text = "Full frame + split encode (3x the pixels, needs a strong Wi-Fi link)", AutoSize = true };
+        readonly RadioButton profFull = new RadioButton { Text = "Full frame, no warp (the encoder favours the centre; needs a fast GPU)", AutoSize = true };
         readonly NumericUpDown fcx = Dec(0.1m, 1m), fcy = Dec(0.1m, 1m), fsx = Dec(-1m, 1m), fsy = Dec(-1m, 1m), frx = Dec(1m, 10m), fry = Dec(1m, 10m);
         readonly Button idle = new Button { Width = 90, Height = 24, FlatStyle = FlatStyle.Flat };
         readonly CheckBox chromaOn = new CheckBox { Text = "Show my room where the screen is this colour", AutoSize = true };
@@ -210,7 +210,7 @@ namespace AirFrameXR
             // 1.4-foundation F4: with a mask profile in force, the mask's foveation or none; on the Vision Pro the numbers are the compiled ones, read-only
             foveationComputed = v.FoveationComputed;
             MaskChoice.Label(MaskChoice.Profile(settings), foveationComputed, profFov, profFull, "Foveated (ALVR foveated encoding; recommended)",
-                "Full frame + split encode (3x the pixels, needs a strong Wi-Fi link)", six);
+                "Full frame, no warp (the encoder favours the centre; needs a fast GPU)", six);
             chromaOn.Checked = v.ChromaOn;
             try { SetIdle(ColorTranslator.FromHtml("#" + v.IdleRgb)); } catch { SetIdle(Color.FromArgb(0, 255, 0)); }
             idle.Enabled = chromaOn.Checked;
@@ -317,7 +317,7 @@ namespace AirFrameXR
         void RunEncoderTest()
         {
             if (BenchBusy()) return;
-            var profiles = new Queue<string>(new[] { "foveated", "full-split" });
+            var profiles = new Queue<string>(new[] { "foveated", "qp-map" });
             benchStatus.Text = "Encoder test running...";
             void next()
             {
@@ -430,7 +430,7 @@ namespace AirFrameXR
                 }
             }));
             bench.OnExit += c => BeginInvoke((Action)(() => { if (!applyBitrate.Enabled && !benchStatus.Text.StartsWith("No step") && !benchStatus.Text.StartsWith("Network test failed")) benchStatus.Text = $"Network test ended (code {c}) - see logs" + Said(); }));
-            var err = bench.Start(HostTests.NetworkArgs(list, (int)stepSecs.Value, labProfile.Kept ?? (profFull.Checked ? "full-split" : "foveated")));   // the encoding just saved
+            var err = bench.Start(HostTests.NetworkArgs(list, (int)stepSecs.Value, labProfile.Kept ?? (profFull.Checked ? "qp-map" : "foveated")));   // the encoding just saved
             if (err != null) benchStatus.Text = err;
         }
 

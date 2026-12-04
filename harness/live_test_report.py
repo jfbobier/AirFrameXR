@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A headset session's logs, read per live-test scenario (docs/REFACTOR_TESTING_PLAN.md; the scenarios: tools/live_test, in the zip's extras\\).
+"""A headset session's logs, read per live-test scenario (docs/REFACTOR_TESTING_PLAN.md, closed 2026-12-04; the scenarios were tools/live_test, in the zip's extras\\).
 
     python3 harness/live_test_report.py <folder>        the install folder's copy: logs\\ (AirFrameXR*.log, games\\<exe>\\*.log) and, when there, config\\games\\*.json
                                                         (a folder that holds AirFrameXR.log and games\\ directly works too)

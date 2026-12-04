@@ -82,34 +82,5 @@ while read -r file entry prof macros; do
     echo "== ${file%.hlsl} $entry ($prof)$label: FAILED"; grep -E "error|warning" <<<"$out" | head -12 | sed 's/^/     /'; rc=1
   fi
 done < jobs.txt
-# --- the direct output's foveation mapping (framegen.cpp fovSource, the lines between its FOV_BEGIN and FOV_END marks) against the encoder's
-# foveation pass: the lines are set in CompressAxisAlignedPixelShader.hlsl's frame (its FoveationVars, its uv conversions, its sample) and must
-# compile to the committed bytecode of that pass, byte for byte (check_hlsl.sh holds that file to its own source). A mapping that drifted from
-# the encoder's would put every pixel of a generated frame in the wrong place for the headset's decompression, and nothing else here shows it.
-E=$R/nvenc/encoder
-if grep -q "// FOV_BEGIN" kShader.hlsl 2>/dev/null; then
-  cp "$E/alvr_server/shader/FoveatedRendering.hlsli" .
-  python3 -I - <<'PY'
-import re
-m = re.search(r'// FOV_BEGIN\n(.*?)\n[ \t]*// FOV_END', open("kShader.hlsl", encoding="utf-8").read(), re.S)
-open("fov_frame.hlsl", "w", encoding="utf-8", newline="").write('''#include "FoveatedRendering.hlsli"
-Texture2D<float4> compositionTexture;
-SamplerState trilinearSampler { Filter = MIN_MAG_MIP_LINEAR; };
-float4 main(float2 uv : TEXCOORD0) : SV_Target {
-	bool isRightEye = uv.x > 0.5;
-	float2 eyeUV = TextureToEyeUV(uv, isRightEye);
-%s
-	return compositionTexture.Sample(trilinearSampler, EyeToTextureUV(compressedUV, isRightEye));
-}
-''' % (m.group(1) if m else "#error no FOV_BEGIN ... FOV_END block"))
-PY
-  "$FXC" /nologo /T ps_5_0 /E main /Qstrip_reflect /Fo fov_frame.cso fov_frame.hlsl </dev/null >/dev/null 2>&1
-  n=$((n + 1))
-  if [ -s fov_frame.cso ] && cmp -s fov_frame.cso "$E/platform/win32/CompressAxisAlignedPixelShader.cso"; then
-    echo "== kShader fovSource: ok; its lines compile to the encoder's foveation pass (platform/win32/CompressAxisAlignedPixelShader.cso, $(stat -c %s fov_frame.cso) bytes)"
-  else
-    echo "== kShader fovSource: FAILED; its lines do not compile to platform/win32/CompressAxisAlignedPixelShader.cso (the mapping must be that shader's, line for line)"; rc=1
-  fi
-fi
 cd /; rm -rf "$T"
 echo "check_fg_shaders: $([ $rc = 0 ] && echo OK || echo FAILED) ($n compiles)"; exit $rc

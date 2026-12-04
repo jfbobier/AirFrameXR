@@ -129,10 +129,8 @@ pub(crate) struct Shared {
     restart_from_idr: AtomicBool,
     tracking_events: AtomicUsize,
     idr_requests: AtomicUsize,
-    /// intra refresh (lab switch AIRFRAMEXR_INTRA_REFRESH): this connection's first key frame went out, and the headset's requests for
-    /// another that were not honoured since (the refresh wave heals the picture instead)
-    pub(crate) connection_idr_sent: AtomicBool,
-    idr_requests_ignored: AtomicUsize,
+    /// frames ALVR's send queue refused because it was full (the frame ledger)
+    pub(crate) video_queue_drops: AtomicUsize,
     frames_sent: AtomicUsize,
     bytes_sent: AtomicU64,
     config_sent: AtomicUsize,
@@ -360,16 +358,6 @@ fn main() {
     event(origin, "game_audio", audio_cfg.clone());
     // The default output, the virtual cable and its volume are set up by the streamer (tools/gui/AudioRoute.cs); the capture below is ALVR's.
     let mut reconfigs = 0usize;
-    // lab switch, off by default: the packets of a frame spread over a window instead of one burst (ALVR's video send thread)
-    let packet_pace_ms = timing::packet_pace_ms(std::env::var("AIRFRAMEXR_PACKET_PACE_MS").ok().as_deref());
-    if packet_pace_ms > 0.0 {
-        alvr_server_core::set_video_packet_pacing(Duration::from_secs_f64(packet_pace_ms / 1000.0), timing::pace_until);
-        logs::general("INFO", &format!("packet pacing on (lab switch AIRFRAMEXR_PACKET_PACE_MS={packet_pace_ms}): the packets of each video frame leave in groups spread over {packet_pace_ms} ms"));
-    }
-    if args.live && nvidia_profile::intra_refresh_frames() > 0 {
-        logs::general("INFO", &format!("intra refresh on (lab switch AIRFRAMEXR_INTRA_REFRESH={0}): the picture is refreshed in a wave of {0} frames, and after the first key frame of a connection the headset's requests for a key frame are not honoured (counted as idr_requests_ignored)",
-            nvidia_profile::intra_refresh_frames()));
-    }
     if args.live {
         let (w, h, session_fps) = configure_encoder(&layout.session(), args.split_encode, qp_on, args.encode_mask.as_ref(), args.mask_fill.unwrap_or(false), &host_keys);
         eye_size = (w / 2, h);
@@ -571,13 +559,14 @@ fn main() {
                 let seg_submitted = shim_submitted(ipc).wrapping_sub(g.seg_submitted0);
                 let headset = shared.headset.lock().clone().map(|(_, n, _)| n).unwrap_or_default();
                 let hz = pipeline.as_ref().map(|p| 1.0 / p.period().as_secs_f64()).unwrap_or(args.fps);
-                games::record_run(args, origin, &g.exe, &headset, hz, old_level, seg_secs, seg_submitted as f64 / seg_secs, seg_frames as f64 / seg_secs, windows, skipped, stats, &gpu_info, facts, true);
+                games::record_run(args, origin, &g.exe, &headset, hz, old_level, seg_secs, seg_submitted as f64 / seg_secs, seg_frames as f64 / seg_secs, windows, skipped, stats, &gpu_info, games::with_ledger(facts, pipeline, &g.seg_ledger0), true);
             }
             g.seg_start = Instant::now();
             g.seg_frames0 = shared.frames_sent.load(Ordering::Relaxed);
             g.seg_submitted0 = shim_submitted(ipc);
             g.seg_skips0 = s;
             g.seg_outputs0 = o;
+            g.seg_ledger0 = games::ledger_now(pipeline);
             windows.clear();
             stats.restart();
             *client0 = client_stats::client_frames_missed();
@@ -687,7 +676,7 @@ fn main() {
                 run_rep0 = fg_repeats(&pipeline);
                 let (skips0, outputs0) = fg_counts(&pipeline);
                 let (frames0, submitted0, now) = (shared.frames_sent.load(Ordering::Relaxed), shim_submitted(ipc), Instant::now());
-                game = Some(GameRun { exe, start: now, frames0, submitted0, skips0, outputs0, seg_start: now, seg_frames0: frames0, seg_submitted0: submitted0, seg_skips0: skips0, seg_outputs0: outputs0 });
+                game = Some(GameRun { exe, start: now, frames0, submitted0, skips0, outputs0, seg_start: now, seg_frames0: frames0, seg_submitted0: submitted0, seg_skips0: skips0, seg_outputs0: outputs0, seg_ledger0: games::ledger_now(&pipeline) });
             } else if (!alive || displaced) && game.is_some() {
                 let g = game.take().unwrap();
                 games::log_ended(origin, &g, &shared, &pipeline, ipc, false);
@@ -701,7 +690,7 @@ fn main() {
                     let level = if fg_active { args.fg_rate.unwrap_or(FgRate::Half).name() } else { "off" };
                     let headset = shared.headset.lock().clone().map(|(_, n, _)| n).unwrap_or_default();
                     let hz = pipeline.as_ref().map(|p| 1.0 / p.period().as_secs_f64()).unwrap_or(args.fps);
-                    let facts = facts_now!();
+                    let facts = games::with_ledger(facts_now!(), &pipeline, &g.seg_ledger0);
                     games::record_run(&args, origin, &g.exe, &headset, hz, level, seg_secs, seg_submitted as f64 / seg_secs, seg_frames as f64 / seg_secs, &run_windows, skipped, &run_stats, &gpu_info, facts, seg_secs > 20.0);
                 }
             }
@@ -1032,7 +1021,6 @@ fn main() {
         };
         if shared.restart_from_idr.load(Ordering::SeqCst) && last_idr_restart.elapsed() >= min_idr_interval {
             shared.restart_from_idr.store(false, Ordering::SeqCst);
-            shared.connection_idr_sent.store(true, Ordering::SeqCst);
             last_idr_restart = Instant::now();
             idr_restarts_honoured += 1;
             idx = 0;
@@ -1142,8 +1130,6 @@ fn main() {
         "distinct_timestamps_sent": distinct_ts,
         "config_nal_sends": shared.config_sent.load(Ordering::Relaxed),
         "idr_requests": shared.idr_requests.load(Ordering::Relaxed),
-        "idr_requests_ignored": shared.idr_requests_ignored.load(Ordering::Relaxed),
-        "packet_pacing": json!({ "window_ms": packet_pace_ms, "frames_paced": alvr_server_core::video_frames_paced() }),
         "idr_restarts_honoured": idr_restarts_honoured,
         "tracking_events": shared.tracking_events.load(Ordering::Relaxed),
         "frames_before_first_tracking": dropped_no_ts,

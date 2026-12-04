@@ -1,8 +1,17 @@
 # What to measure in a live test: the `refactor` branch against 1.5.4
 
+**CLOSED 2026-12-04.** The headset session of 2026-12-03 and the lab's batches of 2026-12-03/04 (RTX 5090) settled every switch this plan lists;
+the branch is `1.6`. Kept: the camera turn from the network's fields, the precise release, the 6-frame video queue, the host without its sender
+stage, constant bitrate. Removed with their code: the layer rectangle, packet pacing, intra refresh, the direct output, the prep reuse, and every
+way-back variable. The scenario files (`tools/live_test`) and `harness/refactor_ab.py` went with them. Results: `docs/progress.md` and
+`docs/PERFORMANCE_FINDINGS.md` ("Tried and removed"). What follows is the plan as it was written.
+
 Written 2026-12-02, when the branch had only been checked on the laptop (compile, link, unit tests, the loopback replay, a Windows build) and,
 for its first two engine commits, in three lab runs on the RTX 3080 Ti. Nothing here is a result. It says what each change is expected to do, which number shows
 it, and where that number comes from, so a live session answers a question instead of producing an impression.
+
+**2026-12-04:** the shim's layer rectangle, packet pacing and intra refresh named below were removed with their code (owner; docs/PERFORMANCE_FINDINGS.md,
+"Tried and removed"). Their rows are kept as written.
 
 **The baseline is 1.5.4 pre-release 1** (tag `v1.5.4-pre.1`, the build installed for play): same PC, same headset, same game and spot, the
 release flavour, the two builds interleaved (A B A B, 10 minutes each), never one evening against another.

@@ -168,7 +168,8 @@ def main():
     quest_box = [1.35, 1.0, 1.05, 1.3]
     cases = [
         ("avp_mask", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), tan, "foveated", avp_view, True),
-        ("avp_no_foveation", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), tan, "full-split", None, False),
+        ("avp_full_frame", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), tan, "qp-map", avp_view, False),          # the whole frame keeps the mask (it travels in the QP map)
+        ("avp_full_split_retired", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), tan, "full-split", avp_view, False),   # the retired name is read as qp-map
         ("avp_profile_without_mask", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(False), tan, "foveated", None, True),
         ("avp_restriction_changed", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), [tan[0] - 0.05] + tan[1:], "foveated", None, True),
         ("quest3_mask", "Meta Quest 3", quest_box, fit_profile(), tan, "foveated", quest_box, True),
@@ -179,7 +180,7 @@ def main():
         checks = {"session_foveation": getp(comp, "session_settings.video.foveated_encoding.enabled") is fov_on and getp(comp, "openvr_config.enable_foveated_encoding") is fov_on}
         if view is None:
             checks["no_mask"] = got is None
-            checks["log"] = ("no foveation" in line) if enc == "full-split" else ("no mask" in line)
+            checks["log"] = "no mask" in line
         else:
             want = {e: to_uv(polygon(FIT.get(f"tan_{e}", FIT["tan"]), FIT["mask"][e]), view) for e in ("left", "right")}   # one window for both eyes unless the profile has per-eye ones
             checks["kind"] = got is not None and got.get("kind") == "polygon_uv_v1" and got.get("profile") == FIT["name"]
@@ -190,12 +191,12 @@ def main():
                 pe = (got or {}).get(e) or []
                 checks[f"{e}_convex"] = convex(pe)
                 checks[f"{e}_encoder_share"] = bool(pe) and 0.0 <= area_hidden(pe) - encoder_hidden(pe) <= 0.08
-            checks["log"] = "foveated from the mask" in line
+            checks["log"] = ("foveated from the mask" in line) if fov_on else ("full frame, foveated by the encoder's QP map only from the mask" in line)
         # F4: the radios name the mask when the profile in force has one; on the Vision Pro the six numbers are the compiled ones, read-only
         masked = prof.get("mask") is not None and name != "avp_restriction_changed"
-        checks["ui_labels"] = (ui.get("fov_text", "").startswith(f"Foveated from the mask of '{FIT['name']}'") and ui.get("full_text") == "No foveation (full frame + split encode)") if masked \
+        checks["ui_labels"] = (ui.get("fov_text", "").startswith(f"Foveated from the mask of '{FIT['name']}'") and ui.get("full_text") == f"Full frame, no warp, with the mask of '{FIT['name']}' (needs a fast GPU)") if masked \
             else ui.get("fov_text", "").startswith("Foveated (ALVR")
-        checks["ui_choice"] = ui.get("fov_checked") == ("False" if enc == "full-split" else "True")
+        checks["ui_choice"] = ui.get("fov_checked") == ("True" if fov_on else "False")
         computed = masked and headset.startswith("Apple")
         checks["ui_fields"] = ui.get("fields_enabled") == ",".join(["False" if computed else "True"] * 6)
         if computed:

@@ -100,7 +100,7 @@ const RETIRED: [&str; 11] = ["send_pacing", "intake_depth", "pick_policy", "clie
 /// below and this table are held together by the parity fixture's test: a key read but not listed, or listed but not read, fails it.
 pub(crate) const HOST_KEYS: [(&str, &str); 36] = [
     ("video.idle_rgb", "a colour as \"rrggbb\""),
-    ("video.encode_profile", "session, foveated, full-split or qp-map"),
+    ("video.encode_profile", "session, foveated or qp-map"),
     ("video.qp_map", "true or false"),
     ("video.split_encode", "\"auto\", \"auto-forced\", \"2\", \"3\" or \"off\""),
     ("video.gpu_priority", "a whole number"),

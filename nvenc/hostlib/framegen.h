@@ -4,8 +4,7 @@
 // flow between the previous rendered frame A (rotated into B's camera first, so the flow is in-scene motion only, never head rotation) and B
 // with the GPU's optical-flow engine (NVIDIA Optical Flow API, driver nvofapi64.dll, Turing and later), and renders either B itself or the
 // midpoint between A and B, rotated to the head sample the frame is stamped with. The output texture has the frame's size and format and
-// feeds the usual foveation pass + NVENC like a shim slot; the streamer's path draws the output straight in the encoder's foveated layout
-// instead (FrameGenDirect below). With the neural synthesis the optical flow is not computed per pair any more: only for an output the edge
+// feeds the usual foveation pass + NVENC like a shim slot. With the neural synthesis the optical flow is not computed per pair any more: only for an output the edge
 // synthesis draws (framegen.cpp startPairFields). Two syntheses, our own passes: neural (the default: RIFE 4.4's motion and blend
 // fields, our CUDA network, composed in the output pass; neural.h) and edge (the fallback: the optical flow's vectors, ideas studied in
 // VectorXR re-implemented: vector median, source-solved flow, per-pixel candidate choice at motion boundaries, doubtful motion shrinks toward
@@ -34,23 +33,13 @@ struct FrameGenConfig {
     // motion from the output time to each frame and a blend mask, at neuralScale of the eye resolution, with our CUDA network (nvenc/rife); the output pass
     // composes the picture from them at full resolution (one sample of each original frame through the rotation chain), keeping still content
     // exact where both frames agree within neuralStill and the fields move less than neuralStillPx full-resolution pixels. The camera turn is
-    // measured from the fields too (turn source "fields", framegen.cpp startPairFields; AIRFRAMEXR_FG_TURN_SOURCE=flow: the optical flow of every
+    // measured from the fields too (turn source "fields", framegen.cpp startPairFields; until 2026-12-04 a switch restored the optical flow of every
     // pair, as until the refactor after 1.5.4), so the optical flow runs only for an output the edge synthesis draws. The fields belong to one output time: each output uses fields of its own time (x2: one run per
     // pair at 1/2, run early; x3: one per output, at 1/3 and 2/3, the fixed fractions where RIFE 4.4 places the content right). Judge (2026-11-22): +0.91 dB on motion boundaries at 0.5, stick walks +2.3 .. +3.9.
     int neural = 0;
     float neuralScale = 0.5f;
     float neuralStill = 0.02f, neuralStillPx = 1.f;
     wchar_t neuralDir[260] = L"";   // the folder with airframexr_rife.dll and rife44.afxw (empty: the host's `neural` folder)
-};
-
-// Direct output (Render): the output is drawn once, in the encoder's foveated layout, into `target` instead of into the stream-size output
-// texture that the encoder's foveation pass then resamples (two full-screen passes and two resamples per output became one). target: the
-// encoder's next input frame (the foveated side-by-side frame, render-target bindable). fov: ALVR's FoveationVars as the encoder's foveation
-// pass gets them (FFR::GetFoveationVars): eyeSizeRatio x y, centerSize x y, centerShift x y, edgeRatio x y. The caller's switch is
-// AIRFRAMEXR_FG_DIRECT (nvh_fg.cpp); lab callers pass none and read Output().
-struct FrameGenDirect {
-    ID3D11Texture2D* target = nullptr;
-    float fov[8] = {};
 };
 
 struct FrameGenStats {
@@ -65,7 +54,7 @@ struct FrameGenStats {
     float camTurnDeg = 0, camTurnPredDeg = 0, camTurnAgree = 0, camTurnCpuMs = 0;
     int camTurnBlocks = 0;
     uint64_t camTurnMeasured = 0, camTurnNotReady = 0, camTurnDoubtful = 0, camTurnLate = 0, camTurnCorrections = 0, camTurnWaits = 0;
-    // the turn source (AIRFRAMEXR_FG_TURN_SOURCE): true = the measurement comes from the network's fields; pairs whose measurement was staged from
+    // the turn source: true = the measurement comes from the network's fields; pairs whose measurement was staged from
     // the fields / from the optical flow's vectors; optical-flow engine runs (fields source: only for outputs the edge synthesis drew)
     bool turnFromFields = false;
     uint64_t camTurnFromFields = 0, camTurnFromFlow = 0, flowRuns = 0;
@@ -76,10 +65,6 @@ struct FrameGenStats {
     // failures, GPU ms of the last run and the average, CPU ms of the last Run call, the network's size, what is running or why not
     bool neuralOn = false;
     uint64_t neuralRuns = 0, neuralOutputs = 0, neuralFailures = 0;
-    // direct output: the pass exists (its shader compiled); outputs drawn straight into the encoder's input (the others took the two passes)
-    bool directReady = false;
-    uint64_t directOutputs = 0;
-    uint64_t neuralPrepReused = 0;   // runs that kept the run before's prep (same pair, same views: x3's second output; AIRFRAMEXR_FG_NEURAL_PREP_CACHE=0: never)
     float neuralMs = 0, neuralMsAvg = 0, neuralCpuMs = 0;
     int neuralW = 0, neuralH = 0;
     char neuralInfo[200] = "";
@@ -105,11 +90,7 @@ public:
     bool neuralPass(int n, float t);
     // Renders the output for a boundary: mode 0 = the newest rendered frame rotated to qOut4, 1 = the frame at fraction t (0..1) between its
     // predecessor and it (midpoint = 0.5), rotated to qOut4. Returns the output texture (owned by this object), nullptr on error.
-    // With `direct` (and DirectReady(direct->target) true): drawn in the encoder's foveated layout into direct->target, which is returned; the
-    // output texture (Output()) is then NOT written. nullptr on error; "no direct output on this target" leaves everything untouched.
-    ID3D11Texture2D* Render(int mode, float t, const float* qOut4, const float* fov8, char* err, int errlen, const FrameGenDirect* direct = nullptr);
-    // Whether Render can draw directly into this texture (the pass compiled, a frame exists, the texture takes a render-target view: cached)
-    bool DirectReady(ID3D11Texture2D* target);
+    ID3D11Texture2D* Render(int mode, float t, const float* qOut4, const float* fov8, char* err, int errlen);
     // The mask of the profile in force (docs/PLAN_1_4_FOUNDATION.md F1, polygon_uv_v1: n points x, y in the eye's uv, u = 0 at the outer edge, v = 0 at the
     // top, convex): the output pass then computes only the pixels inside it plus a margin (2 px + `band` x the eye width: the band past the outline where the
     // encoder's QP climbs to the highest, nvh_build_qp_map), the rest of the eye is never generated. nullptr / n < 3: the whole eye.

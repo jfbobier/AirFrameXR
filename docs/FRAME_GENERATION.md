@@ -37,7 +37,7 @@ generation itself (3080 Ti at 2048x1024: flow 3.3 ms, synthesis 0.2 ms; the RTX 
 | Pacing | `ovrshim/driver.cpp` `WaitForVsync`, `GetPredictedDisplayTime` | release every `appPeriodMul` boundaries, display time + (mul-1) periods |
 | Render orientation | `ovrshim/driver.cpp` `FrameRenderOrientation`, `ovrshim/ipc.h` `frameRenderQuat` (IPC v25) | the per-eye orientation each frame was rendered with |
 | Generator | `nvenc/hostlib/framegen.{h,cpp}` | NVOF session, flow-input prep pass, synthesis/rotation pass, output texture; the passes it runs: "Passes per pair and per output" below |
-| Host glue | `nvenc/hostlib/nvh_fg.cpp` `nvh_fg_*` | the output into the encoder: drawn straight in the foveated layout (direct output), else own foveation pass on the output; encode tail shared with the slot path, stats JSON |
+| Host glue | `nvenc/hostlib/nvh_fg.cpp` `nvh_fg_*` | the output into the encoder: the generator's own foveation pass on the output (when the warp is on); encode tail shared with the slot path, stats JSON |
 | Decision per boundary | `tools/host/src/pipeline.rs` `FgState`, `fg_plan_app`, `fg_plan_hold` | synth / real / repeat, sample stamping, counters |
 | Sample ring | `tools/host/src/main.rs` `Shared::recent_samples`, `tracking.rs` `push_recent_sample` | the last 48 tracking samples with their head orientation |
 | Settings | `config/airframexr.json` `video.frame_gen` , `--frame-gen on|off`, `AIRFRAMEXR_FRAME_GEN=1/0`; live: GUI command `frame_gen on|off` | CLI > env > settings; checkbox "Frame generation" in the streamer window (applies at once: generator created or dropped under the encoder lock, shim pacing follows) and in Settings |
@@ -203,8 +203,7 @@ keeps still content exact where both frames agree within `AIRFRAMEXR_FG_NEURAL_S
 `AIRFRAMEXR_FG_NEURAL_STILL_PX` (1 px). The network places the content right only at fixed fractions, so the rates ask only for those (docs/NEURAL_RIFE_CUDA.md
 "Output time"). Each output uses fields of its own time: x2, one run per game frame at t = 1/2, made early; x3, one run per output, at 1/3 and 2/3.
 Until the refactor after 1.5.4 the optical flow kept running for every pair, only to feed the camera turn's measurement; the measurement now reads
-the fields and the flow runs only for an output the edge synthesis draws ("Passes per pair and per output" below; `AIRFRAMEXR_FG_TURN_SOURCE=flow`
-is the way back). Files, loaded at run time from the host's `neural` folder (or
+the fields and the flow runs only for an output the edge synthesis draws ("Passes per pair" below). Files, loaded at run time from the host's `neural` folder (or
 `AIRFRAMEXR_FG_NEURAL_DIR`): `airframexr_rife.dll` (747 KB, CUTLASS compiled in, BSD-3-Clause) and `rife44.afxw` (10.5 MB of weights), built by
 `nvenc/rife/build.ps1`; CUDA through the driver's nvcuda.dll; RTX 30 or newer. Missing files, a GPU before the RTX 30 series or a failure leave the edge synthesis in charge;
 in debug mode the host log says which ("frame generation neural fields WxH per eye" or "... off: <why>" at enable, a "frame generation neural"
@@ -225,50 +224,29 @@ section 2), the new behaviour the default. **Nothing here has run on a GPU**: ch
 and `tools/wsl/check_fg_shaders.sh`, which compiles the generator's shaders (HLSL inside `framegen.cpp` / `neural.cpp`, compiled at run time) with
 fxc: every entry point with the profiles and macro sets the code uses, read from the code.
 
-| | until 1.5.4 (and with the switch) | now (neural synthesis, the default) |
-|---|---|---|
-| per pair | prep (4 small draws), the optical-flow engine, the cost per block (PSUnpack), the copy to the staging texture, the 3x3 median (PSFilter); the network's prep + run (x2: 1, x3: 2, the prep both times) | the network's prep + run (x2: 1; x3: 2, **the prep once**); with the camera turn: prep (4 small draws), **one pass per flow block that turns the fields into the measurement's record** (PSTurnNeural), the copy to the staging texture. No engine, no median |
-| per output | the output pass at the stream size, then the encoder's foveation pass resampling it into NVENC's input | **one pass, in the foveated layout, into NVENC's input** (PSOutFov) |
+Under the neural synthesis (the default) a pair costs the prep (4 small draws), the network's prep and run (x2: one, x3: two) and one small
+pass that writes the camera turn's record from the network's fields; the optical-flow engine, its cost pass and its median do not run. An
+output is one pass at the stream size, then the encoder's foveation pass when the warp is on. The edge synthesis (the user's fallback, or no
+network) runs the flow for every pair, as it always did.
 
-The edge synthesis (the user's fallback, or no network) runs what it ran. `docs/PERFORMANCE_FINDINGS.md` has the measurements these start from: the
-flow stage at 1 ms (1920 x 2368) to 2.2 ms (7104 x 3200) of GPU per pair on the 5090 ("Branch fg-performance", whose item 2 was the same lazy rule
-for the DLSS vectors of the time), and the zero-copy encoder input the direct output draws into ("Tried and removed or left off": 0.2 ms, kept).
+**The camera turn is measured from the network's fields** (since 1.6; until 1.5.4 the optical flow ran for every pair only to feed it). The
+estimator (`harvestTurn`) is unchanged and reads the same record per flow block: xy = the backward vector in full-resolution pixels (the
+block's content in the newer frame B is at centre + xy in the older frame A as aligned into B's camera), z = our luma match cost of that
+vector on the flow-size prep, w = 1 where the block has texture. Only the vector's source differs: RIFE gives, at the output-time pixel o,
+the displacement to A (xy) and to B (zw) in network pixels, so the content at B's pixel b is the o with o + zw(o) = b (two fixed-point
+steps) and its backward vector is xy(o) - zw(o). Order of operations (`FrameGen::startPairFields`): x2, at ingest: the fields at 1/2, then
+the record and the copy; the first output reads it (waiting only while a turn is in progress). x3: the first output runs its fields, stages
+the measurement from them and reads it; the second output reads it. A correction moves the yaws and the fields are run once more. An output
+the network cannot make is drawn by the edge synthesis, which runs the flow then. Stats (`gen.cam_turn`): `source`, `from_fields`,
+`from_flow`; `gen.flow_runs` (about 0 with the fields).
 
-**1. The camera turn is measured from the network's fields (`AIRFRAMEXR_FG_TURN_SOURCE`: unset / `neural` = this, `flow` = the flow of every pair,
-as before).** The estimator (`harvestTurn`) is unchanged and reads the same record per flow block: xy = the backward vector in full-resolution pixels
-(the block's content in the newer frame B is at centre + xy in the older frame A as aligned into B's camera), z = our luma match cost of that vector
-on the flow-size prep (plus the small motion penalty; "still" with the still cost when standing still matches within 0.004), w = 1 where the block
-has texture. Only the vector's source differs: RIFE gives, at the output-time pixel o, the displacement to A (xy) and to B (zw) in network pixels,
-so the content at B's pixel b is the o with o + zw(o) = b (two fixed-point steps) and its backward vector is xy(o) - zw(o), whatever the fields'
-time; network pixels x (eye width / network width, eye height / network height) = full-resolution pixels. The cost is still measured on the
-flow-size prep (the four small draws stay), not on the full-resolution frames or the network's own inputs: it is then the number the estimator's
-thresholds were set on, at one size whatever the network's scale. Order of operations (`FrameGen::startPairFields` has it in full): x2, at ingest:
-the fields at 1/2, then the record and the copy; the first output reads it (waiting only while a turn is in progress, and then for the network run
-it is composed from anyway). x3: nothing at ingest (fields belong to one output time); the first output runs its fields, stages the measurement from
-them and reads it under the same rule; the second output reads it otherwise. A correction moves the yaws and the fields are run once more with the
-corrected turn. An output the network cannot make is drawn by the edge synthesis, which runs the flow then (and stages the measurement from its
-vectors if the pair has none). Stats (`gen.cam_turn`): `source` (`fields` | `flow`), `from_fields`, `from_flow` (pairs measured from each);
-`gen.flow_runs` (engine runs: about 0 with the fields); `gen.flow_ms` is then the measurement's own passes.
-**2. The network's prep is kept between two runs of one pair (`AIRFRAMEXR_FG_NEURAL_PREP_CACHE=0`: redone every run).** At x3 the second output's
-run differs from the first only in t; the two frames at the network's size are a function of the pair and the views alone (the network does not
-write them). A new frame or a corrected camera turn redoes it. Stat `gen.neural.prep_reused`.
-**3. The direct output (`AIRFRAMEXR_FG_DIRECT=0`: the two passes).** With foveated encoding on and the zero-copy encoder input on, the streamer's
-outputs are drawn once, in the foveated layout, into NVENC's next input frame: for each foveated pixel the source position is computed with the
-encoder's own mapping (`fovSource` in `framegen.cpp`: the lines of `CompressAxisAlignedPixelShader.hlsl`, which `check_fg_shaders.sh` compiles in
-that shader's frame and compares with the committed bytecode of the encoder's pass) and the output is shaded there. The same picture in the
-centre, where the foveation is 1:1 and pixel-aligned; at the edges one Catmull-Rom evaluation per foveated pixel where the two passes took a
-bilinear tap of the full-size output. A rendered frame that needs no rotation is no longer copied: it goes through the same pass with the
-identity (counted in `copies` as before). The mask: the polygon is tested per pixel in the source eye's uv, black outside (the foveation's edges
-are a quadratic blend, not linear pieces: a straight edge of the polygon is a curve in the foveated frame, so it is not drawn as geometry there);
-the mask's fill, the QP map and the timing queries run as on the two-pass path (`ffr` time is then the fill alone; the pass is in `synth_ms`). Not
-used: without foveated encoding, with `AIRFRAMEXR_ZEROCOPY=0`, in a sim-rig build (its viewer shows the stream-size output) and by the lab's own
-callers (the judge, the benchmark), which read `FrameGen::Output()`. Stat `gen.direct`: `ready`, `outputs`.
+Measured before the way back (`AIRFRAMEXR_FG_TURN_SOURCE=flow`) was removed (RTX 5090, 2026-12-03/04): generator GPU time 28 -> 3.4 ms per
+second at 1248 x 1120 and 38 -> 5 at the stick-turn scenario, the same turn counts (measured, doubtful, corrected), encode p50 2.60 -> 2.09
+ms; the judge: -0.08 dB at 60 deg/s and -0.19 dB at 180 deg/s stick pans, identical elsewhere (accepted by the owner); the wait for a
+measurement rises from 0.7-0.8 to 1.2-2.2 ms on the turning pairs (it now includes the network). Headset (SWGR, x2): 0 flow runs, no fault.
 
-What a GPU run looks at first: `flow_runs` stays near 0 and `cam_turn.from_fields` follows `pairs` (else the switch did not engage); the stick-turn
-scenarios (`optional/e2e_fg_stick_turn_{off,on}`, `harness/fg_judge.py --pans`) against `AIRFRAMEXR_FG_TURN_SOURCE=flow`: `measured` / `doubtful` /
-`corrections` in the same proportions and the same dB (a camera-turn dump, `AIRFRAMEXR_FG_CAM_TURN_DUMP`, holds the records of either source in
-one format); `neural.prep_reused` = one per pair at x3; with the direct output `direct.outputs` follows the generator's outputs, the picture is in
-place on the headset (a wrong mapping shows as a bent or shifted picture on generated frames only) and `ffr` time falls to about 0.
+Built in the same refactor and removed on 2026-12-04, each after its measurement (docs/PERFORMANCE_FINDINGS.md, "Tried and removed"): the
+network's prep reused at x3, and the direct output (a generated frame drawn once, in the encoder's foveated layout, into NVENC's input).
 
 ## With a mask profile: only what the lens shows is generated (1.4-foundation, 2026-11-20)
 

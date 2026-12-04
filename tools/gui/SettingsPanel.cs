@@ -19,7 +19,7 @@ namespace AirFrameXR
         public readonly NumericUpDown EyeW = Num(SettingsValues.WizardMinEye, Nvenc.MaxEyeWidth, 32), EyeH = Num(SettingsValues.WizardMinEye, Nvenc.MaxEyeHeight, 32), Bitrate = Num(SettingsValues.MinBitrate, SettingsValues.MaxBitrate, 10);
         public readonly ComboBox Fps = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
         public readonly RadioButton ProfFov = new RadioButton { Text = "Foveated (ALVR foveated encoding; recommended)", AutoSize = true };
-        public readonly RadioButton ProfFull = new RadioButton { Text = "Full frame + split encode (needs a strong link)", AutoSize = true };
+        public readonly RadioButton ProfFull = new RadioButton { Text = "Full frame, no warp (the encoder favours the centre; needs a fast GPU)", AutoSize = true };
         public readonly CheckBox Split = new CheckBox { Text = "Split encoding: one strip per NVENC engine (needs 2 or more)", AutoSize = true };
         public readonly CheckBox FrameGen = new CheckBox { Text = "Frame generation (also in the streamer window)", AutoSize = true };
         public readonly NumericUpDown Fcx = Dec(0.1m, 1m), Fcy = Dec(0.1m, 1m), Fsx = Dec(-1m, 1m), Fsy = Dec(-1m, 1m), Frx = Dec(1m, 10m), Fry = Dec(1m, 10m);
@@ -206,7 +206,7 @@ namespace AirFrameXR
             // the Vision Pro the six numbers are the compiled ones (MaskChoice)
             var u = MaskChoice.Profile(settings);
             foveationComputed = v.FoveationComputed;
-            MaskChoice.Label(u, foveationComputed, ProfFov, ProfFull, "Foveated (ALVR foveated encoding; recommended)", "Full frame + split encode (needs a strong link)", Six);
+            MaskChoice.Label(u, foveationComputed, ProfFov, ProfFull, "Foveated (ALVR foveated encoding; recommended)", "Full frame, no warp (the encoder favours the centre; needs a fast GPU)", Six);
             SetReason(ProfFov, u != null ? MaskChoice.Reason : "");
             SetReason(Fcx, foveationComputed ? MaskChoice.ComputedReason : "");
             plan.Show(settings.PowerPlan);

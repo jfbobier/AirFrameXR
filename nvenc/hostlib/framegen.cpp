@@ -4,14 +4,13 @@
 // Passes per pair, neural synthesis (the default; turn source "fields", startPairFields): the network's own prep and run (neural.cpp) | with the
 //                                         camera turn: prep (A seen from B's camera and B, both downscaled to the flow size) and one pass per
 //                                         flow block that turns RIFE's fields into the measurement's record. No optical-flow engine, no median.
-// Passes per pair, edge synthesis (and AIRFRAMEXR_FG_TURN_SOURCE=flow, and an output the network could not make): prep | optical-flow engine:
+// Passes per pair, edge synthesis (and an output the network could not make): prep | optical-flow engine:
 //                                         backward flow B -> A' on a block grid | our luma cost per block, 3x3 median
 // Passes per output (Render):             one full-screen pass per eye: output pixel -> direction in the stamp pose -> B's camera; mode 0
 //                                         samples B there; mode 1 synthesises the frame at t between A and B: neural composes from RIFE 4.4's
 //                                         fields (neural.h); edge solves the vector where the content comes from, picks the candidate both
 //                                         frames agree on at motion boundaries and shrinks doubtful motion toward B. Into the stream-size
-//                                         output texture (the lab, the two-pass path: the encoder's foveation pass resamples it), or with a
-//                                         FrameGenDirect straight into the encoder's input in its foveated layout (PSOutFov, the streamer).
+//                                         output texture, which the encoder's foveation pass (when the warp is on) resamples.
 #define NOMINMAX
 #include "framegen.h"
 #include "neural.h"
@@ -35,12 +34,11 @@ cbuffer CB : register(b0) {
     float4 eyeRect;         // x: u0 of this eye in the SBS textures, y: u width, z: full-res SBS width (px), w: height (px)
     float4 flowP;           // x, y: flow input scale (small / full), z: grid, w: t
     int4   blocks;          // x0 y0 x1 y1: block bounds of this eye in the flow texture (inclusive)
-    float4 mode;            // x: pass mode, y: PSOutFov: the mask polygon's point count (0 = the whole eye), w: 1 = camera turn (the output pass fills the uncovered edge from the older frame)
+    float4 mode;            // x: pass mode, w: 1 = camera turn (the output pass fills the uncovered edge from the older frame)
     float4 flowIn;          // PSUnpack: x flow-input width of one eye, y flow-input height, z max flow (full-res px)
     float4 synth;           // output pass: y motion limit (full-res px), z cost scale, w photometric scale
     float4 neur;            // output pass, neural fields (FG_NEURAL): x 1 = compose from them, y still gate colour threshold, z still gate motion (full-res px)
     float4 neurDims;        // the fields' used width and height, padded width and height (network pixels)
-    float4 fovA, fovB;      // PSOutFov: ALVR's FoveationVars: eyeSizeRatio xy, centerSize xy | centerShift xy, edgeRatio xy
 };
 Texture2D cur : register(t0);
 Texture2D prev : register(t1);
@@ -292,7 +290,7 @@ float3 neuralSynth(float2 uvB, float t) {
     }
     return o;
 }
-// ---- the camera turn's measurement from the fields (FrameGen::stageTurnFromFields; AIRFRAMEXR_FG_TURN_SOURCE) -------------------------------------
+// ---- the camera turn's measurement from the fields (FrameGen::stageTurnFromFields) -------------------------------------
 // The four planes at an eye uv (bilinear, as neuralSynth reads them): xy = displacement from the output-time pixel to the older frame, zw = to the
 // newer one, network pixels; a frame is sampled at uv + displacement / neurDims.xy.
 float4 nFlowAt(uint e, float2 uv) {
@@ -333,8 +331,8 @@ float4 PSTurnNeural(VSOut i) : SV_Target {
 )"
 R"(
 // One output pixel at UV (this eye's screen uv in the stream frame, u = 0 at the eye's left edge): the output pass's whole logic, for the
-// full-size output (PSOut: UV = the pixel) and for the foveated one (PSOutFov: UV = where the foveation takes that pixel from). A macro, not
-// a function: the body then stands in each entry point as it stood in PSOut before the direct output existed, and PSOut compiles to the same
+// full-size output (PSOut: UV = the pixel). A macro, not a function (it also served a second entry point, the direct output in the encoder's
+// foveated layout, removed 2026-12-04): the body stands in PSOut as it always stood, and PSOut compiles to the same
 // bytecode as before (tools/wsl/check_fg_shaders.sh prints its hash; as a function the compiler ordered the whole pass differently).
 // Its steps: outside the newer frame's view, the camera turn (mode.w) takes the edge from the older frame where that one covers it (a turned
 // view always uncovers one), else black; with the neural fields (FG_NEURAL, compiled in only with FrameGenConfig::neural: without it the
@@ -359,61 +357,6 @@ R"(
 float4 PSOut(VSOut i) : SV_Target {
     FG_OUT_AT(i.uv)
 }
-// ---- direct output (FrameGen::Render with a FrameGenDirect; AIRFRAMEXR_FG_DIRECT): the output drawn in the encoder's foveated layout ----------
-// ALVR's foveation: where the foveated frame takes a pixel from. The lines between the two marks are CompressAxisAlignedPixelShader.hlsl's own
-// (nvenc/encoder/alvr_server/shader), with its FoveationVars read from fovA / fovB; tools/wsl/check_fg_shaders.sh compiles them inside that
-// shader's frame and compares the result with the committed bytecode of the encoder's pass, so the two cannot drift apart unseen.
-// eyeUV: the foveated eye's uv as that shader's TextureToEyeUV gives it (u = 0 at the eye's OUTER edge: the right eye is mirrored); the
-// result: the source eye's uv in the same convention (what it hands to EyeToTextureUV).
-float2 fovSource(float2 eyeUV) {
-    const float2 eyeSizeRatio = fovA.xy, centerSize = fovA.zw, centerShift = fovB.xy, edgeRatio = fovB.zw;   // FOV_CONSTANTS
-    // FOV_BEGIN
-    eyeUV = eyeUV / eyeSizeRatio;
-
-    float2 c0 = (1. - centerSize) / 2.;
-    float2 c1 = (edgeRatio - 1.) * c0 * (centerShift + 1.) / edgeRatio;
-    float2 c2 = (edgeRatio - 1.) * centerSize + 1.;
-
-    float2 loBound = c0 * (centerShift + 1.) / c2;
-    float2 hiBound = c0 * (centerShift - 1.) / c2 + 1.;
-    float2 underBound = float2(eyeUV.x < loBound.x, eyeUV.y < loBound.y);
-    float2 inBound = float2(loBound.x < eyeUV.x && eyeUV.x < hiBound.x,
-                            loBound.y < eyeUV.y && eyeUV.y < hiBound.y);
-    float2 overBound = float2(eyeUV.x > hiBound.x, eyeUV.y > hiBound.y);
-
-    float2 center = eyeUV * c2 / edgeRatio + c1;
-    float2 d2 = eyeUV * c2;
-    float2 d3 = (eyeUV - 1.) * c2 + 1.;
-    float2 g1 = eyeUV / loBound;
-    float2 g2 = (1. - eyeUV) / (1. - hiBound);
-
-    float2 leftEdge = g1 * center + (1. - g1) * d2;
-    float2 rightEdge = g2 * center + (1. - g2) * d3;
-
-    float2 compressedUV = underBound * leftEdge + inBound * center + overBound * rightEdge;
-    // FOV_END
-    return compressedUV;
-}
-// PSOutFov: one pixel of the encoder's foveated frame (one eye's half of it, drawn as a full-screen triangle in that half's viewport). The
-// two-pass path draws the output at the stream size and lets the encoder's foveation pass resample it; here the foveated pixel's source
-// position is computed with that pass's own mapping and the output is shaded there, once. Invariants: the same mapping (fovSource); the same
-// picture logic (FG_OUT_AT); the mask is the same polygon, tested where it is defined (the source eye's screen uv, exact: the mapping bends a
-// straight edge at the foveated frame's edges, so the polygon cannot be drawn as geometry here), black outside it; the frame's padding (the
-// foveated size rounded up to 32: a source uv past 1) repeats the eye's edge pixel instead of reading the other eye as the two-pass sampler does.
-float4 PSOutFov(VSOut i) : SV_Target {
-    const bool right = eyeRect.x > 0.25;
-    const float2 src = fovSource(float2(right ? 1.0 - i.uv.x : i.uv.x, i.uv.y));
-    const float2 uv = saturate(float2(right ? 1.0 - src.x : src.x, src.y));   // EyeToTextureUV, as this eye's screen uv
-    const int n = int(mode.y);
-    [loop] for (int k = 0; k < n; k++) {
-        // inside a convex polygon given clockwise on the screen (FrameGen::SetMask): on the inner side of every edge (a doubled point: 0, inside)
-        const int j = k + 1 < n ? k + 1 : 0;
-        const float4 qa = polyPts[k >> 1], qb = polyPts[j >> 1];
-        const float2 a = (k & 1) ? qa.zw : qa.xy, b = (j & 1) ? qb.zw : qb.xy;
-        if ((b.x - a.x) * (uv.y - a.y) - (b.y - a.y) * (uv.x - a.x) < 0) return float4(0, 0, 0, 1);
-    }
-    FG_OUT_AT(uv)
-}
 )";
 
 struct Cb {
@@ -428,7 +371,6 @@ struct Cb {
     float synth[4];
     float neur[4];
     float neurDims[4];
-    float fovA[4], fovB[4];
 };
 
 void qmatRow(const float* q, double m[9]) {   // row-major rotation matrix of a unit quaternion (x y z w)
@@ -531,30 +473,13 @@ struct FrameGen::Impl {
     ID3D11Texture2D* turnStage[H] = {};   // per pair (indexed by its newer frame): its unpacked vectors, read without waiting
     bool turnPending[H] = {}; float turnQ[H][8] = {}; float turnFov[H][8] = {}; double turnUsed[H] = {};
     bool turnRecompute = false;           // computeFlow is redoing a pair with a corrected turn: no new measurement
-    // Turn source (AIRFRAMEXR_FG_TURN_SOURCE, read once in Init; FrameGen::startPairFields has the order of operations). fieldsMode: the network is
+    // Turn source (FrameGen::startPairFields has the order of operations). fieldsMode: the network is
     // on and the switch is not "flow": the camera turn's measurement comes from RIFE's fields and the optical-flow engine runs only for an output
     // the edge synthesis draws. Off: the flow of every pair, as before.
     bool fieldsMode = false;
     ID3D11PixelShader* psTurnNeural = nullptr;
-    // Direct output (Render with a FrameGenDirect; AIRFRAMEXR_FG_DIRECT is the caller's switch, nvh_fg.cpp): the output pass in the encoder's
-    // foveated layout, and the render-target views of the encoder's input frames it draws into (a short ring the encoder cycles through; a view
-    // holds its texture, and the generator dies before the encoder: nvh_destroy). psOutFov null: the shader did not compile, two passes only.
-    ID3D11PixelShader* psOutFov = nullptr;
-    struct DirectTarget { ID3D11Texture2D* tex; ID3D11RenderTargetView* rtv; int w, h; };
-    DirectTarget directTargets[16] = {}; int directN = 0;
-    const DirectTarget* directTarget(ID3D11Device* dev, ID3D11Texture2D* tex) {
-        if (!tex) return nullptr;
-        for (int k = 0; k < directN; k++) if (directTargets[k].tex == tex) return &directTargets[k];
-        D3D11_TEXTURE2D_DESC td{}; tex->GetDesc(&td);
-        ID3D11RenderTargetView* rtv = nullptr;
-        if (!(td.BindFlags & D3D11_BIND_RENDER_TARGET) || td.SampleDesc.Count != 1 || FAILED(dev->CreateRenderTargetView(tex, nullptr, &rtv)) || !rtv) return nullptr;
-        if (directN == 16) { for (auto& d : directTargets) rel(d.rtv); directN = 0; }   // more textures than an encoder has: start again
-        directTargets[directN] = DirectTarget{ tex, rtv, (int)td.Width, (int)td.Height };
-        return &directTargets[directN++];
-    }
     bool turnStaged[H] = {};              // fields mode: the pair's measurement has been staged (from the fields or, on the edge path, the flow): once per pair
     int prepPair = -1;                    // fields mode: flowIn[] hold this pair's prep at its present orientations (-1: none; a new frame or a corrected turn resets it)
-    uint64_t frameSerial[H] = {};         // each history frame's ingest number: with its predecessor's it names a pair's contents (the network's prep cache)
     std::vector<float> turnHist, turnEps, turnWts, turnU, turnPeakU;   // harvestTurn's working lists, kept between pairs (no allocation per pair)
     // the effective orientation of history frame k, eye e: its render orientation turned by its camera yaw
     void effQ(int k, int e, float* o) const { withYaw(realQ[k] + e * 4, cfg.camTurn ? camYaw[k] : 0.0, o); }
@@ -578,8 +503,7 @@ FrameGen::~FrameGen() {
     if (I.dll) FreeLibrary(I.dll);
     for (int k = 0; k < 2; k++) { rel(I.flowInRtv[k]); rel(I.flowInSrv[k]); rel(I.flowIn[k]); }
     for (int k = 0; k < Impl::H; k++) { rel(I.pairFiltSrv[k]); rel(I.pairFiltRtv[k]); rel(I.pairFilt[k]); }
-    rel(I.unpackSrv); rel(I.unpackRtv); rel(I.unpackTex); rel(I.zeroFiltSrv); rel(I.zeroFilt); rel(I.psUnpack); rel(I.psFilter); rel(I.psTurnNeural); rel(I.psOutFov);
-    for (auto& d : I.directTargets) rel(d.rtv);
+    rel(I.unpackSrv); rel(I.unpackRtv); rel(I.unpackTex); rel(I.zeroFiltSrv); rel(I.zeroFilt); rel(I.psUnpack); rel(I.psFilter); rel(I.psTurnNeural);
     for (int k = 0; k < Impl::H; k++) { rel(I.realSrv[k]); rel(I.real[k]); }
     rel(I.flowOutSrv); rel(I.flowOut); rel(I.outRtv); rel(m_out);
     for (auto& t : I.turnStage) rel(t);
@@ -616,17 +540,6 @@ bool FrameGen::Init(int w, int h, const FrameGenConfig& cfg, char* err, int errl
     m_dev->CreatePixelShader(p5->GetBufferPointer(), p5->GetBufferSize(), nullptr, &I.psUnpack);
     m_dev->CreatePixelShader(p6->GetBufferPointer(), p6->GetBufferSize(), nullptr, &I.psFilter);
     vb->Release(); vp->Release(); p1->Release(); p2->Release(); p5->Release(); p6->Release();
-    {
-        // the direct output's pass (the output pass in the encoder's foveated layout): the same macro set as PSOut. Not fatal: without it every
-        // output takes the two passes (stats.directReady stays false)
-        ID3DBlob* p8 = nullptr; ID3DBlob* e8 = nullptr;
-        if (SUCCEEDED(D3DCompile(kShader, strlen(kShader), "framegen", I.cfg.neural ? neuralDefs : nullptr, nullptr, "PSOutFov", "ps_5_0", 0, 0, &p8, &e8)) && p8) {
-            m_dev->CreatePixelShader(p8->GetBufferPointer(), p8->GetBufferSize(), nullptr, &I.psOutFov);
-        }
-        if (p8) p8->Release();
-        if (e8) e8->Release();
-        stats.directReady = I.psOutFov != nullptr;
-    }
     if (I.cfg.neural) {
         // the camera turn's measurement from the fields (turn source "fields"): it reads the buffers the neural compose reads
         ID3DBlob* p7 = nullptr;
@@ -755,11 +668,10 @@ bool FrameGen::Init(int w, int h, const FrameGenConfig& cfg, char* err, int errl
         if (stats.neuralOn) snprintf(stats.neuralInfo, sizeof stats.neuralInfo, "%s", "on");
     }
     {
-        // AIRFRAMEXR_FG_TURN_SOURCE (read once, here): unset / "neural" = with the network on, the camera turn is measured from its fields and the
-        // optical flow runs only for an output the edge synthesis draws; "flow" = the flow of every pair, the generation before this switch. Without
-        // the network (the edge synthesis, missing files, an old GPU) there is nothing to choose: the flow.
-        const char* v = getenv("AIRFRAMEXR_FG_TURN_SOURCE");
-        I.fieldsMode = I.neural && I.psTurnNeural && !(v && _stricmp(v, "flow") == 0);
+        // with the network on, the camera turn is measured from its fields and the optical flow runs only for an output the edge synthesis
+        // draws (startPairFields). Until 2026-12-04 AIRFRAMEXR_FG_TURN_SOURCE=flow restored the flow of every pair; its A/B: the same turn
+        // counts, 28 -> 3.4 GPU ms per second, -0.08 / -0.19 dB on 60 / 180 deg/s stick pans (the judge, RTX 5090), accepted by the owner.
+        I.fieldsMode = I.neural && I.psTurnNeural;
         stats.turnFromFields = I.fieldsMode;
     }
     snprintf(stats.nvofInfo, sizeof stats.nvofInfo, "NVOF API %d.%d, flow input %dx%d, grid %d (%dx%d vectors), perf %d, frame %dx%d, synthesis %s%s%s",
@@ -800,7 +712,6 @@ int FrameGen::Ingest(ID3D11Texture2D* src, const float* qRender8, const float* f
     m_ctx->CopyResource(I.real[next], src);
     memcpy(I.realQ[next], qRender8, sizeof(float) * 8);
     I.realT[next] = frameS;
-    I.frameSerial[next] = stats.ingests + 1;   // 1-based: 0 means "unknown" to the network's prep cache
     I.camYaw[next] = m_have == 0 ? 0.0 : I.camYaw[I.cur] + I.predictTurn(I.cur, next);   // provisional: computeFlow sets it again with the newest prediction
     memcpy(I.fov8, fov8, sizeof(float) * 8);
     I.cur = next;
@@ -860,7 +771,7 @@ void FrameGen::prepFlowInputs(int n) {
     I.prepPair = n;
 }
 
-// Turn source "fields" (the default with the network on; AIRFRAMEXR_FG_TURN_SOURCE=flow: computeFlow for every pair, as before): what Ingest does
+// Turn source "fields" (with the network on): what Ingest does
 // for a new pair (n-1, n) with the camera turn on. THE ORDER OF OPERATIONS, per pair:
 //   Ingest (here)  1. the pair before: its measurement if no output read it (late: its yaw and the newer frames' move, nothing is drawn again)
 //                  2. this pair's yaw = the prediction
@@ -1028,7 +939,7 @@ bool FrameGen::neuralPass(int n, float t) {
     char e2[200] = "";
     // the pair's contents by name (the newer frame's ingest number: its predecessor is the frame before it): the network keeps its prep between
     // two runs of one pair with the same views (x3's second output)
-    if (!I.neural->Run(I.realSrv[prev], I.realSrv[n], rot, I.fov8, t, e2, sizeof e2, I.frameSerial[n])) {
+    if (!I.neural->Run(I.realSrv[prev], I.realSrv[n], rot, I.fov8, t, e2, sizeof e2)) {
         stats.neuralFailures++;
         snprintf(stats.neuralInfo, sizeof stats.neuralInfo, "run failed: %s", e2);
         I.neuralPair = -1;
@@ -1039,25 +950,13 @@ bool FrameGen::neuralPass(int n, float t) {
     return true;
 }
 
-bool FrameGen::DirectReady(ID3D11Texture2D* target) {
-    Impl& I = *m_i;
-    return I.psOutFov && m_have >= 1 && m_out && I.directTarget(m_dev, target) != nullptr;
-}
-
-// With `direct`: the same output, drawn once, in the encoder's foveated layout, straight into the encoder's input frame (PSOutFov), instead of
-// into the stream-size output texture that the encoder's foveation pass then resamples. What differs from the two-pass path is written at each
-// step below (search "direct"); everything before the output pass (the camera turn, the fields, the flow) is the same code.
-ID3D11Texture2D* FrameGen::Render(int mode, float t, const float* qOut4, const float* fov8, char* err, int errlen, const FrameGenDirect* direct) {
+ID3D11Texture2D* FrameGen::Render(int mode, float t, const float* qOut4, const float* fov8, char* err, int errlen) {
     Impl& I = *m_i;
     if (m_have < 1 || !m_out) { seterr(err, errlen, "frame generation: no rendered frame yet"); return nullptr; }
-    // direct: the target's view first, before anything is changed, so that a caller told "not possible" can still take the two passes
-    const Impl::DirectTarget* dt = direct && I.psOutFov ? I.directTarget(m_dev, direct->target) : nullptr;
-    if (direct && !dt) { seterr(err, errlen, "frame generation: no direct output on this target"); return nullptr; }
     const bool havePair = m_have >= 2;
     if (mode == 1 && !havePair) mode = 0;
     const int n = I.cur;                                    // the newest rendered frame: the pair's newer frame
     const int prev = (n + Impl::H - 1) % Impl::H;           // its predecessor (valid with havePair)
-    bool asIs = false;                                      // direct: a rendered frame whose stamp orientation is its render orientation
     if (mode == 0) {
         // The stamp sample's orientation equals the render orientation within 0.02 deg (0.7 px at 3552 px per 100 deg; the head is still): copy
         // the rendered frame as is. The resample through the rotation warp costs sharpness on every frame otherwise (headset session 2026-10-14).
@@ -1068,15 +967,9 @@ ID3D11Texture2D* FrameGen::Render(int mode, float t, const float* qOut4, const f
             worst = std::max(worst, 2.f * acosf(std::min(1.f, d)) * 57.29578f);
         }
         if (worst < I.cfg.copyDeg) {
-            if (!dt) {
-                m_ctx->CopyResource(m_out, I.real[n]);
-                stats.reals++; stats.copies++;
-                return m_out;
-            }
-            // direct: no copy to resample afterwards. The frame goes through the output pass with the identity as its rotation: where the
-            // foveation is 1:1 (the centre) the Catmull-Rom fetch at a pixel centre returns that pixel, as the copy did; at the edges the frame
-            // is filtered like every other direct output (the two-pass path's copy went through the foveation pass's bilinear tap instead).
-            asIs = true;
+            m_ctx->CopyResource(m_out, I.real[n]);
+            stats.reals++; stats.copies++;
+            return m_out;
         }
     }
     bool neuralOk = false;
@@ -1127,14 +1020,10 @@ ID3D11Texture2D* FrameGen::Render(int mode, float t, const float* qOut4, const f
     float qOutE[4]; withYaw(qOut4, yawOut, qOutE);
     m_ctx->Begin(I.qDisjointR);
     m_ctx->End(I.qT[2]);
-    // direct: the target is the encoder's input frame (the two eyes' halves of the foveated frame), the pass PSOutFov; no blending, whatever a
-    // caller left bound (every pixel of the frame is written, alpha 1)
-    m_ctx->OMSetRenderTargets(1, dt ? &dt->rtv : &I.outRtv, nullptr);
-    if (dt) m_ctx->OMSetBlendState(nullptr, nullptr, 0xffffffff);
+    m_ctx->OMSetRenderTargets(1, &I.outRtv, nullptr);
     m_ctx->IASetInputLayout(nullptr); m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_ctx->VSSetShader(I.vs, nullptr, 0); m_ctx->PSSetShader(dt ? I.psOutFov : I.psOut, nullptr, 0);
+    m_ctx->VSSetShader(I.vs, nullptr, 0); m_ctx->PSSetShader(I.psOut, nullptr, 0);
     m_ctx->PSSetSamplers(0, 1, &I.smp); m_ctx->PSSetConstantBuffers(0, 1, &I.cb);
-    if (dt) m_ctx->PSSetConstantBuffers(1, 1, &I.cbPoly);   // direct: the mask polygon is tested per pixel (PSOutFov), not drawn as geometry
     const bool flowOk = havePair && I.pairFlowValid[n];
     ID3D11ShaderResourceView* srvs[2] = { I.realSrv[n], havePair ? I.realSrv[prev] : I.realSrv[n] };
     m_ctx->PSSetShaderResources(0, 2, srvs);
@@ -1152,7 +1041,6 @@ ID3D11Texture2D* FrameGen::Render(int mode, float t, const float* qOut4, const f
         float qn[4], qp[4];
         I.effQ(n, e, qn); I.effQ(havePair ? prev : n, e, qp);
         relRot(qn, qOutE, m);               // direction in the output (stamp) view -> the pair's newer frame's view
-        if (asIs) { static const float ident[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }; memcpy(m, ident, sizeof m); }   // direct: the frame as it was rendered
         rows(m, c.oA, c.oB, c.oC);
         relRot(qp, qn, m);   // newer view -> its predecessor's view
         rows(m, c.pA, c.pB, c.pC);
@@ -1162,18 +1050,6 @@ ID3D11Texture2D* FrameGen::Render(int mode, float t, const float* qOut4, const f
         const int x0 = (e * I.flowW / 2) / I.grid, x1 = std::min(I.blocksW - 1, ((e + 1) * I.flowW / 2 - 1) / I.grid);
         c.blocks[0] = x0; c.blocks[1] = 0; c.blocks[2] = std::max(x0, x1); c.blocks[3] = I.blocksH - 1;
         c.mode[0] = mode == 1 ? 1.f : 0.f; c.mode[3] = I.cfg.camTurn && havePair ? 1.f : 0.f;
-        if (dt) {
-            // direct: this eye's half of the foveated frame, the whole of it (a full-screen triangle in its viewport: every pixel of the encoder's
-            // input is written, nothing of an earlier frame stays); the foveation's constants; the mask as a per-pixel test
-            c.mode[1] = I.polyN[e] >= 3 ? (float)I.polyN[e] : 0.f;
-            memcpy(c.fovA, direct->fov, sizeof(float) * 4); memcpy(c.fovB, direct->fov + 4, sizeof(float) * 4);
-            m_ctx->UpdateSubresource(I.cb, 0, nullptr, &c, 0, 0);
-            if (I.polyN[e] >= 3) m_ctx->UpdateSubresource(I.cbPoly, 0, nullptr, I.poly[e], 0, 0);
-            D3D11_VIEWPORT vp{}; vp.TopLeftX = e ? dt->w * 0.5f : 0.f; vp.Width = dt->w * 0.5f; vp.Height = (float)dt->h; vp.MaxDepth = 1.f;
-            m_ctx->RSSetViewports(1, &vp);
-            m_ctx->Draw(3, 0);
-            continue;
-        }
         m_ctx->UpdateSubresource(I.cb, 0, nullptr, &c, 0, 0);
         D3D11_VIEWPORT vp{}; vp.TopLeftX = e ? m_w * 0.5f : 0.f; vp.Width = m_w * 0.5f; vp.Height = (float)m_h; vp.MaxDepth = 1.f;
         m_ctx->RSSetViewports(1, &vp);
@@ -1194,8 +1070,6 @@ ID3D11Texture2D* FrameGen::Render(int mode, float t, const float* qOut4, const f
     m_ctx->End(I.qDisjointR);
     I.synthTimed = true;
     if (mode == 1) stats.synths++; else stats.reals++;
-    if (asIs) stats.copies++;   // direct: counted as the copy it replaces
-    if (dt) { stats.directOutputs++; return direct->target; }
     return m_out;
 }
 
@@ -1271,7 +1145,6 @@ void FrameGen::CollectTimings() {
         I.neural->CollectTiming();
         const auto& ns = I.neural->stats;
         stats.neuralMs = ns.lastMs; stats.neuralMsAvg = ns.msN ? (float)(ns.msSum / ns.msN) : 0.f; stats.neuralCpuMs = ns.lastCpuMs;
-        stats.neuralPrepReused = ns.prepReused;
     }
 }
 

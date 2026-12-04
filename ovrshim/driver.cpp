@@ -40,7 +40,6 @@
 #include <array>
 #include <cmath>
 #include <condition_variable>
-#include <d3d11_1.h>   // ID3D11DeviceContext1::ClearView (the layer-rectangle path)
 #include <deque>
 #include <mmdeviceapi.h>
 
@@ -423,19 +422,6 @@ namespace shimlog {
 
 #define ShimLog shimlog::Debug
 
-// The shim's lab switches (docs/EXPERIMENTAL_SWITCHES.md, "The shim's lab variables"): an environment variable of the game's process, read once
-// when the driver is created. Unset, empty or not a number: the default.
-static int EnvInt(const wchar_t* name, int def) {
-    wchar_t buf[16];
-    const DWORD n = GetEnvironmentVariableW(name, buf, 16);
-    if (n == 0 || n >= 16) {
-        return def;
-    }
-    wchar_t* end = nullptr;
-    const long v = wcstol(buf, &end, 10);
-    return end != buf ? (int)v : def;
-}
-
 // what the frame trace records about a frame, gathered at submit and completed at publish
 struct FrameTraceRow {
     double displayTime{0}, tRead{0}, tArrive{0}, tSubmit{0};
@@ -606,17 +592,6 @@ namespace {
             m_gameFov[ovrEye_Left] = m_eyeFov[ovrEye_Left];
             m_gameFov[ovrEye_Right] = m_eyeFov[ovrEye_Right];
             m_recommendedResolution = {2496, 2688};
-            m_preciseRelease = EnvInt(L"OVRSHIM_PRECISE_RELEASE", 1) != 0;
-            {
-                // Off by default since 2026-12-02: in the field logs (222 multi-layer layouts of 7 games, UEVR menus and cutscene screens) the quads
-                // cover 41 to 100 % of an eye (median 54 %) and the one small HUD has 5 quads, so the path would run on a quarter of them and
-                // save at most a tenth of a sub-millisecond pass there. 1 = on (lab), 2..100 = on with that largest share of an eye.
-                const int v = EnvInt(L"OVRSHIM_LAYER_RECT", 0);
-                m_layerRect = v != 0;
-                if (v >= 2 && v <= 100) {
-                    m_layerRectShare = (float)v / 100.f;
-                }
-            }
             LoadHostConfig();
             m_controllerButtons.ControllerType = ovrControllerType_Touch;
             m_controllerPose[0].ThePose = OVR::Posef(m_hmdPose.ThePose) * k_HeadToLeftController;
@@ -695,15 +670,6 @@ namespace {
                     rd.DepthClipEnable = TRUE;
                     winrt::check_hresult(
                         m_submissionDevice->CreateRasterizerState(&rd, m_noCullState.ReleaseAndGetAddressOf()));
-                    // H1 (the layer-rectangle path): the same state with the scissor test on, and the context's ClearView (a clear of a
-                    // rectangle of the linear target). Either one missing: the path stays off (LayerRectPlan), nothing else changes.
-                    rd.ScissorEnable = TRUE;
-                    if (FAILED(m_submissionDevice->CreateRasterizerState(&rd, m_noCullScissorState.ReleaseAndGetAddressOf()))) {
-                        m_noCullScissorState.Reset();
-                    }
-                    if (FAILED(m_submissionContext.As(&m_submissionContext1))) {
-                        m_submissionContext1.Reset();
-                    }
                 }
                 {
                     D3D11_BUFFER_DESC desc{};
@@ -1172,9 +1138,11 @@ namespace {
                             // spin for longer: the old wait then takes the rest), and runs with m_frameMutex released, as the sleep does: the
                             // server thread keeps counting ticks, and the loop recomputes everything after it (`continue`), exactly as after a
                             // sleep. Invariant: the release is never earlier than releaseAt as computed at the top of the last iteration.
-                            // OVRSHIM_PRECISE_RELEASE=0: the old wait.
+                            // (Until 2026-12-04 OVRSHIM_PRECISE_RELEASE=0 gave the millisecond-granular wait alone. Its A/B, RTX 5090, the probe at
+                            // 90 Hz, two interleaved rounds: late frames 1.19 against 1.77 %, the headset's transit median 10.2 against 18.4 ms: with
+                            // the coarse wait 55 % of the frames stood a period behind another in the host's intake, with this one 36 to 41 %.)
                             const double remaining = releaseAt - now;
-                            if (m_preciseRelease && spinLeft > 0.0 && remaining <= kReleaseSpinMaxS) {
+                            if (spinLeft > 0.0 && remaining <= kReleaseSpinMaxS) {
                                 lock.unlock();
                                 const double until = std::min(releaseAt, now + spinLeft);
                                 double t = now;
@@ -1186,7 +1154,7 @@ namespace {
                                 lock.lock();
                                 continue;
                             }
-                            const double sleepS = (m_preciseRelease && spinLeft > 0.0) ? remaining - kReleaseSleepMarginS : remaining;
+                            const double sleepS = spinLeft > 0.0 ? remaining - kReleaseSleepMarginS : remaining;
                             const auto waitFor = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                                 std::chrono::duration<double>(std::min(sleepS, 0.1)));
                             m_frameVsync.wait_until(lock, std::chrono::steady_clock::now() + waitFor);
@@ -1443,7 +1411,7 @@ namespace {
         }
 
         // model * view * projection of a quad / cylinder layer for one eye (row vectors: clip = local * M). One function for the draw
-        // (ComposeLayers stores it transposed for the shader) and for the layer-rectangle path's bound (LayerPixelBound), so the two agree.
+        // (ComposeLayers stores it transposed for the shader).
         DirectX::XMMATRIX LayerWorldViewProj(const ovrPosef& layerPose, bool headLocked, uint32_t eye, const ovrPosef eyeView[ovrEye_Count]) const {
             // head-locked layers are in head space: the eye sits at its offset from the head
             const auto view = LoadInvertedOvrPose(headLocked ? m_eyePose[eye] : eyeView[eye]);
@@ -1452,270 +1420,31 @@ namespace {
         }
 
         // The projection pass's homography for one eye of a projection layer: the FoV change only; arm 3 (m_eyeMap): also the rotation from
-        // the eye's render orientation to the one it is drawn for. One function for the draw and for ProjectionCovers.
+        // the eye's render orientation to the one it is drawn for.
         DirectX::XMFLOAT4X4 ProjectionHomography(const ovrLayerEyeFov* eyeFov, uint32_t eye) const {
             const OVR::Quatf src = ((const void*)eyeFov == m_eyeMap.layer) ? m_eyeMap.src[eye] : OVR::Quatf(eyeFov->RenderPose[eye].Orientation);
             const OVR::Quatf qRel = m_eyeMap.on ? src.Inverted() * m_eyeMap.target[eye] : OVR::Quatf();
             return EyeHomography(m_eyeFov[eye], eyeFov->Fov[eye], qRel);
         }
 
-        // ---- H1: the layer-rectangle path -------------------------------------------------------------------------------------------------
-        // A frame with a projection layer and a HUD or menu (quad / cylinder layers) used to take two passes over the whole frame: every layer
-        // into the linear FP16 target (blending in linear light), then the encode pass into the slot. Where only the projection layer lands,
-        // that gives the same value as the one-pass path (see "the seam" below), so: the projection layer goes straight into the slot over
-        // the whole frame (DirectEncode, as a single-layer frame), and the linear compose + encode run only inside one rectangle per eye
-        // that bounds everything the other layers can touch (scissor). Pixels inside get exactly what the two-pass path gives, pixels
-        // outside what the one-pass path gives. Lab switch, off by default: OVRSHIM_LAYER_RECT=1 turns it on.
-        //
-        // The path is taken only when all of this holds (LayerRectPlan; otherwise the two full passes, unchanged):
-        //  - exactly one projection layer, drawn to both eyes, and 1 to kLayerRectMaxLayers quad / cylinder layers; no cube layer;
-        //  - every quad / cylinder is bounded for every eye it is drawn to: all its vertices in front of the eye (or all behind: nothing
-        //    is rasterized), LayerPixelBound;
-        //  - per eye, the rectangle around those bounds is at most m_layerRectShare of the eye (above about half, one full pass plus two
-        //    passes over the rectangle cost more than two full passes);
-        //  - the seam conditions below.
-        //
-        // The seam: is the one-pass value D equal to the two-pass value T on a pixel no quad touches?
-        //  - Covered by the projection layer, sharpening 0: D = gamma(CC(encode(S))) (ReprojectPS; an sRGB source S is encoded, a UNORM one is
-        //    taken as encoded already), T = gamma(CC(encode(fp16(linear(S))))) (ReprojectPS into the linear target, then LayerPS). Same
-        //    function, same footprint filter in the same shader; only the FP16 store differs (11 bits of mantissa: under 0.1 of a 10-bit
-        //    code, a rounding flip on a few pixels, no structure). That difference already exists between a frame with a HUD and one without.
-        //  - Sharpening above 0: NOT the same function. D sharpens the source (taps one source texel apart, in the source's own encoding),
-        //    T sharpens the composed picture in the encode pass (taps one output pixel apart, in linear light). They agree only for an
-        //    sRGB source at exactly 1:1. A rectangle would show a change of sharpness along its edge that no padding removes, so with
-        //    sharpening on the path is not taken (the default is 0).
-        //  - Not covered by the projection layer (outside the game's field of view: the shader discards, the clear colour stays): D = 0,
-        //    T = gamma(CC(0)), which is 0 only with brightness 0 and contrast >= 0. Otherwise the rectangle must lie inside what the
-        //    projection layer covers (ProjectionCovers), so no such pixel is in it.
-        //  - The encode pass reads the linear target at the pixel's own centre; its bilinear tap can give a neighbour a weight of the order
-        //    of 1e-4. The linear compose therefore covers one pixel more than the encode rectangle on every side (inside the eye's viewport),
-        //    so a neighbour holds this frame's value, not an old frame's. (At the edge between the two eyes the neighbour is the other eye's
-        //    first column, outside this eye's viewport: there the weight is all that is left, in one column, when the rectangle touches it.)
-        //  - The linear target keeps old frames outside the rectangles: nothing reads it there.
-        static constexpr int kLayerRectMaxLayers = 4;
-        static constexpr int kLayerRectPadPx = 2;        // around the projected vertices (float rounding in the shader, rasterizer snapping)
-        static constexpr double kLayerRectMinW = 0.01;   // clip w (metres in front of the eye) below which a vertex is not "in front"
-
-        static bool RectEmpty(const D3D11_RECT& r) {
-            return r.right <= r.left || r.bottom <= r.top;
-        }
-
-        enum class LayerBound { Empty, Rect, Unbounded };
-
-        // The target pixels a quad / cylinder layer can touch in one eye's half of the frame: the box around its vertices, projected with
-        // the draw's own matrix (LayerWorldViewProj) and vertex formulas (LayerVS.hlsl), padded and clamped to the eye's viewport.
-        // Invariant: with every vertex at w >= kLayerRectMinW the projection is an ordinary perspective map over the whole surface, each
-        // strip quad is flat, so what is rasterized (after the near and far clip, which only remove) lies inside the hull of the projected
-        // vertices, inside their box. With every vertex at w <= 0 no point passes the clip (0 <= z <= w): nothing is rasterized. Anything
-        // else (a surface that crosses the eye's plane, a NaN) is Unbounded.
-        LayerBound LayerPixelBound(const ovrLayer_Union* layer, uint32_t eye, const ovrPosef eyeView[ovrEye_Count], uint32_t width, uint32_t height,
-                                   D3D11_RECT& out) const {
-            using namespace DirectX;
-            const bool isCylinder = layer->Header.Type == ovrLayerType_Cylinder;
-            const bool headLocked = (layer->Header.Flags & ovrLayerFlag_HeadLocked) != 0;
-            const XMMATRIX m = LayerWorldViewProj(isCylinder ? layer->Cylinder.CylinderPoseCenter : layer->Quad.QuadPoseCenter, headLocked, eye, eyeView);
-            const D3D11_VIEWPORT vp = EyeViewport(eye, width, height);
-            double minX = 1e30, minY = 1e30, maxX = -1e30, maxY = -1e30;
-            int front = 0, behind = 0, total = 0;
-            auto vertex = [&](float x, float y, float z) {
-                XMFLOAT4 c;
-                XMStoreFloat4(&c, XMVector4Transform(XMVectorSet(x, y, z, 1.f), m));
-                total++;
-                if (c.w >= kLayerRectMinW) {
-                    const double px = vp.TopLeftX + ((double)c.x / c.w + 1.0) * 0.5 * vp.Width;
-                    const double py = vp.TopLeftY + (1.0 - (double)c.y / c.w) * 0.5 * vp.Height;
-                    // a NaN or a position millions of pixels away fails this test and leaves the layer Unbounded (front < total)
-                    if (std::abs(px) < 1e7 && std::abs(py) < 1e7) {
-                        front++;
-                        minX = std::min(minX, px);
-                        maxX = std::max(maxX, px);
-                        minY = std::min(minY, py);
-                        maxY = std::max(maxY, py);
-                    }
-                } else if (c.w <= 0.f) {
-                    behind++;
-                }
-            };
-            if (isCylinder) {
-                // LayerVS.hlsl LAYER_KIND_CYLINDER, with the constants ComposeLayers gives it
-                const int segments = kCylinderSegments;
-                const float radius = layer->Cylinder.CylinderRadius, angle = layer->Cylinder.CylinderAngle;
-                const float aspect = layer->Cylinder.CylinderAspectRatio > 0.f ? layer->Cylinder.CylinderAspectRatio : 1.f;
-                const float h = radius * angle / aspect;
-                for (int i = 0; i <= segments; i++) {
-                    const float theta = ((float)i / (float)segments - 0.5f) * angle;
-                    const float x = radius * std::sin(theta), z = -radius * std::cos(theta);
-                    vertex(x, 0.5f * h, z);
-                    vertex(x, -0.5f * h, z);
-                }
-            } else {
-                // LayerVS.hlsl LAYER_KIND_QUAD: the four corners
-                const float hx = 0.5f * layer->Quad.QuadSize.x, hy = 0.5f * layer->Quad.QuadSize.y;
-                vertex(-hx, hy, 0.f);
-                vertex(hx, hy, 0.f);
-                vertex(-hx, -hy, 0.f);
-                vertex(hx, -hy, 0.f);
-            }
-            if (behind == total) {
-                return LayerBound::Empty;
-            }
-            if (front != total) {
-                return LayerBound::Unbounded;
-            }
-            const LONG vl = (LONG)std::lround(vp.TopLeftX), vr = (LONG)std::lround(vp.TopLeftX + vp.Width), vb = (LONG)height;
-            out.left = std::max(vl, (LONG)std::floor(minX) - kLayerRectPadPx);
-            out.right = std::min(vr, (LONG)std::ceil(maxX) + kLayerRectPadPx);
-            out.top = std::max((LONG)0, (LONG)std::floor(minY) - kLayerRectPadPx);
-            out.bottom = std::min(vb, (LONG)std::ceil(maxY) + kLayerRectPadPx);
-            return RectEmpty(out) ? LayerBound::Empty : LayerBound::Rect;
-        }
-
-        // Does the projection layer cover every pixel of `rect` for this eye, i.e. does ReprojectPS discard none of them? The shader keeps a
-        // pixel when the homography (ProjectionHomography, the draw's own) maps it to source NDC within [-1, 1]. Invariant: with the
-        // homogeneous Z positive at the rectangle's four corner pixels the map is projective on the whole rectangle and sends it to a
-        // convex quadrilateral, so the four corners inside the (convex) square put every pixel inside; the 1e-4 margin is far above the
-        // shader's float interpolation error and below one pixel (2 / width), so a full-view layer still passes at the frame's edge.
-        bool ProjectionCovers(const ovrLayerEyeFov* proj, uint32_t eye, const D3D11_RECT& rect, uint32_t width, uint32_t height) const {
-            const DirectX::XMFLOAT4X4 hm = ProjectionHomography(proj, eye);
-            const D3D11_VIEWPORT vp = EyeViewport(eye, width, height);
-            for (int corner = 0; corner < 4; corner++) {
-                const double px = ((corner & 1) ? rect.right - 1 : rect.left) + 0.5, py = ((corner & 2) ? rect.bottom - 1 : rect.top) + 0.5;
-                const double x = (px - vp.TopLeftX) / vp.Width * 2.0 - 1.0, y = 1.0 - (py - vp.TopLeftY) / vp.Height * 2.0;
-                // ReprojectVS: mul(float4(x, y, 1, 0), M) = (sum_i m[j][i] v_i)_j, see EyeHomography
-                const double X = hm.m[0][0] * x + hm.m[0][1] * y + hm.m[0][2];
-                const double Y = hm.m[1][0] * x + hm.m[1][1] * y + hm.m[1][2];
-                const double Z = hm.m[2][0] * x + hm.m[2][1] * y + hm.m[2][2];
-                if (!(Z > 1e-6 && std::abs(X) <= (1.0 - 1e-4) * Z && std::abs(Y) <= (1.0 - 1e-4) * Z)) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        // Decides the layer-rectangle path for a frame (conditions and reasons above). True: encodeRect[eye] is where the encode pass writes
-        // the slot, composeRect[eye] (one pixel more) where the linear compose draws; an empty rectangle means that eye needs neither.
-        bool LayerRectPlan(const std::vector<const ovrLayerHeader*>& layers, uint32_t width, uint32_t height, D3D11_RECT encodeRect[ovrEye_Count],
-                           D3D11_RECT composeRect[ovrEye_Count]) const {
-            if (!m_layerRect || !m_submissionContext1 || !m_noCullScissorState) {
-                return false;
-            }
-            float brightness, contrast, saturation, sharpening;
-            int finalPass;
-            FillColor(true, brightness, contrast, saturation, sharpening, finalPass);
-            if (sharpening > 0.f) {
-                return false;
-            }
-            const bool blackStaysBlack = brightness == 0.f && contrast >= 0.f;
-            const ovrLayerEyeFov* proj = nullptr;
-            const ovrLayer_Union* flat[kLayerRectMaxLayers];
-            int flatCount = 0;
-            for (const ovrLayerHeader* h : layers) {
-                if (!h) {
-                    continue;
-                }
-                if (h->Type == ovrLayerType_EyeFov || h->Type == ovrLayerType_EyeFovDepth) {
-                    if (proj) {
-                        return false;   // two projection layers blend with each other everywhere
-                    }
-                    proj = (const ovrLayerEyeFov*)h;
-                } else if (h->Type == ovrLayerType_Quad || h->Type == ovrLayerType_Cylinder) {
-                    if (flatCount == kLayerRectMaxLayers) {
-                        return false;
-                    }
-                    flat[flatCount++] = (const ovrLayer_Union*)h;
-                } else if (h->Type == ovrLayerType_Cube) {
-                    return false;       // a cube covers the whole view
-                }
-                // other types are not composed (ComposeLayers skips them)
-            }
-            if (!proj || flatCount == 0 || (proj->Header.Flags & (kLayerFlagDisableLeft | kLayerFlagDisableRight)) != 0) {
-                return false;
-            }
-            ovrPosef eyeView[ovrEye_Count];
-            LayerEyeViews(layers, eyeView);
-            for (uint32_t eye = 0; eye < ovrEye_Count; eye++) {
-                D3D11_RECT u{};   // empty
-                for (int k = 0; k < flatCount; k++) {
-                    const unsigned flags = flat[k]->Header.Flags;
-                    if ((eye == 0 && (flags & kLayerFlagDisableLeft)) || (eye == 1 && (flags & kLayerFlagDisableRight))) {
-                        continue;   // not drawn to this eye
-                    }
-                    D3D11_RECT r{};
-                    const LayerBound b = LayerPixelBound(flat[k], eye, eyeView, width, height, r);
-                    if (b == LayerBound::Unbounded) {
-                        return false;
-                    }
-                    if (b == LayerBound::Rect) {
-                        u = RectEmpty(u) ? r : D3D11_RECT{std::min(u.left, r.left), std::min(u.top, r.top), std::max(u.right, r.right), std::max(u.bottom, r.bottom)};
-                    }
-                }
-                encodeRect[eye] = u;
-                composeRect[eye] = u;
-                if (RectEmpty(u)) {
-                    continue;
-                }
-                const D3D11_VIEWPORT vp = EyeViewport(eye, width, height);
-                if ((double)(u.right - u.left) * (double)(u.bottom - u.top) > (double)m_layerRectShare * vp.Width * vp.Height) {
-                    return false;
-                }
-                if (!blackStaysBlack && !ProjectionCovers(proj, eye, u, width, height)) {
-                    return false;
-                }
-                const LONG vl = (LONG)std::lround(vp.TopLeftX), vr = (LONG)std::lround(vp.TopLeftX + vp.Width);
-                composeRect[eye] = {std::max(vl, u.left - 1), std::max((LONG)0, u.top - 1), std::min(vr, u.right + 1), std::min((LONG)height, u.bottom + 1)};
-            }
-            return true;
-        }
-
-        // What a ComposeLayers call draws: everything over the whole target (no scope), or, for the layer-rectangle path, the projection layers
-        // only, or everything inside one scissor rectangle per eye.
-        struct ComposeScope {
-            bool projectionOnly{false};
-            const D3D11_RECT* eyeRect{nullptr};   // [ovrEye_Count], target pixels: only these are cleared and drawn; an empty one skips the eye
-        };
-
         // Draws all supported layers into `rtv` (left eye in the left half, right eye in the right half), in submission order.
         bool ComposeLayers(const std::vector<const ovrLayerHeader*>& layers,
                            ID3D11RenderTargetView* rtv,
                            uint32_t width,
                            uint32_t height,
-                           TargetMode mode,
-                           const ComposeScope* scope = nullptr) {
+                           TargetMode mode) {
             const float clearColor[] = {0.f, 0.f, 0.f, 1.f};
-            const D3D11_RECT* eyeRect = scope ? scope->eyeRect : nullptr;
-            const bool projectionOnly = scope && scope->projectionOnly;
-            if (eyeRect) {
-                // the rectangles only: the rest of the target is neither written nor read in this frame
-                D3D11_RECT rects[ovrEye_Count];
-                UINT n = 0;
-                for (int e = 0; e < ovrEye_Count; e++) {
-                    if (!RectEmpty(eyeRect[e])) {
-                        rects[n++] = eyeRect[e];
-                    }
-                }
-                if (n) {
-                    m_submissionContext1->ClearView(rtv, clearColor, rects, n);
-                }
-            } else {
-                m_submissionContext->ClearRenderTargetView(rtv, clearColor);
-            }
+            m_submissionContext->ClearRenderTargetView(rtv, clearColor);
 
             m_submissionContext->OMSetRenderTargets(1, &rtv, nullptr);
-            m_submissionContext->RSSetState(eyeRect ? m_noCullScissorState.Get() : m_noCullState.Get());
+            m_submissionContext->RSSetState(m_noCullState.Get());
             m_submissionContext->PSSetSamplers(0, 1, m_linearSampler.GetAddressOf());
             m_submissionContext->OMSetDepthStencilState(m_noDepthTestState.Get(), 0xff);
             m_submissionContext->OMSetBlendState(m_blendState.Get(), nullptr, 0xffffffff);
-            // viewport (and scissor) of one eye; false: the scope leaves this eye out
+            // the viewport of one eye's half of the target
             auto beginEye = [&](uint32_t eye) {
-                if (eyeRect) {
-                    if (RectEmpty(eyeRect[eye])) {
-                        return false;
-                    }
-                    m_submissionContext->RSSetScissorRects(1, &eyeRect[eye]);
-                }
                 const D3D11_VIEWPORT viewport = EyeViewport(eye, width, height);
                 m_submissionContext->RSSetViewports(1, &viewport);
-                return true;
             };
 
             ovrPosef eyeView[ovrEye_Count];
@@ -1781,15 +1510,11 @@ namespace {
                             memcpy(mappedResources.pData, &constants, sizeof(constants));
                             m_submissionContext->Unmap(m_constantsBuffer.Get(), 0);
 
-                            if (!beginEye(eye)) {
-                                continue;
-                            }
+                            beginEye(eye);
                             m_submissionContext->PSSetShaderResources(
                                 0, 1, swapchainObject->SRVs[swapchainObject->ComposeIndex()].GetAddressOf());
                             m_submissionContext->Draw(3, 0);
                         }
-                    } else if (projectionOnly) {
-                        // the layer-rectangle path's first pass: the other layers are drawn by its second, inside the rectangles
                     } else if (layer->Header.Type == ovrLayerType_Quad || layer->Header.Type == ovrLayerType_Cylinder) {
                         // Quad and cylinder share ColorTexture / Viewport / pose at the same offsets (checked by VDXR too).
                         const bool isCylinder = layer->Header.Type == ovrLayerType_Cylinder;
@@ -1831,9 +1556,7 @@ namespace {
                             if ((eye == 0 && skipLeft) || (eye == 1 && skipRight)) {
                                 continue;
                             }
-                            if (!beginEye(eye)) {
-                                continue;
-                            }
+                            beginEye(eye);
                             DirectX::XMStoreFloat4x4(&c.worldViewProj,
                                                      DirectX::XMMatrixTranspose(LayerWorldViewProj(layerPose, headLocked, eye, eyeView)));
                             UploadLayerConstants(c);
@@ -1878,9 +1601,7 @@ namespace {
                             XMStoreFloat4x4(&c.invProj, XMMatrixTranspose(XMMatrixInverse(nullptr, proj)));
                             XMStoreFloat4x4(&c.viewToCube, XMMatrixTranspose(toCube));
                             UploadLayerConstants(c);
-                            if (!beginEye(eye)) {
-                                continue;
-                            }
+                            beginEye(eye);
                             m_submissionContext->Draw(3, 0);
                         }
                     }
@@ -1892,14 +1613,11 @@ namespace {
             m_submissionContext->OMSetRenderTargets(1, nullRTV, nullptr);
             ID3D11ShaderResourceView* nullSRV[] = {nullptr};
             m_submissionContext->PSSetShaderResources(0, 1, nullSRV);
-            if (eyeRect) {
-                m_submissionContext->RSSetState(m_noCullState.Get());   // leave the context without the scissor test, as every other call does
-            }
             return ok;
         }
 
-        // Linear FP16 frame -> sRGB-encoded UNORM slot: both eyes at once, or (the layer-rectangle path) one scissor rectangle per eye.
-        void EncodeLinearToSlot(ID3D11RenderTargetView* rtv, uint32_t width, uint32_t height, const D3D11_RECT* eyeRect = nullptr) {
+        // Linear FP16 frame -> sRGB-encoded UNORM slot: both eyes at once.
+        void EncodeLinearToSlot(ID3D11RenderTargetView* rtv, uint32_t width, uint32_t height) {
             LayerConstants c{};
             c.kind = LAYER_KIND_FULLSCREEN;
             c.uvOffset = {0.f, 0.f};
@@ -1909,7 +1627,7 @@ namespace {
             FillColor(true, c.brightness, c.contrast, c.saturation, c.sharpening, c.finalPass);
             UploadLayerConstants(c);
             m_submissionContext->OMSetRenderTargets(1, &rtv, nullptr);
-            m_submissionContext->RSSetState(eyeRect ? m_noCullScissorState.Get() : m_noCullState.Get());
+            m_submissionContext->RSSetState(m_noCullState.Get());
             m_submissionContext->OMSetBlendState(nullptr, nullptr, 0xffffffff); // overwrite
             D3D11_VIEWPORT viewport{};
             viewport.Width = (float)width;
@@ -1923,18 +1641,7 @@ namespace {
             m_submissionContext->PSSetConstantBuffers(0, 1, m_layerConstantsBuffer.GetAddressOf());
             m_submissionContext->PSSetSamplers(0, 1, m_linearSampler.GetAddressOf());
             m_submissionContext->PSSetShaderResources(0, 1, m_linearSRV.GetAddressOf());
-            if (eyeRect) {
-                // the same full-frame triangle and viewport (so a pixel reads the linear target at its own place), cut by the scissor
-                for (int e = 0; e < ovrEye_Count; e++) {
-                    if (!RectEmpty(eyeRect[e])) {
-                        m_submissionContext->RSSetScissorRects(1, &eyeRect[e]);
-                        m_submissionContext->Draw(3, 0);
-                    }
-                }
-                m_submissionContext->RSSetState(m_noCullState.Get());
-            } else {
-                m_submissionContext->Draw(3, 0);
-            }
+            m_submissionContext->Draw(3, 0);
             ID3D11RenderTargetView* nullRTV[] = {nullptr};
             m_submissionContext->OMSetRenderTargets(1, nullRTV, nullptr);
             ID3D11ShaderResourceView* nullSRV[] = {nullptr};
@@ -2022,6 +1729,14 @@ namespace {
                                 m_dupPatternWindows = 0;
                             } else if (++m_dupPatternWindows >= 2) {
                                 m_dupPerReal.store(n, std::memory_order_relaxed);
+                                // the VR guard's category 9 (bit 1 of shim.vrGuard): the pattern the compatibility mode exists for, seen while
+                                // that mode is off. Once per game; the streamer proposes the mode after the run (no mode without facts).
+                                if (!dropOn && !(m_vrGuard & 2u)) {
+                                    m_vrGuard |= 2u;
+                                    m_ipc.state->shim.vrGuard = m_vrGuard;
+                                    shimlog::General("WARN", "VR guard: this game submits each picture %d more time%s (a repeat pattern) and the compatibility mode is off: "
+                                                     "every submit is paced.", n, n == 1 ? "" : "s");
+                                }
                             }
                             m_dupWinTotal = m_dupWinSeen = 0;
                         }
@@ -2060,21 +1775,7 @@ namespace {
                 for (const ovrLayerHeader* h : layers) {
                     composed += IsComposedLayerType(h) ? 1 : 0;
                 }
-                D3D11_RECT encodeRect[ovrEye_Count], composeRect[ovrEye_Count];
-                if (composed > 1 && m_linearRTV && LayerRectPlan(layers, m_sbsWidth, m_sbsHeight, encodeRect, composeRect)) {
-                    // H1, the layer-rectangle path: the projection layer straight into the slot as in a single-layer frame, then the
-                    // linear-light compose and its encode only where the other layers can land (see LayerRectPlan)
-                    ComposeScope first;
-                    first.projectionOnly = true;
-                    ok &= ComposeLayers(layers, m_sbsRTV[slot].Get(), m_sbsWidth, m_sbsHeight, TargetMode::DirectEncode, &first);
-                    if (!RectEmpty(encodeRect[0]) || !RectEmpty(encodeRect[1])) {
-                        ComposeScope second;
-                        second.eyeRect = composeRect;
-                        ok &= ComposeLayers(layers, m_linearRTV.Get(), m_sbsWidth, m_sbsHeight, TargetMode::Linear, &second);
-                        EncodeLinearToSlot(m_sbsRTV[slot].Get(), m_sbsWidth, m_sbsHeight, encodeRect);
-                    }
-                    m_composeRect++;
-                } else if (composed > 1 && m_linearRTV) {
+                if (composed > 1 && m_linearRTV) {
                     // Several layers (e.g. quads over the world): blend in linear light like a real compositor, then
                     // sRGB-encode once into the shared slot.
                     ok &= ComposeLayers(layers, m_linearRTV.Get(), m_sbsWidth, m_sbsHeight, TargetMode::Linear);
@@ -2142,13 +1843,13 @@ namespace {
                     ShimLog("frames %llu: %.1f fps, vsync %.1f Hz (host %u events, %u local timeouts), last compose+GPU %.2f ms, "
                             "layers %d, ts matched %u (by display time %llu) / fallback %u; vsync ticks %lld, "
                             "WaitToBeginFrame calls %llu (waited %llu, repeated index %llu, timeouts %llu)"
-                            // appended (H1, H4); the text before it is unchanged (harness/ofxr_report.py reads "frames N: F fps")
-                            "; composed in one pass %llu, layer rectangle %llu, two passes %llu; pose reads answered with the last good pose: head %llu, hands %llu",
+                            // appended (H4); the text before it is unchanged (harness/ofxr_report.py reads "frames N: F fps")
+                            "; composed in one pass %llu, two passes %llu; pose reads answered with the last good pose: head %llu, hands %llu",
                             (unsigned long long)m_framesSubmitted, fps, rate, (unsigned)m_vsyncFromHost, (unsigned)m_vsyncTimeouts,
                             st.lastComposeMs, composed, st.tsMatched, (unsigned long long)m_tsByDisplayTime, st.tsFallback,
                             m_lastSignaledVsync, (unsigned long long)m_waitCalls, (unsigned long long)m_waitWaited,
                             (unsigned long long)m_waitRepeatedIndex, (unsigned long long)m_waitTimeouts,
-                            (unsigned long long)m_composeOnePass, (unsigned long long)m_composeRect, (unsigned long long)m_composeTwoPass,
+                            (unsigned long long)m_composeOnePass, (unsigned long long)m_composeTwoPass,
                             (unsigned long long)m_poseKeptHead.load(std::memory_order_relaxed), (unsigned long long)m_poseKeptHand.load(std::memory_order_relaxed));
                     ShimLog("pacing: running start %s (margin %.1f ms), app time envelope %.2f ms, releases %llu "
                             "(late %llu), intake gate %s (skips %llu, standing seen while quiet %llu), GPU throttle timeouts %llu, slot waits %llu, host busy mask 0x%x, "
@@ -2420,9 +2121,6 @@ namespace {
             }
             m_ipc.state->shim.submitMode = m_publishThread.joinable() ? 1 : 0;
             ShimLog("submit mode: %s", m_publishThread.joinable() ? "async (publisher thread)" : "sync (GPU wait on the app thread)");
-            ShimLog("lab switches: layer rectangle %s (OVRSHIM_LAYER_RECT; at most %.0f %% of an eye), precise release %s (OVRSHIM_PRECISE_RELEASE)",
-                    !m_layerRect ? "off" : (m_submissionContext1 && m_noCullScissorState) ? "on" : "on but unavailable (no ClearView or scissor state)",
-                    m_layerRectShare * 100.f, m_preciseRelease ? "on" : "off");
             shimlog::General("INFO", "game start: %s | %u x %u %d-bit @ %.0f Hz | fov L %.2f/%.2f/%.2f/%.2f | encoding gamma %.2f | submit %s | IPC %ls",
                              shimlog::Utf8(shimlog::ExePath()).c_str(), m_sbsWidth, m_sbsHeight, m_ipc.state->host.encodeBits == 8 ? 8 : 10, m_displayRate,
                              m_eyeFov[0].LeftTan, m_eyeFov[0].RightTan, m_eyeFov[0].UpTan, m_eyeFov[0].DownTan, m_encodingGamma,
@@ -3332,13 +3030,8 @@ namespace {
         ComPtr<ID3D11PixelShader> m_layerCubePS;
         ComPtr<ID3D11Buffer> m_layerConstantsBuffer;
         ComPtr<ID3D11RasterizerState> m_noCullState;
-        // H1, the layer-rectangle path (LayerRectPlan)
-        ComPtr<ID3D11RasterizerState> m_noCullScissorState;   // m_noCullState with the scissor test
-        ComPtr<ID3D11DeviceContext1> m_submissionContext1;    // ClearView
-        bool m_layerRect{false};                              // OVRSHIM_LAYER_RECT (unset / 0 = two passes over the whole frame, as before; 1 = on)
-        float m_layerRectShare{0.5f};                         // the largest share of an eye the rectangle may take (OVRSHIM_LAYER_RECT=2..100, percent)
-        uint64_t m_composeOnePass{0}, m_composeRect{0}, m_composeTwoPass{0};   // frames composed by each path (the frames statistics line)
-        static constexpr int kCylinderSegments = 64;          // cylinder tessellation (ComposeLayers and LayerPixelBound)
+        uint64_t m_composeOnePass{0}, m_composeTwoPass{0};    // frames composed by each path (the frames statistics line)
+        static constexpr int kCylinderSegments = 64;          // cylinder tessellation (ComposeLayers)
         ComPtr<ID3D11Texture2D> m_linearTex;
         ComPtr<ID3D11RenderTargetView> m_linearRTV;
         ComPtr<ID3D11ShaderResourceView> m_linearSRV;
@@ -3422,7 +3115,6 @@ namespace {
         }
         // H5 (WaitForVsync): the release time is met by a sleep that stops kReleaseSleepMarginS short of it, then a spin of at most kReleaseSpinMaxS
         static constexpr double kReleaseSleepMarginS = 0.001, kReleaseSpinMaxS = 0.0015;
-        bool m_preciseRelease{true};               // OVRSHIM_PRECISE_RELEASE (0 = the millisecond-granular wait alone, as before)
         uint64_t m_capHolds{0};                    // releases the fps cap (ipc appMinPeriodUs) pushed past their boundary
         ovrPosef m_dupLastPose[2]{};               // render poses of the previous submitted frame (duplicate-frame check, SubmitFrame)
         bool m_dupPoseValid{false};

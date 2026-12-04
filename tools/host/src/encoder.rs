@@ -30,12 +30,15 @@ pub(crate) fn configure_encoder(session_path: &Path, split_mode: i64, qp_map: bo
     // the mask's QP (climbing to +51 across the band past the outline) travels in the QP map: with a mask the map is on, its foveal ramp at 0 when the
     // user turned the map off
     let ramp = qp_map || mask.is_none();
+    // the ramp's width: the whole frame (no warp: the `qp-map` profile) takes the narrower one, nvidia_profile::QP_MAP_TRANSITION_FULL_FRAME
+    let warp = c["enable_foveated_encoding"].as_bool().or_else(|| c["enable_foveated_encoding"].as_i64().map(|n| n != 0)).unwrap_or(true);
+    let transition = if warp { nvidia_profile::QP_MAP_TRANSITION } else { nvidia_profile::QP_MAP_TRANSITION_FULL_FRAME };
     unsafe {
         nvh::nvh_set(c"nvenc_split_encode_mode".as_ptr(), split_mode);
         nvh::nvh_set(c"nvenc_qp_map".as_ptr(), (qp_map || mask.is_some()) as i64);
         nvh::nvh_set(c"qp_map_center_delta".as_ptr(), if ramp { nvidia_profile::QP_MAP_CENTER_DELTA } else { 0 });
         nvh::nvh_set(c"qp_map_edge_delta".as_ptr(), if ramp { nvidia_profile::QP_MAP_EDGE_DELTA } else { 0 });
-        nvh::nvh_set_f(c"qp_map_transition".as_ptr(), nvidia_profile::QP_MAP_TRANSITION);
+        nvh::nvh_set_f(c"qp_map_transition".as_ptr(), transition);
         nvh::nvh_set_f(c"mask_band".as_ptr(), nvidia_profile::mask_band());
         nvh::nvh_set(c"mask_fill".as_ptr(), (mask_fill && mask.is_some()) as i64);
         for (eye, pts) in [(0, mask.map(|m| &m.left)), (1, mask.map(|m| &m.right))] {
@@ -49,15 +52,6 @@ pub(crate) fn configure_encoder(session_path: &Path, split_mode: i64, qp_map: bo
     for (k, n) in nvidia_profile::NVH_KEYS {
         let ck = std::ffi::CString::new(*k).unwrap();
         unsafe { nvh::nvh_set(ck.as_ptr(), *n) };
-    }
-    // lab switch AIRFRAMEXR_INTRA_REFRESH=<frames> (off by default: the three keys stay as NVH_KEYS has them)
-    let wave = nvidia_profile::intra_refresh_frames();
-    if wave > 0 {
-        unsafe {
-            nvh::nvh_set(c"enable_intra_refresh".as_ptr(), 1);
-            nvh::nvh_set(c"intra_refresh_period".as_ptr(), wave);
-            nvh::nvh_set(c"intra_refresh_count".as_ptr(), wave);
-        }
     }
     let fset = &s["session_settings"]["video"]["foveated_encoding"]["content"];
     for (k, sk) in [
@@ -246,7 +240,6 @@ pub(crate) extern "C" fn on_params(user: *mut std::ffi::c_void, bitrate: *mut u6
 pub(crate) struct RateFill {
     pub(crate) max: f64,
     pub(crate) k: f64,
-    fixed: bool,     // lab (AIRFRAMEXR_RATE_FILL_FIXED): k is sent once and never adapted
     bits: u64,
     frames: u32,     // non-IDR frames of the window (their bits are measured)
     all_frames: u32, // every frame of the window (its frame rate)
@@ -255,10 +248,7 @@ pub(crate) struct RateFill {
 
 impl RateFill {
     pub(crate) fn new(max: f64) -> Self {
-        Self { max: max.max(1.0), k: 1.0, fixed: false, bits: 0, frames: 0, all_frames: 0, since: None }
-    }
-    pub(crate) fn fixed(k: f64) -> Self {
-        Self { max: k.max(1.0), k: k.max(1.0), fixed: true, bits: 0, frames: 0, all_frames: 0, since: None }
+        Self { max: max.max(1.0), k: 1.0, bits: 0, frames: 0, all_frames: 0, since: None }
     }
     /// One encoded frame (bytes as sent). IDR frames are left out: they are the rate control's exception, not its average.
     pub(crate) fn frame(&mut self, bytes: usize, idr: bool) {
@@ -272,7 +262,7 @@ impl RateFill {
     pub(crate) fn update(&mut self, base_bps: u64, fps: f32, now: Instant) -> bool {
         let since = *self.since.get_or_insert(now);
         let secs = now.duration_since(since).as_secs_f64();
-        if self.fixed || secs < 1.0 || self.frames < 30 || base_bps == 0 || !(fps > 0.0) {
+        if secs < 1.0 || self.frames < 30 || base_bps == 0 || !(fps > 0.0) {
             return false;
         }
         // the per-frame budget at the nominal rate, or at the stream's own rate when it runs faster (the Vision Pro's 90 -> 100 Hz request: ALVR's
@@ -287,7 +277,9 @@ impl RateFill {
         if (fill - 1.0).abs() < 0.02 {
             return false;   // within 2 % of the setting
         }
-        let k = (self.k * fill.powf(-0.5)).clamp(1.0, self.max);
+        // up, halfway (in log) towards the setting: easy content is filled over a few seconds. Down, the whole way at once: content that got
+        // harder while k was high must not run above the setting for longer than this one window (owner 2026-12-04: stay close to the setting)
+        let k = (self.k * if fill > 1.0 { 1.0 / fill } else { fill.powf(-0.5) }).clamp(1.0, self.max);
         if (k - self.k).abs() < 1e-4 {
             return false;   // held at 1 or at the cap
         }
@@ -305,9 +297,6 @@ impl RateFill {
 /// is above 1.
 pub(crate) fn session_rate_fill() -> Option<RateFill> {
     let max = nvidia_profile::rate_fill();
-    if let Some(k) = std::env::var("AIRFRAMEXR_RATE_FILL_FIXED").ok().and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite() && *v >= 1.0) {
-        return Some(RateFill::fixed(k.min(2.0)));   // lab A/B: the factor without the loop
-    }
     (max > 1.0).then(|| RateFill::new(max))
 }
 
@@ -373,6 +362,22 @@ mod rate_fill_tests {
 
     fn run(fill: f64, max: f64, secs: u32) -> (f64, u32) {
         run_at(fill, max, secs, 100.0, 100)
+    }
+
+    #[test]
+    fn easy_content_is_filled_under_the_cap_of_two_and_harder_content_comes_down_in_one_window() {
+        // content that fills 0.6 of its target (the whole frame with the QP map on SWGR, 2026-12-03): k settles near 1 / 0.6, under the cap of 2
+        let (k, _) = run(0.6, 2.0, 20);
+        assert!((k * 0.6 - 1.0).abs() < 0.03, "k {k}");
+        // the content gets harder while k is high (it now fills 0.95 of its target): one window above the setting, the next at it
+        let base = 275_000_000u64;
+        let mut f = RateFill::new(2.0);
+        f.k = 1.67;
+        let t0 = Instant::now();
+        f.update(base, 100.0, t0);
+        for _ in 0..100 { f.frame((0.95 * f.k * base as f64 / 100.0 / 8.0) as usize, false); }
+        assert!(f.update(base, 100.0, t0 + Duration::from_secs(1)));
+        assert!((f.k * 0.95 - 1.0).abs() < 0.01, "k {}", f.k);
     }
 
     #[test]

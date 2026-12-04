@@ -167,7 +167,7 @@
    "on": true,
    "center": -3,
    "edge": 6,
-   "transition": 1.0,
+   "transition": 0.25,
    "mask_min_hidden_share": 0.05,
    "mask_luma": {
     "fill": true,

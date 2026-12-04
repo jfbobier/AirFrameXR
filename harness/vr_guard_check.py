@@ -56,11 +56,12 @@ def cases():
     add("encoder_full_stream_quiet", variant(clean, pipeline__nvenc__encode_p95_ms=15.0), "")
     add("encoder_balanced", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "video.stream_density=performance")
     add("encoder_sharp", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "video.stream_density=balanced", density="sharp")
-    # a lighter stream as one action the window applies (2026-12-01): a Quest or a typed size gets that size 0.85 per side, down to 32 (1920 x 2368 -> 1632 x 1984);
+    # a smaller stream as one action the window applies: a Quest or a typed size gets the size the linear rule asks for (plan 9.3 / 10.4: pixels x 0.9 P / p95,
+    # so 0.816 per side for a 15 ms p95 at 90 Hz, down to 16: 1920 x 2368 -> 1552 x 1920);
     # a Vision Pro already at Performance gets a lower bitrate (its stream size follows the bitrate); advice only without the session's bitrate
-    add("encoder_quest", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "session.stream_eye=1632x1984", kind="quest")
-    add("encoder_typed_size", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "session.stream_eye=1632x1984", manual="true")
-    add("encoder_performance", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "session.bitrate_mbps=240", density="performance", bitrate=300)
+    add("encoder_quest", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "session.stream_eye=1552x1920", kind="quest")
+    add("encoder_typed_size", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "session.stream_eye=1552x1920", manual="true")
+    add("encoder_performance", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "", density="performance", bitrate=300)   # the bitrate is no lever for the encoder (10.1): advice only at the smallest preset
     add("encoder_performance_bitrate_unknown", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "", density="performance")
     # the network part over its limit: the bitrate is the lever (set in Mbps: a smaller stream or a lower refresh rate sends about as much), lowered so the part
     # would land near 15 ms (25 ms: x0.6, 300 -> 180; 35 ms: x0.43, 300 -> 120); without a known constant bitrate, advice only
@@ -68,7 +69,7 @@ def cases():
     add("network_alert", variant(clean, net__network_ms=35.0), "latency", "session.bitrate_mbps=120", alert="yes", bitrate=300)
     add("network_warning_bitrate_unknown", variant(clean, net__network_ms=25.0), "latency", "")
     add("network_unusable_samples", variant(clean, net__network_ms=25.0, net__latency_outliers=900, net__latency_samples=3000), "")
-    add("headset_decoder", variant(clean, net__decode_ms=12.0), "latency", "video.stream_density=performance")
+    add("headset_decoder", variant(clean, net__decode_ms=12.0), "latency", "session.bitrate_mbps=240", bitrate=300)   # the decode's measured lever is the bitrate (plan 10.3)
     add("headset_decoder_quest_normal", variant(clean, net__decode_ms=14.0), "", kind="quest")   # 12-15 ms is a Quest's usual decode (Virtual Desktop users)
     add("headset_repeats_full_stream", variant(clean, headset_repeated_typ=0.2), "headset", "session.bitrate_mbps=240", bitrate=300)
     add("tracking", variant(clean, skipped=0.2), "tracking", alert="yes")
@@ -84,7 +85,7 @@ def cases():
     # streamer's parts normal, the encode part over 10 ms as the display wait (a note) or as a slow encoder (a lighter stream)
     add("latency_spikes", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=90.0), "latency", "session.bitrate_mbps=240", bitrate=300)
     add("latency_spikes_alert", variant(clean, net__latency_ms=60.0, net__latency_p95_ms=130.0), "latency", "", alert="yes")
-    add("latency_high", variant(clean, net__latency_ms=95.0, net__latency_p95_ms=98.0), "latency")
+    add("latency_high", variant(clean, net__latency_ms=95.0, net__latency_p95_ms=98.0), "latency~")   # the total alone: no lever, a line of the log only (10.3)
     add("latency_74ms_quiet", variant(clean, net__latency_ms=74.0, net__latency_p95_ms=80.0), "")
     add("latency_77ms_quiet", variant(clean, net__latency_ms=77.0, net__latency_p95_ms=85.0), "")   # owner 2026-12-01 (Mortal Shell 2): 85 is the limit
     # Mortal Shell 2 (owner, 2026-12-01): 100 Hz, no frame generation, game 95.7 fps, slowest tenth 92.1, 13.6 % repeats worst: the game, no Wi-Fi advice
@@ -93,7 +94,7 @@ def cases():
     # an encode part that is mostly the wait for the display slot is not a finding of its own (no setting changes it; the lab's clean runs read 23 ms with NVENC
     # at 7.8), only a line of the report when something else is over
     add("encode_part_wait_quiet", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0), "")
-    add("encode_part_wait_total_over", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0, net__latency_ms=90.0, net__latency_p95_ms=94.0), "latency")
+    add("encode_part_wait_total_over", variant(clean, net__encode_ms=13.0, pipeline__nvenc__encode_p50_ms=3.0, net__latency_ms=90.0, net__latency_p95_ms=94.0), "latency~")
     # the encode part is the encoder's own finding only when NVENC's median is above 10 ms (12 ms with NVENC at 9: the rest is the wait, quiet)
     add("encode_part_slow_encoder", variant(clean, net__encode_ms=12.5, pipeline__nvenc__encode_p50_ms=11.0), "latency", "video.stream_density=performance")
     add("encode_part_mostly_encoder_quiet", variant(clean, net__encode_ms=12.0, pipeline__nvenc__encode_p50_ms=9.0), "")
@@ -107,11 +108,28 @@ def cases():
     # the owner's field sessions (Vision Pro, 100 Hz, 2026-11-20..22, private/logs config/games records): the healthy ones must stay silent
     add("field_gow_x3_clean", load("field_gow_x3_clean.json"), "")
     add("field_loneecho2_clean", load("field_loneecho2_clean.json"), "")
-    add("field_deadspace_latency", load("field_deadspace_latency.json"), "latency")
+    add("field_deadspace_latency", load("field_deadspace_latency.json"), "latency~")   # the total alone (107 ms, every part inside its limit): the log only
     add("field_silas_latency", load("field_silas_latency.json"), "stutter", "session.bitrate_mbps=240", bitrate=300)   # 85 ms total is at the limit now; 30.7 % repeats in its worst tenth, the game at 96.8 fps there
-    add("field_swgr_game_spikes", load("field_swgr_game_spikes.json"), "game,stutter*,latency", "video.frame_gen=True,video.frame_gen=True")
+    add("field_swgr_game_spikes", load("field_swgr_game_spikes.json"), "stutter,latency", "video.frame_gen=True")   # above 70 fps without generation: no game finding (10.0)
     add("field_hellraiser_x15_tracking", load("field_hellraiser_x15_tracking.json"), "game,latency,tracking", "", alert="yes")
-    add("field_gow_off_slow", load("field_gow_off_slow.json"), "game,latency", "video.frame_gen=True")
+    add("field_gow_off_slow", load("field_gow_off_slow.json"), "game,latency~", "video.frame_gen=True")
+    # the amendment of 2026-12-03 (plan section 10). A game without frame generation is a finding only below 70 fps on the average (0.9 x the rate where that is lower)
+    add("game_nogen_80_of_100_quiet", variant(clean, level="off", rendered_fps=80.0, streamed_fps=80.0, display_hz=100), "")
+    add("game_nogen_65_of_100", variant(clean, level="off", rendered_fps=65.0, streamed_fps=65.0, display_hz=100), "game", "video.frame_gen=True")
+    add("game_nogen_66_of_72_quiet", variant(clean, level="off", rendered_fps=66.0, streamed_fps=66.0, display_hz=72), "", kind="quest")
+    add("game_hags_off", variant(clean, level="off", rendered_fps=60.0, streamed_fps=60.0), "game", "video.frame_gen=True", hags=0)
+    # x3 already and the game below a third: on a Quest the next lower offered rate (never on a Vision Pro)
+    add("game_x3_quest_lower_rate", variant(clean, level="third", rendered_fps=25.0, streamed_fps=75.0), "game", "session.refresh_hz=80", kind="quest", rates="72,80,90,120")
+    add("game_x3_vision_no_rate", variant(clean, level="third", rendered_fps=25.0, streamed_fps=75.0), "game", "")
+    # the encoder's actions in order: the foveated profile when the whole frame is encoded; a typed size above the headset's own back to it first
+    add("encoder_full_frame_to_foveated", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "video.encode_profile=foveated", profile="qp-map")
+    add("encoder_above_headset_size", variant(clean, pipeline__nvenc__encode_p95_ms=15.0, **slow_encoder), "encoder", "session.stream_eye=1600x2000", manual="true", headset_eye="1600x2000")
+    # the frame ledger (records since 1.6): pictures lost at the encoder's mailbox make the encoder the cause, frame generation its consequence (9.1)
+    lost = dict(streamed_fps=70.0, pipeline__nvenc__encode_p95_ms=15.0)
+    add("ledger_encoder_loses", variant(clean, **lost, pipeline__ledger__boundaries=54000, pipeline__ledger__encoder_overruns=13500), "encoder,framegen*", "video.stream_density=performance,video.frame_gen_synthesis=edge", alert="yes")
+    add("ledger_no_loss_framegen_first", variant(clean, **lost, pipeline__ledger__boundaries=54000, pipeline__ledger__encoder_overruns=300), "framegen,encoder*", "video.frame_gen_synthesis=edge,video.stream_density=performance", alert="yes")
+    # category 9: the repeat pattern seen with the compatibility mode off
+    add("compat_repeat_pattern", clean, "compat", "video.drop_duplicate_frames=True", repeat="true")
     return c
 
 

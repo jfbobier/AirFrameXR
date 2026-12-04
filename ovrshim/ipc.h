@@ -149,7 +149,7 @@ struct ShimToHost {
     uint64_t gateHolds;            // releases the intake gate skipped for a standing host queue (see HostToShim::intakeGate)
     uint64_t gateSuppressed;       // standing queue seen while the gate was quiet after a skip (its effect still in flight)
     int32_t recommendedW, recommendedH;   // the per-eye render size the shim told the app (GetRecommendedResolution), for the host's run record
-    uint32_t vrGuard;              // VR guard findings for the running game (bit 0: NVIDIA Smooth Motion active); reset at the game's start
+    uint32_t vrGuard;              // VR guard findings for the running game (bit 0: NVIDIA Smooth Motion active; bit 1: the repeat pattern seen with the compatibility mode off); reset at the game's start
 };
 
 // The shim's log lines travel to the host (its writer thread owns every log file: no disk write on the game's threads, no concurrent appends,

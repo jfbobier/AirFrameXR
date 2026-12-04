@@ -803,11 +803,6 @@ fn connection_pipeline(
     };
 
     let mut video_sender = stream_socket.request_stream(VIDEO);
-    // AirFrameXR: the lab's packet pacing (off unless the streamer set it)
-    let video_pacing = crate::video_packet_pacing();
-    if let Some(pacing) = video_pacing {
-        video_sender.set_shard_pacing(pacing);
-    }
     let game_audio_sender: alvr_sockets::StreamSender<()> = stream_socket.request_stream(AUDIO);
     let mut microphone_receiver: alvr_sockets::StreamReceiver<()> =
         stream_socket.subscribe_to_stream(AUDIO, MAX_UNREAD_PACKETS);
@@ -843,10 +838,6 @@ fn connection_pipeline(
                     .get_range_mut(0, payload.len())
                     .copy_from_slice(&payload);
                 video_sender.send(buffer).ok();
-                if video_pacing.is_some() {
-                    crate::VIDEO_FRAMES_PACED
-                        .store(video_sender.paced_packets(), Ordering::Relaxed);
-                }
             }
         }
     });

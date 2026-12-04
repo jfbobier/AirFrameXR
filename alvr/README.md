@@ -137,8 +137,6 @@ Behaviour that did change, on the PC only:
     renamed over `session.json`): the streamer's windows read it while a connection rewrites it.
   - *The warning for a dropped video packet* is one line a second at most, with the count (it was one per packet).
   - *`ServerCoreEvent::VideoQueueOverflow`*: a full video queue reported itself as `RequestIDR`, like the headset's own request; it has
-    its own event so that the streamer's intra refresh switch can leave the headset's requests unanswered and still answer this one.
-  - *Shard pacing* (lab switch, off unless the streamer calls `set_video_packet_pacing`): `sockets/src/stream_socket.rs`
-    `StreamSender::set_shard_pacing` sends the shards of a packet in groups spread over a window. The bytes on the wire are the same.
+    its own event, so the streamer counts the two apart.
 
 Later changes are in this repository's history.

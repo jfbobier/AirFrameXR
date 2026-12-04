@@ -986,13 +986,15 @@ namespace AirFrameXR
             var seen = new List<string>();
             if (list != null) foreach (var o in list) seen.Add(Convert.ToString(o));
             lastSmoothMotion = seen.Contains("smooth_motion");   // the run's record is judged with it (VrGuardRun)
-            if (!lastSmoothMotion) { GuardFooter(null); return; }   // a clean game clears the last one's warning
-            var found = VrGuardRules.Diagnose(new Dictionary<string, object> { ["exe"] = exe }, new VrGuardRules.Context { SmoothMotion = true });
+            lastRepeatPattern = seen.Contains("repeat_pattern") && !Json.Bool(settings.Root, "video.drop_duplicate_frames", false);   // category 9: the pattern, with the compatibility mode off
+            if (!lastSmoothMotion && !lastRepeatPattern) { GuardFooter(null); return; }   // a clean game clears the last one's warning
+            var found = VrGuardRules.Diagnose(new Dictionary<string, object> { ["exe"] = exe }, new VrGuardRules.Context { SmoothMotion = lastSmoothMotion, RepeatPattern = lastRepeatPattern });
             GuardKeep(found, exe, double.NaN);
             GuardFooter(found);
-            Log.Write("WARN", "VR guard: NVIDIA Smooth Motion was active in " + exe);
+            if (lastSmoothMotion) Log.Write("WARN", "VR guard: NVIDIA Smooth Motion was active in " + exe);
+            if (lastRepeatPattern) Log.Write("WARN", "VR guard: " + exe + " submitted each picture more than once while the compatibility mode was off");
         }
-        bool vrGuardShown, lastSmoothMotion;
+        bool vrGuardShown, lastSmoothMotion, lastRepeatPattern;
 
         /// The footer's VR guard line: the cause and its action (VrGuardRules.Summary), an alert red, a warning dark orange (readable on the window's grey), bold;
         /// nothing found clears the line a guard put there (never another message).
@@ -1015,7 +1017,10 @@ namespace AirFrameXR
         void VrGuardRun(Dictionary<string, object> d)
         {
             var ctx = new VrGuardRules.Context { Synthesis = settings.FrameGenSynthesis, StreamDensity = PipelineModel.StreamDensity.Mode(settings), Kind = settings.Kind, SmoothMotion = lastSmoothMotion,
-                StreamSizeManual = settings.Kind != HeadsetKind.VisionPro || settings.StreamSizeManual };
+                StreamSizeManual = settings.Kind != HeadsetKind.VisionPro || settings.StreamSizeManual, EncodeProfile = settings.EncodeProfile, RepeatPattern = lastRepeatPattern,
+                // the headset's own size and its offered rates: the Vision Pro's default resolution (its rate is never proposed); a Quest's rates (its size is not known here)
+                HeadsetEye = settings.Kind == HeadsetKind.VisionPro ? new[] { 3648, 3200 } : null, OfferedRates = settings.Kind == HeadsetKind.VisionPro ? null : new[] { 72.0, 80, 90, 120 },
+                Hags = VrGuardRules.ReadHags() };
             try   // the constant bitrate a bitrate action starts from (the golden master, as the Settings panel shows it)
             {
                 var s = Session.Load();
@@ -1027,11 +1032,12 @@ namespace AirFrameXR
             catch (Exception e) { Log.Write("WARN", "VR guard: " + e.Message); return; }
             foreach (var f in found)
                 Log.Write("WARN", $"VR guard ({f.Id}{(f.Consequence ? ", a consequence" : "")}): {f.Text}" + (f.Streamer != null ? " Streamer: " + f.Streamer : "") + (f.Outside != null ? $" {f.OutsideTitle}: " + f.Outside : "") + (f.Note != null ? " Note: " + f.Note : ""));
+            found = VrGuardRules.Shown(found);   // a finding without a lever stays in the log
             GuardKeep(found, Json.Text(d, "exe"), Json.Val(d, "seconds"));
             GuardFooter(found);
             // an alert while the user does not look at this window (in the headset, the window minimized or behind the game): one notification per run; a
             // warning stays in the footer
-            if (VrGuardRules.AnyAlert(found) && (WindowState == FormWindowState.Minimized || Form.ActiveForm == null))
+            if (found.Count > 0 && VrGuardRules.AnyAlert(found) && (WindowState == FormWindowState.Minimized || Form.ActiveForm == null))
                 GuardNotify((found.Find(f => f.Alert) ?? found[0]).Text);
         }
 
@@ -1077,6 +1083,13 @@ namespace AirFrameXR
                 Session.Save(s);
                 PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);
                 return $"Saved: {mbps} Mbps from the next streamer start.";
+            }
+            if (key == VrGuardRules.FpsKey && value is int fps)
+            {
+                var s = Session.Load();   // the golden master's refresh rate, as the Settings panel saves it
+                Json.Set(s, "session_settings.video.preferred_fps", fps);
+                Session.Save(s);
+                return $"Saved: {fps} Hz from the next streamer start.";
             }
             if (key == VrGuardRules.StreamEyeKey && value is string wh && wh.Split('x') is string[] p && p.Length == 2 && int.TryParse(p[0], out int w) && int.TryParse(p[1], out int h))
             {

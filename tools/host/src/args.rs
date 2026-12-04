@@ -12,7 +12,7 @@ pub(crate) enum Source {
     Flag,
     Env,
     Json,
-    /// implied by the encode profile (full-split: no QP map, no mask; qp-map: the map on; both: 3 strips)
+    /// implied by the encode profile (qp-map: the map on, 3 strips)
     Profile,
 }
 
@@ -544,20 +544,12 @@ pub(crate) fn apply_settings(a: &mut Args, st: &settings::Settings) {
             src.insert(key, Source::Json);
         }
     }
-    if a.encode_profile == nvidia_profile::EncodeProfile::FullSplit {
-        // whole frame, straight to the encoder engines: no QP map, 3 strips (an explicit qp_map / split_encode, from any source, still wins)
-        fill(src, "video.qp_map", &mut a.qp_map, Some(Some(false)), Source::Profile);
-        fill(src, "video.split_encode", &mut a.split_encode, Some(3), Source::Profile);
-        // no foveation means no mask either (the owner's two choices: foveated from the mask, or none); the lab flag still wins
-        if src.get("video.encode_mask") != Some(&Source::Flag) {
-            if a.encode_mask.take().is_some() {
-                src.insert("video.encode_mask", Source::Profile);
-            }
-        }
+    if st.encode_profile.as_deref().is_some_and(nvidia_profile::EncodeProfile::retired) && src.get("video.encode_profile") == Some(&Source::Json) {
+        a.notes.push(("INFO", "video.encode_profile \"full-split\" is retired: read as \"qp-map\" (the whole frame, now with the QP map and the mask)".to_string()));
     }
     if a.encode_profile == nvidia_profile::EncodeProfile::QpMap {
         // the whole frame, foveated by the QP map alone: the map on (an explicit qp_map off still wins: then only the mask's QP is left),
-        // 3 strips like full-split, and the mask kept (it travels in the same map)
+        // 3 strips, and the mask kept (it travels in the same map)
         fill(src, "video.qp_map", &mut a.qp_map, Some(Some(true)), Source::Profile);
         fill(src, "video.split_encode", &mut a.split_encode, Some(3), Source::Profile);
     }
@@ -789,21 +781,23 @@ mod tests {
     #[test]
     fn what_the_encode_profile_implies_ranks_below_every_explicit_source() {
         let mask = json!({ "kind": "polygon_uv_v1", "profile": "t", "left": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]], "right": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]] });
-        // full-split: no QP map, 3 strips, no mask
-        let a = resolved(&[], &[], json!({ "video": { "encode_profile": "full-split", "encode_mask": mask.clone() } }));
-        assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(false), Some(&Profile)));
-        assert_eq!((value_of(&a, "video.split_encode"), a.sources.get("video.split_encode")), (json!("3"), Some(&Profile)));
-        assert_eq!((value_of(&a, "video.encode_mask"), a.sources.get("video.encode_mask")), (Value::Null, Some(&Profile)));
-        // ... unless the settings file, the environment or the command line says otherwise (the mask: only the lab flag)
-        let a = resolved(&[], &[], json!({ "video": { "encode_profile": "full-split", "qp_map": true, "split_encode": "2" } }));
-        assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(true), Some(&Json)));
-        assert_eq!((value_of(&a, "video.split_encode"), a.sources.get("video.split_encode")), (json!("2"), Some(&Json)));
-        let a = resolved(&["--encode-profile", "full-split"], &[("AIRFRAMEXR_QP_MAP", "1")], json!({}));
-        assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(true), Some(&Env)));
-        // qp-map: the map on, 3 strips, the mask kept; an explicit off still wins
+        // qp-map: the map on, 3 strips, the mask kept
         let a = resolved(&[], &[], json!({ "video": { "encode_profile": "qp-map", "encode_mask": mask.clone() } }));
         assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(true), Some(&Profile)));
+        assert_eq!((value_of(&a, "video.split_encode"), a.sources.get("video.split_encode")), (json!("3"), Some(&Profile)));
         assert!(same_value(&value_of(&a, "video.encode_mask"), &mask));
+        // ... unless the settings file, the environment or the command line says otherwise
+        let a = resolved(&[], &[], json!({ "video": { "encode_profile": "qp-map", "qp_map": false, "split_encode": "2" } }));
+        assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(false), Some(&Json)));
+        assert_eq!((value_of(&a, "video.split_encode"), a.sources.get("video.split_encode")), (json!("2"), Some(&Json)));
+        let a = resolved(&["--encode-profile", "qp-map"], &[("AIRFRAMEXR_QP_MAP", "0")], json!({}));
+        assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(false), Some(&Env)));
+        // the retired full-split is read as qp-map (the map on, the mask kept), from the file with a note, from the command line too
+        let a = resolved(&[], &[], json!({ "video": { "encode_profile": "full-split", "encode_mask": mask.clone() } }));
+        assert_eq!((a.encode_profile, value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (nvidia_profile::EncodeProfile::QpMap, json!(true), Some(&Profile)));
+        assert!(same_value(&value_of(&a, "video.encode_mask"), &mask) && a.notes.iter().any(|(l, t)| *l == "INFO" && t.contains("full-split") && t.contains("qp-map")));
+        let a = resolved(&["--encode-profile", "full_split"], &[], json!({}));
+        assert_eq!(a.encode_profile, nvidia_profile::EncodeProfile::QpMap);
         let a = resolved(&["--qp-map", "off"], &[], json!({ "video": { "encode_profile": "qp-map" } }));
         assert_eq!((value_of(&a, "video.qp_map"), a.sources.get("video.qp_map")), (json!(false), Some(&Flag)));
     }
@@ -833,10 +827,10 @@ mod tests {
         assert_eq!(line, "effective configuration: every setting at its default; environment: no AIRFRAMEXR_* or OVRSHIM_* variable");
         assert_eq!(data, json!({ "changed": [], "environment": {} }));
         let a = resolved(&["--running-start-ms", "1", "--lab-identity", "2", "--fps", "100"], &[("AIRFRAMEXR_QP_MAP", "0")],
-            json!({ "video": { "frame_gen": true, "frame_gen_rate": "third", "encode_profile": "full-split", "running_start_ms": 4 }, "display": { "gamma": 1.2, "sharpening": 0.5 } }));
+            json!({ "video": { "frame_gen": true, "frame_gen_rate": "third", "encode_profile": "qp-map", "running_start_ms": 4 }, "display": { "gamma": 1.2, "sharpening": 0.5 } }));
         let env_vars: Vec<(String, String)> = [("OVRSHIM_TRACE", "1"), ("PATH", "x"), ("AIRFRAMEXR_QP_MAP", "0"), ("AIRFRAMEXR_FG_MASK", "0")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         let (line, data) = effective_config(&a, &d, &env_vars);
-        assert_eq!(line, "effective configuration: video.encode_profile=\"full-split\" (json), video.qp_map=false (env), video.running_start_ms=1.0 (flag), \
+        assert_eq!(line, "effective configuration: video.encode_profile=\"qp-map\" (json), video.qp_map=false (env), video.running_start_ms=1.0 (flag), \
 video.frame_gen=true (json), video.frame_gen_rate=\"third\" (json), display.gamma=1.2 (json), display.sharpening=0.5 (json), lab_identity=2 (flag), fps=100.0 (flag); \
 environment: AIRFRAMEXR_FG_MASK=0, AIRFRAMEXR_QP_MAP=0, OVRSHIM_TRACE=1");
         assert_eq!(data["changed"].as_array().unwrap().len(), 9);

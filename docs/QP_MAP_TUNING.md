@@ -35,6 +35,18 @@ off in the build: `AIRFRAMEXR_BQ_QP_FULL=1` (the bench applies the map to the un
   advice** (`docs/PLAN_VR_GUARD.md` 10.4: a stream above the headset's size is brought back to it first) is the elegant answer; the profile for such a
   stream stays `foveated`, a manual choice.
 
+## Decided (owner, 2026-12-04)
+
+- The warp (`foveated`) stays the default: it fits more hardware (one-engine GPUs, the headset's own size inside the period). The whole frame with
+  the map (`qp-map`) is the manual choice in Settings, Encoding, where the map-less `full-split` used to be (retired: read as `qp-map`).
+- The map on the whole frame: centre -3, edge +6, transition 0.25 (`nvidia_profile::QP_MAP_TRANSITION_FULL_FRAME`): better than the default
+  ramp in the centre and in the periphery at equal bits (finding 4). The warp's map keeps the transition 1.0: the narrower one was measured
+  on the unwarped frame only. No setting: one constant per layout.
+- The bits: the rate fill loop's cap is 2 (it was 1.30, and the session of 2026-12-03 sat at it with 216 of 275 Mbps produced). Lab, 250 Mbps
+  at 100 Hz, this map: 248.6 Mbps produced, the factor at 1.78 (`optional/e2e_ratefill_full_frame`).
+- The test-only switches of this study (`AIRFRAMEXR_QP_CENTER`, `_EDGE`, `_TRANS`, `AIRFRAMEXR_BQ_QP_FULL`, `AIRFRAMEXR_BQ_PRESETS`) never
+  entered the tree; a sweep needs them back as a local patch.
+
 ## Not established
 
 - The picture: PSNR is not perceptual. Candidates for the headset A/B on one game: default (-3/+6, T 1.0), (-3/+6, T 0.25), (-3/+9, T 0.25).

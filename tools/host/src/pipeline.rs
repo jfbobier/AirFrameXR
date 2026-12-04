@@ -85,6 +85,33 @@ struct Arrived {
 }
 
 /// Frame-level CSV mirrors for the harness (AIRFRAMEXR_PIPELINE_CSV = path of the sent-frames file; the fates file sits beside it):
+/// The frame ledger (docs/PLAN_VR_GUARD.md 10.1): one counter per station of the frame path that can lose or repeat a picture, cumulative
+/// since the host's start. They are atomics the pipeline already keeps: nothing is added per frame. A run's record carries their change over
+/// the run (`since`), so the VR guard counts where pictures were lost instead of inferring it: display periods = the ones that got a picture
+/// + the ones left empty; superseded and intake_drains are game frames dropped before the pick; encoder_overruns are jobs replaced at the
+/// encoder's mailbox while it was still busy (`_frames`: the ones that were a game frame's); fg_* are frame generation's dropped late frames,
+/// re-sent frames and boundaries skipped for want of a tracking sample; key_frames the key frames sent on request; video_queue_drops the
+/// frames ALVR's send queue refused (a stalled link).
+#[derive(Clone, Copy, Default)]
+pub struct Ledger {
+    pub filled: u64, pub empty: u64, pub superseded: u64, pub intake_drains: u64, pub encoder_overruns: u64, pub encoder_overruns_frames: u64,
+    pub fg_dropped: u64, pub fg_repeats: u64, pub fg_no_sample: u64, pub key_frames: u64, pub video_queue_drops: u64,
+}
+
+impl Ledger {
+    /// The change since `start`, as the run record's `pipeline.ledger`.
+    pub fn since(&self, start: &Ledger) -> serde_json::Value {
+        let d = |a: u64, b: u64| a.wrapping_sub(b);
+        json!({
+            "boundaries": d(self.filled, start.filled) + d(self.empty, start.empty), "empty": d(self.empty, start.empty),
+            "superseded": d(self.superseded, start.superseded), "intake_drains": d(self.intake_drains, start.intake_drains),
+            "encoder_overruns": d(self.encoder_overruns, start.encoder_overruns), "encoder_overruns_frames": d(self.encoder_overruns_frames, start.encoder_overruns_frames),
+            "fg_dropped": d(self.fg_dropped, start.fg_dropped), "fg_repeats": d(self.fg_repeats, start.fg_repeats), "fg_no_sample": d(self.fg_no_sample, start.fg_no_sample),
+            "key_frames": d(self.key_frames, start.key_frames), "video_queue_drops": d(self.video_queue_drops, start.video_queue_drops),
+        })
+    }
+}
+
 /// `fate` writes one line per event of a frame's life on the host: A arrival (slot, ts), S superseded in the intake, D deferred to the next boundary (no newer sample to stamp with), P picked at a
 /// boundary (index), O dropped by the encoder queue; frame generation: I ingested (1 = a pair exists), G synthetic frame sent, R the rendered frame sent
 /// (rotated to its stamp sample), Q the rendered frame sent again (a boundary with nothing new); for G/R/Q the counter is the newest rendered frame's.
@@ -296,6 +323,8 @@ pub struct Pipeline {
     pub slots_filled: AtomicU64,
     pub slots_empty: AtomicU64,
     pub encoder_overruns: AtomicU64,
+    /// of those, the ones that replaced a game frame's job (not the idle picture's): a picture the encoder never got (the frame ledger)
+    pub encoder_overruns_frames: AtomicU64,
     pub green_frames: AtomicU64,
     pub encode_errors: AtomicU64,
     pub idr_restarts: AtomicU64,
@@ -385,6 +414,7 @@ impl Pipeline {
             slots_filled: AtomicU64::new(0),
             slots_empty: AtomicU64::new(0),
             encoder_overruns: AtomicU64::new(0),
+            encoder_overruns_frames: AtomicU64::new(0),
             green_frames: AtomicU64::new(0),
             encode_errors: AtomicU64::new(0),
             idr_restarts: AtomicU64::new(0),
@@ -856,6 +886,7 @@ impl Pipeline {
             if let Job::App(a) = old.job {
                 fate(a.counter, "O", boundary, 0, 0);
                 unsafe { nvh::nvh_ipc_slot_busy(ipc, a.slot, 0) };
+                self.encoder_overruns_frames.fetch_add(1, Ordering::Relaxed);
             }
             self.encoder_overruns.fetch_add(1, Ordering::Relaxed);
         }
@@ -936,7 +967,6 @@ impl Pipeline {
                 let mut last_idr = self.last_idr_restart.lock();
                 if self.shared.restart_from_idr.load(Ordering::SeqCst) && last_idr.elapsed() >= Duration::from_millis(100) {
                     self.shared.restart_from_idr.store(false, Ordering::SeqCst);
-                    self.shared.connection_idr_sent.store(true, Ordering::SeqCst);   // (read only with intra refresh on, tracking.rs)
                     *last_idr = Instant::now();
                     self.idr_restarts.fetch_add(1, Ordering::Relaxed);
                     self.frame_idx.store(0, Ordering::Relaxed);
@@ -1109,6 +1139,17 @@ impl Pipeline {
         std::mem::take(&mut *self.drained.lock())
     }
 
+    /// The frame ledger now (see `Ledger`).
+    pub fn ledger(&self) -> Ledger {
+        let c = |a: &AtomicU64| a.load(Ordering::Relaxed);
+        Ledger {
+            filled: c(&self.slots_filled), empty: c(&self.slots_empty), superseded: c(&self.superseded), intake_drains: c(&self.intake_drains),
+            encoder_overruns: c(&self.encoder_overruns), encoder_overruns_frames: c(&self.encoder_overruns_frames), fg_dropped: c(&self.fg_dropped),
+            fg_repeats: c(&self.fg_repeats), fg_no_sample: c(&self.fg_no_sample), key_frames: c(&self.idr_restarts),
+            video_queue_drops: self.shared.video_queue_drops.load(Ordering::Relaxed) as u64,
+        }
+    }
+
     /// Counters for the 2 s statistics windows (deltas are taken by the caller) and the end-of-run report.
     pub fn stats_json(&self) -> serde_json::Value {
         let (mut waits, mut app_ms, mut releases, mut late, mut gate_holds, mut gate_suppressed) = (0u32, 0f32, 0u64, 0u64, 0u64, 0u64);
@@ -1129,7 +1170,6 @@ impl Pipeline {
             "green_frames": self.green_frames.load(Ordering::Relaxed),
             "encode_errors": self.encode_errors.load(Ordering::Relaxed),
             "idr_restarts": self.idr_restarts.load(Ordering::Relaxed),
-            "frames_paced": alvr_server_core::video_frames_paced(),   // lab switch AIRFRAMEXR_PACKET_PACE_MS (0 while it is off)
             "gpu_scheduling": self.gpu_sched.lock().map(|(c, st)| json!({ "class": c, "status": st })),
             "frame_gen": {
                 "on": self.fg_on.load(Ordering::Relaxed), "synths": self.fg_synths.load(Ordering::Relaxed), "reals": self.fg_reals.load(Ordering::Relaxed),

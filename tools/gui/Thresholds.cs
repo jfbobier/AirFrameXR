@@ -13,10 +13,20 @@ namespace AirFrameXR
     {
         // Provisional thresholds (docs/PLAN_VR_GUARD.md section 3), relative to the display period where it applies; to calibrate on the owner's sessions,
         // the testers' and the lab (the plan's M2). Their references are in the comments.
+        /// The per-axis scale of a stream whose encode time p95 must come down to `okShare` of the frame's budget, the encode time taken as proportional to the
+        /// encoded pixels (owner 2026-12-03, docs/PLAN_VR_GUARD.md 10.4: no law more complex than that; a proposal that falls short is followed by another after the
+        /// next session). One function for the wizard's proposal and the VR guard's, so the two cannot drift apart. Above 1 when the encoder has room.
+        public static double EncodeAxisScale(double okShare, double budgetMs, double p95Ms) => System.Math.Sqrt(okShare * budgetMs / p95Ms);
         /// a run shorter than this is not judged (warm-up, a menu, a crash)
         public const double MinSeconds = 60;
         /// the game below this share of its target: the display rate, or its half / third with frame generation
         public const double GameBelowTarget = 0.90;
+        /// a game WITHOUT frame generation is a finding only below this average (owner 2026-12-03, plan 10.0: SWGR at 80 fps and 100 Hz without generation is the
+        /// recommended setup, not a fault), or below GameBelowTarget x the display rate where that is lower (a 72 Hz Quest). Between it and the display rate: nothing
+        public const double NoGenGameFps = 70;
+        /// the encoder's mailbox: pictures replaced there while the encoder was still busy, as a share of the display periods, from which the encoder finding names
+        /// the loss and is judged before frame generation (plan 9.1; provisional: the Discord case read 25 %, healthy runs to be read from the first ledgers)
+        public const double OverrunShare = 0.05;
         /// frame generation: the stream below this share of the display rate while the game holds its target (lab: RTX 5090 0.99-1.00; RTX 3080 Ti with
         /// neural 0.66-0.90, with edge 1.00)
         public const double StreamBelowRate = 0.95;

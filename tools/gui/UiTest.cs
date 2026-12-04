@@ -310,11 +310,11 @@ namespace AirFrameXR
             check("the settings form's save keeps a key another window wrote since it opened", err == null && after.GpuKeepalive == 90 && !after.MuteSpeakers && J.Num(Session.Load(), "session_settings.video.bitrate.mode.ConstantMbps", 0) == 180, err ?? J.Serialize(after.Root));
             check("the form's copy is what was saved", form.GpuKeepalive == 90 && !form.MuteSpeakers);
 
-            // ---- an encode profile the forms do not offer (the lab's qp-map)
-            check("qp-map: the whole frame, with the mask; full-split: the whole frame, no mask; foveated: the warp, with the mask",
-                EncodeProfiles.FullFrame("qp-map") && EncodeProfiles.Masked("qp-map") && EncodeProfiles.FullFrame("full-split") && !EncodeProfiles.Masked("full-split") && !EncodeProfiles.FullFrame("foveated") && EncodeProfiles.Masked("foveated")
-                && EncodeProfiles.FullFrame("qp_map") && !EncodeProfiles.Offered("qp-map") && !EncodeProfiles.Offered("session") && EncodeProfiles.Offered("full-split"));
-            foreach (var lab in new[] { "qp-map", "session" })
+            // ---- the encode profiles: the two the forms offer (foveated, qp-map), the retired full-split read as qp-map, and one they do not offer (session)
+            check("qp-map: the whole frame; the retired full-split: read as qp-map; foveated: the warp; session: not offered",
+                EncodeProfiles.FullFrame("qp-map") && EncodeProfiles.FullFrame("full-split") && EncodeProfiles.FullFrame("qp_map") && !EncodeProfiles.FullFrame("foveated")
+                && EncodeProfiles.Offered("qp-map") && EncodeProfiles.Offered("full-split") && EncodeProfiles.Offered("foveated") && !EncodeProfiles.Offered("session") && EncodeProfiles.Name("full_split") == "qp-map");
+            foreach (var lab in new[] { "session" })
             {
                 AppSettings.Update(x => x.EncodeProfile = lab);
                 var gm = Session.Load(); J.Set(gm, "session_settings.video.foveated_encoding.enabled", true); Session.Save(gm);
@@ -326,9 +326,9 @@ namespace AirFrameXR
                 check($"{lab}: a save that did not touch the choice keeps it, and the session's foveation flag", e1 == null && new AppSettings().EncodeProfile == lab && J.Bool(Session.Load(), "session_settings.video.foveated_encoding.enabled", false) && J.Num(Session.Load(), "session_settings.video.bitrate.mode.ConstantMbps", 0) == 200, e1 ?? new AppSettings().EncodeProfile);
                 v.LabProfile = null; v.Foveated = false;
                 var e2 = v.Save(fm, SettingsValues.SettingsWindow);
-                check($"{lab}: choosing one of the two replaces it", e2 == null && new AppSettings().EncodeProfile == "full-split" && !J.Bool(Session.Load(), "session_settings.video.foveated_encoding.enabled", true), e2 ?? new AppSettings().EncodeProfile);
+                check($"{lab}: choosing one of the two replaces it", e2 == null && new AppSettings().EncodeProfile == "qp-map" && !J.Bool(Session.Load(), "session_settings.video.foveated_encoding.enabled", true), e2 ?? new AppSettings().EncodeProfile);
             }
-            // the pipeline model and the compile: geometry like full-split, the mask as for foveated
+            // the pipeline model and the compile: the whole frame in 3 strips, the mask as for foveated (the retired name too)
             var prof = new UserFov { Id = "p1", Name = "Fit", Tan = new[] { 0.97, 0.71, 0.69, 0.63 }, MaskLeft = new[] { 0.8, 0.8, 0.8, 0.8 }, MaskRight = new[] { 0.8, 0.8, 0.8, 0.8 } };
             var store = new List<UserFov> { prof };
             var view = new[] { 1.0, 0.75, 0.72, 0.66 };
@@ -342,23 +342,23 @@ namespace AirFrameXR
                 bool mask = J.Get(sc.Root, PipelineModel.MaskEncoding.Key) != null;
                 var inp = new PipelineModel.Inputs(); J.Set(ses, "session_settings.video.foveated_encoding.enabled", true); sc.SplitEncode = false;
                 PipelineModel.ReadEncoder(sc, ses, inp);
-                bool wantWarp = name == "foveated", wantMask = name != "full-split";
+                bool wantWarp = name == "foveated", wantMask = true;
                 check($"compile, {name}: the warp {(wantWarp ? "on" : "off")}, the mask {(wantMask ? "compiled" : "none")}", warp == wantWarp && warp2 == wantWarp && mask == wantMask, $"warp {warp}/{warp2} mask {mask}: {line}");
                 check($"pipeline model, {name}: {(wantWarp ? "foveated" : "the full frame in 3 strips")}", inp.Foveated == wantWarp && inp.SplitMode == (wantWarp ? 15 : 3), $"foveated {inp.Foveated} split {inp.SplitMode}");
-                check($"compile, {name}: the log line says it", name == "foveated" ? line.StartsWith("encoding: foveated from the mask of 'Fit'") : name == "full-split" ? line == "encoding: no foveation (full frame)" : line.StartsWith("encoding: full frame, foveated by the encoder's QP map only (lab profile qp-map) from the mask of 'Fit'"), line);
+                check($"compile, {name}: the log line says it", name == "foveated" ? line.StartsWith("encoding: foveated from the mask of 'Fit'") : line.StartsWith("encoding: full frame, foveated by the encoder's QP map only from the mask of 'Fit'"), line);
             }
             // the form: neither radio checked, a line names the profile, a save keeps it; a click on one of the two replaces it
-            AppSettings.Update(x => x.EncodeProfile = "qp-map");
+            AppSettings.Update(x => x.EncodeProfile = "session");
             using (var panel = new SettingsPanel(new AppSettings()))
             {
                 panel.Load();
                 Label Line(Control c) { foreach (Control k in c.Controls) { if (k is Label l && (l.Text.StartsWith("Lab profile") || l.Text.StartsWith("This choice replaces"))) return l; var r = Line(k); if (r != null) return r; } return null; }
                 var note = Line(panel);
-                check("the form: neither Encoding radio is checked and a line names the lab profile", !panel.ProfFov.Checked && !panel.ProfFull.Checked && note != null && note.Visible && note.Text.StartsWith("Lab profile: qp-map"), note?.Text ?? "no line");
+                check("the form: neither Encoding radio is checked and a line names the lab profile", !panel.ProfFov.Checked && !panel.ProfFull.Checked && note != null && note.Visible && note.Text.StartsWith("Lab profile: session"), note?.Text ?? "no line");
                 var ok1 = panel.Save(out var pe1);
-                check("the form: its save keeps the lab profile", ok1 && new AppSettings().EncodeProfile == "qp-map", pe1 ?? new AppSettings().EncodeProfile);
+                check("the form: its save keeps the lab profile", ok1 && new AppSettings().EncodeProfile == "session", pe1 ?? new AppSettings().EncodeProfile);
                 panel.ProfFov.Checked = true;
-                check("the form: a choice says it replaces the lab profile", note != null && note.Text.StartsWith("This choice replaces the lab profile qp-map"), note?.Text ?? "");
+                check("the form: a choice says it replaces the lab profile", note != null && note.Text.StartsWith("This choice replaces the lab profile session"), note?.Text ?? "");
                 var ok2 = panel.Save(out var pe2);
                 check("the form: a choice replaces it, and the line goes", ok2 && new AppSettings().EncodeProfile == "foveated" && note != null && !note.Visible, pe2 ?? new AppSettings().EncodeProfile);
             }
@@ -368,6 +368,18 @@ namespace AirFrameXR
                 panel.Load();
                 check("the form, an offered profile: the radio is checked as before", panel.ProfFov.Checked && !panel.ProfFull.Checked);
             }
+            foreach (var full in new[] { "qp-map", "full-split" })
+            {
+                AppSettings.Update(x => x.EncodeProfile = full);
+                using (var panel = new SettingsPanel(new AppSettings()))
+                {
+                    panel.Load();
+                    check($"the form, {full}: the full-frame radio is checked", !panel.ProfFov.Checked && panel.ProfFull.Checked);
+                    var okf = panel.Save(out var pef);
+                    check($"the form, {full}: a save writes qp-map", okf && new AppSettings().EncodeProfile == "qp-map", pef ?? new AppSettings().EncodeProfile);
+                }
+            }
+            AppSettings.Update(x => x.EncodeProfile = "foveated");
             return done();
         }
         // harness/host_errors_check.py: what the host writes to its error output reaches the general log as "[host] ERROR" and the window that started it (HostProcess,
@@ -802,7 +814,10 @@ namespace AirFrameXR
                     string Cs(string k, string def) => cx != null && cx.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : def;
                     var ctx = new VrGuardRules.Context { Synthesis = Cs("synthesis", "neural"), StreamDensity = Cs("density", "balanced"),
                         Kind = Cs("kind", "vision") == "quest" ? HeadsetKind.Quest : HeadsetKind.VisionPro, SmoothMotion = Cs("smooth", "false") == "true",
-                        BitrateMbps = double.Parse(Cs("bitrate", "NaN"), CultureInfo.InvariantCulture), StreamSizeManual = Cs("kind", "vision") == "quest" || Cs("manual", "false") == "true" };
+                        BitrateMbps = double.Parse(Cs("bitrate", "NaN"), CultureInfo.InvariantCulture), StreamSizeManual = Cs("kind", "vision") == "quest" || Cs("manual", "false") == "true", EncodeProfile = Cs("profile", "foveated"),
+                        Hags = int.Parse(Cs("hags", "-1"), CultureInfo.InvariantCulture), RepeatPattern = Cs("repeat", "false").ToLowerInvariant() == "true",
+                        HeadsetEye = Cs("headset_eye", "") is var he && he.Contains("x") ? he.Split('x').Select(int.Parse).ToArray() : null,
+                        OfferedRates = Cs("rates", "") is var rs && rs.Length > 0 ? rs.Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray() : null };
                     var found = VrGuardRules.Diagnose(run, ctx);
                     var f = new VrGuardForm("VR guard: Gears5.exe, 24.0 min, 30 Nov 21:28", found, (k, v) => "Saved: it takes effect at the next streamer start.");
                     Ui.ScreenshotWhenShown(f, 700);
@@ -825,9 +840,12 @@ namespace AirFrameXR
                     string Cs(string k, string def) => cx != null && cx.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : def;
                     var ctx = new VrGuardRules.Context { Synthesis = Cs("synthesis", "neural"), StreamDensity = Cs("density", "balanced"),
                         Kind = Cs("kind", "vision") == "quest" ? HeadsetKind.Quest : HeadsetKind.VisionPro, SmoothMotion = Cs("smooth", "false") == "True" || Cs("smooth", "false") == "true",
-                        BitrateMbps = double.Parse(Cs("bitrate", "NaN"), CultureInfo.InvariantCulture), StreamSizeManual = Cs("kind", "vision") == "quest" || Cs("manual", "false") == "true" };
+                        BitrateMbps = double.Parse(Cs("bitrate", "NaN"), CultureInfo.InvariantCulture), StreamSizeManual = Cs("kind", "vision") == "quest" || Cs("manual", "false") == "true", EncodeProfile = Cs("profile", "foveated"),
+                        Hags = int.Parse(Cs("hags", "-1"), CultureInfo.InvariantCulture), RepeatPattern = Cs("repeat", "false").ToLowerInvariant() == "true",
+                        HeadsetEye = Cs("headset_eye", "") is var he && he.Contains("x") ? he.Split('x').Select(int.Parse).ToArray() : null,
+                        OfferedRates = Cs("rates", "") is var rs && rs.Length > 0 ? rs.Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray() : null };
                     var found = VrGuardRules.Diagnose(run, ctx);
-                    var ids = string.Join(",", found.Select(f => f.Id + (f.Consequence ? "*" : "")));
+                    var ids = string.Join(",", found.Select(f => f.Id + (f.LogOnly ? "~" : f.Consequence ? "*" : "")));   // ~ = log only (no lever), * = a consequence
                     var keys = string.Join(",", found.Where(f => f.SettingKey != null).Select(f => f.SettingKey + "=" + Convert.ToString(f.SettingValue, CultureInfo.InvariantCulture)));
                     lines.Add($"{c["name"]}|ids={ids}|keys={keys}|alert={(VrGuardRules.AnyAlert(found) ? "yes" : "no")}|summary={VrGuardRules.Summary(found) ?? ""}");
                 }

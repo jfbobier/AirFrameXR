@@ -177,7 +177,9 @@ impl RunStats {
 /// game_ended event (the streamer shows them, red, after the game) and logged.
 fn vr_guard_findings(ipc: *mut std::ffi::c_void, exe: &str) -> Vec<&'static str> {
     let bits = unsafe { nvh::nvh_ipc_vr_guard(ipc) };
-    let found: Vec<&'static str> = if bits & 1 != 0 { vec!["smooth_motion"] } else { vec![] };
+    // bit 0: NVIDIA Smooth Motion in the game's process; bit 1: the repeat pattern (each picture submitted more than once) seen while the
+    // compatibility mode was off (the VR guard's category 9)
+    let found: Vec<&'static str> = [(1u32, "smooth_motion"), (2, "repeat_pattern")].iter().filter(|(b, _)| bits & b != 0).map(|(_, n)| *n).collect();
     if !found.is_empty() {
         logs::general("WARN", &format!("VR guard: {exe} had {}", found.join(", ")));
     }
@@ -244,6 +246,21 @@ pub(crate) struct GameRun {
     pub(crate) seg_submitted0: u32,
     pub(crate) seg_skips0: u64,
     pub(crate) seg_outputs0: u64,
+    /// the frame ledger at the segment's start: the run record carries its change (docs/PLAN_VR_GUARD.md 10.1)
+    pub(crate) seg_ledger0: crate::pipeline::Ledger,
+}
+
+/// The frame ledger now (all zero without a pipeline).
+pub(crate) fn ledger_now(p: &Option<Arc<Pipeline>>) -> crate::pipeline::Ledger {
+    p.as_ref().map(|p| p.ledger()).unwrap_or_default()
+}
+
+/// The run record's pipeline facts with the ledger's change since `start` under `ledger`.
+pub(crate) fn with_ledger(mut facts: serde_json::Value, p: &Option<Arc<Pipeline>>, start: &crate::pipeline::Ledger) -> serde_json::Value {
+    if let (Some(p), true) = (p, facts.is_object()) {
+        facts["ledger"] = p.ledger().since(start);
+    }
+    facts
 }
 
 /// (boundaries skipped for want of a tracking sample, outputs) so far, for the game summaries

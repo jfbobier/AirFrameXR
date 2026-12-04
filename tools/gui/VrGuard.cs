@@ -20,15 +20,22 @@ namespace AirFrameXR
         // The thresholds are GuardLimits (Thresholds.cs), used here by their bare names.
         /// the pseudo-keys of the session's actions, written by the streamer window as the Settings panel writes them: the constant bitrate in Mbps (the stream size
         /// follows it), the per-eye size the user types ("WxH")
-        public const string BitrateKey = "session.bitrate_mbps", StreamEyeKey = "session.stream_eye";
-        /// a lower typed resolution: this share of each side (about 0.72 of the pixels), down to multiples of 32, not below the Settings panel's 1024
+        public const string BitrateKey = "session.bitrate_mbps", StreamEyeKey = "session.stream_eye", FpsKey = "session.refresh_hz";
+        /// a lower typed resolution where no encode time sizes it (frame generation that cannot keep up): this share of each side (about 0.72 of the pixels)
         public const double ResolutionStep = 0.85;
+        /// the encoder's budget the size rule aims at: this share of the display period for the encode p95 (docs/PLAN_VR_GUARD.md 9.3 / 10.4: k = 0.9 P / p95)
+        public const double EncodeOkShare = 0.9;
+        /// the game's column (docs/PLAN_VR_GUARD.md 10.9): one line and a link to the page of the repository, nothing per game
+        public const string GameLine = "Optimize your in-game settings (more details here)", GameLinkText = "more details here",
+            GameLink = "https://github.com/jfbobier/AirFrameXR/blob/main/docs/GAME_SETTINGS.md";
+        /// 10.10: read only when the game does not produce enough frames; a line of that finding, never a finding of its own
+        const string HagsLine = "Windows: hardware-accelerated GPU scheduling is off. Try it on: in our measurements across many games it was always better in VR. " +
+            "Settings > System > Display > Graphics > default (or advanced) graphics settings, then restart the PC.";
         const string WifiAdvice = "A 5 or 6 GHz channel, 80 MHz wide or more; the router in or near the play space; nothing else downloading on it; the PC on a cable to the router.";
-        const string GameNote = "Nothing in the streamer makes the game faster: lowering the game's own settings gives it more frames.";
 
         public class Finding
         {
-            /// "smooth_motion", "game", "framegen", "encoder", "headset", "stutter", "latency", "tracking"
+            /// "smooth_motion", "compat", "game", "framegen", "encoder", "split", "headset", "stutter", "latency", "tracking"
             public string Id;
             /// what happened, one sentence with the session's numbers (the footer's text too)
             public string Text;
@@ -42,6 +49,8 @@ namespace AirFrameXR
             /// what to do outside the streamer, and where (the report's second column, with `OutsideTitle` as its heading): the user's Wi-Fi, the headset, the
             /// NVIDIA App, the game (only where the diagnosis makes it specific); null otherwise
             public string Outside, OutsideTitle;
+            /// a web page behind the words `GameLinkText` of `Outside` (the game's column); null otherwise
+            public string OutsideLink;
             /// a fact worth knowing that asks for no action (a wait for the display, the game's share of the latency, the game's own limit when the guard cannot
             /// tell what in the game): one line of the report; null otherwise
             public string Note;
@@ -49,6 +58,8 @@ namespace AirFrameXR
             public bool Consequence;
             /// an alert (red, and a notification) rather than a warning (see the levels above)
             public bool Alert;
+            /// no lever (docs/PLAN_VR_GUARD.md 10.3: no finding without one): written to the log so a tester's zip shows it, not shown in the footer, the report or a notification
+            public bool LogOnly;
         }
 
         /// What the guard needs from the settings besides the record: the synthesis, the stream sharpness and the headset kind (the advice depends on them).
@@ -62,6 +73,16 @@ namespace AirFrameXR
             public double BitrateMbps = double.NaN;
             /// the user typed the stream's size (always so on a Quest): a lighter stream is that size made smaller, not a sharpness preset
             public bool StreamSizeManual;
+            /// video.encode_profile: with the whole frame (qp-map) the encoder's first action is the foveated profile
+            public string EncodeProfile = "foveated";
+            /// the headset's own size per eye, when known: a typed stream above it is brought back to it first (10.4); null = unknown
+            public int[] HeadsetEye;
+            /// the refresh rates the headset offers (a Quest's; a Vision Pro's rate is never proposed: 10.2); null = none to propose
+            public double[] OfferedRates;
+            /// Windows' hardware-accelerated GPU scheduling: 1 on, 0 off, -1 unknown (ReadHags)
+            public int Hags = -1;
+            /// the shim saw the repeat pattern (each picture submitted more than once) while the compatibility mode was off (category 9)
+            public bool RepeatPattern;
         }
 
         static readonly CultureInfo Ic = CultureInfo.InvariantCulture;
@@ -76,6 +97,10 @@ namespace AirFrameXR
             if (ctx.SmoothMotion)
                 found.Add(new Finding { Id = "smooth_motion", Text = $"NVIDIA frame generation (Smooth Motion) was active in {exe}: it breaks VR mods (stutter, one eye lagging).",
                     Streamer = null, OutsideTitle = "The NVIDIA App", Outside = $"Turn it off: Graphics > {exe} > Smooth Motion.", Alert = true });
+            // category 9: the pattern the compatibility mode exists for, seen while it was off (owner 2026-11-23: no compatibility mode without facts)
+            if (ctx.RepeatPattern)
+                found.Add(new Finding { Id = "compat", Text = $"{exe} submitted each picture more than once (a VR mod that submits from the game's flat frames): it was paced once per submit, not once per picture.",
+                    Streamer = "Turn on Maximum OpenXR compatibility mode: the game is then paced once per picture.", SettingKey = "video.drop_duplicate_frames", SettingValue = true });
             double secs = Json.Val(run, "seconds"), hz = Json.Val(run, "display_hz");
             if (double.IsNaN(secs) || secs < MinSeconds || double.IsNaN(hz) || hz <= 0) return found;
             double period = 1000.0 / hz;
@@ -92,34 +117,45 @@ namespace AirFrameXR
             // only the streamer-side throughput stages take their level from the stream rate (a slow game is its own choice)
             void Add(Finding f) { f.Consequence = cause; if (f.Id == "framegen" || f.Id == "encoder" || f.Id == "headset") f.Alert = streamAlert; found.Add(f); cause = true; }
 
-            // 1. the game (GPU or CPU; which of the two needs the GPU's load, a gap of the plan's section 5)
-            if (!double.IsNaN(game) && game < GameBelowTarget * target)
+            // the frame ledger (docs/PLAN_VR_GUARD.md 10.1; records since 1.6): pictures replaced at the encoder's mailbox while the encoder was still busy
+            var ledger = Json.Obj(pipeline, "ledger");
+            double boundaries = Json.Val(ledger, "boundaries"), overruns = Json.Val(ledger, "encoder_overruns");
+            double overrunShare = boundaries > 0 && overruns >= 0 ? overruns / boundaries : double.NaN;
+            bool encoderLoses = overrunShare > OverrunShare;
+            double encP95 = Json.Val(nvenc, "encode_p95_ms"), encP50 = Json.Val(nvenc, "encode_p50_ms");
+            // 1. the game. With generation its target is its cap; without, 70 fps on the average (10.0: between that and the display rate is the recommended
+            // setup). Which of GPU and CPU limits it is not judged: the game's column is one line and a link (10.9)
+            double gameNeed = fg ? GameBelowTarget * target : Math.Min(NoGenGameFps, GameBelowTarget * hz);
+            if (!double.IsNaN(game) && game < gameNeed)
             {
-                var f = new Finding { Id = "game", Text = $"{exe} ran at {F(game)} fps on average, below the {F(target, "0")} fps it needs " +
-                    (fg ? $"for frame generation {Ui.FgName(level)} at {F(hz, "0")} Hz." : $"to fill the headset's {F(hz, "0")} Hz.") };
-                GameAction(f, fg, div, game, hz);
-                // the game's own advice only once the guard can tell a GPU-bound game from a CPU-bound one (the GPU's load, docs/PLAN_VR_GUARD.md section 5): one line
-                f.Note = GameNote;
+                var f = new Finding { Id = "game", Text = $"{exe} ran at {F(game)} fps on average, below the {F(fg ? target : gameNeed, "0")} fps " +
+                    (fg ? $"it needs for frame generation {Ui.FgName(level)} at {F(hz, "0")} Hz." : "under which frame generation gives the better picture.") };
+                GameAction(ctx, f, fg, div, game, hz);
+                GameColumn(ctx, f);
                 Add(f);
             }
+            // 3 before 2 when the ledger shows the encoder losing pictures: frame generation is then not the cause (9.1)
+            void Encoder()
+            {
+                if (double.IsNaN(encP95) || !(encP95 > EncodeP95Periods * period) || double.IsNaN(stream) || !(stream < StreamBelowRate * owed)) return;
+                var f = new Finding { Id = "encoder", Text = $"The encoder was too slow for the rate: encode p95 {F(encP95)} ms (median {F(encP50)}) for a {F(period)} ms frame." +
+                    (encoderLoses ? $" {F(overrunShare * 100, "0")} % of the display periods lost a picture because the encoder was still busy." : "") };
+                f.Streamer = EncoderAction(ctx, f, run, hz, EncodeAxisScale(EncodeOkShare, period, encP95), encP95);
+                Add(f);
+            }
+            if (encoderLoses) Encoder();
             // 2. frame generation: the game holds its target, the stream does not
             if (fg && !double.IsNaN(stream) && !double.IsNaN(game) && game >= GameBelowTarget * target && stream < StreamBelowRate * owed)
             {
                 var f = new Finding { Id = "framegen", Text = $"Frame generation could not keep up: {F(stream)} of {F(hz, "0")} fps streamed while {exe} delivered {F(game)} fps." };
                 if (ctx.Synthesis != "edge") { f.Streamer = "Use the edge synthesis: it holds the rate on GPUs where the neural network does not."; f.SettingKey = "video.frame_gen_synthesis"; f.SettingValue = "edge"; }
                 else if (div == 3) { f.Streamer = "Use frame generation x2 instead of x3."; f.SettingKey = "video.frame_gen_rate"; f.SettingValue = "half"; }
-                else f.Streamer = LighterStream(ctx, f, run);
+                else f.Streamer = SmallerStream(ctx, f, run, ResolutionStep);
                 Add(f);
             }
             // 3. the encoder: its p95 above the period while the stream does not hold the rate (a slow tail on a full stream is a latency matter, not a rate one:
             // the lab's RTX 3080 Ti held 98.6 % of 100 Hz with a 14 ms p95, e2e_vrg_clean_100_fg)
-            double encP95 = Json.Val(nvenc, "encode_p95_ms"), encP50 = Json.Val(nvenc, "encode_p50_ms");
-            if (!double.IsNaN(encP95) && encP95 > EncodeP95Periods * period && !double.IsNaN(stream) && stream < StreamBelowRate * owed)
-            {
-                var f = new Finding { Id = "encoder", Text = $"The encoder was too slow for the rate: encode p95 {F(encP95)} ms (median {F(encP50)}) for a {F(period)} ms frame." };
-                f.Streamer = LighterStream(ctx, f, run);
-                Add(f);
-            }
+            if (!encoderLoses) Encoder();
             // 3b. split encoding is not in effect on a GPU that has the engines for it (owner 2026-12-04: outside NVIDIA's accepted boundaries): the record says how many
             // NVENC engines there are, how many strips the settings should give and how many slices a frame really had. One engine, or the user's own split-off
             // choice, is no finding. The conditions are the programming guide's section 8.15 (implicit mode: 2+ engines, a frame at least 2112 high for HEVC, a
@@ -157,11 +193,11 @@ namespace AirFrameXR
                 // the game's own dips explain the repeats when they are about as large as the game's shortfall against its target (Mortal Shell 2, owner 2026-12-01:
                 // slowest tenth 92.1 fps at a 100 fps target = 7.9 % of the periods repeated by the game alone, 13.6 % read, encode 4.6 ms, network 7 ms: the game)
                 double shortfall = !double.IsNaN(low) && target > 0 ? Math.Max(0, 1 - low / target) : 0;
-                bool gameLow = low < GameBelowTarget * target || p90 - shortfall < StutterP90;
+                bool gameLow = low < gameNeed || p90 - shortfall < StutterP90;
                 var f = new Finding { Id = "stutter", Text = $"The picture stuttered in the heavy parts: in the worst tenth of the session the headset repeated {F(p90 * 100)} % of its " +
                     $"display periods (typically {F(rep * 100)} %), " + (gameLow ? $"while {exe} fell to {F(low)} fps there, below the {F(target, "0")} fps it needs."
                     : double.IsNaN(low) ? "while the game's rate is not known." : $"while {exe} held {F(low)} fps even in its slowest parts: the stream fell behind.") };
-                if (gameLow) { GameAction(f, fg, div, low, hz); f.Note = GameNote; }
+                if (gameLow) { GameAction(ctx, f, fg, div, low, hz); GameColumn(ctx, f); }
                 else { f.Streamer = LowerBitrate(ctx, f, 0.8); f.OutsideTitle = "Your Wi-Fi"; f.Outside = WifiAdvice; }
                 Add(f);
             }
@@ -208,8 +244,10 @@ namespace AirFrameXR
                     f.Outside = WifiAdvice;
                     f.Alert = netAlert;
                 }
-                else if (decOver) f.Streamer = LighterStream(ctx, f, run);
-                else if (encSlow) f.Streamer = LighterStream(ctx, f, run);
+                else if (decOver) f.Streamer = LowerBitrate(ctx, f, 0.8);   // the decode's measured lever is the bitrate (0.017 ms per Mbps on a Vision Pro; the size did not move it: 5.3 against 5.5 ms at 1.5 x the pixels, 2026-12-03)
+                else if (encSlow) f.Streamer = EncoderAction(ctx, f, run, hz, EncodeAxisScale(EncodeOkShare, EncodeMs, encP50), encP50);
+                // the total alone, every part inside its limit: nothing in the streamer moves it (10.3), so it stays a line of the log
+                f.LogOnly = totalOver && !encSlow && !netOver && !spikes && !decOver;
                 if (encOver && !encSlow && !double.IsNaN(wait)) notes.Add("The encode part's extra time is the frame waiting for its display slot (the streamer's pacing), not the encoder: no setting changes it.");
                 if (totalOver && rest >= 0.5 * lat) notes.Add("Most of the latency is the game: a higher game frame rate (lighter game settings) shortens it.");
                 if (notes.Count > 0) f.Note = string.Join(" ", notes);
@@ -228,24 +266,47 @@ namespace AirFrameXR
             return found;
         }
 
-        /// a lighter stream, as one action the window can apply: on a Vision Pro whose stream size follows the bitrate, the next sharpness preset down, then a lower
-        /// bitrate (the size follows it); with a size the user typed (always on a Quest), that size a step smaller. A smaller stream encodes and decodes faster; it does
-        /// not send less (the bitrate is set in Mbps)
-        static string LighterStream(Context ctx, Finding f, Dictionary<string, object> run)
+        /// The encoder's action, in the plan's order (9.3 / 10.3): the foveated profile when the whole frame is encoded (about a third of the pixels), then the
+        /// size, then on a Quest the highest offered rate whose period leaves the encoder its time. `axis`: the per-axis scale the size rule asks for.
+        static string EncoderAction(Context ctx, Finding f, Dictionary<string, object> run, double hz, double axis, double encMs)
         {
-            if (ctx.Kind == HeadsetKind.VisionPro && !ctx.StreamSizeManual)
+            if (EncodeProfiles.FullFrame(ctx.EncodeProfile))
+            {
+                f.SettingKey = "video.encode_profile"; f.SettingValue = "foveated";
+                return "Use the foveated encoding (Settings, Encoding): the encoder then works on about a third of the pixels.";
+            }
+            var size = SmallerStream(ctx, f, run, axis);
+            if (f.SettingKey != null || ctx.Kind == HeadsetKind.VisionPro || ctx.OfferedRates == null) return size;
+            double rate = ctx.OfferedRates.Where(r => r < hz - 0.5 && EncodeOkShare * 1000.0 / r >= encMs).DefaultIfEmpty(0).Max();
+            if (rate <= 0) return size;
+            f.SettingKey = FpsKey; f.SettingValue = (int)Math.Round(rate);
+            return $"Set the refresh rate to {F(rate, "0")} Hz: a {F(1000.0 / rate)} ms frame leaves the encoder its {F(encMs)} ms.";
+        }
+
+        /// A smaller stream, as one action the window can apply. A typed size (always on a Quest) above the headset's own goes back to it first; a Vision Pro whose
+        /// size follows the presets takes the next preset down (the presets are the sizes it has); a typed size is scaled by `axis` per side, down to multiples
+        /// of 16, not below the Settings panel's 1024. A smaller stream encodes faster (and the game renders fewer pixels); it does not send less (the bitrate is in Mbps).
+        static string SmallerStream(Context ctx, Finding f, Dictionary<string, object> run, double axis)
+        {
+            var eye = (Json.Obj(run, "pipeline") is Dictionary<string, object> pl && pl.TryGetValue("stream_eye", out var e) ? e as object[] : null)?.Select(v => Convert.ToDouble(v, Ic)).ToArray();
+            bool typed = ctx.Kind != HeadsetKind.VisionPro || ctx.StreamSizeManual;
+            if (typed && eye != null && eye.Length == 2 && ctx.HeadsetEye != null && (eye[0] > ctx.HeadsetEye[0] || eye[1] > ctx.HeadsetEye[1]))
+            {
+                f.SettingKey = StreamEyeKey; f.SettingValue = $"{ctx.HeadsetEye[0]}x{ctx.HeadsetEye[1]}";
+                return $"Bring the stream back to the headset's own size, {ctx.HeadsetEye[0]}x{ctx.HeadsetEye[1]} per eye (it was {F(eye[0], "0")}x{F(eye[1], "0")}): the headset shows no more than that.";
+            }
+            if (!typed)
             {
                 string next = ctx.StreamDensity == "sharp" ? "balanced" : ctx.StreamDensity == "balanced" ? "performance" : null;
-                if (next == null) return LowerBitrate(ctx, f, 0.8) + " The stream's size follows the bitrate.";
+                if (next == null) return "The stream is already at the Performance sharpness: type a smaller size in Settings.";
                 f.SettingKey = "video.stream_density"; f.SettingValue = next;
-                return $"Use the {char.ToUpperInvariant(next[0]) + next.Substring(1)} stream sharpness: a smaller stream to encode and decode.";
+                return $"Use the {char.ToUpperInvariant(next[0]) + next.Substring(1)} stream sharpness: a smaller stream to encode.";
             }
-            var eye = (Json.Obj(run, "pipeline") is Dictionary<string, object> pl && pl.TryGetValue("stream_eye", out var e) ? e as object[] : null)?.Select(v => Convert.ToDouble(v, Ic)).ToArray();
-            if (eye == null || eye.Length != 2) return "Lower the stream's resolution in Settings.";
-            int w = (int)(eye[0] * ResolutionStep) / 32 * 32, h = (int)(eye[1] * ResolutionStep) / 32 * 32;
+            if (eye == null || eye.Length != 2 || !(axis < 1)) return "Lower the stream's resolution in Settings.";
+            int w = (int)(eye[0] * axis) / 16 * 16, h = (int)(eye[1] * axis) / 16 * 16;
             if (w < 1024 || h < 1024) return "Lower the stream's resolution in Settings.";
             f.SettingKey = StreamEyeKey; f.SettingValue = $"{w}x{h}";
-            return $"Lower the stream's resolution from {F(eye[0], "0")}x{F(eye[1], "0")} to {w}x{h} per eye: a smaller stream to encode and decode.";
+            return $"Lower the stream's resolution from {F(eye[0], "0")}x{F(eye[1], "0")} to {w}x{h} per eye: a smaller stream to encode.";
         }
 
         /// the bitrate lowered by `factor` (down to a multiple of 10 Mbps, at least 10) when the session's constant bitrate is known; sets the finding's setting
@@ -258,20 +319,51 @@ namespace AirFrameXR
             return $"Lower the bitrate from {F(cur, "0")} to {to} Mbps.";
         }
 
-        /// the game below its target: frame generation on (x2), or x3 from x2 when the game holds a third of the display rate
-        static void GameAction(Finding f, bool fg, double div, double fps, double hz)
+        /// the game below its target: frame generation on (x2), or x3 from x2 when the game holds a third of the display rate; else, on a headset whose rate can
+        /// move (a Quest), the next lower offered rate: the target falls with it
+        static void GameAction(Context ctx, Finding f, bool fg, double div, double fps, double hz)
         {
             if (!fg) { f.Streamer = "Turn frame generation on (x2): the headset gets the full rate from half the game's frames."; f.SettingKey = "video.frame_gen"; f.SettingValue = true; }
             else if (div == 2 && fps >= GameBelowTarget * hz / 3) { f.Streamer = "Use frame generation x3: the game then needs only a third of the display rate."; f.SettingKey = "video.frame_gen_rate"; f.SettingValue = "third"; }
+            else if (ctx.Kind != HeadsetKind.VisionPro && ctx.OfferedRates != null)
+            {
+                double rate = ctx.OfferedRates.Where(r => r < hz - 0.5).DefaultIfEmpty(0).Max();
+                if (rate <= 0) return;
+                f.SettingKey = FpsKey; f.SettingValue = (int)Math.Round(rate);
+                f.Streamer = $"Set the refresh rate to {F(rate, "0")} Hz: the game then needs {F(rate / div, "0")} fps.";
+            }
         }
 
-        public static bool AnyAlert(List<Finding> found) => found != null && found.Any(f => f.Alert);
+        /// the game's column: one line and a link (10.9), and Windows' GPU scheduling when it is off (10.10)
+        static void GameColumn(Context ctx, Finding f)
+        {
+            f.OutsideTitle = "The game"; f.Outside = GameLine; f.OutsideLink = GameLink;
+            if (ctx.Hags == 0) f.Details.Add(HagsLine);
+        }
+
+        public static bool AnyAlert(List<Finding> found) => found != null && found.Any(f => f.Alert && !f.LogOnly);
+
+        /// the findings the user is shown (the footer, the report, the notification): all but the log-only ones
+        public static List<Finding> Shown(List<Finding> found) => found?.Where(f => !f.LogOnly).ToList();
+
+        /// Windows' hardware-accelerated GPU scheduling (10.10): 1 on, 0 off, -1 unknown (no value, another value, no access)
+        public static int ReadHags()
+        {
+            try
+            {
+                using (var b = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64))
+                using (var k = b.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers"))
+                    return k?.GetValue("HwSchMode") is int v ? (v == 2 ? 1 : v == 1 ? 0 : -1) : -1;
+            }
+            catch { return -1; }
+        }
 
         public static string Lower(string t) => string.IsNullOrEmpty(t) ? t : char.ToLowerInvariant(t[0]) + t.Substring(1);
 
         /// one line for the footer: the cause, its action, and how many consequences
         public static string Summary(List<Finding> found)
         {
+            found = Shown(found);
             if (found == null || found.Count == 0) return null;
             var first = found.Find(x => !x.Consequence) ?? found[0];
             int more = found.Count - 1;
@@ -297,7 +389,7 @@ namespace AirFrameXR
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
             var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(12) };
             p.Controls.Add(new Label { Text = title, AutoSize = true, Font = Ui.Big, Margin = new Padding(3, 3, 3, 9) });
-            found = found ?? new List<VrGuardRules.Finding>();
+            found = VrGuardRules.Shown(found) ?? new List<VrGuardRules.Finding>();
             bool first = true;
             foreach (var f in found)
             {
@@ -350,7 +442,16 @@ namespace AirFrameXR
                 {
                     var cell = Stack();
                     cell.Controls.Add(Head(f.OutsideTitle ?? "Outside the streamer"));
-                    cell.Controls.Add(Cell(f.Outside));
+                    int at = f.OutsideLink != null ? f.Outside.IndexOf(VrGuardRules.GameLinkText, StringComparison.Ordinal) : -1;
+                    if (at < 0) cell.Controls.Add(Cell(f.Outside));
+                    else
+                    {
+                        // the game's column: one line, its last words a link that opens the browser (docs/PLAN_VR_GUARD.md 10.9)
+                        var link = new LinkLabel { Text = f.Outside, AutoSize = true, Margin = new Padding(3, 0, 3, 3), LinkArea = new LinkArea(at, VrGuardRules.GameLinkText.Length) };
+                        string url = f.OutsideLink;
+                        link.LinkClicked += (s, e) => { try { System.Diagnostics.Process.Start(url); } catch (Exception ex) { Log.Write("WARN", "VR guard: the link: " + ex.Message); } };
+                        cell.Controls.Add(link);
+                    }
                     t.Controls.Add(cell, col, row);
                 }
                 row++;

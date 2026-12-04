@@ -1,5 +1,11 @@
 # Testing the `refactor` branch: from the headset session to the lab
 
+**CLOSED 2026-12-04.** The headset session of 2026-12-03 and the lab's batches of 2026-12-03/04 (RTX 5090) settled every switch this plan lists;
+the branch is `1.6`. Kept: the camera turn from the network's fields, the precise release, the 6-frame video queue, the host without its sender
+stage, constant bitrate. Removed with their code: the layer rectangle, packet pacing, intra refresh, the direct output, the prep reuse, and every
+way-back variable. The scenario files (`tools/live_test`) and `harness/refactor_ab.py` went with them. Results: `docs/progress.md` and
+`docs/PERFORMANCE_FINDINGS.md` ("Tried and removed"). What follows is the plan as it was written.
+
 A runbook for a new session. It says what to pull from the 5090 after the headset evening, how to read it, and which lab runs come next, in
 order, with the commands. Why each change exists and what number it should move is in `docs/PLAN_REFACTOR_LIVE_TESTS.md` (sections 0, 3, 4
 and 5): this file does not repeat it. Status of what has been tested so far: `docs/progress.md`.
@@ -134,14 +140,11 @@ python3 harness/refactor_ab.py report whole --min 0.3
 | `prep` | reuse / redo | the prep reused at x3 | `prep_reused` = one per pair; `fg_neural` |
 | `release` | precise / coarse | the shim's release at its computed time | the probe's pose age and release lateness (`app_timing`, the `pacing:` line of `ovrshim.log`), `late_pct`, `pace_p95` |
 
-Lab-only switches, after those (each is off in the build; a batch says whether it earns a place):
+After those (the `layers`, `pace` and `intra` batches went on 2026-12-04 with the layer rectangle, packet pacing and intra refresh: PERFORMANCE_FINDINGS, "Tried and removed"):
 
 | Batch | Arms | Keep only if |
 |---|---|---|
-| `layers` | two_pass / rect / rect_100 | `e2e_layers` passes its pixel oracle with the rectangle on, and `compose` falls by more than 0.2 ms; the field logs say real menus are too large for it (PLAN_REFACTOR_LIVE_TESTS section 0) |
 | `queue` | q6 / q1024 | no difference without a stall (expected); the stall cases are 3.7 |
-| `pace` | off / 1 ms / 2 ms | every frame keeps its exact pose match (the open defect: one frame per run lost it at 2 ms in the loopback), and the arrival spread at the client falls without `latency_p50` rising by the window |
-| `intra` | off / refresh_90 | the mock headset decodes every frame with no key frame after the first, and after an injected loss (`harness/stability` `tracking_blackout_*` do not lose video: a loss case has to be added to the mock client first) |
 
 The rule for a difference is `ab_report.py`'s: larger than three times the larger spread, at least `--min`, the same sign in every pair.
 On the 3080 Ti keep the eye small with generation on (it does not hold more: `docs/PERFORMANCE_FINDINGS.md`); the 5090 runs the real size.
@@ -203,10 +206,9 @@ time and the picture (PLAN_REFACTOR_LIVE_TESTS section 4). If the edges keep too
 
 ## 5. Open when this was written
 
-- With packet pacing at 2 ms in the loopback, one frame per run lost its exact pose match in 2 of 3 runs. Cause not found. Off by default.
 - The direct output has no automated picture check (3.6).
-- `OVRSHIM_LAYER_RECT` and `OVRSHIM_PRECISE_RELEASE` are variables of the game's process: a `.bat` that starts the streamer cannot set
-  them for a game Steam starts. In the lab they go in the scenario's app environment.
+- `OVRSHIM_PRECISE_RELEASE` is a variable of the game's process: a `.bat` that starts the streamer cannot set
+  it for a game Steam starts. In the lab they go in the scenario's app environment.
 - Not built, from the review of the per-frame costs: one send call per shard (about 250 per frame), two copies of each encoded frame, the
   statistics locks per frame. The first wants a measurement of the send thread's CPU before anything is built.
 - The neural library in the laptop's bundle is 1.5.4 pre-release 1's binary. A builder's bundle (3.1) replaces it.

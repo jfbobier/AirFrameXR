@@ -48,30 +48,6 @@ fn timer_wait(d: Duration) -> bool {
     true
 }
 
-/// The wait of the packet pacing (lab switch AIRFRAMEXR_PACKET_PACE_MS; installed in ALVR's video send thread, which has no precise wait of
-/// its own): until `t` by the high-resolution timer alone when the wait is long enough for it (it wakes up to ~0.5 ms late at worst: packets
-/// need no better, and the thread burns no CPU), a spin only for a wait under 300 us (half the spin margin).
-pub fn pace_until(t: Instant) {
-    let left = t.saturating_duration_since(Instant::now());
-    if left >= Duration::from_micros(300) {
-        if !timer_wait(left) {
-            std::thread::sleep(left); // no high-resolution timer
-        }
-        return;
-    }
-    while Instant::now() < t {
-        std::hint::spin_loop();
-    }
-}
-
-/// The packet pacing window in ms from AIRFRAMEXR_PACKET_PACE_MS: 0 (off) when unset, not a number or not above 0; 4 at most.
-pub fn packet_pace_ms(v: Option<&str>) -> f64 {
-    match v.and_then(|v| v.trim().parse::<f64>().ok()) {
-        Some(ms) if ms.is_finite() && ms > 0.0 => ms.min(4.0),
-        _ => 0.0,
-    }
-}
-
 /// Waits until `t`: the timer for all but the last `spin_margin`, a spin for the rest; gives up early when `stop` says so (checked once after
 /// the timer wait and every spin round). Returns at once when `t` has passed.
 pub fn sleep_until_or(t: Instant, stop: &std::sync::atomic::AtomicBool) {
@@ -278,21 +254,6 @@ mod tests {
         assert_eq!(w.wait_until(Instant::now() + Duration::from_secs(5), || Some(1)), Some(1));
         let t1 = Instant::now();
         assert!(w.wait_until(t1 + Duration::from_millis(2), || None::<()>).is_none() && t1.elapsed() >= Duration::from_millis(2));
-    }
-
-    #[test]
-    fn the_packet_pacing_window_is_off_unless_asked_and_four_milliseconds_at_most() {
-        assert_eq!((packet_pace_ms(None), packet_pace_ms(Some("0")), packet_pace_ms(Some("")), packet_pace_ms(Some("on")), packet_pace_ms(Some("-1")), packet_pace_ms(Some("NaN"))), (0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
-        assert_eq!((packet_pace_ms(Some("2")), packet_pace_ms(Some(" 0.5 ")), packet_pace_ms(Some("4")), packet_pace_ms(Some("25"))), (2.0, 0.5, 4.0, 4.0));
-        // the wait reaches its time, by the timer (2 ms) and by the spin (0.1 ms), and a time already past does not wait
-        for us in [2000u64, 100] {
-            let t = Instant::now() + Duration::from_micros(us);
-            pace_until(t);
-            assert!(Instant::now() >= t - Duration::from_micros(50) && t.elapsed() < Duration::from_millis(20), "{us} us: {:?}", t.elapsed());
-        }
-        let t0 = Instant::now();
-        pace_until(t0);
-        assert!(t0.elapsed() < Duration::from_millis(5));
     }
 
     #[test]

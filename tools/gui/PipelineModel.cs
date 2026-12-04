@@ -774,7 +774,7 @@ namespace AirFrameXR
         }
 
         /// 1.4-foundation (docs/PLAN_1_4_FOUNDATION.md F3 / F5): the encoding's foveation, one writer. Two choices (owner 2026-11-20): "foveated", which takes the mask
-        /// of the profile in use when it has one, or "no foveation" (video.encode_profile full-split). ALVR's foveation is separable (one curve across, one down) and
+        /// of the profile in use when it has one, or the whole frame foveated by the encoder's QP map (video.encode_profile qp-map; since 2026-12-04 it takes the mask too). ALVR's foveation is separable (one curve across, one down) and
         /// cannot follow the mask's cut corners, so its six numbers stay what PictureEdgesFoveation computes; the mask goes to the encoder as a per-eye outline in the
         /// stream eye's uv (video.encode_mask, polygon_uv_v1), where every 32 x 32 block wholly outside it gets a QP that climbs to the highest across a band past
         /// the outline (nvenc/hostlib/nvh.cpp, tools/host/src/nvidia_profile.rs MASK_QP_BAND).
@@ -797,7 +797,6 @@ namespace AirFrameXR
             public static UserFov Active(AppSettings st, out string why, IList<UserFov> store = null)
             {
                 why = null;
-                if (!EncodeProfiles.Masked(st.EncodeProfile)) { why = "no foveation"; return null; }   // the lab's qp-map keeps the mask (it travels in the QP map)
                 var u = ProfileInForce(st, store);
                 if (u == null) { why = st.FovOverride ? "the restriction is not a profile's (or was changed since)" : "no restriction"; return null; }
                 if (!u.HasMask) { why = $"the profile '{u.Name}' has no mask"; return null; }
@@ -859,7 +858,7 @@ namespace AirFrameXR
                 var c = CultureInfo.InvariantCulture;
                 if (scratch.EncodeProfile != "session")
                 {
-                    bool on = !EncodeProfiles.FullFrame(scratch.EncodeProfile);   // the warp: off for the whole frame (full-split, and the lab's qp-map, as the host sets it at its start)
+                    bool on = !EncodeProfiles.FullFrame(scratch.EncodeProfile);   // the warp: off for the whole frame (qp-map, as the host sets it at its start)
                     Json.Set(session, "session_settings.video.foveated_encoding.enabled", on);
                     Json.Set(session, "openvr_config.enable_foveated_encoding", on);
                 }
@@ -867,8 +866,7 @@ namespace AirFrameXR
                 Dictionary<string, object> m = null; double hl = 0, hr = 0;
                 if (u != null && view != null && view.All(x => x > 0.05)) m = Build(u, view, out hl, out hr);
                 if (m != null) Json.Set(scratch.Root, Key, m); else Json.Remove(scratch.Root, Key);
-                if (!EncodeProfiles.Masked(scratch.EncodeProfile)) return "encoding: no foveation (full frame)";
-                var how = EncodeProfiles.FullFrame(scratch.EncodeProfile) ? $"full frame, foveated by the encoder's QP map only (lab profile {scratch.EncodeProfile})" : "foveated";
+                var how = EncodeProfiles.FullFrame(scratch.EncodeProfile) ? "full frame, foveated by the encoder's QP map only" : "foveated";
                 if (m == null) return $"encoding: {how}, no mask (" + (why ?? (view == null ? "the stream's box is not known" : "the outline leaves nothing or is not convex")) + ")";
                 return $"encoding: {how} from the mask of '{u.Name}' (it hides {(100 * hl).ToString("0.0", c)} % / {(100 * hr).ToString("0.0", c)} % of the left / right stream eye; outside it the QP climbs to the highest across a band past the outline)";
             }
@@ -879,7 +877,7 @@ namespace AirFrameXR
         public static void ReadEncoder(AppSettings st, Dictionary<string, object> session, Inputs i)
         {
             const string F = "session_settings.video.foveated_encoding.";
-            bool full = EncodeProfiles.FullFrame(st.EncodeProfile);   // geometry: the whole frame, 3 strips (full-split, and the lab's qp-map)
+            bool full = EncodeProfiles.FullFrame(st.EncodeProfile);   // geometry: the whole frame, 3 strips (qp-map)
             i.Foveated = !full && Json.Bool(session, F + "enabled", true);
             i.Geometry = new[] { Json.Num(session, F + "content.center_size_x", 0.45), Json.Num(session, F + "content.center_size_y", 0.4), Json.Num(session, F + "content.center_shift_x", 0.4),
                 Json.Num(session, F + "content.center_shift_y", 0.1), Json.Num(session, F + "content.edge_ratio_x", 4.0), Json.Num(session, F + "content.edge_ratio_y", 5.0) };

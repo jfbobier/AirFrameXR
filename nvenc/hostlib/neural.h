@@ -15,7 +15,6 @@
 
 struct NeuralStats {
     uint64_t runs = 0, failures = 0;
-    uint64_t prepReused = 0;             // runs that kept the image buffers of the run before (same pair, same views: x3's second output)
     float lastMs = 0, lastCpuMs = 0;     // GPU time of the last network run (CUDA events), CPU time of the last Run call
     double msSum = 0, cpuMsSum = 0; uint64_t msN = 0;
     char info[200] = "";                 // what is running, or why not
@@ -29,10 +28,8 @@ public:
     // DLLs and the model (UTF-16). false + err: not available (the caller keeps the edge synthesis).
     bool Init(int eyeW, int eyeH, float scale, const wchar_t* dir, char* err, int errlen);
     // The fields of the pair at time t (0 = prev, 1 = cur). prev / cur: the side-by-side frames; rot: per eye three rows (x y z, w unused) turning a
-    // direction of cur's view into prev's view; tan8: per eye l r u d tangents. pairId: the caller's name for the CONTENTS of prev and cur (it must
-    // change whenever either texture is written; 0 = unknown): a run with the id, views, rot and tan8 of the run before keeps that run's prep
-    // (both frames at the network's size) and only runs the network at the new t.
-    bool Run(ID3D11ShaderResourceView* prev, ID3D11ShaderResourceView* cur, const float rot[2][12], const float* tan8, float t, char* err, int errlen, uint64_t pairId = 0);
+    // direction of cur's view into prev's view; tan8: per eye l r u d tangents.
+    bool Run(ID3D11ShaderResourceView* prev, ID3D11ShaderResourceView* cur, const float rot[2][12], const float* tan8, float t, char* err, int errlen);
     // flow: per eye 4 planes (x y to prev, x y to cur, network pixels), mask: per eye 1 plane (logit of prev's weight); planes PadW x PadH floats
     ID3D11ShaderResourceView* FlowSrv() const;
     ID3D11ShaderResourceView* MaskSrv() const;

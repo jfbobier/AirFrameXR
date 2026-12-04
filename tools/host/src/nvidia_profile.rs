@@ -110,6 +110,10 @@ pub const QP_MAP_CENTER_DELTA: i64 = -3;
 pub const QP_MAP_EDGE_DELTA: i64 = 6;
 /// width of the center->edge ramp, in units of the center region's half size (0.3 = hard edge, 1.0 = gentle)
 pub const QP_MAP_TRANSITION: f64 = 1.0;
+/// The same ramp for the whole frame (the `qp-map` profile), where the map is the only foveation: at equal bits the narrower ramp gave the
+/// centre +4.3 dB and the periphery -1.2 dB against +3.3 / -1.5 for 1.0 (RTX 5090, 2026-12-04, docs/QP_MAP_TUNING.md: better on both; owner:
+/// "pick the one that gets a slight advantage"). Measured on the unwarped frame only, so the warp's map keeps 1.0. Not judged on a headset.
+pub const QP_MAP_TRANSITION_FULL_FRAME: f64 = 0.25;
 
 /// The band past the encode mask's outline, as a fraction of the eye's source width, over which a hidden block's QP climbs from its own ramp
 /// value to +51 (nvh.cpp nvh_build_qp_map); frame generation draws the same band (framegen.cpp SetMask). 0 = 1.4.1's cliff (+51 right past the
@@ -124,7 +128,12 @@ pub const MASK_QP_BAND: f64 = 0.10;
 /// constant bitrate the loop gives NVENC the setting x k, k in [1, RATE_FILL], so the stream averages the setting; content that already fills it
 /// gets k = 1 (no overshoot). Not applied to the benchmarks (their bitrate is the
 /// measurement). Lab A/B: env AIRFRAMEXR_RATE_FILL=<cap> (1 = off).
-pub const RATE_FILL: f64 = 1.30;
+/// The cap was 1.30 until 2026-12-04: on SWGR (RTX 5090, 275 Mbps, 2026-12-03) the loop sat at it and the stream still averaged 236-249 Mbps
+/// with the warp and 216 with the whole frame (the QP map's deltas are added after rate control). 2.0 since (owner: "stay close to the constant
+/// bitrate defined in settings"); lab, RTX 5090, 250 Mbps at 100 Hz: 247.7 and 248.6 Mbps produced, frames p95 1.13 / p99 1.20 x the budget, the
+/// same distribution as before. The loop comes down in one window when the content gets harder (RateFill::update). Tried the same day and
+/// removed: the VBV held at 1.1 frames of the setting while the target rose; it changed no frame size and needed k 1.55-1.78 where 1.03 did.
+pub const RATE_FILL: f64 = 2.0;
 
 fn env_f64(name: &str) -> Option<f64> {
     std::env::var(name).ok().and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite())
@@ -143,19 +152,18 @@ pub fn rate_fill() -> f64 {
 /// Encode profiles (`--encode-profile`): which frame NVENC gets.
 ///  * `session`    (default): whatever the session says (today: ALVR foveated encoding + the QP map).
 ///  * `foveated`:  forces ALVR foveated encoding on (written to the session, it stays on afterwards).
-///  * `full-split`: the whole 2 x eye frame, no foveation warp, no QP map, NVENC split-frame encoding forced to 3 strips (the
-///    5090 has 3 engines). Costs NVENC pixels (~3.2x at 3552x3200/eye) and bitrate per pixel, and the headset decodes the full
-///    7104x3200; split encode should absorb the encode time. Foveation stays off in the session until `foveated` is used.
-///  * `qp-map`: foveation by the encoder's QP alone (owner 2026-12-02: "foveation is all about accepting that the edges get less mbps,
-///    exactly how doesn't matter so much"): the whole 2 x eye frame like `full-split` (no warp, 3 strips), with the QP delta map on (its
-///    ramp around the sharp region the session's foveation centre size and shift describe: nvh_build_qp_map follows them without the warp)
-///    and the encode mask kept (the hidden blocks climb to +51 across the band and are filled black, as with the warp). The headset
-///    decodes the full frame; only the bits move. For the lab: no window offers it yet (docs/EXPERIMENTAL_SWITCHES.md).
+///  * `qp-map`: the whole 2 x eye frame, no foveation warp, NVENC split-frame encoding forced to 3 strips, foveated by the encoder's QP
+///    alone (owner 2026-12-02: "foveation is all about accepting that the edges get less mbps, exactly how doesn't matter so much"): the
+///    QP delta map on (its ramp around the sharp region the session's foveation centre size and shift describe: nvh_build_qp_map follows
+///    them without the warp) and the encode mask kept (the hidden blocks climb to +51 across the band, as with the warp). The headset
+///    decodes the full frame; only the bits move. It costs NVENC the pixels the warp would have removed (docs/QP_MAP_TUNING.md). The
+///    windows' second Encoding choice since 2026-12-04.
+///  * `full-split` (retired 2026-12-04, owner): the same frame without the map and without the mask. The map costs no encode time and
+///    moves bits to the centre, so nothing was left to choose it for: the name is still read, as `qp-map`.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum EncodeProfile {
     Session,
     Foveated,
-    FullSplit,
     QpMap,
 }
 
@@ -164,7 +172,6 @@ impl EncodeProfile {
         match self {
             Self::Session => "session",
             Self::Foveated => "foveated",
-            Self::FullSplit => "full-split",
             Self::QpMap => "qp-map",
         }
     }
@@ -173,10 +180,15 @@ impl EncodeProfile {
         match s {
             "session" => Ok(Self::Session),
             "foveated" => Ok(Self::Foveated),
-            "full-split" | "full_split" => Ok(Self::FullSplit),
             "qp-map" | "qp_map" => Ok(Self::QpMap),
-            o => Err(format!("--encode-profile session|foveated|full-split|qp-map, got {o}")),
+            s if Self::retired(s) => Ok(Self::QpMap),
+            o => Err(format!("--encode-profile session|foveated|qp-map, got {o}")),
         }
+    }
+
+    /// A retired name that is still read (as `qp-map`): `full-split`, the whole frame without the QP map and the mask, until 2026-12-04.
+    pub fn retired(s: &str) -> bool {
+        matches!(s, "full-split" | "full_split")
     }
 }
 
@@ -185,7 +197,7 @@ pub fn apply_encode_profile(path: &Path, profile: EncodeProfile) -> Result<Vec<S
     let want = match profile {
         EncodeProfile::Session => return Ok(vec![]),
         EncodeProfile::Foveated => true,
-        EncodeProfile::FullSplit | EncodeProfile::QpMap => false,
+        EncodeProfile::QpMap => false,
     };
     let mut s = crate::session::load(path).map_err(|e| e.to_string())?;
     let node = &mut s["session_settings"]["video"]["foveated_encoding"]["enabled"];
@@ -201,29 +213,9 @@ pub fn apply_encode_profile(path: &Path, profile: EncodeProfile) -> Result<Vec<S
 /// ALVR's queue of encoded frames in front of its video send thread (`session_settings.connection.max_queued_server_video_frames`), forced
 /// to this many frames. The session ships 1024: behind a link that stalls (TCP over USB, a Wi-Fi outage) ALVR kept about 10 s of frames
 /// and sent them all, late, before anything was dropped. At 6 the backlog is 60 ms at 100 Hz; a full queue drops the frame and asks for
-/// a key frame (alvr/server_core `send_video_nal`), which is what a stalled link needs. Lab: env AIRFRAMEXR_VIDEO_QUEUE_FRAMES (1 to 1024).
+/// a key frame (alvr/server_core `send_video_nal`), which is what a stalled link needs. Lab, RTX 5090, 2026-12-04: `client_freeze_5s` and
+/// `reconnect_storm` (harness/stability) pass at 6; the lab variable that gave another depth went with them.
 pub const VIDEO_QUEUE_FRAMES: u64 = 6;
-
-/// The video queue depth in force: AIRFRAMEXR_VIDEO_QUEUE_FRAMES (1..1024) or VIDEO_QUEUE_FRAMES.
-pub fn video_queue_frames() -> u64 {
-    std::env::var("AIRFRAMEXR_VIDEO_QUEUE_FRAMES").ok().and_then(|v| v.trim().parse::<u64>().ok()).map(|v| v.clamp(1, 1024)).unwrap_or(VIDEO_QUEUE_FRAMES)
-}
-
-/// Intra refresh (lab switch, off by default): env AIRFRAMEXR_INTRA_REFRESH=<period in frames> (0 or unset = off; 2 to 1000). On, NVENC
-/// refreshes the picture in a wave of that many frames instead of key frames (`enable_intra_refresh`, `intra_refresh_period` and
-/// `intra_refresh_count` of NVH_KEYS, pushed by encoder.rs), and after the first key frame of a connection the headset's requests for one are
-/// not honoured (tracking.rs; counted as `idr_requests_ignored`): a loss heals by the wave, without the bitrate spike of a key frame.
-pub fn intra_refresh_frames() -> i64 {
-    static N: std::sync::OnceLock<i64> = std::sync::OnceLock::new();   // read once (the tracking thread asks at every IDR request)
-    *N.get_or_init(|| intra_refresh_from(std::env::var("AIRFRAMEXR_INTRA_REFRESH").ok().as_deref()))
-}
-
-fn intra_refresh_from(v: Option<&str>) -> i64 {
-    match v.and_then(|v| v.trim().parse::<i64>().ok()) {
-        Some(n) if n > 0 => n.clamp(2, 1000),
-        _ => 0,
-    }
-}
 
 /// The forced values in a session (its JSON): the encoder profile under `session_settings.video`, the constant bitrate, and ALVR's video
 /// queue depth under `session_settings.connection`. Returns "path: session=<old> forced=<new>" for each value that differed.
@@ -254,7 +246,7 @@ fn force_session(s: &mut Value, queue_frames: u64) -> Vec<String> {
 /// Forces the profile into the session file. Returns "path: session=<old> forced=<new>" for each value that differed.
 pub fn apply_to_session(path: &Path) -> Result<Vec<String>, String> {
     let mut s = crate::session::load(path).map_err(|e| e.to_string())?;
-    let changed = force_session(&mut s, video_queue_frames());
+    let changed = force_session(&mut s, VIDEO_QUEUE_FRAMES);
     if !changed.is_empty() {
         alvr_common::write_atomic(path, serde_json::to_string_pretty(&s).unwrap().as_bytes()).map_err(|e| e.to_string())?;
     }
@@ -267,10 +259,11 @@ mod tests {
 
     #[test]
     fn every_profile_parses_from_its_name() {
-        for p in [EncodeProfile::Session, EncodeProfile::Foveated, EncodeProfile::FullSplit, EncodeProfile::QpMap] {
+        for p in [EncodeProfile::Session, EncodeProfile::Foveated, EncodeProfile::QpMap] {
             assert_eq!(EncodeProfile::parse(p.name()).unwrap(), p);
         }
         assert_eq!(EncodeProfile::parse("qp_map").unwrap(), EncodeProfile::QpMap);
+        assert_eq!((EncodeProfile::parse("full-split").unwrap(), EncodeProfile::parse("full_split").unwrap()), (EncodeProfile::QpMap, EncodeProfile::QpMap));   // retired, still read
         assert!(EncodeProfile::parse("qp").is_err());
     }
 
@@ -291,12 +284,6 @@ mod tests {
         let mut s = json!({ "session_settings": { "video": {} } });
         force_session(&mut s, VIDEO_QUEUE_FRAMES);
         assert_eq!(s["session_settings"]["connection"]["max_queued_server_video_frames"], json!(6));
-    }
-
-    #[test]
-    fn intra_refresh_is_off_unless_a_period_is_given() {
-        assert_eq!((intra_refresh_from(None), intra_refresh_from(Some("0")), intra_refresh_from(Some("")), intra_refresh_from(Some("on")), intra_refresh_from(Some("-5"))), (0, 0, 0, 0, 0));
-        assert_eq!((intra_refresh_from(Some("30")), intra_refresh_from(Some(" 100 ")), intra_refresh_from(Some("1")), intra_refresh_from(Some("99999"))), (30, 100, 2, 1000));
     }
 
     #[test]

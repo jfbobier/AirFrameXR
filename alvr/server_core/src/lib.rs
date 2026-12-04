@@ -30,7 +30,7 @@ use std::{
     collections::HashSet,
     env, mem,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, SyncSender, TrySendError},
         Arc, OnceLock,
     },
@@ -105,26 +105,6 @@ pub static HEADSET_VIEW_MESSAGE: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn set_headset_view_message(message: Option<String>) {
     *HEADSET_VIEW_MESSAGE.lock() = message;
-}
-
-/// AirFrameXR (lab switch, off unless the streamer sets it before a headset connects): the packets of a video frame spread over a
-/// window instead of one burst (alvr_sockets `ShardPacing`; the streamer's env AIRFRAMEXR_PACKET_PACE_MS). The wait is the streamer's
-/// (timer based; this crate has none).
-static VIDEO_PACKET_PACING: Mutex<Option<alvr_sockets::ShardPacing>> = Mutex::new(None);
-static VIDEO_FRAMES_PACED: AtomicU64 = AtomicU64::new(0);
-
-pub fn set_video_packet_pacing(window: Duration, wait_until: fn(Instant)) {
-    *VIDEO_PACKET_PACING.lock() =
-        (!window.is_zero()).then_some(alvr_sockets::ShardPacing { window, wait_until });
-}
-
-pub(crate) fn video_packet_pacing() -> Option<alvr_sockets::ShardPacing> {
-    *VIDEO_PACKET_PACING.lock()
-}
-
-/// Video frames whose packets were spread so far (0 while the pacing is off).
-pub fn video_frames_paced() -> u64 {
-    VIDEO_FRAMES_PACED.load(Ordering::Relaxed)
 }
 
 /// AirFrameXR: the warning for a dropped video packet, at most one line a second per reason with the number dropped since the last

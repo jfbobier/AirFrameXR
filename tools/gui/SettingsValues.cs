@@ -28,9 +28,9 @@ namespace AirFrameXR
         /// the stream's per-eye size (the golden master's: what the user chose), the refresh rate, the constant bitrate in Mbps
         public double EyeW, EyeH, Bitrate;
         public int Fps;
-        /// ALVR's foveated encoding (the "foveated" encode profile) or the full frame with split encoding ("full-split")
+        /// ALVR's foveated encoding (the "foveated" encode profile) or the full frame foveated by the encoder's QP map ("qp-map")
         public bool Foveated;
-        /// an encode profile the forms do not offer (the lab's "qp-map", "session": video.encode_profile set by hand), as the file has it: shown read-only, and kept
+        /// an encode profile the forms do not offer ("session": video.encode_profile set by hand), as the file has it: shown read-only, and kept
         /// by Save (the profile and the session's foveation flag are not written). null = one of the two above, or the user chose one of them since
         public string LabProfile;
         /// centre size x, y, centre shift x, y, edge ratio x, y
@@ -168,7 +168,7 @@ namespace AirFrameXR
             Chroma.Apply(s, settings, ChromaOn, IdleRgb);
             try { Session.Save(s); }
             catch (Exception e) { return "Cannot write config\\session.base.json: " + e.Message; }
-            if (!keepProfile) settings.EncodeProfile = Foveated ? "foveated" : "full-split";
+            if (!keepProfile) settings.EncodeProfile = Foveated ? "foveated" : "qp-map";
             if (rules.WizardKeys)
             {
                 settings.SplitEncode = Split || (!keepProfile && !Foveated);   // the full-frame profile forces 3 strips whatever this says
@@ -188,7 +188,7 @@ namespace AirFrameXR
     }
 
     /// 1.4-foundation F4 (docs/PLAN_1_4_FOUNDATION.md), for the two settings forms: with the FOV card's profile in force and a mask in it, the Encoding radios read
-    /// "Foveated from the mask of <profile>" (the default) and "No foveation"; on the Vision Pro the six foveation numbers are computed at every start, so they are
+    /// "Foveated from the mask of <profile>" (the default) and "Full frame, no warp, with the mask of <profile>"; on the Vision Pro the six foveation numbers are computed at every start, so they are
     /// shown as the last start compiled them (config\session.json), read-only, and never saved.
     public static class MaskChoice
     {
@@ -224,7 +224,7 @@ namespace AirFrameXR
         public static void Label(UserFov u, bool computed, RadioButton fov, RadioButton full, string fovText, string fullText, NumericUpDown[] six)
         {
             fov.Text = u != null ? $"Foveated from the mask of '{u.Name}' (recommended)" : fovText;
-            full.Text = u != null ? "No foveation (full frame + split encode)" : fullText;
+            full.Text = u != null ? $"Full frame, no warp, with the mask of '{u.Name}' (needs a fast GPU)" : fullText;
             foreach (var n in six) n.Enabled = !computed;
         }
     }
