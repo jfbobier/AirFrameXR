@@ -280,6 +280,23 @@ Shadow Fall (three sessions, a mod that resubmits to the display rate), 887 to 1
 in all three; Gravity Rush 2 (60 fps resubmitted to the display rate), 183 late picks, host wait 3.3 ms. No encoder overrun and no video queue
 drop in any session. A game that fills every boundary (by itself or by resubmitting) gives the rule almost nothing to do.
 
-Not tested: frame generation on with the rule's build beyond the code path being closed, a Quest, 90 and 120 Hz, a weaker GPU (encode + 3 ms
-against the period), a second off / on pair (the spread of the pair itself). Logs: the owner's machine, `private/logs/latepick3-2026-12-04` and
-`latepick3-2026-12-05` (not in the repository).
+Quest 3 at 90 Hz the same night (3264 x 1760 full frame with the QP map, 60 Mbps, generation off), one off / on pair per game, back to back:
+
+| | SWGR, off (150 s) | SWGR, 3 ms (195 s) | Gears of War E-Day, off (77 s) | Gears of War E-Day, 3 ms (85 s) |
+|---|---|---|---|---|
+| Game frame rate in play | about 90 (the display rate) | about 90 | 40 (GPU bound) | 38 |
+| Late picks / boundaries | 0 / 13,454 | 861 / 17,555 (4.9 %) | 0 / 6,889 | 975 / 7,663 (12.7 %) |
+| Host wait | 2.36 ms | 2.37 ms | 5.83 ms | 2.51 ms |
+| Total latency, median (p95) | 80.4 (83.7) ms | 81.6 (83.2) ms | 90.2 (105.2) ms | 89.5 (107.7) ms |
+| Headset ticks without a new frame, in play | 1.6 % | 0.8 % | 46 % (the game's rate) | 46 % |
+| Frames dropped by the headset's queue | 0 | 0 | 0 | 0 |
+
+The owner by eye: Gears visibly better with the rule, SWGR no difference seen, nothing wrong in any run. Gears is the case the rule was written
+for (a game well under the display rate, no generation): 3.3 ms less in the host, as on the Vision Pro; the logs have no measure of the
+evenness the eye saw (the two sessions are short and mix menus and play). SWGR reaches the display rate at this size: the median wait does not
+move, the rule fills about half of the boundaries the game missed by a little (one pair). The stutter warning of the off SWGR run is its
+loading screen, not the rule's absence.
+
+Not tested: frame generation on with the rule's build beyond the code path being closed, 120 Hz, a weaker GPU (encode + 3 ms against the
+period), a second off / on pair per case (the spread of the pair itself). Logs: the owner's machine, `private/logs/latepick3-2026-12-04`,
+`latepick3-2026-12-05` and `latepick3-2026-12-05-quest` (not in the repository).

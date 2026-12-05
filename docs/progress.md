@@ -23,8 +23,10 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   back): the frame's wait in the host 4.7 -> 1.4 ms, the total latency one display period lower in most windows (76 -> 67 ms median), the
   same frame rate, nothing worse on the headset (ticks without a new frame, queue drops, long gaps); three other games played with the rule,
   no harm in the logs, little for the rule to do (they fill nearly every boundary). The default of 3, the ledger field and the corrected
-  empty count are the ones those sessions ran. **Not tested:** a second off / on pair, a Quest, 90 and 120 Hz, a weaker GPU, the lab's other
-  scenarios. The owner's keep-or-remove decision is open.
+  empty count are the ones those sessions ran. **tested-pass** on a Quest 3 at 90 Hz the same night (one off / on pair each): Gears of War
+  E-Day at 40 fps without generation, the wait in the host 5.8 -> 2.5 ms and visibly better to the owner; Galactic Racer at the display rate,
+  no difference seen or measured in the wait, fewer missed ticks (1.6 -> 0.8 %); no frame dropped by the Quest's queue in any run. **Not
+  tested:** a second off / on pair per case, 120 Hz, a weaker GPU, the lab's other scenarios. The owner's keep-or-remove decision is open.
 - **2.0.0 (2026-12-04, branch `2.0`: the `refactor` branch, renamed `1.6`, then `2.0`; the owner's decisions after the headset session of
   2026-12-03 and the lab's batches; nothing here has been on a headset yet). Named 2.0.0 the same day (owner: the baseline release; notes
   `docs/releases/v2.0.0.md`, a draft): the lab runs below were made on the build numbered 1.6.0, and only the version number and the documents
