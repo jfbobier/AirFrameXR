@@ -13,6 +13,22 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **The Streamer page redesigned (2026-12-05, branch `streamer-polish`, GUI only; the owner's request after 2.0.0: a quarter of the page
+  blank on a 1440p screen, his earlier prototype; validated by the owner on the RTX 5090 with `uitest --show streamer-guard`, shipped in the
+  2.0.0 release by clobbering its zip):** the headset line "Headset: **name** ● state" (a light: green connected, amber detected, red
+  otherwise; `SetLink` takes the state and the name), "Game: **exe**"; the three numbers 26 pt (`Tile.Large`) with "Slowest tenth",
+  "Repeated periods", "Encode / Network / Decode ms"; the streamed line with "Live, updated every 10 s" or "Last session: ..." on its right;
+  ON / OFF beside the two switches (`ToggleSwitch.StateLabel`; a switch not on screen takes its state at once, so a render shows it right);
+  a number box beside Gamma and Sharpening, either moving the other; Recenter outlined in the accent colour; the header's page names 12 pt,
+  the logo larger. The VR guard leaves the status line for its own panel at the bottom of the page (the last game's verdict with a light,
+  its summary without the "VR guard warning:" prefix, "Open the report..." with the Apply buttons); the status line keeps the streamer's
+  messages. The other pages unchanged (owner: they hold more and fit lower resolutions); the Advanced page's brightness / contrast /
+  saturation rows keep 2.0.0's look (`AddKnob(..., large: false)`). `uitest --show` starts no streamer (`StreamerPage.NoHost`), case
+  `streamer-guard` shows a verdict with findings. **tested-pass:** `check_gui.sh`; `streamer_events.py` (its expectations follow the new
+  texts; the VR guard fixture now checks the panel); `performance_check.py`; `ui_matrix.py` after the latency note was shortened (the
+  first run: 30 clipped "Encode 6 ms / Network 9 ms / Decode 14 ms" at 125 % and the long-name case everywhere, now "Encode 6 / Network 9 /
+  Decode 14 ms"); the README pictures. **Not run:** a session with the headset in this window; a 4K screen in person.
+
 - **2.0 one window (2026-12-05, branch `ui-2.0` from `2.0`, GUI, harness and docs only, no engine change; the owner's design):**
   `AirFrameXR.exe` is the whole GUI: pages Streamer, Statistics (1.x *Game statistics*, renamed by the owner: the streamer plays more than
   games), Settings, Advanced across the top; a notice bar when a saved change needs a streamer restart; the footer with the GPU, the OpenXR

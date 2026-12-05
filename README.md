@@ -93,9 +93,9 @@ This is a **personal project**. It targets NVIDIA because that is what I run, an
 
 The windows at 1080p and 125 % scale, rendered by the project's UI harness with made-up demo data (`python3 harness/readme_screens.py`).
 
-**One window.** `AirFrameXR.exe`, four pages across the top. **Streamer**: the game's fps, what the headset shows and the latency, live; frame generation (x2 or x3) and the desktop mirror as switches; gamma, sharpening, eye height and Recenter. The footer keeps the GPU, the OpenXR runtime and the logs in view.
+**One window.** `AirFrameXR.exe`, four pages across the top. **Streamer**: the headset's state, the game's fps, what the headset shows and the latency, live; frame generation (x2 or x3) and the desktop mirror as switches; gamma, sharpening, eye height and Recenter; and the VR guard's verdict on the last game, with what to change. The footer keeps the GPU, the OpenXR runtime and the logs in view.
 
-<p align="center"><img src="docs/images/ui_streamer.png" width="760" alt="The Streamer page: the headset and the game, three live numbers (game fps, headset fps, latency), frame generation x2 / x3 and the desktop mirror, picture and position"></p>
+<p align="center"><img src="docs/images/ui_streamer.png" width="760" alt="The Streamer page: the headset and the game, three live numbers (game fps, headset fps, latency), frame generation x2 / x3 and the desktop mirror, picture and position, the VR guard's verdict on the last game"></p>
 
 **Settings** holds the stream's settings and the setup wizard; **Advanced** the few switches beyond them (the field of view the games are told, the game fps lock, how generated frames are drawn, the compatibility mode) and the runtimes your games use: AirFrameXR as the OpenXR runtime, and OpenComposite for OpenVR games. A change that needs a streamer restart says so in a bar at the top, with the button.
 
