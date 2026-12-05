@@ -1,4 +1,4 @@
-# Builds AirFrameXR.exe (2.0: the one window, in the package root; the streamer, the settings, the game statistics, the setup wizard and the calibration are its pages and dialogs) and fov_profile.exe (C# WinForms, .NET Framework 4.8 = part of Windows) with Visual Studio's Roslyn compiler
+# Builds AirFrameXR.exe (2.0: the one window, in the package root; the streamer, the settings, the statistics, the setup wizard and the calibration are its pages and dialogs) and fov_profile.exe (C# WinForms, .NET Framework 4.8 = part of Windows) with Visual Studio's Roslyn compiler
 # against the framework's own assemblies (no SDK needed). Sources: _tmp\gui (uploaded by `run.py build gui`). Output: out\gui.
 $ErrorActionPreference = 'Continue'
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }

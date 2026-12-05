@@ -21,6 +21,12 @@
     "full_range": true,
     "foveated": true
   },
+  "display": {
+    "panel": [1800, 1920],
+    "ppd": 18.8,
+    "source": "the owner's figures of 2026-12-05: the panel's width per eye over its horizontal field of view in degrees (1800 px over about 96 degrees); Meta advertises 22 PPD, measured in a way it does not state",
+    "note": "Pixels per degree across on average (horizontal pixels over the horizontal field in degrees), the measure the Statistics page uses for the game and the stream too."
+  },
   "network": {
     "default": "wifi-good",
     "variants": [

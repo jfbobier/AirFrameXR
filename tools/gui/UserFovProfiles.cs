@@ -135,7 +135,7 @@ namespace AirFrameXR
             int added = 0;
             try
             {
-                var dir = profilesDir ?? Path.Combine(Paths.Dir, "profiles");
+                var dir = profilesDir ?? HmdProfiles.ShippedDir;
                 if (!Directory.Exists(dir)) return 0;
                 var all = Load(path); var seeded = Seeded(path);
                 foreach (var f in Directory.GetFiles(dir, "*.profile.json").OrderBy(x => x))

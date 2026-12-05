@@ -40,6 +40,16 @@ namespace AirFrameXR
         /// A calibration-only file (the calibration bundle's fov_profile.exe writes one): a measured field of view and nothing about the stream. It is never proposed as a stream
         /// profile (Match skips it); the Advanced window's button and the wizard's import use its field of view.
         public bool StreamLess;
+        /// The headset's own sharpness, pixels per degree across on average (`display.ppd`: the panel's width over its horizontal field of view in degrees, the owner's
+        /// figures of 2026-12-05; NaN = unknown), and where the number comes from. The Statistics page compares the game and the stream with it, measured the same way.
+        public double DisplayPpd = double.NaN;
+        public string DisplayPpdSource = "";
+        /// the panel per eye (`display.panel`, [w, h]) that `display.ppd` is quoted for: a stream of that width is the panel's sharpness (0 = not given)
+        public int DisplayPanelW, DisplayPanelH;
+        /// A headset whose compositor samples the stream through a rasterization map (`ratemap`: the Vision Pro): the map's full-rate density, pixels per
+        /// degree at the centre of the view (2292 px per tangent unit = 40 px/deg; NaN = no map). Its sharpness is measured at the centre: over its wide,
+        /// canted box an average per degree reads about 1.5 x the centre and would hide that the stream, not the headset, is the limit (owner 2026-12-05).
+        public double CentrePpd = double.NaN;
 
         /// The tangents the game is told for the measured window plus the margin (outer, inner, upper, lower), two decimals like the Advanced window's fields.
         public double[] FovTangents() => FovVisibleDeg.Select(d => Math.Round(Math.Tan((d + FovMarginDeg) * Math.PI / 180), 2)).ToArray();
@@ -53,7 +63,9 @@ namespace AirFrameXR
 
     public static class HmdProfiles
     {
-        public static string ShippedDir => Path.Combine(Paths.Dir, "profiles");
+        /// the test driver's `--profiles <dir>` (harness/readme_screens.py): the windows rendered with the shipped profiles from another folder; null = the folder's own
+        public static string ShippedDirOverride;
+        public static string ShippedDir => ShippedDirOverride ?? Path.Combine(Paths.Dir, "profiles");
         public static string UserDir => Path.Combine(Paths.Config, "profiles");
 
         static object[] A(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v is object[] a ? a : new object[0];
@@ -106,6 +118,12 @@ namespace AirFrameXR
                     if (fv.TryGetValue("client_fov_scale", out var cs)) { var c = Json.Number(cs); p.FovClientScale = c >= 0.2 && c <= 1.6 && Math.Abs(c - 1) > 0.001 ? c : 0; }
                     p.FovNote = Json.Str(fv, "note", "");
                 }
+                var disp = Json.Obj(e, "display");
+                if (disp != null && Json.Val(disp, "ppd") > 0) { p.DisplayPpd = Json.Val(disp, "ppd"); p.DisplayPpdSource = Json.Str(disp, "source", ""); }
+                var panel = A(disp, "panel");
+                if (panel.Length >= 2) { p.DisplayPanelW = (int)Json.Number(panel[0]); p.DisplayPanelH = (int)Json.Number(panel[1]); }
+                try { var rm = PipelineModel.RateMapFoveation.FromProfile(e); if (rm != null && rm.Density[0] > 0) p.CentrePpd = rm.Density[0] * Math.PI / 180; }
+                catch { }   // a map that does not parse: no centre figure
                 if (p.StreamLess ? !p.HasFov : p.Variants.Count == 0) continue;
                 list.Add(p);
             }
@@ -298,6 +316,16 @@ namespace AirFrameXR
                         ["prefer_10bit"] = hs.Prefer10, ["prefer_full_range"] = hs.PreferFull, ["prefer_hdr"] = hs.PreferHdr, ["preferred_encoding_gamma"] = hs.Gamma, ["microphone_sample_rate"] = hs.MicRate } },
             };
             return export;
+        }
+
+        /// The profile of a headset known only by its name (a game record keeps the name, not the handshake): the most specific name, as Match ranks it ("Quest 3S" over
+        /// "Quest 3"); calibration files skipped. null: none.
+        public static HmdProfile MatchName(string name, List<HmdProfile> all)
+        {
+            if (string.IsNullOrEmpty(name) || all == null) return null;
+            return all.Where(p => !p.StreamLess)
+                      .Select(p => new { p, hit = p.NameContains.Where(n => name.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0).OrderByDescending(n => n.Length).FirstOrDefault() })
+                      .Where(x => x.hit != null).OrderByDescending(x => x.hit.Length).Select(x => x.p).FirstOrDefault();
         }
 
         /// The most specific profile whose match fields all hold for this handshake (null: none, the wizard falls back to the capabilities alone).

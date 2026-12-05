@@ -570,7 +570,7 @@ namespace AirFrameXR
             foreach (Control k in c.Controls) DumpControls(k, o, depth + 1);
         }
 
-        /// harness/performance_check.py: the Game statistics window on the fixture records, as text.
+        /// harness/performance_check.py: the Statistics page on the fixture records, as text.
         static int DumpPerformance(string game, string outDir)
         {
             var o = new StringBuilder();
@@ -643,6 +643,7 @@ namespace AirFrameXR
             Application.SetCompatibleTextRenderingDefault(false);
             string Arg(string k) { for (int i = 0; i + 1 < args.Length; i++) if (args[i] == k) return args[i + 1]; return null; }
             var outDir = Arg("--out") ?? Path.Combine(Paths.Dir, "uitest");
+            if (Arg("--profiles") is string profDir) HmdProfiles.ShippedDirOverride = Path.GetFullPath(profDir);   // the shipped profiles, as an install has them (README pictures)
             var showCase = args.Contains("--show-streamer") ? "streamer-clean" : Arg("--show");   // a person looks at a window as the matrix renders it (its demo state, no host); closes with the window
             if (showCase != null)
             {
@@ -784,6 +785,22 @@ namespace AirFrameXR
             if (replay != null) return Replay(replay, outDir);
             var perfGame = Arg("--dump-performance");
             if (perfGame != null) return DumpPerformance(perfGame, outDir);
+            var statsCases = Arg("--stats-lines");   // harness/performance_check.py: the Statistics page's split encoding and sharpness lines on made-up records
+            if (statsCases != null)
+            {
+                var doc = global::AirFrameXR.Json.Load(statsCases);
+                var profiles = (doc["profiles"] as object[] ?? new object[0]).OfType<string>().SelectMany(p => HmdProfiles.Parse(File.ReadAllText(p), Path.GetFileName(p))).ToList();
+                var lines = new List<string>();
+                foreach (var c in (doc["split"] as object[] ?? new object[0]).OfType<Dictionary<string, object>>())
+                {
+                    var r = StatsPage.SplitLine(global::AirFrameXR.Json.Obj(c, "nvenc"));
+                    lines.Add("split " + global::AirFrameXR.Json.Text(c, "name") + " " + r.State + " " + (r.Text ?? "-"));
+                }
+                foreach (var c in (doc["sharp"] as object[] ?? new object[0]).OfType<Dictionary<string, object>>())
+                    lines.Add("sharp " + global::AirFrameXR.Json.Text(c, "name") + " " + (StatsPage.SharpnessLine(global::AirFrameXR.Json.Obj(c, "session"), profiles) ?? "-"));
+                File.WriteAllLines(Path.Combine(outDir, "stats_lines.txt"), lines);
+                return 0;
+            }
             var exportTo = Arg("--export-selftest");   // harness/export_logs.py: the export to a path with no dialog; lists the entries
             if (exportTo != null)
             {

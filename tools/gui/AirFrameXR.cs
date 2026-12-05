@@ -317,7 +317,7 @@ namespace AirFrameXR
                 CheckFirewall();
                 if (autoFind) { var t = new Timer { Interval = 3000 }; t.Tick += (a, b) => { t.Stop(); FindHeadset(true); }; t.Start(); }
             };
-            FormClosing += (s, e) => { closing = true; MirrorSync(); footer.Text = "Stopping the streamer..."; Refresh(); host.Stop(); audio.Stop(); { var m = PowerPlan.Restore(); if (m != null) Log.Write("INFO", m); } Log.Write("INFO", "streamer.exe closed"); };
+            FormClosing += (s, e) => { closing = true; MirrorSync(); footer.Text = "Stopping the streamer..."; Refresh(); host.Stop(); audio.Stop(); { var m = PowerPlan.Restore(); if (m != null) Log.Write("INFO", m); } Log.Write("INFO", "AirFrameXR.exe closed"); };
         }
 
         // The Advanced settings window is a separate process: it writes config\airframexr.json, and this timer hands the switches that act live to the running streamer
@@ -1024,6 +1024,8 @@ namespace AirFrameXR
         string GuardApply(string key, object value)
         {
             Log.Write("INFO", $"VR guard: apply {key} = {Convert.ToString(value, CultureInfo.InvariantCulture)}");
+            // a change for the next streamer start: the window's notice bar offers the restart (2.0)
+            string Later(string said, string what) { StreamerProc.NeedsRestart(what); return said; }
             if (key == "video.frame_gen" && value is bool on) { frameGen.Checked = on; return on ? "Applied: frame generation is on." : "Applied: frame generation is off."; }
             if (key == "video.frame_gen_rate" && value is string r && Array.IndexOf(FgRates, r) >= 0 && fgRate.Enabled) { fgRate.Value = Array.IndexOf(FgRates, r); return $"Applied: frame generation {Ui.FgName(r)}."; }
             if (key == VrGuardRules.BitrateKey && value is int mbps)
@@ -1034,14 +1036,14 @@ namespace AirFrameXR
                 Json.Set(s, "session_settings.video.bitrate.mode.ConstantMbps", mbps);
                 Session.Save(s);
                 PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);
-                return $"Saved: {mbps} Mbps from the next streamer start.";
+                return Later($"Saved: {mbps} Mbps from the next streamer start.", $"{mbps} Mbps (VR guard)");
             }
             if (key == VrGuardRules.FpsKey && value is int fps)
             {
                 var s = Session.Load();   // the golden master's refresh rate, as the Settings panel saves it
                 Json.Set(s, "session_settings.video.preferred_fps", fps);
                 Session.Save(s);
-                return $"Saved: {fps} Hz from the next streamer start.";
+                return Later($"Saved: {fps} Hz from the next streamer start.", $"{fps} Hz (VR guard)");
             }
             if (key == VrGuardRules.StreamEyeKey && value is string wh && wh.Split('x') is string[] p && p.Length == 2 && int.TryParse(p[0], out int w) && int.TryParse(p[1], out int h))
             {
@@ -1049,10 +1051,10 @@ namespace AirFrameXR
                 settings.Root = AppSettings.Update(st => PipelineModel.SaveTypedEye(s, st, w, h)).Root;   // the keys of a typed size into the file as it is now (not a Change: the size is typed into `s` once)
                 Session.Save(s);
                 PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);
-                return $"Saved: {w} x {h} per eye from the next streamer start.";
+                return Later($"Saved: {w} x {h} per eye from the next streamer start.", $"{w} x {h} per eye (VR guard)");
             }
             settings.Change(st => Json.Set(st.Root, key, value));
-            return "Saved: it takes effect at the next streamer start.";
+            return Later("Saved: it takes effect at the next streamer start.", key + " (VR guard)");
         }
 
         void GuardNotify(string text)

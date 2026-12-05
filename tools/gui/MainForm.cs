@@ -1,4 +1,4 @@
-// AirFrameXR.exe (2.0): the one window. A header with the four pages (Streamer, Game statistics, Settings, Advanced), a notice bar for what needs the user (a change
+// AirFrameXR.exe (2.0): the one window. A header with the four pages (Streamer, Statistics, Settings, Advanced), a notice bar for what needs the user (a change
 // that applies at the next streamer start), the page, and a footer (the GPU and the OpenXR runtime, debug logging and the logs). The streamer is a page: its host
 // starts with the window and stops with it. The setup wizard, the field-of-view profiles, the calibration, Find headset and the VR guard report are dialogs of this
 // window. Until 2.0 these were six programs (the launcher, the tray, streamer.exe, configure.exe, performance.exe, calibrate.exe) and the root's AirFrameXR.exe a stub
@@ -140,7 +140,7 @@ namespace AirFrameXR
             }
             // Segoe MDL2 Assets / Segoe Fluent Icons: Play, BarChart (AreaChart), Settings, Equalizer
             Nav(Tab.Streamer, "Streamer", "");
-            Nav(Tab.Statistics, "Game statistics", "");
+            Nav(Tab.Statistics, "Statistics", "");
             Nav(Tab.Settings, "Settings", "");
             Nav(Tab.Advanced, "Advanced", "");
             header.Controls.Add(navRow, 2, 0);
@@ -182,9 +182,14 @@ namespace AirFrameXR
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            if (start != Tab.Streamer) Streamer.RaiseShown(false);   // the host starts with the window, whatever page it opens on
-            pages[start].RaiseShown();
-            if (firstRun) BeginInvoke((Action)(() => RunWizard(false)));
+            void Up()
+            {
+                if (start != Tab.Streamer) Streamer.RaiseShown(false);   // the host starts with the window, whatever page it opens on
+                pages[start].RaiseShown();
+            }
+            // nothing paired yet: the setup wizard first (it needs the headset's port), the streamer after it
+            if (firstRun) BeginInvoke((Action)(() => { RunWizard(false); Up(); }));
+            else Up();
         }
 
         protected override void Dispose(bool disposing)
@@ -331,8 +336,12 @@ namespace AirFrameXR
                 var f = new MainForm(check, tab, !paired && !testing, args.Contains("--find-auto"), Arg("--game"));
                 var waiter = new System.Threading.Thread(() =>
                 {
-                    while (showEvent.WaitOne())
+                    // a second start brings this window to the front; the handle is disposed when the window has closed: the wait then ends quietly
+                    while (true)
+                    {
+                        try { if (!showEvent.WaitOne()) return; } catch { return; }
                         try { f.BeginInvoke((Action)(() => { if (f.WindowState == FormWindowState.Minimized) f.WindowState = FormWindowState.Normal; f.Activate(); f.BringToFront(); })); } catch { return; }
+                    }
                 }) { IsBackground = true };
                 waiter.Start();
                 try { Application.Run(f); }

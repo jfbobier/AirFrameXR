@@ -12,7 +12,7 @@ Made for: Windows 10/11 + an NVIDIA GPU with a current driver (RTX 40 series or 
 3. The first time, the setup wizard opens: open the app on the headset, pair it, let the tests propose the settings.
 4. Keep the window open while you play: the Streamer page connects to the headset by itself; start any OpenXR game.
    Close SteamVR and ALVR's own launcher first: they use the same network ports.
-The window's pages: Streamer (live numbers, frame generation, the desktop mirror, picture and position), Game statistics (how
+The window's pages: Streamer (live numbers, frame generation, the desktop mirror, picture and position), Statistics (how
 each game went), Settings (the stream's settings; Run the setup wizard and Check my setup) and Advanced (the field of view the
 games are told, the game fps lock, the compatibility mode, the OpenXR runtime and OpenComposite for OpenVR games).
 Field of view: bench\fovgrid.bat shows a head-locked grid in true angles (a line every 5 degrees, a white border at the edge

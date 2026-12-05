@@ -1,4 +1,4 @@
-// The drawings of the Game statistics window (performance.exe, GameStats.cs): the frame's way from the game to the headset as a left-to-right strip with the latency split under it,
+// The drawings of the Statistics page (performance.exe, GameStats.cs): the frame's way from the game to the headset as a left-to-right strip with the latency split under it,
 // and small trend charts over the stored sessions. Custom drawn with GDI+ (no chart library); every size is a 96-dpi design value times DeviceDpi / 96, so they follow the
 // display scale (the window scales them itself: they are not touched by Ui.LateScale, see Tag "noscale").
 using System;
@@ -33,7 +33,7 @@ namespace AirFrameXR
 
         public PipelineStrip() { DoubleBuffered = true; ResizeRedraw = true; Margin = new Padding(3, 0, 3, 4); Tag = "noscale"; }
         float K => Ui.Px(this, 1000) / 1000f;   // the window's scale (the test harness emulates others)
-        float MinBox => 104 * K;
+        float MinBox => 96 * K;   // the six stages on one row in the window's default size at 1920 x 1080, 125 %
         float Gap => 22 * K;
         float BoxH => 104 * K;
         float RowGap => 10 * K;

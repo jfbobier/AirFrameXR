@@ -191,7 +191,7 @@ namespace AirFrameXR
                                     ctx.R.QualityPsnr = Json.Val(Json.Obj(rec, "psnr"), "weighted", 0);
                                     if (rec.TryGetValue("eye", out var eye) && eye is object[] ea && ea.Length == 2) { ctx.R.QualityEyeW = (int)Convert.ToDouble(ea[0], CultureInfo.InvariantCulture); ctx.R.QualityEyeH = (int)Convert.ToDouble(ea[1], CultureInfo.InvariantCulture); }
                                     ctx.R.QualityEncodeP95 = Json.Val(Json.Obj(rec, "encode_ms"), "p95", 0);
-                                    line = $"recommended: {ctx.R.QualityLabel} ({ctx.R.QualityPsnr:0.0} dB, encode p95 {ctx.R.QualityEncodeP95:0.0} ms)";
+                                    line = $"recommended: {ctx.R.QualityText} ({ctx.R.QualityPsnr:0.0} dB, encode p95 {ctx.R.QualityEncodeP95:0.0} ms)";
                                 }
                                 if (HostTests.GpuClockChanged(d)) { st.Warn(); line += " - the GPU clock changed during the test (laptop on battery?)"; }
                                 break;

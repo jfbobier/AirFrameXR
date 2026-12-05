@@ -149,6 +149,9 @@ namespace AirFrameXR
         public int VramMb;
         public double EncodeP50, EncodeP95, BudgetMs; public bool EncodeFits; public int EncW, EncH, Engines;
         public string QualityLabel = ""; public double QualityEncodeP95, QualityPsnr; public int QualityEyeW, QualityEyeH;
+        /// the benchmark's pick in the windows' words: the host's quality benchmark (tools/host/src/bench_quality.rs) calls the whole frame "no foveation", the Encoding
+        /// choice is "Full frame" since 2.0 (the report keeps the host's label)
+        public string QualityText => (QualityLabel ?? "").Replace("no foveation", "full frame");
         public double CleanMbps, LossPerS;
         public double TotalMs, EncoderMs, NetworkMs, DecodeMs, DecoderQueueMs, VsyncQueueMs, DisplayedFps;
         public string AudioNote = "";
@@ -240,7 +243,7 @@ namespace AirFrameXR
                 // the quality benchmark measured real encodes of several resolutions on this GPU: its pick is the best picture that encodes in real time
                 p.EyeW = r.QualityEyeW; p.EyeH = r.QualityEyeH;
                 share = (double)p.EyeW / hs.PanelW;
-                p.why["resolution"] = $"{p.EyeW} x {p.EyeH} per eye ({share * 100:0}% of the panel): the quality benchmark's pick, '{r.QualityLabel}', the best picture that encodes in real time on this GPU (p95 {r.QualityEncodeP95:0.0} ms of {budget:0.0} ms)";
+                p.why["resolution"] = $"{p.EyeW} x {p.EyeH} per eye ({share * 100:0}% of the panel): the quality benchmark's pick, '{r.QualityText}', the best picture that encodes in real time on this GPU (p95 {r.QualityEncodeP95:0.0} ms of {budget:0.0} ms)";
             }
             else if (r.EncodeP95 > 0 && r.EncodeP95 > Reference.Get("encode_ok") * budget)
             {

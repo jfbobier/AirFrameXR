@@ -611,7 +611,7 @@ namespace AirFrameXR
         /// foveation numbers are written: the stream size stays the user's choice (the density rule of section 5 is not applied).
         public static class PictureEdgesFoveation
         {
-            public static string ProfilePath => Path.Combine(Paths.Dir, "profiles", "apple-vision-pro.profile.json");
+            public static string ProfilePath => Path.Combine(HmdProfiles.ShippedDir, "apple-vision-pro.profile.json");
 
             /// The box the game is told (video.fov_override: outer, inner, upper, lower), never past the frame `view`; null when the restriction is off.
             public static double[] RestrictionWindow(AppSettings st, double[] view)

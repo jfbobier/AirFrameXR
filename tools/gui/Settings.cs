@@ -54,7 +54,7 @@ namespace AirFrameXR
         public string HeadsetIp { get => Json.Str(Root, "headset.ip", ""); set => Json.Set(Root, "headset.ip", value); }
         public string EncodeProfile { get => Json.Str(Root, "video.encode_profile", "foveated"); set => Json.Set(Root, "video.encode_profile", value); }
         public string FrameGenSynthesis { get => Json.Str(Root, "video.frame_gen_synthesis", "neural"); set => Json.Set(Root, "video.frame_gen_synthesis", value); }
-        /// the Game statistics window deletes the records of games whose exe no longer exists (on by default)
+        /// the Statistics page deletes the records of games whose exe no longer exists (on by default)
         public bool AutoDeleteGameLogs { get => Json.Bool(Root, "logs.auto_delete_uninstalled", true); set => Json.Set(Root, "logs.auto_delete_uninstalled", value); }
         /// the wizard asked the chroma-key question once (every headset, the Vision Pro included since the AirFrameXR client): the answer is in session.json, this only stops the repeat
         public bool ChromaAsked { get => Json.Bool(Root, "chroma.asked", false); set => Json.Set(Root, "chroma.asked", value); }

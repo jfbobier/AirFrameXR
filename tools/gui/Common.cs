@@ -54,7 +54,7 @@ namespace AirFrameXR
         public static string MirrorDesktop => Path.Combine(Bin, "mirrordesktop.exe");
         public static string Manifest => Path.Combine(Bin, "virtualdesktop-openxr.json");
         public static string RegisterScript => Path.Combine(Bin, "register_openxr_runtime.ps1");
-        /// the one window (2.0: streamer, game statistics, settings and advanced settings in AirFrameXR.exe; the launcher, the tray and the separate exes are gone)
+        /// the one window (2.0: streamer, statistics, settings and advanced settings in AirFrameXR.exe; the launcher, the tray and the separate exes are gone)
         public static string Runtime => Path.Combine(Dir, "AirFrameXR.exe");
     }
 
