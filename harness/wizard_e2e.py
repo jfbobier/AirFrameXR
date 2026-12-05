@@ -28,7 +28,8 @@ New-Item -ItemType Directory -Force '{wd}' | Out-Null
 robocopy '{tmpl}' '{wd}' /E /NFL /NDL /NJH /NJS | Out-Null
 Remove-Item '{wd}\\config\\session.json','{wd}\\config\\session.base.json','{wd}\\config\\airframexr.json','{wd}\\logs' -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force '{wd}\\bin' | Out-Null
-Copy-Item '{root}\\out\\gui\\configure.exe' '{wd}\\bin\\configure.exe' -Force
+Copy-Item '{root}\\out\\gui\\AirFrameXR.exe' '{wd}\\AirFrameXR.exe' -Force
+Copy-Item '{root}\\_tmp\\gui\\app.exe.config' '{wd}\\AirFrameXR.exe.config' -Force -ErrorAction SilentlyContinue
 Copy-Item '{root}\\alvr\\target\\release\\alvr_host.exe' '{wd}\\bin\\alvr_host.exe' -Force
 Copy-Item '{root}\\out\\vdxr-shim\\*' '{wd}\\bin' -Force
 if (Test-Path '{root}\\out\\neural') {{ New-Item -ItemType Directory -Force '{wd}\\bin\\neural' | Out-Null; Copy-Item '{root}\\out\\neural\\*' '{wd}\\bin\\neural' -Force }}   # the scene test's frame generation part measures the neural synthesis
@@ -44,7 +45,7 @@ client = rf"{root}\{lib.CLIENT_EXE}"
 loop = ["@echo off", "set ALVR_BIND_IP=127.0.0.2", ":loop",
         f'"{client}" --report {wd}\\mock_report.json --connect-timeout 900 --seconds 1200 --refresh 100 --real-views --poll-ms 5 --queue-max 2 --display-sim --display-hz 100 > {wd}\\mock_stdout.txt 2>&1',
         "goto loop"]
-wiz = ["@echo off", f'"{wd}\\bin\\configure.exe" --auto --headset-ip 127.0.0.2 --headset-host {host} --auto-mode {mode} --report {wd}\\report.json']
+wiz = ["@echo off", f'"{wd}\\AirFrameXR.exe" --auto --headset-ip 127.0.0.2 --headset-host {host} --auto-mode {mode} --report {wd}\\report.json']
 for name, lines in (("va_mock", loop), ("va_wiz", wiz)):
     live.task(name, lines, wd, echo_off=False, run=False)   # registered here (the lines carry their own @echo off), started below
 live.log("starting the mock headset, then the wizard")

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The headset's address is not fixed: the streamer (bin\\streamer.exe) against the mock headset (alvr_client_headless at the PC's own LAN address).
+"""The headset's address is not fixed: the streamer (AirFrameXR.exe, its Streamer page) against the mock headset (alvr_client_headless at the PC's own LAN address).
     python3 harness/find_headset_e2e.py [auto] [button] [unpaired] [--seconds 90]
 Scenarios (each from a fresh copy of the package folder out\\dist\\AirFrameXR on the PC, default AIRFRAMEXR_PROFILE = tools/pc.local):
   auto      session pairs the mock headset at a WRONG address: the streamer must still connect (ALVR re-finds it by name from its announcements)
-  button    same wrong address, streamer.exe --find-auto: the 'Find headset' dialog lists the headset at its new address, pairs it, restarts the streamer
+  button    same wrong address, AirFrameXR.exe --find-auto: the 'Find headset' dialog lists the headset at its new address, pairs it, restarts the streamer
   unpaired  nothing paired: the dialog finds the headset, pairs it, the streamer connects
 A scenario passes when the mock headset reports streaming_started (and, for button/unpaired, the session holds the right address and the log says so)."""
 import json, sys, time
@@ -81,7 +81,7 @@ New-Item -ItemType Directory -Force '{wd}\\config' | Out-Null
                      f'start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File {wd}\\announce.ps1 {host} {HMD_IP} {PROTO}', ":loop",
                      f'"{client}" --report {wd}\\mock_report.json --connect-timeout 900 --seconds 1200 --refresh 90 --real-views > {wd}\\mock_stdout.txt 2>&1', "goto loop"])
     gui_args = "--test" + (" --find-auto" if name != "auto" else "")
-    task("va_gui", ["@echo off", f'"{wd}\\bin\\streamer.exe" {gui_args}'])
+    task("va_gui", ["@echo off", f'"{wd}\\AirFrameXR.exe" {gui_args}'])   # 2.0: the one window in the package root
     live.ps("schtasks /run /tn va_mock | Out-Null")
     time.sleep(3)
     live.ps("schtasks /run /tn va_gui | Out-Null")

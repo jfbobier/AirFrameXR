@@ -1,22 +1,18 @@
-# AirFrameXR: install, use, logs (0.5)
+# AirFrameXR: install, use, logs (2.0)
 
 AirFrameXR is **portable**, like ALVR and UEVR: one folder you unzip wherever you want. Nothing goes to Program Files; the only
-system changes are the OpenXR runtime registration and one firewall rule, both undone by the launcher's OpenXR runtime button ("Switch back").
-Requirements: Windows 10/11, an NVIDIA GPU with a current driver (RTX 40 series or newer recommended), the ALVR app (20.14.x) on the Vision Pro, same LAN.
+system changes are the OpenXR runtime registration and one firewall rule (the Advanced page's OpenXR runtime switch puts the previous runtime back).
+Requirements: Windows 10/11, an NVIDIA GPU with a current driver (RTX 40 series or newer recommended), the AirFrameXR app (or the ALVR app 20.14.x) on the Vision Pro or the Quest 3, same LAN.
 
 ## The folder
 
 | Path | What it is |
 |---|---|
-| `AirFrameXR.exe` | **the only file in the root**: a tiny stub (no window of its own) that starts `bin\launcher.exe` |
-| `bin\launcher.exe` | the launcher: a card per tool, the OpenXR runtime switch, the OpenXR layers and firewall reviews, Help; steps aside while a tool is open |
-| `bin\*.exe.config` | one per GUI exe: WinForms' own per-monitor DPI mode (a window follows its monitor's scale) |
-| `bin\streamer.exe` | the streamer window: keep it open while you play (starts the streamer, shows status, display / frame generation / mirror switches) |
-| `bin\configure.exe` | the setup wizard (pair the headset, tests, settings); `--diagnose` runs the same checks on your settings as they are |
-| `bin\performance.exe` | the games you played: per-session numbers, export of the logs |
-| `bin\alvr_host.exe` | the streamer proper (ALVR server_core + NVENC); started by streamer.exe, no window |
+| `AirFrameXR.exe` | **the window** (2.0): keep it open while you play. Its pages: Streamer (starts the streamer, live numbers, frame generation, the desktop mirror, picture and position), Game statistics, Settings (the setup wizard, Check my setup, the single tests) and Advanced (the field of view, the game fps lock, the compatibility mode, the OpenXR runtime, OpenComposite) |
+| `AirFrameXR.exe.config` | WinForms' own per-monitor DPI mode (the window follows its monitor's scale) |
+| `bin\alvr_host.exe` | the streamer proper (ALVR server_core + NVENC); started by the window, no window of its own |
 | `bin\virtualdesktop-openxr.dll`, `.json`, `LibOVRRT64_1.dll` | the OpenXR runtime games load (VDXR + AirFrameXR's OVR shim; VDXR loads the shim from its own folder) |
-| `bin\register_openxr_runtime.ps1` | what the launcher's runtime switch runs (UAC prompt): make this folder the Windows OpenXR runtime / put the previous one back |
+| `bin\register_openxr_runtime.ps1` | what the OpenXR runtime switch runs (UAC prompt): make this folder the Windows OpenXR runtime / put the previous one back |
 | `bench\`, `profiles\` | the benchmark scene ("Littlest Tokyo" by Glen Fox, CC-BY-4.0) and the scene app; community headset profiles |
 | `docs\` | `README.txt`, `THIRD_PARTY_NOTICES.md`, `licenses\` (ALVR, VirtualDesktop-OpenXR, the Rust crates, the scene) |
 | `config\session.default.json` | shipped ALVR settings; `config\session.json` (yours), `config\airframexr.json` and `config\games\<exe>.json` are created on first use |
@@ -28,7 +24,7 @@ the zip holds exactly the files above under one `AirFrameXR\` folder, never logs
 general log appended by every run, one `logs\debug\<time>\` per debug run, config seeded, benchmark finds its scene).
 
 ## Steps
-configure.exe is a setup wizard: it checks the PC (NVIDIA GPU with a driver that supports NVENC API 12.2+), finds and pairs the headset (a paired or fixed-IP headset is listed at once; or add its IP), connects to read what the headset supports, then offers one recommended way to configure (the matching **community profile**, else **manual configuration** pre-filled from what the headset reports) and, under *Other ways to set up*, the rest: an imported profile, or **an existing ALVR configuration** (`config\session.json` and `airframexr.json` used as they are; *Import my working ALVR session.json* asks for your ALVR folder, finds the file and keeps a backup of the current one). It then tests the encoder, the network, a short scene with your head movement and the split encoding, and shows the verdict with the top suggestions (every measurement is under *Details*). The launcher's *Advanced (full ALVR settings)* opens `configure.exe --advanced`, which has the same import.
+The setup wizard (Settings, Run the setup wizard; it opens by itself while no headset is paired): it checks the PC (NVIDIA GPU with a driver that supports NVENC API 12.2+), finds and pairs the headset (a paired or fixed-IP headset is listed at once; or add its IP), connects to read what the headset supports, then offers one recommended way to configure (the matching **community profile**, else **manual configuration** pre-filled from what the headset reports) and, under *Other ways to set up*, the rest: an imported profile, or **an existing ALVR configuration** (`config\session.json` and `airframexr.json` used as they are; *Import my working ALVR session.json* asks for your ALVR folder, finds the file and keeps a backup of the current one). It then tests the encoder, the network, a short scene with your head movement and the split encoding, and shows the verdict with the top suggestions (every measurement is under *Details*). The launcher's *Advanced (full ALVR settings)* opens `configure.exe --advanced`, which has the same import.
 
 **The headset's address is not fixed.** AirFrameXR dials the address saved at pairing first, and ALVR re-finds a paired headset by its name on the network on its own (mDNS for the Vision Pro, UDP broadcasts for Quest). If it still does not connect (new address that was not picked up, another headset, a reinstalled app), click **Find headset...** in the AirFrameXR window: it stops the streamer, lists what the network shows (a headset at a new address is selected for you), pairs the one you pick and starts the streamer again. A fixed address can also be typed there for an already paired headset.
 
@@ -45,7 +41,7 @@ README's "Recommended network setup".
 AirFrameXR.exe needs an NVIDIA GPU whose driver supports NVENC API 12.2 or newer (any current driver) and refuses to start otherwise. Older RTX/GTX cards work, with one NVENC chip, so no split encoding and a lower resolution/bitrate ceiling.
 
 ## Settings: what is used
-`configure.exe` edits only what AirFrameXR uses; everything else stays in `config\session.json` for hand editing.
+The Settings page edits only what AirFrameXR uses; everything else stays in `config\session.json` for hand editing.
 - ALVR (session.json): resolution per eye, refresh rate, constant bitrate, foveated encoding + its geometry, game audio + mute
   PC speakers, stream protocol (UDP/TCP), packet size, haptics strength. ALVR's controller section IS used (we deliver ALVR's own
   Quest/Touch emulation: button mapping, haptics curve, controller offsets), as is its network section.
@@ -54,7 +50,7 @@ AirFrameXR.exe needs an NVIDIA GPU whose driver supports NVENC API 12.2 or newer
   encoder parameters are fixed (`tools/host/src/nvidia_profile.rs`).
 - Not used: SteamVR/OpenVR options, color correction / sharpening (ALVR compositor features we bypass), wired/ADB.
 
-## Benchmarks (configure.exe, optional)
+## Benchmarks (Settings, Single tests, optional)
 - **Encoder test** (no headset): 300 frames of each encode profile at the configured resolution and bitrate: p50/p95 ms and
   whether it fits the frame time.
 - **Network test** (headset paired, ALVR app open; it shows noise): random frames (16-pixel random blocks + fine noise, so every
@@ -63,7 +59,7 @@ AirFrameXR.exe needs an NVIDIA GPU whose driver supports NVENC API 12.2 or newer
   network / decode. Recommendation = highest step that kept the fps, lost nothing and did not raise the network latency, minus
   10%. A GPU keep-alive load runs during the test (an idle GPU downclocks NVENC).
 
-- **Quality benchmark** (no headset, ~75 s; `alvr_host --benchmark-quality`, configure.exe's wizard comes with S3): the shipped
+- **Quality benchmark** (no headset, ~75 s; `alvr_host --benchmark-quality`, the setup wizard runs it too): the shipped
   scene `bench\littlest_tokyo.vab` ("Littlest Tokyo" by Glen Fox, CC-BY-4.0, inside a textured room) through ALVR's foveation and
   NVENC; NVENC's reconstructed frame is compared on the headset's display grid with the native render. ~30 configurations
   (preset, resolution, foveation, AQ, split): encode time, bitrate, slices, PSNR; three proposals in `config\benchmark_quality.json`.

@@ -1,6 +1,6 @@
 # Assembles the portable AirFrameXR folder out\dist\AirFrameXR (what a user unzips anywhere) and out\dist\AirFrameXR-<version>.zip.
-# Layout: the root holds ONE file, AirFrameXR.exe (a stub that starts bin\launcher.exe); everything else is in a subfolder:
-#   bin\   everything the launcher starts or loads: launcher.exe, streamer.exe, configure.exe (setup wizard and --diagnose), performance.exe (each with its .exe.config), alvr_host.exe,
+# Layout: the root holds AirFrameXR.exe (2.0: the one window) and its .config; everything else is in a subfolder:
+#   bin\   what the window starts or loads: alvr_host.exe, mirrordesktop.exe,
 #          register_openxr_runtime.ps1 and the OpenXR runtime (LibOVRRT64_1.dll, virtualdesktop-openxr.dll + .json: VDXR loads the shim from its own folder)
 #   bench\, profiles\, config\, docs\, logs\ (created on use)
 $ErrorActionPreference = 'Continue'
@@ -17,12 +17,10 @@ Copy-Item "$root\alvr\target\release\alvr_host.exe" "$pkg\bin" -Force
 # the neural frame generation network (run.py build neural, nvenc\rife\build.ps1): the streamer loads it from bin\neural
 New-Item -ItemType Directory -Force "$pkg\bin\neural" | Out-Null
 foreach ($f in 'airframexr_rife.dll', 'rife44.afxw') { if (Test-Path "$root\out\neural\$f") { Copy-Item "$root\out\neural\$f" "$pkg\bin\neural" -Force } }
-foreach ($f in 'streamer.exe', 'configure.exe', 'performance.exe', 'calibrate.exe', 'launcher.exe', 'tray.exe') {
-    if (Test-Path "$root\out\gui\$f") { Copy-Item "$root\out\gui\$f" "$pkg\bin" -Force }
-    Copy-Item "$root\_tmp\gui\app.exe.config" "$pkg\bin\$f.config" -Force   # WinForms' per-monitor DPI mode (tools/gui/app.exe.config)
-}
+# 2.0: one window, AirFrameXR.exe, in the root with its .config (WinForms' per-monitor DPI mode, tools/gui/app.exe.config); the separate exes of 1.x are gone
+if (Test-Path "$root\out\gui\AirFrameXR.exe") { Copy-Item "$root\out\gui\AirFrameXR.exe" $pkg -Force }
+Copy-Item "$root\_tmp\gui\app.exe.config" "$pkg\AirFrameXR.exe.config" -Force
 if (Test-Path "$root\out\mirrordesktop\mirrordesktop.exe") { Copy-Item "$root\out\mirrordesktop\mirrordesktop.exe" "$pkg\bin" -Force }   # the desktop mirror (an OpenXR app the streamer starts)
-if (Test-Path "$root\out\gui\AirFrameXR.exe") { Copy-Item "$root\out\gui\AirFrameXR.exe" $pkg -Force }   # the stub: the only file in the root (starts bin\launcher.exe)
 Copy-Item "$root\_tmp\install\register_openxr_runtime.ps1" "$pkg\bin" -Force
 Copy-Item "$root\_tmp\install\README.txt" "$pkg\docs" -Force
 Copy-Item "$root\_tmp\install\session.default.json" "$pkg\config\session.default.json" -Force
@@ -34,7 +32,7 @@ if (Test-Path "$root\_tmp\install\LICENSE.txt") { Copy-Item "$root\_tmp\install\
 # the repo has dropped since, which must not ship
 $licenses = @(Get-Content "$root\_tmp\install\licenses.txt" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 foreach ($l in $licenses) { Copy-Item "$root\_tmp\install\licenses\$l" "$pkg\docs\licenses" -Force }
-# OpenComposite (GPLv3; AirFrameXR's fork since 1.5.3, github.com/jfbobier/airframexr-opencomposite): the two DLLs the launcher's OpenVR switch points the system at, with SOURCE.txt and the source archive they were built from
+# OpenComposite (GPLv3; AirFrameXR's fork since 1.5.3, github.com/jfbobier/airframexr-opencomposite): the two DLLs the Advanced page's OpenVR switch points the system at, with SOURCE.txt and the source archive they were built from
 New-Item -ItemType Directory -Force "$pkg\opencomposite\bin" | Out-Null
 foreach ($d in 'vrclient.dll', 'vrclient_x64.dll') { Copy-Item "$root\_tmp\install\opencomposite\$d" "$pkg\opencomposite\bin" -Force }
 Copy-Item "$root\_tmp\install\opencomposite\SOURCE.txt" "$pkg\opencomposite" -Force
@@ -86,7 +84,7 @@ if (Test-Path $pfList) { foreach ($line in (Get-Content $pfList)) { $f = $line.T
 $zip = "$root\out\dist\AirFrameXR-$version.zip"
 # the zip holds only what ships (never logs\, config\session.json or results a test run may have left in the folder);
 # everything sits under AirFrameXR\ so it unzips to one folder. logs\ and the user's config files are created on first use.
-$ship = @('AirFrameXR.exe', 'bin\alvr_host.exe', 'bin\streamer.exe', 'bin\configure.exe', 'bin\performance.exe', 'bin\calibrate.exe', 'bin\launcher.exe', 'bin\tray.exe', 'bin\mirrordesktop.exe', 'bin\streamer.exe.config', 'bin\configure.exe.config', 'bin\performance.exe.config', 'bin\calibrate.exe.config', 'bin\launcher.exe.config', 'bin\tray.exe.config', 'bin\register_openxr_runtime.ps1', 'bin\flavour.txt',
+$ship = @('AirFrameXR.exe', 'AirFrameXR.exe.config', 'bin\alvr_host.exe', 'bin\mirrordesktop.exe', 'bin\register_openxr_runtime.ps1', 'bin\flavour.txt',
           'bin\LibOVRRT64_1.dll', 'bin\virtualdesktop-openxr.dll', 'bin\virtualdesktop-openxr.json', 'bin\neural\airframexr_rife.dll', 'bin\neural\rife44.afxw',
           'opencomposite\bin\vrclient.dll', 'opencomposite\bin\vrclient_x64.dll', 'opencomposite\SOURCE.txt',
           'config\session.default.json', 'bench\littlest_tokyo.vab', 'bench\sakura_breeze.mp3', 'bench\xr_probe.exe', 'bench\fovgrid.exe', 'bench\fovgrid.bat', 'docs\README.txt', 'docs\THIRD_PARTY_NOTICES.md', 'docs\LICENSE.txt')
@@ -103,9 +101,9 @@ foreach ($f in $ship) {
 }
 $za.Dispose(); $fs.Dispose()
 Get-ChildItem $pkg -Recurse -File | Select-Object @{n='file';e={$_.FullName.Substring($pkg.Length + 1)}}, Length | Format-Table -AutoSize | Out-String -Width 200
-$missing = @('AirFrameXR.exe', 'bin\alvr_host.exe', 'bin\streamer.exe', 'bin\configure.exe', 'bin\performance.exe', 'bin\launcher.exe', 'bin\launcher.exe.config', 'bin\streamer.exe.config', 'bin\register_openxr_runtime.ps1', 'bin\LibOVRRT64_1.dll', 'bin\virtualdesktop-openxr.dll', 'bin\virtualdesktop-openxr.json', 'bin\neural\airframexr_rife.dll', 'bin\neural\rife44.afxw', 'bench\littlest_tokyo.vab', 'bench\xr_probe.exe', 'bench\fovgrid.exe', 'bench\fovgrid.bat', 'docs\THIRD_PARTY_NOTICES.md', 'docs\licenses\ALVR-LICENSE.txt', 'opencomposite\bin\vrclient.dll', 'opencomposite\bin\vrclient_x64.dll', 'opencomposite\SOURCE.txt', 'docs\licenses\OpenComposite-LICENSE.txt') | Where-Object { -not (Test-Path "$pkg\$_") }
+$missing = @('AirFrameXR.exe', 'AirFrameXR.exe.config', 'bin\alvr_host.exe', 'bin\register_openxr_runtime.ps1', 'bin\LibOVRRT64_1.dll', 'bin\virtualdesktop-openxr.dll', 'bin\virtualdesktop-openxr.json', 'bin\neural\airframexr_rife.dll', 'bin\neural\rife44.afxw', 'bench\littlest_tokyo.vab', 'bench\xr_probe.exe', 'bench\fovgrid.exe', 'bench\fovgrid.bat', 'docs\THIRD_PARTY_NOTICES.md', 'docs\licenses\ALVR-LICENSE.txt', 'opencomposite\bin\vrclient.dll', 'opencomposite\bin\vrclient_x64.dll', 'opencomposite\SOURCE.txt', 'docs\licenses\OpenComposite-LICENSE.txt') | Where-Object { -not (Test-Path "$pkg\$_") }
 $rootFiles = @(Get-ChildItem $pkg -File | ForEach-Object { $_.Name })
-if ($rootFiles.Count -ne 1 -or $rootFiles[0] -ne 'AirFrameXR.exe') { Write-Host "RESULT: FAILED the root must hold only AirFrameXR.exe, found: $($rootFiles -join ', ')"; exit 1 }
+if (($rootFiles | Sort-Object) -join ',' -ne 'AirFrameXR.exe,AirFrameXR.exe.config') { Write-Host "RESULT: FAILED the root must hold only AirFrameXR.exe and AirFrameXR.exe.config, found: $($rootFiles -join ', ')"; exit 1 }   # 2.0: the window and its DPI mode
 $ocShipped = @(Get-ChildItem "$pkg\opencomposite" -Filter 'OpenOVR-*.tar.gz' | ForEach-Object { $_.Name })
 if ($ocShipped.Count -ne 1) { Write-Host "RESULT: FAILED opencomposite\ must hold the one source archive SOURCE.txt names, found: $($ocShipped -join ', ')"; exit 1 }
 if ($missing) { Write-Host "RESULT: FAILED missing $($missing -join ', ')" } else { Write-Host "RESULT: OK $pkg ($zip)" }

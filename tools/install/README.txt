@@ -1,25 +1,22 @@
-AirFrameXR 0.6 - PC streamer for the ALVR app on Apple Vision Pro (OpenXR games, NVIDIA RTX 40 series or newer)
-ALPHA SOFTWARE - TEST AT YOUR OWN RISK. Tested on a real headset by one person on one PC. Games may crash or show a broken
-image, the stream may stutter. It registers this folder as your OpenXR runtime and adds a firewall rule (undone by
-the launcher's "Switch back" button). Take the headset off if the image freezes or judders. Provided "as is", without warranty
-(LICENSE.txt).
+AirFrameXR 2.0 - wireless PC VR streaming for NVIDIA: OpenXR games to the Apple Vision Pro or a Meta Quest 3
+TEST AT YOUR OWN RISK. Tested on real headsets by a small group. Games may crash or show a broken image, the stream may
+stutter. It registers this folder as your OpenXR runtime and adds a firewall rule (Advanced, OpenXR and OpenVR, switches
+the runtime back). Take the headset off if the image freezes or judders. Provided "as is", without warranty (LICENSE.txt).
 
-Made for: Windows + NVIDIA GeForce RTX 40 series or newer + the ALVR app (20.14.x) on Apple Vision Pro. Other ALVR headsets
-may connect (same protocol) but are not tested or supported: use ALVR itself for them.
+Made for: Windows 10/11 + an NVIDIA GPU with a current driver (RTX 40 series or newer recommended) + the AirFrameXR app
+(or the ALVR app 20.14.x) on the headset, on the same network as the PC.
 
 1. Unzip this folder anywhere you like (it stays self-contained: config\ and logs\ are created inside it).
-2. Double-click AirFrameXR.exe (the launcher: the only file in this folder, everything else is in bin\ and the other folders).
-3. In the OpenXR runtime row click "Switch to AirFrameXR" (asks for administrator rights): this folder becomes the Windows OpenXR
-   runtime and alvr_host.exe is allowed through the firewall. The same button reads "Switch back to ..." afterwards and puts your
-   previous runtime back. Moved the folder? Click the switch again from the new place.
-4. Click Launch on "Setup wizard": open the ALVR app on the Vision Pro, pair it, check the settings. On the Vision Pro set the ALVR
-   app's chroma key to the "colour when no game runs" (the idle frame is #107C10, the App Store app's own key colour: just turn the chroma key on), as the wizard shows.
-5. Click Launch on "Streamer" and keep it open while you play. It connects to the headset by itself; start any OpenXR game.
-   Close SteamVR and ALVR's own launcher/dashboard first: they use the same network ports.
-"Diagnose" re-checks your setup when something feels wrong; "Logs and performance" shows how each game went.
-Field of view: bench\fovgrid.bat shows a head-locked grid in true angles (a line every 5 degrees, the colour gives the angle,
-a white border at the edge the headset declares), so you can see how much of the picture your headset really shows and tune the
-field-of-view fields of the Advanced window; "bench\fovgrid.bat 0.96,0.71,0.69,0.61" draws that rectangle on the grid (docs\FOV_GRID.md).
+2. Double-click AirFrameXR.exe. Answer Yes when it offers to make AirFrameXR the Windows OpenXR runtime (one administrator
+   prompt). Moved the folder? Do it again from the new place (Advanced, OpenXR and OpenVR).
+3. The first time, the setup wizard opens: open the app on the headset, pair it, let the tests propose the settings.
+4. Keep the window open while you play: the Streamer page connects to the headset by itself; start any OpenXR game.
+   Close SteamVR and ALVR's own launcher first: they use the same network ports.
+The window's pages: Streamer (live numbers, frame generation, the desktop mirror, picture and position), Game statistics (how
+each game went), Settings (the stream's settings; Run the setup wizard and Check my setup) and Advanced (the field of view the
+games are told, the game fps lock, the compatibility mode, the OpenXR runtime and OpenComposite for OpenVR games).
+Field of view: bench\fovgrid.bat shows a head-locked grid in true angles (a line every 5 degrees, a white border at the edge
+the headset declares), so you can see how much of the picture your headset really shows (docs\FOV_GRID.md in the project).
 
 Logs: logs\AirFrameXR.log (always), logs\debug\<date-time>\ (when debug logging is on). Send both when reporting a problem.
 

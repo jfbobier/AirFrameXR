@@ -79,7 +79,6 @@
   "gui": [
    ["tools/gui/*.cs", "_tmp/gui/"],
    ["tools/gui/app.manifest", "_tmp/gui/app.manifest"],
-   ["tools/gui/app.stub.manifest", "_tmp/gui/app.stub.manifest"],
    ["tools/gui/app.exe.config", "_tmp/gui/app.exe.config"]
   ],
   "package": [

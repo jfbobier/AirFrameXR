@@ -59,14 +59,17 @@ namespace AirFrameXR
         readonly string[] cmd = Environment.GetCommandLineArgs();
         bool auto => cmd.Contains("--auto");
         // --diagnose: the same handshake, tests and verdict on the settings as they are (no choice of setup, no configuration page); Close at the end
-        bool diagnose => cmd.Contains("--diagnose");
+        bool diagnose => diagnoseMode ?? cmd.Contains("--diagnose");
+        // 2.0: a dialog of AirFrameXR.exe (Settings, Run the setup wizard / Check my setup; the first start): its end hands back to the window, which starts the streamer
+        readonly bool? diagnoseMode; readonly bool hosted;
         public static string DemoHeadsetForTest;   // the UI harness: show the pages with a Quest 3 instead of the Vision Pro demo data
         string Arg(string k) { if (k == "--demo-headset" && DemoHeadsetForTest != null) return DemoHeadsetForTest; for (int i = 1; i + 1 < cmd.Length; i++) if (cmd[i] == k) return cmd[i + 1]; return null; }
 
-        public WizardForm(Dictionary<string, object> check, bool demo)
+        public WizardForm(Dictionary<string, object> check, bool demo, bool? diagnose = null, bool hosted = false)
         {
             this.check = check;
             this.demo = demo;
+            diagnoseMode = diagnose; this.hosted = hosted;
             Text = cmd.Contains("--diagnose") ? "AirFrameXR \u2013 Diagnose" : "AirFrameXR \u2013 Setup";
             Icon = Ui.AppIcon();
             StartPosition = FormStartPosition.CenterScreen;
@@ -168,7 +171,7 @@ namespace AirFrameXR
                 case 4: page = PageTests(); next.Enabled = false; break;
                 case 5: page = PageResults(); break;
                 case 6: page = PageConfig(); break;
-                default: page = PageFov(); next.Text = "Save and start AirFrameXR"; break;
+                default: page = PageFov(); next.Text = hosted ? "Save and start streaming" : "Save and start AirFrameXR"; break;
             }
             Ui.LateScale(page, this);   // built after the window loaded: scaled by hand
             page.Dock = DockStyle.Fill;
@@ -214,7 +217,13 @@ namespace AirFrameXR
                 case 5: if (diagnose) Close(); else GoTo(6); break;
                 case 6: if (SaveConfig()) GoTo(7); break;
                 case 7:
-                    if (!demo) { ApplyFovChoice(); try { System.Diagnostics.Process.Start(Paths.Runtime); } catch { } Close(); }
+                    if (!demo)
+                    {
+                        ApplyFovChoice();
+                        if (hosted) DialogResult = DialogResult.OK;   // the window starts its streamer when the dialog closes
+                        else try { System.Diagnostics.Process.Start(Paths.Runtime); } catch { }
+                        Close();
+                    }
                     break;
             }
         }

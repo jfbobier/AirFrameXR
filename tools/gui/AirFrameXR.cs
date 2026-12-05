@@ -1,6 +1,6 @@
-// AirFrameXR.exe: the runtime window. Checks the GPU and the OpenXR registration, starts the streamer host as soon as it opens
-// (no start button), shows the headset / game state and the key numbers every 10 s, and offers the live settings (display gamma,
-// debug logging). Pairing and the one-time settings live in configure.exe.
+// The Streamer page of AirFrameXR.exe (MainForm): starts the streamer host as soon as the window opens (no start button), shows the headset / game state and
+// the key numbers every 10 s, and offers the live settings (frame generation, the desktop mirror, the picture, the position). Its debug logging and log buttons
+// sit in the window's footer, its rarer picture settings on the Advanced page (PictureExtras). Until 2.0 this was streamer.exe, a window of its own.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 namespace AirFrameXR
 {
-    public class RuntimeForm : DpiForm
+    public class StreamerPage : Page
     {
         readonly AppSettings settings = new AppSettings();
         readonly HostProcess host = new HostProcess();
@@ -39,7 +39,7 @@ namespace AirFrameXR
             statsSub.ForeColor = bad ? Color.Firebrick : Color.DimGray;
         }
         // the Streaming box shows live numbers while a game runs and, once it has ended, the run's record and what will be proposed next time
-        readonly GroupBox statsBox = new GroupBox { Text = "Streaming (updated every 10 s)", AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(8), Font = Ui.Bold };
+        readonly Label statsBox = new Label { Text = "Streaming (updated every 10 s)", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 4, 3, 2) };
         // display controls: (label, min, max, default, settings getter/setter), values x100 on the track bars
         class Knob { public string Name; public TrackBar Bar; public Label Value; public double Def; public Func<double> Get; public Action<AppSettings, double> Set; }
         readonly List<Knob> knobs = new List<Knob>();
@@ -73,188 +73,176 @@ namespace AirFrameXR
         int restarts;
         string setupError;   // the streamer's `setup_error` message: a problem to fix, restarting it would not help
 
-        public RuntimeForm(Dictionary<string, object> check, bool autoFind = false)
+        /// The page's parts that live elsewhere in the window: the GPU and runtime line (the footer's left), debug logging and the log buttons (the footer's right) and
+        /// the brightness, contrast and saturation rows (the Advanced page). They act on this page's host wherever they are shown.
+        public Label RuntimeLine => runtime;
+        public Control[] FooterControls { get; private set; }
+        public Control PictureExtras { get; private set; }
+        public bool HostRunning => host.Running;
+        public bool GameRunning => gameRunning;
+        int expectedExits;   // stops asked for (StopHost): their exits are not crashes
+
+        /// Stops the host (a restart, the setup wizard, a test that needs the headset's port); the window stays.
+        public void StopHost()
+        {
+            if (!host.Running) return;
+            expectedExits++;
+            headsetConnected = false; MirrorSync();
+            host.Stop();
+            SetLink(Link.Red, "Headset: the streamer is stopped");
+            footer.Text = "Streamer stopped."; footer.ForeColor = Color.DimGray;
+            Log.Write("INFO", "streamer stopped (asked)");
+        }
+
+        /// Stops and starts the host: the session is compiled again from the settings (a change saved on another page).
+        public void RestartHost() { StopHost(); restarts = 0; StartHost(); }
+
+        public void RefreshRuntimeLine()
+        {
+            var gpu = check != null && check.TryGetValue("gpu", out var g) ? g as Dictionary<string, object> : null;
+            runtime.Text = (gpu == null ? "" : $"GPU: {Json.Text(gpu, "name")} (driver {Json.Text(gpu, "driver")})   \u00B7   ") + $"OpenXR runtime: {(OpenXr.IsOurs() ? "AirFrameXR" : "NOT AirFrameXR (Advanced, OpenXR and OpenVR)")}";
+            runtime.ForeColor = OpenXr.IsOurs() ? Color.DimGray : Color.Firebrick;
+        }
+
+        public StreamerPage(Dictionary<string, object> check, bool autoFind = false)
         {
             this.check = check;
             this.autoFind = autoFind;
-            Text = "AirFrameXR \u2013 Streamer";
-            Icon = Ui.AppIcon();
-            AutoScaleDimensions = new SizeF(96F, 96F);   // the pixel sizes below are designed at 96 dpi; without this nothing scales and only the fonts grow
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Font = Ui.Body;
-            FormBorderStyle = FormBorderStyle.FixedSingle;
-            StartPosition = FormStartPosition.CenterScreen;   // like ALVR's dashboard, not the top-left corner (user, 2026-10-17)
-            MaximizeBox = false;
-            BackColor = Color.White;
 
-            // the window is as big as its content, up to the work area; beyond that the body scrolls (Ui.AutoFitWindow)
-            var body = new TableLayoutPanel { Dock = DockStyle.None, Location = Point.Empty, AutoSize = true, ColumnCount = 1, Padding = new Padding(12, 4, 12, 12) };
-            var gpu = check != null && check.TryGetValue("gpu", out var g) ? g as Dictionary<string, object> : null;
-            runtime.Text = $"GPU: {Json.Text(gpu, "name")} ({Json.Text(gpu, "arch_name")}, driver {Json.Text(gpu, "driver")})   ·   OpenXR runtime: {(OpenXr.IsOurs() ? "AirFrameXR (this folder)" : "NOT registered")}";
+            // the page is as big as its content; the window scrolls it when it is smaller (MainForm)
+            // docked at the top of its scroller: as wide as the window (the lines and the columns stretch, the rows wrap), as tall as its content (the page scrolls)
+            var body = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new Padding(16, 8, 16, 12) };
+            RefreshRuntimeLine();
             runtime.ForeColor = Color.DimGray;
-            var hrow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+            // the status line: the headset and its state, Find headset, the game
+            var hrow = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 2, 0, 0), Anchor = AnchorStyles.Left | AnchorStyles.Right };   // wraps at the page's width
+            headset.Margin = new Padding(3, 6, 3, 3); game.Margin = new Padding(3, 6, 3, 3); game.Font = Ui.Big;
+            find.Margin = new Padding(10, 2, 0, 0);
             hrow.Controls.Add(headset);
             hrow.Controls.Add(find);
+            hrow.Controls.Add(Ui.VRule());
+            hrow.Controls.Add(game);
             find.Click += (s, e) => FindHeadset(false);
             body.Controls.Add(hrow);
             tips.SetToolTip(find, "Not connecting? Search the network for the headset.");
-            var fwRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };   // a blocking problem: at the top, and the window grows to show it (Refit below)
+            var fwRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };   // a blocking problem: at the top
             fwRow.Controls.Add(fwWarn); fwRow.Controls.Add(fwFix);
             body.Controls.Add(fwRow);
             fwWarn.ForeColor = Color.Firebrick;
             fwWarn.Visible = fwFix.Visible = false;
             fwFix.Click += (s, e) => { Firewall.Allow(Paths.Host); CheckFirewall(); };
-            body.Controls.Add(game);
-            body.Controls.Add(runtime);
+            body.Controls.Add(Ui.HRule(6, 6));
 
-            var box = statsBox;
+            // the numbers: the game, the headset, the latency, side by side with thin lines between them; under them streamed fps, bitrate and loss in one line,
+            // the run's state, and the notices (the VR guard, the streamer's status, a log export)
             stats.Font = new Font("Segoe UI", 9f);
             stats.MinimumSize = new Size(0, 22);   // its line is reserved
             stats.ForeColor = Color.DimGray;
-            var tiles = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Font = Ui.Body };
-            foreach (var t in new[] { tGame, tShown, tLatency }) tiles.Controls.Add(t);   // fps first; streamed fps, bitrate and loss are one line under them (SubLine)
-            var statsCol = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Dock = DockStyle.Fill, Font = Ui.Body };
-            statsCol.Controls.Add(tiles);
-            statsCol.Controls.Add(stats);
+            tShown.Title = "Headset";
+            // spread over the page's width (three equal columns, the lines between them as wide as they are)
+            var tiles = new TableLayoutPanel { AutoSize = true, ColumnCount = 5, Margin = new Padding(0, 0, 0, 4), Anchor = AnchorStyles.Left | AnchorStyles.Right };
+            foreach (var w in new[] { 33.3f, 0, 33.3f, 0, 33.4f }) tiles.ColumnStyles.Add(w > 0 ? new ColumnStyle(SizeType.Percent, w) : new ColumnStyle(SizeType.AutoSize));
+            tiles.Controls.Add(tGame.Flat(), 0, 0); tiles.Controls.Add(Ui.VRule(22), 1, 0); tiles.Controls.Add(tShown.Flat(), 2, 0); tiles.Controls.Add(Ui.VRule(22), 3, 0); tiles.Controls.Add(tLatency.Flat(), 4, 0);
+            foreach (Control c in tiles.Controls) if (c.Width == 1) c.Dock = DockStyle.Fill;
+            body.Controls.Add(statsBox);
+            body.Controls.Add(tiles);
             statsSub.MinimumSize = new Size(0, 22);   // its line is reserved
-            statsCol.Controls.Add(statsSub);
-            box.Controls.Add(statsCol);
-            body.Controls.Add(box);
+            body.Controls.Add(statsSub);
+            body.Controls.Add(stats);
+            var exportRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+            exportRow.Controls.Add(exportStatus); exportRow.Controls.Add(exportLink);
+            footer.ForeColor = Color.DimGray;
+            footer.MaximumSize = new Size(820, 0);
+            // one slot, one reserved line, for the notices: the footer line (status, problems, the VR guard) and the export result take turns
+            var notices = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0), MinimumSize = new Size(0, 24) };
+            exportStatus.VisibleChanged += (o, e) => footer.Visible = !exportStatus.Visible;
+            footer.TextChanged += (o, e) => { if (footer.Text.Length > 0 && exportStatus.Visible) { exportStatus.Visible = false; exportLink.Visible = false; } };
+            notices.Controls.Add(exportRow); notices.Controls.Add(footer);
+            body.Controls.Add(notices);
+            body.Controls.Add(Ui.HRule(6, 6));
 
-            // Components, top to bottom (docs/UI_SPEC.md): Streaming (above), Frame generation, Position, Picture, Desktop mirror, then the debug row. Everything applies live.
             if (!settings.HasDisplay) settings.Change(st => st.Gamma = AppSettings.DefaultGamma); // the streamer reads it at start
-            GroupBox Group(string title, Control content)
-            {
-                var g2 = new GroupBox { Text = title, AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(8), Font = Ui.Bold };
-                content.Font = Ui.Body; content.Dock = DockStyle.Fill;
-                g2.Controls.Add(content);
-                return g2;
-            }
-            FlowLayoutPanel Col() => new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Dock = DockStyle.Fill };
+            FlowLayoutPanel Col() => new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0) };
             FlowLayoutPanel Row() => new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
 
-            // Frame generation: the switch and the game's rate (Auto = proposed from the game's recorded runs, or 1/3, 1/2, 2/3 of the display rate). The explanations
-            // are tooltips.
+            // Frame generation and the desktop mirror: a switch each on one line, frame generation's choices beside it (x2, x3, and Auto a little apart: it is not a rate).
+            // The explanations are tooltips.
             fgRateText.On = t => { foreach (var c in new Control[] { frameGen, fgRecommend }.Concat(fgRate.Controls.Cast<Control>())) tips.SetToolTip(c, t); };
-            // Features: one column of switches (Frame generation, Desktop mirror), the same column for both so the switches line up; the label and the choices go to their right
-            var feat = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Margin = new Padding(0) };
-            feat.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); feat.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); feat.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var feat = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 2, 0, 2), Anchor = AnchorStyles.Left | AnchorStyles.Right };
             var fgChoices = Row();
-            // x2, x3 and Auto are one size (a design size, scaled with the window); Auto sits a little apart: it is not a rate
             var segSize = new Size(58, 28);
             fgRate.MinButton = segSize; fgRecommend.AutoSize = false; fgRecommend.Size = segSize; fgRecommend.Padding = new Padding(0);
             fgChoices.Controls.Add(fgRate); fgChoices.Controls.Add(fgRecommend);
-            fgRecommend.Margin = new Padding(22, 0, 0, 0);
-            // no top margins: anchored left only, every control is centred on its row, so the switch, the text and the buttons share one centre line
+            fgRecommend.Margin = new Padding(18, 0, 0, 0);
+            Label FeatLabel(string t) => new Label { Text = t, AutoSize = true, Font = Ui.Big, Anchor = AnchorStyles.Left, Margin = new Padding(3, 0, 12, 0) };
             frameGen.Margin = new Padding(3, 3, 10, 3); mirror.Margin = new Padding(3, 3, 10, 3);
-            Label FeatLabel(string t) => new Label { Text = t, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(3, 0, 14, 0) };
             foreach (var c in new Control[] { frameGen, mirror, fgChoices }) c.Anchor = AnchorStyles.Left;
-            feat.Controls.Add(frameGen, 0, 0);
-            feat.Controls.Add(FeatLabel("Frame generation"), 1, 0);
-            feat.Controls.Add(fgChoices, 2, 0);
-            feat.Controls.Add(mirror, 0, 1);
-            feat.Controls.Add(FeatLabel("Desktop mirror"), 1, 1);
-            var fgCol = Col();
-            fgCol.Controls.Add(feat);
-            body.Controls.Add(Group("Features", fgCol));
+            var fgLine = Row(); var fgL = FeatLabel("Frame generation"); fgLine.Controls.Add(fgL); fgLine.Controls.Add(frameGen); fgLine.Controls.Add(fgChoices);
+            var mirLine = Row(); var mirL = FeatLabel("Desktop mirror"); mirLine.Controls.Add(mirL); mirLine.Controls.Add(mirror);
+            foreach (var l in new Control[] { fgL, mirL }) l.Margin = new Padding(3, 7, 12, 0);
+            feat.Controls.Add(fgLine);
+            feat.Controls.Add(Ui.VRule(18));
+            feat.Controls.Add(mirLine);
+            body.Controls.Add(feat);
+            body.Controls.Add(Ui.HRule(6, 4));
 
-            // Position and Picture side by side, each a short stack (the window stays narrow); the desktop mirror switch sits with Recenter, the Advanced picture
-            // settings open full width below. Not one titled box per feature: the space goes where the controls are.
+            // Picture and Position side by side, each under its title; the rarer picture settings are on the Advanced page (PictureExtras)
             var posCol = Col();
+            posCol.Controls.Add(Ui.Section("Position"));
             var heightRow = Row();
-            heightRow.Controls.Add(new Label { Text = "Eye height", AutoSize = true, Margin = new Padding(3, 7, 6, 0) });
+            heightRow.Controls.Add(new Label { Text = "Eye height", AutoSize = true, Margin = new Padding(3, 7, 10, 0) });
             heightRow.Controls.Add(heightMode);
-            heightBox.Margin = new Padding(8, 2, 2, 0);
+            heightBox.Margin = new Padding(10, 2, 2, 0);
             heightRow.Controls.Add(heightBox);
             heightRow.Controls.Add(new Label { Text = "m", AutoSize = true, Margin = new Padding(0, 7, 6, 0) });
             posCol.Controls.Add(heightRow);
-            heightReport.Margin = new Padding(3, 0, 0, 2);
+            heightReport.Margin = new Padding(3, 2, 0, 2);
             posCol.Controls.Add(heightReport);
-            // Recenter at the bottom of its box, on the line of Defaults in Picture (both boxes are as tall as the taller one)
-            recenter.Margin = new Padding(3, 4, 3, 3); recenter.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
-            var posTable = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, RowCount = 2, Dock = DockStyle.Fill, Margin = new Padding(0) };
-            posTable.RowStyles.Add(new RowStyle(SizeType.AutoSize)); posTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            posTable.Controls.Add(posCol, 0, 0); posTable.Controls.Add(recenter, 0, 1);
+            recenter.Margin = new Padding(3, 10, 3, 3);
+            posCol.Controls.Add(recenter);
 
-            // Picture: the two settings people touch, stacked; the rest behind Advanced
             var pic = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Font = Ui.Body, Margin = new Padding(0) };
-            var adv = new TableLayoutPanel { AutoSize = true, ColumnCount = 6, Font = Ui.Body };
+            var adv = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Font = Ui.Body, Margin = new Padding(0) };
             AddKnob(pic, "Gamma", 50, 200, AppSettings.DefaultGamma, () => settings.Gamma, (st, v) => st.Gamma = v, "Above 1 is brighter.");
             AddKnob(pic, "Sharpening", 0, 100, 0, () => settings.Sharpening, (st, v) => st.Sharpening = v);
             AddKnob(adv, "Brightness", -30, 30, 0, () => settings.Brightness, (st, v) => st.Brightness = v);
             AddKnob(adv, "Contrast", -30, 30, 0, () => settings.Contrast, (st, v) => st.Contrast = v);
             AddKnob(adv, "Saturation", -50, 50, 0, () => settings.Saturation, (st, v) => st.Saturation = v, "Below 0: less vivid.");
-            var reset = new Button { Text = "Defaults", AutoSize = true, Margin = new Padding(3, 4, 3, 3) };
+            var reset = new Button { Text = "Reset picture", AutoSize = true, Margin = new Padding(3, 10, 3, 3) };
             reset.Click += (s, e) => { foreach (var k in knobs) k.Bar.Value = (int)Math.Round(k.Def * 100); };
-            tips.SetToolTip(reset, "Gamma 1.2, the rest neutral.");
+            tips.SetToolTip(reset, "Gamma 1.2, the rest neutral (brightness, contrast and saturation are on the Advanced page).");
             var picCol = Col();
+            picCol.Controls.Add(Ui.Section("Picture"));
             picCol.Controls.Add(pic);
             picCol.Controls.Add(reset);
-            var pair = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill, Margin = new Padding(0) };
-            pair.Controls.Add(Group("Picture", picCol));
-            pair.Controls.Add(Group("Position", posTable));
+            var pair = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Margin = new Padding(0), Anchor = AnchorStyles.Left | AnchorStyles.Right };
+            pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); pair.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            pair.Controls.Add(picCol, 0, 0);
+            var mid = Ui.VRule(26); mid.Dock = DockStyle.Fill; pair.Controls.Add(mid, 1, 0);
+            pair.Controls.Add(posCol, 2, 0);
             body.Controls.Add(pair);
-            body.Controls.Add(Ui.Expander("Advanced", adv, false, () => Ui.Refit(this)));
+            PictureExtras = adv;
             tips.SetToolTip(mirror, "Between games the headset shows the Windows desktop on a floating screen; your hand is the mouse (pinch = click). Off by default.");
             tips.SetToolTip(fgRecommend, "Auto: the rate is set from this game's recorded runs on this headset, the fastest one that stayed clean. Pick x2 or x3 yourself to leave Auto.");
             tips.SetToolTip(recenter, "Forward becomes forward and your position the origin. Done at every game start; the recenter key (End by default) does the same while playing.");
             tips.SetToolTip(heightMode, "Auto: the headset's own floor estimate, right when it saw the room (start standing). Manual: the value you type (about 1.30 m seated).");
             tips.SetToolTip(heightBox, "Eye height above the floor, 0.5-2.2 m.");
 
-            // debug and feedback: always visible, on or off (U3)
-            var dbgRow = Row();
-            dbgRow.Margin = new Padding(0, 8, 0, 0);
-            var exportBtn = new Button { Text = "Export logs...", AutoSize = true };
-            var openLogs = new Button { Text = "Open logs folder", AutoSize = true };
+            // the window's footer (MainForm): debug logging and the logs, next to the GPU and runtime line
+            var exportBtn = new Button { Text = "Export logs...", AutoSize = true, Margin = new Padding(6, 0, 0, 0) };
+            var openLogs = new Button { Text = "Open logs folder", AutoSize = true, Margin = new Padding(6, 0, 0, 0) };
             exportStatus.Visible = exportLink.Visible = false;
             exportLink.LinkClicked += (s, e) => LogExport.Reveal(exportLink.Tag as string);
             exportBtn.Click += (s, e) => LogExport.Run(this, currentExe.Length > 0 ? Games.Stem(currentExe) : null, exportStatus, exportLink);
             openLogs.Click += (s, e) => { Directory.CreateDirectory(Paths.Logs); Process.Start("explorer.exe", Paths.Logs); };
-            debug.Margin = new Padding(3, 6, 12, 0);
+            debug.Margin = new Padding(3, 4, 10, 0);
             tips.SetToolTip(debug, "Writes files to logs\\debug\\ (costs about 4.6 ms per frame): turn it on to report a problem, off after.");
-            // the main window (settings, game statistics, headset setup): starts the launcher, or brings the one that stepped aside for this window back
-            // other tools: the hamburger in the header (below), one click away; the bottom row keeps only the log buttons
-            Action<string, string> openTool = (file, args) =>
-            {
-                var exe = Path.Combine(Paths.Bin, file);
-                try { if (File.Exists(exe)) Process.Start(exe, args); else MessageBox.Show(this, "bin\\" + file + " is missing from this folder.", "AirFrameXR"); }
-                catch (Exception ex) { footer.Text = "Cannot open " + file + ": " + ex.Message; footer.ForeColor = Color.Firebrick; }
-            };
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Main menu", null, (o, e) => openTool("launcher.exe", ""));
-            menu.Items.Add("Game statistics", null, (o, e) => openTool("performance.exe", ""));
-            menu.Items.Add("Advanced settings", null, (o, e) => openTool("configure.exe", "--switches"));
-            var menuBtn = new Button { Text = "\u2630", Font = new Font("Segoe UI Symbol", 14f), AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.White, Anchor = AnchorStyles.Top | AnchorStyles.Right, Margin = new Padding(0, 14, 14, 0), Padding = new Padding(4, 0, 4, 0), AccessibleName = "Menu" };
-            menuBtn.FlatAppearance.BorderSize = 0;
-            menuBtn.Click += (o, e) => menu.Show(menuBtn, new Point(menuBtn.Width, menuBtn.Height), ToolStripDropDownDirection.BelowLeft);
-            tips.SetToolTip(menuBtn, "Main menu, game statistics and the advanced settings. The streamer keeps running.");
-            dbgRow.Controls.Add(debug); dbgRow.Controls.Add(exportBtn); dbgRow.Controls.Add(openLogs);
-            // the bottom row: the log tools on the left, the way back to the main window on the right
-            var bottom = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 0) };
-            bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            dbgRow.Margin = new Padding(0);
-            bottom.Controls.Add(dbgRow, 0, 0);
-            body.Controls.Add(bottom);
-            var exportRow = Row();
-            exportRow.Controls.Add(exportStatus); exportRow.Controls.Add(exportLink);
-            footer.ForeColor = Color.DimGray;
-            // one slot, one reserved line, for the notices: the footer (status and problems) and the export result take turns (a problem hides the export result, the export result hides the footer)
-            var notices = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0), MinimumSize = new Size(0, 24) };
-            exportStatus.VisibleChanged += (o, e) => footer.Visible = !exportStatus.Visible;
-            footer.TextChanged += (o, e) => { if (footer.Text.Length > 0 && exportStatus.Visible) { exportStatus.Visible = false; exportLink.Visible = false; } };
-            notices.Controls.Add(exportRow); notices.Controls.Add(footer);
-            body.Controls.Add(notices);
+            FooterControls = new Control[] { debug, exportBtn, openLogs };
 
             var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
             scroller.Controls.Add(body);
             Controls.Add(scroller);
-            var hdr = Ui.CompactHeader("");   // the version only (2026-11-10)
-            // the header and the menu button on its right (a table: no overlap, the width counts both)
-            var hdrRow = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, BackColor = Color.White, Margin = new Padding(0) };
-            hdrRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); hdrRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            hdr.Dock = DockStyle.Fill; hdrRow.Controls.Add(hdr, 0, 0); hdrRow.Controls.Add(menuBtn, 1, 0);
-            Controls.Add(hdrRow);
-            Ui.AutoFitWindow(this, hdrRow, body, false, WithWorstCase);   // fixed size: only Advanced changes it
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
 
             debug.Checked = settings.Debug;
@@ -320,9 +308,6 @@ namespace AirFrameXR
             recenter.Click += (s, e) => { host.Send("recenter"); Log.Write("INFO", "recenter"); };
 
 
-            // a blocking message (firewall, a setup or encode error in the footer) is shown in full: the window grows for it, once
-            fwWarn.VisibleChanged += (s, e) => { if (IsHandleCreated) BeginInvoke((Action)(() => Ui.Refit(this))); };
-            footer.TextChanged += (s, e) => { if (IsHandleCreated) BeginInvoke((Action)(() => Ui.Refit(this))); };
             host.OnSend += l => Sent.Add(l);
             host.OnEvent += (name, data) => BeginInvoke((Action)(() => HostEvent(name, data)));
             host.OnExit += code => BeginInvoke((Action)(() => HostExited(code)));
@@ -332,7 +317,6 @@ namespace AirFrameXR
                 CheckFirewall();
                 if (autoFind) { var t = new Timer { Interval = 3000 }; t.Tick += (a, b) => { t.Stop(); FindHeadset(true); }; t.Start(); }
             };
-            Ui.ScreenshotWhenShown(this, 12000);
             FormClosing += (s, e) => { closing = true; MirrorSync(); footer.Text = "Stopping the streamer..."; Refresh(); host.Stop(); audio.Stop(); { var m = PowerPlan.Restore(); if (m != null) Log.Write("INFO", m); } Log.Write("INFO", "streamer.exe closed"); };
         }
 
@@ -633,8 +617,9 @@ namespace AirFrameXR
             if (plan.Length > 0) System.Threading.Tasks.Task.Run(() => { var m = PowerPlan.Apply(plan); if (m != null) Log.Write("INFO", m); });
         }
 
-        void StartHost()
+        public void StartHost()
         {
+            if (host.Running) return;
             headsetConnected = false; MirrorSync();
             var hs = Session.Headset(Session.Load());
             pairedName = hs?.Item2 ?? "";
@@ -741,6 +726,7 @@ namespace AirFrameXR
 
         void HostExited(int code)
         {
+            if (expectedExits > 0) { expectedExits--; return; }
             if (closing) return;
             Log.Write("ERROR", $"alvr_host.exe exited unexpectedly (code {code})");
             headset.Text = "Streamer stopped (see logs)";
@@ -943,40 +929,6 @@ namespace AirFrameXR
         public decimal HeightMin => heightBox.Minimum;
         public decimal HeightMax => heightBox.Maximum;
 
-        /// Runs `doFit` with everything that can appear showing at its longest (the firewall warning, Find headset, the export line, the height
-        /// report, the long footer, the widest tiles), then puts the window's real state back: the window is sized for the fullest case once.
-        void WithWorstCase(Action doFit)
-        {
-            var tiles = new[] { tGame, tStreamed, tShown, tBitrate, tLatency, tLoss };
-            var labels = new Control[] { headset, game, runtime, heightReport, stats, statsSub, statsBox };
-            var shown = new Control[] { find, heightReport };
-            var hidden = new Control[] { exportStatus, exportLink };   // their line is reserved by the notices slot
-            var hidBack = hidden.Select(c => (c, c.Visible)).ToList();
-            var textBack = labels.Select(c => (c, c.Text, c.ForeColor)).ToList();
-            var visBack = shown.Select(c => (c, c.Visible)).ToList();
-            var tileBack = tiles.Select(t => (t, t.Value, t.Note, t.ValueColor)).ToList();
-            try
-            {
-                headset.Text = "Headset: connected - Apple Vision Pro of a person with a long name (192.168.100.123)";   // the longest line the headset row can show (the "detected" lines are shorter)
-                game.Text = "Game: Cyberpunk2077.exe (last: Cyberpunk2077.exe, 123.4 min)";
-                heightReport.Text = "headset reports 1.62 m";
-                stats.Text = "Host repeats 12.3 %, skipped 12.3 %.  Next time: x2.";
-                statsBox.Text = "Streaming: last session, Cyberpunk2077.exe, 123.4 min, Apple Vision Pro";
-                tGame.Set("144.4 fps", "average, slowest tenth 120.0"); tStreamed.Set("144.4 fps", "123.4 min at x2"); tShown.Set("144.4 fps", "repeated periods 12.3 %");
-                tBitrate.Set("1000 Mbps", "average"); tLatency.Set("123 ms", "enc 12 + net 12 + dec 12"); tLoss.Set("1234", "packets lost"); SubLine();
-                foreach (var c in shown) c.Visible = true;
-                foreach (var c in hidden) c.Visible = false;
-                doFit();
-            }
-            finally
-            {
-                foreach (var (c, t, col) in textBack) { c.Text = t; c.ForeColor = col; }
-                foreach (var (c, v) in visBack) c.Visible = v;
-                foreach (var (c, v) in hidBack) c.Visible = v;
-                foreach (var (t, v, n, col) in tileBack) t.Set(v, n, col == Color.Black ? (Color?)null : col);
-            }
-        }
-
         // VR guard (the engine's one check per game, shim VrGuardCheck -> game_ended "vr_guard"): a setting outside AirFrameXR that breaks VR was active in
         // the game's process. Shown in the footer, red and bold, until the next message: the user is in the headset when the game runs. The run's record
         // (game_run, next, when the run was long enough to be recorded) replaces it with the whole diagnosis (VrGuardRun).
@@ -1037,7 +989,7 @@ namespace AirFrameXR
             GuardFooter(found);
             // an alert while the user does not look at this window (in the headset, the window minimized or behind the game): one notification per run; a
             // warning stays in the footer
-            if (found.Count > 0 && VrGuardRules.AnyAlert(found) && (WindowState == FormWindowState.Minimized || Form.ActiveForm == null))
+            if (found.Count > 0 && VrGuardRules.AnyAlert(found) && (FindForm()?.WindowState == FormWindowState.Minimized || Form.ActiveForm == null))
                 GuardNotify((found.Find(f => f.Alert) ?? found[0]).Text);
         }
 
@@ -1056,7 +1008,7 @@ namespace AirFrameXR
             if (guardHooked) return;
             guardHooked = true;
             footer.Click += (s, e) => GuardOpen();
-            FormClosed += (s, e) => { guardIcon?.Dispose(); guardIcon = null; };
+            Disposed += (s, e) => { guardIcon?.Dispose(); guardIcon = null; };
         }
 
         void GuardOpen()
@@ -1110,7 +1062,7 @@ namespace AirFrameXR
                 if (guardIcon == null)
                 {
                     guardIcon = new NotifyIcon { Icon = Ui.AppIcon() ?? SystemIcons.Warning, Text = "AirFrameXR VR guard" };
-                    guardIcon.BalloonTipClicked += (s, e) => { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); GuardOpen(); };
+                    guardIcon.BalloonTipClicked += (s, e) => { var w = FindForm(); if (w != null) { if (w.WindowState == FormWindowState.Minimized) w.WindowState = FormWindowState.Normal; w.Activate(); (w as MainForm)?.Select(MainForm.Tab.Streamer); } GuardOpen(); };
                     guardIcon.BalloonTipClosed += (s, e) => { if (guardIcon != null) guardIcon.Visible = false; };
                 }
                 guardIcon.Visible = true;
@@ -1127,7 +1079,7 @@ namespace AirFrameXR
             HostEvent("client_connected", new Dictionary<string, object> { { "name", "Apple Vision Pro" }, { "ip", "192.168.1.50" } });
             HostEvent("height_calibrated", new Dictionary<string, object> { { "headset_y", 1.62 } });
             headset.Text = worstCase ? "Headset: connected - Apple Vision Pro of a person with a long name (192.168.100.123)" : "Headset: connected - Apple Vision Pro (192.168.1.50)"; headset.ForeColor = Color.SeaGreen;
-            runtime.Text = "GPU: NVIDIA GeForce RTX 5090 (Blackwell, driver 617.42)   \u00B7   OpenXR runtime: AirFrameXR (this folder)";
+            runtime.Text = "GPU: NVIDIA GeForce RTX 5090 (driver 617.42)   \u00B7   OpenXR runtime: AirFrameXR"; runtime.ForeColor = Color.DimGray;
             if (!worstCase)
             {
                 NeedFind(false);
@@ -1146,53 +1098,6 @@ namespace AirFrameXR
             fgRateText.Text = FgRateText[0];
             footer.Text = "config\\session.json is missing: this folder is incomplete. Unzip the release again (keep your config\\ folder).";
             footer.ForeColor = Color.Firebrick;
-        }
-
-        [STAThread]
-        static void Main()
-        {
-            Log.Component = "gui";
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            using (new System.Threading.Mutex(true, "AirFrameXR_Runtime_Window", out bool first))
-            {
-                if (!first) { MessageBox.Show("AirFrameXR is already running.", "AirFrameXR"); return; }
-                Log.Write("INFO", $"streamer.exe {Version.Text} start ({Paths.Dir})");
-                if (!File.Exists(Paths.Host))
-                {
-                    MessageBox.Show("bin\\alvr_host.exe was not found. Unzip the whole AirFrameXR folder and start AirFrameXR.exe from it.", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-                var check = SystemCheck.Run();
-                if (check == null || !(check.TryGetValue("ok", out var ok) && ok is bool b && b))
-                {
-                    var why = check != null && check.TryGetValue("reason", out var r) ? r as string : "the system check failed (see logs)";
-                    Log.Write("ERROR", "refusing to start: " + why);
-                    MessageBox.Show("AirFrameXR cannot run on this PC: " + why, "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-                var testing = Ui.ScreenshotPath() != null || Environment.GetCommandLineArgs().Contains("--test");   // --test: no prompts (harness)
-                if (!OpenXr.IsOurs() && !testing)
-                {
-                    var cur = OpenXr.ActiveRuntime();
-                    var q = MessageBox.Show($"AirFrameXR is not the Windows OpenXR runtime (currently: {(cur.Length > 0 ? cur : "none")}).\n\n" +
-                                            "Register this folder now? (asks for administrator rights; the OpenXR runtime button of the launcher puts the previous one back)",
-                                            "AirFrameXR", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                    if (q == DialogResult.Yes && !OpenXr.Register(null))
-                        MessageBox.Show("Registration did not take effect. Use the OpenXR runtime button of the launcher (AirFrameXR.exe).", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-                var paired = Session.Headset(Session.Load()) != null;
-                if (!testing) Ui.TellUnreadable(null);   // a session file that could not be read comes before "no headset is paired", which it causes
-                if (!paired && !testing)
-                {
-                    if (MessageBox.Show("No headset is paired yet. Open configure.exe to set up and pair your headset? (Or answer No and use Find headset in the window.)", "AirFrameXR", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-                    {
-                        Process.Start(Paths.Configure);
-                        return;
-                    }
-                }
-                Application.Run(new RuntimeForm(check, Environment.GetCommandLineArgs().Contains("--find-auto")));
-            }
         }
     }
 

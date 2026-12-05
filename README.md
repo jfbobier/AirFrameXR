@@ -65,7 +65,7 @@ For people with a wireless headset and an NVIDIA GPU who want their games to run
 - **The game renders only what you see.** The game can be told a smaller field of view than the headset declares (a window measured on a Vision Pro ships; your own takes a minute in the headset). A game that renders less is a faster game. [How it works](docs/FOV_RESTRICTION.md).
 - **Frame generation in the pipeline.** Optional, off by default, experimental: a [RIFE](https://github.com/hzwer/Practical-RIFE) network finds how the picture moved between two game frames and the streamer draws the frames in between at full resolution. It helps a game that cannot hold the headset's rate, and it **adds latency**: it is not a free fps boost. [Details](docs/FRAME_GENERATION.md).
 - **Measured per game.** Fps, latency, network and GPU are recorded for each game, and after every game the streamer says what went wrong, if anything, and what to change.
-- **Simple.** One portable folder, one launcher, a setup wizard that reads what your headset supports and tests the result. No attempt to be a general-purpose SteamVR replacement.
+- **Simple.** One portable folder, one window, a setup wizard that reads what your headset supports and tests the result. No attempt to be a general-purpose SteamVR replacement.
 
 <p align="center">
   <img src="docs/images/airframexr-neural-fg.png" alt="Neural frame generation, built for NVIDIA: RIFE computes, for each pair of game frames, the motion to each frame and a blend mask, and the output pass draws the generated frame at full resolution; our own CUDA engine replaced TensorRT: 210 MB to 11 MB with the same pictures, nothing extra to install" width="100%">
@@ -87,19 +87,19 @@ This is a **personal project**. It targets NVIDIA because that is what I run, an
 
 **Game compatibility is not the goal.** AirFrameXR is a lean, low-latency path for the games that work with it. In testing, the vast majority of **UEVR games**, the **Luke Ross mods** and **native OpenXR games** worked; some games still have controller problems, crashes or both. **For a game that does not work, use SteamVR + ALVR**, which is excellent at compatibility.
 
-**OpenVR-only games.** AirFrameXR speaks OpenXR only. For older OpenVR games it ships [OpenComposite](https://gitlab.com/znixian/OpenOVR) (GPL-3.0-or-later; [our fork](https://github.com/jfbobier/airframexr-opencomposite)), which translates OpenVR to OpenXR: turn on **OpenComposite (OpenVR) translation** in the launcher. It worked on about 60 % of the old OpenVR games we tried; the rest need SteamVR. It is a separate program (its DLLs ship with their source and licence in `opencomposite\`); the switch only changes the system's OpenVR runtime path, and puts it back when turned off.
+**OpenVR-only games.** AirFrameXR speaks OpenXR only. For older OpenVR games it ships [OpenComposite](https://gitlab.com/znixian/OpenOVR) (GPL-3.0-or-later; [our fork](https://github.com/jfbobier/airframexr-opencomposite)), which translates OpenVR to OpenXR: turn on **OpenVR games: OpenComposite** on the Advanced page. It worked on about 60 % of the old OpenVR games we tried; the rest need SteamVR. It is a separate program (its DLLs ship with their source and licence in `opencomposite\`); the switch only changes the system's OpenVR runtime path, and puts it back when turned off.
 
 ## What it looks like
 
 The windows at 1080p and 125 % scale, rendered by the project's UI harness with made-up demo data (`python3 harness/readme_screens.py`).
 
-**One front door.** `AirFrameXR.exe`: a card per tool, and two switches at the bottom: the OpenXR runtime (AirFrameXR, or back to the one you had) and the OpenComposite translation.
+**One window.** `AirFrameXR.exe`, four pages across the top. **Streamer**: the game's fps, what the headset shows and the latency, live; frame generation (x2 or x3) and the desktop mirror as switches; gamma, sharpening, eye height and Recenter. The footer keeps the GPU, the OpenXR runtime and the logs in view.
 
-<p align="center"><img src="docs/images/ui_launcher.png" width="520" alt="The launcher: Streamer, Game statistics, Settings, Advanced settings, and the two switches"></p>
+<p align="center"><img src="docs/images/ui_streamer.png" width="760" alt="The Streamer page: the headset and the game, three live numbers (game fps, headset fps, latency), frame generation x2 / x3 and the desktop mirror, picture and position"></p>
 
-**The streamer.** The game's fps, what the headset shows and the latency, live; frame generation (x2 or x3) and the desktop mirror as switches; gamma, sharpening, eye height and Recenter.
+**Settings** holds the stream's settings and the setup wizard; **Advanced** the few switches beyond them (the field of view the games are told, the game fps lock, how generated frames are drawn, the compatibility mode) and the runtimes your games use: AirFrameXR as the OpenXR runtime, and OpenComposite for OpenVR games. A change that needs a streamer restart says so in a bar at the top, with the button.
 
-<p align="center"><img src="docs/images/ui_streamer.png" width="640" alt="The streamer window: three live tiles, the Features box with frame generation x2 / x3 and the desktop mirror, picture and position"></p>
+<p align="center"><img src="docs/images/ui_settings.png" width="420" alt="The Settings page: the setup wizard, the headset, resolution, refresh rate, bitrate and the two Encoding choices"> <img src="docs/images/ui_advanced.png" width="420" alt="The Advanced page: the field of view, the game fps lock, the generated-frame synthesis"></p>
 
 **What happened in each game.** One record per game: the last session drawn from the game to the headset with the latency split into its parts, and trends over the last sessions.
 
@@ -159,7 +159,7 @@ The stream is 100+ Mbit/s of low-latency video: the network matters more than th
 
 ## Install
 
-Download the release zip, unzip it anywhere and double-click `AirFrameXR.exe`: switch the OpenXR runtime to AirFrameXR once (one administrator prompt; the same button switches back), run the **Setup wizard**, then keep the **Streamer** open while you play. Details, settings and logs: [docs/INSTALL.md](docs/INSTALL.md).
+Download the release zip, unzip it anywhere and double-click `AirFrameXR.exe`: answer Yes to make AirFrameXR the OpenXR runtime (one administrator prompt; Advanced, OpenXR and OpenVR, switches back), let the **setup wizard** pair your headset, then keep the window open while you play. Details, settings and logs: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Code signing policy
 

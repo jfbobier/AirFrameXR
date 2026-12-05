@@ -1,4 +1,4 @@
-// calibrate.exe: measures what the headset really shows and saves it as the field of view the games are told (docs/FOV_CALIBRATION.md).
+// The calibration (a dialog of AirFrameXR.exe since 2.0, calibrate.exe until then; AirFrameXR.exe --calibrate starts it alone): measures what the headset really shows and saves it as the field of view the games are told (docs/FOV_CALIBRATION.md).
 // Opens on the fit page (docs/ARCHITECTURE.md "Field of view in 1.4"): the probe's `fit` scene is started as a child, its JSON lines (the box per eye) are shown live and Enter saves a profile (method quickfit).
 // The 1.3 ray sweep (30 minutes) is gone from the UI.
 // The result page and its saving remain: a result is applied here, or kept as a file for Import a calibration file...
@@ -158,7 +158,7 @@ namespace AirFrameXR
         {
             if (!StartStreamerProcess())
             {
-                if (then != null) { EndTool(); Reset("The streamer did not start"); Text_("See the log. Start it from the main menu, then try again."); Buttons(Btn("Retry", Retry), Btn("Close", Close)); }
+                if (then != null) { EndTool(); Reset("The streamer did not start"); Text_("See the log. Start it from the Streamer page, then try again."); Buttons(Btn("Retry", Retry), Btn("Close", Close)); }
                 return;
             }
             if (then == null) return;
@@ -179,8 +179,7 @@ namespace AirFrameXR
 
         static bool StartStreamerProcess()
         {
-            try { Process.Start(new ProcessStartInfo(Paths.Runtime) { WorkingDirectory = Paths.Bin, WindowStyle = ProcessWindowStyle.Minimized }); return true; }
-            catch (Exception e) { Log.Write("WARN", "calibrate: could not start the streamer: " + e.Message); return false; }
+            return StreamerProc.Start();   // the window's host again (2.0), or AirFrameXR.exe when the calibration runs alone
         }
 
         void EndTool()
@@ -352,8 +351,8 @@ namespace AirFrameXR
         {
             Reset("Starting the streamer...");
             Text_("Open the headset app. This page continues by itself once the streamer is up.");
-            try { Process.Start(new ProcessStartInfo(Paths.Runtime) { WorkingDirectory = Paths.Bin, WindowStyle = ProcessWindowStyle.Minimized }); Log.Write("INFO", "calibrate: started the streamer"); }
-            catch (Exception e) { Reset("The streamer did not start"); Text_(e.Message); Buttons(Btn("Try again", ShowIntro), Btn("Close", Close)); return; }
+            if (StreamerProc.Start()) Log.Write("INFO", "calibrate: started the streamer");
+            else { Reset("The streamer did not start"); Text_("See logs\\AirFrameXR.log."); Buttons(Btn("Try again", ShowIntro), Btn("Close", Close)); return; }
             int waited = 0;
             var t = new Timer { Interval = 1000 };
             t.Tick += (s, e) =>
@@ -427,15 +426,6 @@ namespace AirFrameXR
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 try { File.WriteAllText(dlg.FileName, result.Json); } catch (Exception e) { MessageBox.Show(this, "Cannot save: " + e.Message, "Calibrate", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             }
-        }
-
-        [STAThread]
-        static void Main()
-        {
-            Log.Component = "calibrate";
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new CalibrateForm());
         }
     }
 }

@@ -1,7 +1,7 @@
-// configure.exe: the Settings card. No paired headset: the setup wizard (Wizard.cs; --wizard / --diagnose start it directly). Paired: this window with two tabs,
-// 1) the settings AirFrameXR actually uses, by hand (the values, their read and their write are SettingsValues.cs, shared with the wizard's settings step; everything
-// else stays in config\session.base.json for hand editing), 2) the way to the wizard's tests and three single tests (encoder, picture quality, network with the
-// headset: the host's test modes of TestRunner.cs HostTests) that show where the time goes and recommend a bitrate. Also here: the import of an ALVR session (AlvrImport).
+// The Settings page of AirFrameXR.exe (until 2.0 configure.exe, a window with two tabs): the setup wizard and Check my setup at the top (dialogs of the window: the
+// streamer pauses while their tests run), the settings AirFrameXR actually uses by hand (the values, their read and their write are SettingsValues.cs, shared with the
+// wizard's settings step; everything else stays in config\session.base.json for hand editing), and, folded, three single tests (encoder, picture quality, network
+// with the headset: the host's test modes of TestRunner.cs HostTests) that show where the time goes and recommend a bitrate. Also here: the import of an ALVR session.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 namespace AirFrameXR
 {
-    public class ConfigureForm : DpiForm
+    public class SettingsPage : Page
     {
         readonly AppSettings settings = new AppSettings();
         Dictionary<string, object> session = Session.Load();
@@ -46,50 +46,61 @@ namespace AirFrameXR
         static NumericUpDown Num(int min, int max, int inc) => new NumericUpDown { Minimum = min, Maximum = max, Increment = inc, Width = 80 };
         static NumericUpDown Dec(decimal min, decimal max) => new NumericUpDown { Minimum = min, Maximum = max, Increment = 0.05m, DecimalPlaces = 2, Width = 80 };
 
-        public ConfigureForm(Dictionary<string, object> check)
+        readonly Label saveStatus = new Label { AutoSize = true, Margin = new Padding(10, 8, 3, 0), MaximumSize = new Size(560, 0) };
+        DateTime seenSettings, seenSession;   // the files as this page last read or wrote them: a change by someone else reloads the page when it comes back
+
+        public SettingsPage(Dictionary<string, object> check)
         {
             this.check = check;
             plan = new PowerPlanBox(planBox);
             Text = "AirFrameXR \u2013 Settings";
-            Icon = Ui.AppIcon();
-            StartPosition = FormStartPosition.CenterScreen;
-            AutoScaleDimensions = new SizeF(96F, 96F);   // the pixel sizes below are designed at 96 dpi; without this nothing scales and only the fonts grow
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Font = Ui.Body;
-            BackColor = Color.White;
-            Width = 920; Height = 860;
-            Ui.FitToWorkArea(this);
-            var tabs = new TabControl { Dock = DockStyle.Fill };
-            // two tabs (the launcher's one Settings card): the settings by hand, or let the tests adjust them; pairing is the wizard's (a button on the second tab)
-            tabs.TabPages.Add(SettingsTab());
-            tabs.TabPages.Add(BenchTab());
-            var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(8) };
+            var body = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(16, 10, 16, 16), Location = Point.Empty };
+            // the setup wizard first: how most people set the stream (a pairing and the tests' proposal), or the same tests on the settings as they are
+            var top = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 2, 0, 2) };
+            var again = new Button { Text = "Run the setup wizard", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 3, 8, 3) };
+            again.Click += (s, e) => { if (!BenchBusy()) Main?.RunWizard(false); };
+            var diag = new Button { Text = "Check my setup", AutoSize = true };
+            diag.Click += (s, e) => { if (!BenchBusy()) Main?.RunWizard(true); };
+            top.Controls.Add(again); top.Controls.Add(diag);
+            body.Controls.Add(top);
+            var topNote = Ui.Line("The wizard pairs a headset and lets its tests propose the settings below; Check my setup runs the same tests on the settings as they are. Both need the headset app open; the streamer pauses while they run.");
+            topNote.ForeColor = Color.DimGray;
+            body.Controls.Add(topNote);
+            body.Controls.Add(Ui.HRule(8, 0));
+            body.Controls.Add(SettingsTable());
+            var saveRow = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 10, 0, 0) };
             var save = new Button { Text = "Save settings", AutoSize = true, Font = Ui.Bold };
             save.Click += (s, e) => SaveSettings(true);
-            var launch = new Button { Text = "Save and start AirFrameXR", AutoSize = true };
-            launch.Click += (s, e) => { if (SaveSettings(false)) { System.Diagnostics.Process.Start(Paths.Runtime); Close(); } };
-            var import = new Button { Text = "Import ALVR settings...", AutoSize = true };
-            import.Click += (s, e) => { if (AlvrImport.Run(this)) { session = Session.Load(); LoadSettings(); MessageBox.Show(this, "Imported. The settings tab shows what was read from it.", Text); } };
-            bottom.Controls.Add(launch);
-            bottom.Controls.Add(save);
-            bottom.Controls.Add(import);
-            Controls.Add(tabs);
-            Controls.Add(bottom);
+            var import = new Button { Text = "Import ALVR settings...", AutoSize = true, Margin = new Padding(8, 3, 3, 3) };
+            import.Click += (s, e) => { if (AlvrImport.Run(this)) { session = Session.Load(); LoadSettings(); saveStatus.Text = "Imported: the settings show what was read from it."; saveStatus.ForeColor = Color.SeaGreen; StreamerProc.NeedsRestart("imported ALVR settings"); } };
+            saveRow.Controls.Add(save); saveRow.Controls.Add(import); saveRow.Controls.Add(saveStatus);
+            body.Controls.Add(saveRow);
+            body.Controls.Add(Ui.HRule(12, 2));
+            body.Controls.Add(Ui.Expander("Single tests: encoder, picture quality, network", TestsPanel()));
+            var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
+            scroller.Controls.Add(body);
+            Controls.Add(scroller);
             LoadSettings();
-            var shot = Ui.ScreenshotPath();
-            if (shot != null && shot.Contains("settings")) Shown += (s, e) => tabs.SelectedIndex = 0;
-            if (shot != null && (shot.Contains("bench") || shot.Contains("auto"))) Shown += (s, e) => tabs.SelectedIndex = 1;
-            Ui.ScreenshotWhenShown(this, 4000);
             FormClosing += (s, e) => { bench?.Stop(1000); };
         }
 
-        // ---------------------------------------------------------------- 2. settings
-        TabPage SettingsTab()
+        /// What the files hold now (the setup wizard saved, the VR guard applied a bitrate, another program wrote them).
+        public void Reload() { session = Session.Load(); settings.Root = Json.Load(Paths.Settings); LoadSettings(); saveStatus.Text = ""; }
+
+        protected override void PageShown(bool first)
         {
-            var t = new TabPage("Manual settings") { BackColor = Color.White, Padding = new Padding(10), AutoScroll = true };
-            var g = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Dock = DockStyle.Top };
+            if (first) return;
+            if (Stamp(Paths.Settings) != seenSettings || Stamp(Paths.SessionBase) != seenSession) { Reload(); Log.Write("INFO", "settings: the files changed meanwhile, page reloaded"); }
+        }
+        static DateTime Stamp(string f) { try { return File.Exists(f) ? File.GetLastWriteTimeUtc(f) : DateTime.MinValue; } catch { return DateTime.MinValue; } }
+        void Seen() { seenSettings = Stamp(Paths.Settings); seenSession = Stamp(Paths.SessionBase); }
+
+        // ---------------------------------------------------------------- 2. settings
+        Control SettingsTable()
+        {
+            var g = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Margin = new Padding(0) };
             void row(string label, Control c) { g.Controls.Add(Ui.Line(label)); g.Controls.Add(c); }
-            void section(string title) { var l = Ui.Line(title, Ui.Big); l.ForeColor = Ui.Accent; l.Margin = new Padding(3, 12, 3, 3); g.Controls.Add(l); g.SetColumnSpan(l, 2); }
+            void section(string title) { var l = Ui.Section(title); l.Margin = new Padding(3, 14, 3, 4); g.Controls.Add(l); g.SetColumnSpan(l, 2); }
             Control flow(params Control[] cs) { var f = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) }; f.Controls.AddRange(cs); return f; }
 
             section("Headset");
@@ -111,7 +122,7 @@ namespace AirFrameXR
                              : kindRates == HeadsetKind.Other ? new object[] { "72", "80", "90", "96", "100", "120" }
                              : new object[] { "90", "96", "100" });
             row("Refresh rate (Hz)", fps);
-            row("Bitrate (Mbps)", flow(bitrate, Ui.Line("constant; the Settings assistance tab can find yours")));
+            row("Bitrate (Mbps)", flow(bitrate, Ui.Line("constant; the network test below can find yours")));
             var prof = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Margin = new Padding(0) };
             Ui.Exclusive(profFov, profFull);
             prof.Controls.Add(profFov);
@@ -163,8 +174,7 @@ namespace AirFrameXR
             var note = Ui.Line("Everything else (ALVR's advanced options) stays in config\\session.base.json.");
             note.ForeColor = Color.DimGray;
             g.Controls.Add(new Label()); g.Controls.Add(note);
-            t.Controls.Add(g);
-            return t;
+            return g;
         }
 
         void SetIdle(Color c) { idle.BackColor = c; idle.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}"; idle.ForeColor = c.GetBrightness() > 0.5 ? Color.Black : Color.White; }
@@ -223,6 +233,7 @@ namespace AirFrameXR
             proto.SelectedItem = v.Protocol;
             packet.Value = Clamp(packet, v.PacketSize);
             haptics.Value = Clamp(haptics, v.Haptics);
+            Seen();
         }
 
         static decimal Clamp(NumericUpDown n, double v) => Math.Max(n.Minimum, Math.Min(n.Maximum, (decimal)v));
@@ -242,27 +253,22 @@ namespace AirFrameXR
         {
             var err = Typed().Save(settings, SettingsValues.SettingsWindow);
             session = Session.Load();   // what was written (and anything edited meanwhile, e.g. pairing)
+            Seen();
             if (err != null) { MessageBox.Show(this, err, Text); return false; }
             labProfile.Saved();
-            if (confirm) MessageBox.Show(this, "Saved. The changes apply the next time AirFrameXR starts.", Text);
+            if (confirm)
+            {
+                saveStatus.Text = StreamerProc.Running ? "Saved. They take effect when the streamer restarts." : "Saved. They take effect when the streamer starts.";
+                saveStatus.ForeColor = Color.SeaGreen;
+                StreamerProc.NeedsRestart("the settings");
+            }
             return true;
         }
 
         // ---------------------------------------------------------------- 3. benchmark
-        TabPage BenchTab()
+        Control TestsPanel()
         {
-            var t = new TabPage("Settings assistance") { BackColor = Color.White, Padding = new Padding(10) };
-            var p = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true, Padding = new Padding(0, 0, SystemInformation.VerticalScrollBarWidth, 0) };   // room for the vertical scroll bar: without it the filled column is as wide as the whole panel and a sideways bar appears
-            p.Controls.Add(Ui.Line("Let the tests set it up", Ui.Big));
-            p.Controls.Add(Ui.Line("Check your setup and get suggestions with the settings as they are, or run the setup wizard again to pair another headset and let the tests propose the settings. Either one closes this window and needs the headset app open."));
-            var wizRow = new FlowLayoutPanel { AutoSize = true };
-            var diag = new Button { Text = "Check my setup", AutoSize = true, Font = Ui.Bold };
-            diag.Click += (s, e) => OpenWizard("--diagnose");
-            var again = new Button { Text = "Run the setup wizard again", AutoSize = true };
-            again.Click += (s, e) => OpenWizard("--wizard");
-            wizRow.Controls.Add(diag); wizRow.Controls.Add(again);
-            p.Controls.Add(wizRow);
-            p.Controls.Add(Ui.Line("Single tests", Ui.Big));
+            var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(16, 0, 0, 0) };
             p.Controls.Add(Ui.Line("Encoder test (no headset needed): how long NVENC takes per frame with each encoding.", Ui.Bold));
             var enc = new Button { Text = "Run encoder test", AutoSize = true };
             enc.Click += (s, e) => RunEncoderTest();
@@ -298,16 +304,7 @@ namespace AirFrameXR
             var help = Ui.Line("Latency = what ALVR measures: total (tracking sent -> frame shown) = game + encode + network + decode + headset queues.");
             help.ForeColor = Color.DimGray;
             p.Controls.Add(help);
-            t.Controls.Add(p);
-            return t;
-        }
-
-        /// The wizard is configure.exe itself in its other modes: this window gives way to it.
-        void OpenWizard(string arg)
-        {
-            if (BenchBusy()) return;
-            try { System.Diagnostics.Process.Start(Application.ExecutablePath, arg); Close(); }
-            catch (Exception e) { MessageBox.Show(this, "Cannot start the wizard: " + e.Message, Text); }
+            return p;
         }
 
         /// the last line of the test host's error output, for a test that ended without a result
@@ -395,9 +392,16 @@ namespace AirFrameXR
         void RunNetworkTest()
         {
             if (BenchBusy()) return;
-            if (Session.Headset(Session.Load()) == null) { MessageBox.Show(this, "Pair the headset first (tab 1).", Text); return; }
+            if (Session.Headset(Session.Load()) == null) { MessageBox.Show(this, "Pair the headset first (Run the setup wizard).", Text); return; }
             var list = string.Join(",", steps.Text.Split(',').Select(x => x.Trim()).Where(x => int.TryParse(x, out _)));
             if (list.Length == 0) { MessageBox.Show(this, "Enter bitrates in Mbps, e.g. 100,200,300", Text); return; }
+            // the test streams to the headset on the streamer's own port: the streamer pauses for it and starts again when it ends
+            bool paused = false;
+            if (StreamerProc.Running)
+            {
+                if (StreamerProc.InProcess?.GameRunning == true && MessageBox.Show(this, "A game is running. The network test needs the headset: the game loses it until the test ends. Continue?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                StreamerProc.Close(); paused = true;
+            }
             SaveSettings(false);
             applyBitrate.Enabled = false;
             benchStatus.Text = "Waiting for the headset (open the headset app)...";
@@ -430,29 +434,10 @@ namespace AirFrameXR
                         break;
                 }
             }));
+            bench.OnExit += c => BeginInvoke((Action)(() => { if (paused) StreamerProc.Start(); }));
             bench.OnExit += c => BeginInvoke((Action)(() => { if (!applyBitrate.Enabled && !benchStatus.Text.StartsWith("No step") && !benchStatus.Text.StartsWith("Network test failed")) benchStatus.Text = $"Network test ended (code {c}) - see logs" + Said(); }));
             var err = bench.Start(HostTests.NetworkArgs(list, (int)stepSecs.Value, labProfile.Kept ?? (profFull.Checked ? "qp-map" : "foveated")));   // the encoding just saved
-            if (err != null) benchStatus.Text = err;
-        }
-
-        [STAThread]
-        static void Main()
-        {
-            Log.Component = "configure";
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            var args = Environment.GetCommandLineArgs();
-            Log.Write("INFO", $"configure.exe {Version.Text} start ({Paths.Dir})");
-            if (args.Contains("--fov")) { Application.Run(new FovManagerForm()); return; }   // the field-of-view profile manager: no system check, no streamer port
-            if (args.Contains("--switches")) { Application.Run(new AdvancedForm()); return; }   // the Advanced settings window: no system check, no streamer port
-            var check = File.Exists(Paths.Host) ? SystemCheck.Run() : null;
-            // the launcher's one Settings card: with no paired headset (a first start, or the config folder deleted) it is the wizard, else the two tabs
-            if (args.Contains("--settings") || args.Contains("--advanced"))
-            {
-                if (Session.Headset(Session.Load()) != null || args.Contains("--demo")) { Application.Run(new ConfigureForm(check)); return; }
-                Log.Write("INFO", "settings: no paired headset, starting the wizard");
-            }
-            Application.Run(new WizardForm(check, args.Contains("--demo")));
+            if (err != null) { benchStatus.Text = err; if (paused) StreamerProc.Start(); }
         }
     }
 

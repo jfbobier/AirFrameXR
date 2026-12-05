@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1 host gui     # only some part
 - Output: `out\dist\AirFrameXR\` (the portable folder) and `out\dist\AirFrameXR-<version>.zip`. Logs: `logs\build_<step>.txt`.
 - `build.ps1` copies into `_tmp\` what the stage scripts read; the harness uploads the same files from `harness/build_manifest.json`. After changing
   either list: `python3 harness/build_manifest_check.py` (in WSL, no builder) fails when they differ (`harness/README.md`, Build manifest).
-- Nothing outside the checkout is changed: no registry, no OpenXR runtime registration (that is the launcher's runtime switch (`register_openxr_runtime.ps1`),
+- Nothing outside the checkout is changed: no registry, no OpenXR runtime registration (that is the window's OpenXR runtime switch, Advanced page (`register_openxr_runtime.ps1`),
   run by hand from the built folder).
 - The benchmark scene (`bench\littlest_tokyo.vab`) is generated, not committed. `build.ps1` takes it from the published release
   (SHA-256 checked); to regenerate it, `tools/bench_scene/build.sh <work dir> build/bench/littlest_tokyo.vab` (a Linux shell
@@ -58,7 +58,7 @@ Every program and DLL we build carries Windows version information: product name
 `tools/remote/version.ps1` (`builder.sh` and `build.ps1` put the version in `_tmp\afx_version.txt` before each stage): C# programs get generated assembly
 attributes, native ones a generated `.rc` (plain numeric constants), `alvr_host.exe` the same from `tools/host/build.rs`, the VDXR fork DLL gets our values in
 its own resource file (upstream's copyright line stays). Code signing needs it, and the CI job `collect` fails if a binary lacks it
-(`.github/workflows/windows-build.yml`). To look: `(Get-Item bin\streamer.exe).VersionInfo | Format-List *`.
+(`.github/workflows/windows-build.yml`). To look: `(Get-Item AirFrameXR.exe).VersionInfo | Format-List *`.
 
 ## Telemetry flag (debug vs release builds)
 
@@ -164,7 +164,7 @@ Scenario `ideal` is the null test (must be CLEAN) and `inject` validates the jud
 | `nvenc/hostlib/` | C++ library of the host: NVENC wrapper around ALVR's encoder, IPC, QP map, benchmark renderer + quality metric |
 | `nvenc/encoder/` | the NVENC encoder and the foveated-encoding pass (from ALVR v20.14.1, our own code now), NVIDIA's `nvEncodeAPI.h` 12.2, the settings / logger / callback glue the encoder uses (`alvr_stubs`) |
 | `ovrshim/` | OVRShim: the LibOVR-side driver loaded by VDXR (fork of VDXR's OVRNull): layer composition, frame ring, IPC |
-| `tools/gui/` | the C# WinForms tools: `Stub.cs` (root `AirFrameXR.exe`), `Launcher.cs`, `AirFrameXR.cs` (streamer), `Wizard.cs` / `Configure.cs` (`configure.exe`), `GameStats.cs` (`performance.exe`), `Calibrate.cs`, `Tray.cs`, shared code by topic (`Settings.cs`, `SessionCompiler.cs`, `Host.cs`, `Ui.cs`, `Common.cs`, ...; the list: docs/ARCHITECTURE.md "Source layout"); `UiTest.cs` (`uitest.exe`, the self-tests the harness runs) |
+| `tools/gui/` | the C# WinForms window `AirFrameXR.exe` (2.0): `MainForm.cs` (the window and its entry point), the pages `AirFrameXR.cs` (Streamer), `GameStats.cs`, `Configure.cs` (Settings), `Advanced.cs`, the dialogs `Wizard.cs`, `Calibrate.cs`, shared code by topic (`Settings.cs`, `SessionCompiler.cs`, `Host.cs`, `Ui.cs`, `Common.cs`, ...; the list: docs/ARCHITECTURE.md "Source layout"); `UiTest.cs` (`uitest.exe`, the self-tests the harness runs) |
 | `tools/install/` | portable-folder scripts (OpenXR runtime registration), shipped default session |
 | `tools/mock_client/` | headless ALVR client (Rust, ALVR's client_core) used by the harness |
 | `tools/probe/` | `xr_probe`: OpenXR test app (layers, input, pacing) |

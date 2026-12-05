@@ -1,7 +1,8 @@
-// configure.exe --switches: the Advanced settings window. The few switches beyond the Settings window a user may need (2.0: the field of view the games are told,
-// the game fps lock, the generated-frame synthesis, the compatibility mode), each with the moment its change takes effect (live in the running streamer or at the next
-// streamer start) and its value read back from the file. Everything applies when changed; a switch at its default is removed from
-// config\airframexr.json. The streamer may stay open: it forwards the live ones itself.
+// The Advanced page of AirFrameXR.exe (until 2.0 configure.exe --switches, a window of its own). The few switches beyond the Settings page a user may need (the field
+// of view the games are told, the game fps lock, the generated-frame synthesis, the compatibility mode), each with the moment its change takes effect (live in the
+// running streamer or at the next streamer start: the window's notice bar then offers the restart) and its value read back from the file; the streamer page's rarer
+// picture settings; and the runtimes the games use (the OpenXR runtime, OpenXR layers, OpenComposite for OpenVR games: the launcher's switches until 2.0).
+// Everything applies when changed; a switch at its default is removed from config\airframexr.json.
 // Left the window in 2.0 (owner, 2026-12-05, "user switches only"): the latency and pacing switches (phase lock, running start, intake gate, the frame-start gate) and
 // the QP map, whose defaults were measured and suit every game tested (with Full frame the map off was the retired no-foveation mode), and the keep-panel-size switch,
 // which acted only under the "bitrate" stream sharpness no window offers. Their keys still work for the lab (docs/EXPERIMENTAL_SWITCHES.md); a file or registry that
@@ -11,13 +12,14 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 namespace AirFrameXR
 {
-    public class AdvancedForm : DpiForm
+    public class AdvancedPage : Page
     {
         enum Kind { Bool, Number, Choice }
         class Knob
@@ -50,17 +52,12 @@ namespace AirFrameXR
         static Knob N(string sec, string key, string title, double def, double min, double max, double step, int dec, string when, string desc) => new Knob { Section = sec, Key = key, Title = title, Kind = Kind.Number, Def = def, Min = min, Max = max, Step = step, Decimals = dec, When = when, Desc = desc };
         static Knob C(string sec, string key, string title, string def, string[] choices, string when, string desc) => new Knob { Section = sec, Key = key, Title = title, Kind = Kind.Choice, DefChoice = def, Choices = choices, When = when, Desc = desc };
 
-        public AdvancedForm()
+        readonly FlowLayoutPanel systemRows = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0), AccessibleName = "OpenXR and OpenVR" };
+
+        /// pictureExtras: the streamer page's brightness, contrast and saturation rows (they act on its host); null when the page is shown alone (uitest)
+        public AdvancedPage(Control pictureExtras = null)
         {
-            Text = "AirFrameXR – Advanced settings";
-            Icon = Ui.AppIcon();
-            StartPosition = FormStartPosition.CenterScreen;
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Font = Ui.Body;
-            BackColor = Color.White;
-            Width = 1000; Height = 860;
-            Ui.FitToWorkArea(this);
+            Text = "AirFrameXR \u2013 Advanced settings";
 
             const string GF = "Frame rate and frame generation", CP = "Game compatibility";
             knobs.AddRange(new[]
@@ -94,7 +91,7 @@ namespace AirFrameXR
                 "\r\n" +
                 "Limits: one scene, one GPU; PSNR is not what the eye sees, and the judge cannot see judder over time.";
             var body = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(12, 4, 12, 12), Dock = DockStyle.None, Location = Point.Empty };
-            var intro = Ui.Line("The few switches beyond the Settings window. The defaults suit most games. Each one says when a change takes effect: live = the running streamer takes it within seconds; needs streamer restart = the window closes the streamer, start it again when you are done. " +
+            var intro = Ui.Line("The few switches beyond the Settings page. The defaults suit most games. Each one says when a change takes effect: live = the running streamer takes it within seconds; needs streamer restart = the bar at the top of the window offers the restart. " +
                 "A switch at its default is removed from config\\airframexr.json. To judge a change: the VR guard's report after each game, and in logs\\AirFrameXR.log the 'frame generation perf' line every 10 s.");
             intro.MaximumSize = new Size(WrapWidth, 0); intro.ForeColor = Color.DimGray;
             body.Controls.Add(intro);
@@ -123,6 +120,21 @@ namespace AirFrameXR
             foreach (var k in knobs.Where(x => x.Section == CP)) AddKnob(body, k);
             var orphan = knobs.FirstOrDefault(x => x.Ctl == null); if (orphan != null) throw new InvalidOperationException("Advanced: the switch \"" + orphan.Key + "\" is in a section the window does not build");
 
+            // the streamer page's rarer picture settings (live): its controls, shown here
+            if (pictureExtras != null)
+            {
+                Section(body, "Picture (live)");
+                Hint(body, "Applied to the stream at once. Gamma and sharpening are on the Streamer page; Reset picture there puts these back too.");
+                pictureExtras.Margin = new Padding(16, 2, 3, 2);
+                body.Controls.Add(pictureExtras);
+            }
+
+            // the runtimes the games use: the OpenXR runtime (the switch goes back to the one that was active before), layers that may take the controllers, OpenComposite
+            Section(body, "OpenXR and OpenVR");
+            Hint(body, "Which runtime your VR games use. OpenXR games need AirFrameXR as the Windows OpenXR runtime; OpenVR games (SteamVR games) run on it through OpenComposite.");
+            body.Controls.Add(systemRows);
+            RefreshSystem();
+
             // the switches that left the window, when something still sets them (shown by ShowHandSet)
             handSetText.MaximumSize = new Size(WrapWidth, 0); handSetText.ForeColor = Color.DarkGoldenrod;
             var handSetReset = new Button { Text = "Put them back to the defaults", AutoSize = true, Margin = new Padding(3, 4, 3, 0) };
@@ -144,11 +156,88 @@ namespace AirFrameXR
             var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
             scroller.Controls.Add(body);
             Controls.Add(scroller);
-            var hdr = Ui.CompactHeader("Advanced settings");
-            Controls.Add(hdr);
-            Ui.AutoFitWindow(this, hdr, body);
             LoadValues();
-            Ui.ScreenshotWhenShown(this, 1500);
+        }
+
+        /// What the files hold now (the setup wizard saved; the VR guard's Apply turned the compatibility mode on): every value here applies when changed, so nothing
+        /// unsaved is lost by reading them again.
+        public void Reload() { LoadValues(); RefreshSystem(); }
+        protected override void PageShown(bool first) { if (!first) Reload(); }
+
+        // ---------------------------------------------------------------- the OpenXR runtime, OpenXR layers, OpenComposite (the launcher's switches until 2.0)
+        static readonly ToolTip rowTip = new ToolTip { AutoPopDelay = 20000, InitialDelay = 300 };
+
+        void RefreshSystem()
+        {
+            systemRows.SuspendLayout();
+            foreach (Control c in systemRows.Controls.Cast<Control>().ToList()) c.Dispose();
+            systemRows.Controls.Clear();
+            var rows = new List<Control>();
+            if (OpenXr.IsOurs())
+            {
+                var prev = OpenXr.Previous();
+                rows.Add(ToggleRow(true, "OpenXR runtime: AirFrameXR", prev.Length > 0, on => { if (!on) SwitchBack(); },
+                    prev.Length > 0 ? "Off: your VR games use " + OpenXr.Name(prev) + " again." : "AirFrameXR is the only OpenXR runtime that was set up: there is none to go back to."));
+            }
+            else
+                rows.Add(ToggleRow(false, "OpenXR runtime: " + OpenXr.Name(OpenXr.ActiveRuntime()) + " (your OpenXR games do not use AirFrameXR)", File.Exists(Paths.Manifest), on => { if (on) UseAirFrameXR(); },
+                    "On: your VR games use AirFrameXR (administrator permission)."));
+            var risky = XrLayers.ActiveImplicit().Where(l => l.MayCaptureInput).ToList();
+            if (risky.Count > 0)
+            {
+                var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(16, 4, 0, 2) };
+                row.Controls.Add(new Label { Text = "\u26A0 " + (risky.Count == 1 ? "An OpenXR layer may take your controllers before the game sees them." : risky.Count + " OpenXR layers may take your controllers before the game sees them."), AutoSize = true, ForeColor = Color.Firebrick, Margin = new Padding(0, 6, 10, 0), MaximumSize = new Size(560, 0) });
+                var review = new Button { Text = "Review...", AutoSize = true };
+                review.Click += (s, e) => { using (var f = new LayersForm()) f.ShowDialog(FindForm()); RefreshSystem(); };
+                row.Controls.Add(review);
+                rows.Add(row);
+            }
+            // OpenVR games: SteamVR (the default) or OpenComposite (shipped in opencomposite\, GPLv3), which translates them to OpenXR so they run on AirFrameXR without
+            // SteamVR. Not shown where the folder has no OpenComposite (a developer folder).
+            if (OpenComposite.Installed || OpenComposite.Active)
+            {
+                bool oc = OpenComposite.Active;
+                rows.Add(ToggleRow(oc, oc ? "OpenVR games: OpenComposite (translated to OpenXR, on AirFrameXR)" : "OpenVR games: SteamVR", true, OcSwitch,
+                    "On: OpenVR games load OpenComposite, which translates them to OpenXR so they run on AirFrameXR without SteamVR. Off: they use SteamVR again. Takes effect at the next game start."));
+            }
+            foreach (var r in rows) { if (IsHandleCreated) Ui.LateScale(r, this); systemRows.Controls.Add(r); }
+            systemRows.ResumeLayout();
+        }
+
+        /// A switch, its state in words; the rows are built again after a change, so a refused change flips back.
+        Control ToggleRow(bool on, string text, bool enabled, Action<bool> change, string tip)
+        {
+            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(16, 4, 0, 2) };
+            var sw = new ToggleSwitch { AccessibleName = text, Margin = new Padding(0, 3, 10, 0), Size = new Size(40, 22), Enabled = enabled };
+            sw.SetCheckedInstant(on);
+            row.Controls.Add(sw);
+            row.Controls.Add(new Label { Text = text, AutoSize = true, Margin = new Padding(0, 5, 10, 0), MaximumSize = new Size(620, 0) });
+            sw.CheckedChanged += (s, e) => BeginInvoke((Action)(() => change(sw.Checked)));   // after the click: the change rebuilds the rows, this switch included
+            rowTip.SetToolTip(sw, tip);
+            return row;
+        }
+
+        void OcSwitch(bool on)
+        {
+            var err = on ? OpenComposite.Enable() : OpenComposite.Disable();
+            if (err != null) MessageBox.Show(FindForm(), err, "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            else Log.Write("INFO", "OpenVR games: " + (on ? "OpenComposite" : "SteamVR"));
+            RefreshSystem();
+        }
+
+        void UseAirFrameXR()
+        {
+            if (!OpenXr.Register(FindForm())) MessageBox.Show(FindForm(), "The switch did not take effect (administrator permission declined?).", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            RefreshSystem(); Main?.RefreshRuntime();
+        }
+
+        void SwitchBack()
+        {
+            var back = XrLayers.DisabledByUs();
+            OpenXr.Unregister();
+            if (back.Count > 0 && MessageBox.Show(FindForm(), "Also switch back on the OpenXR layers AirFrameXR turned off (" + string.Join(", ", back.Select(l => l.Name)) + ")?", "AirFrameXR", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                XrLayers.Set(back, true);
+            RefreshSystem(); Main?.RefreshRuntime();
         }
 
         static void Hint(FlowLayoutPanel body, string text)
@@ -159,7 +248,7 @@ namespace AirFrameXR
 
         static void Section(FlowLayoutPanel body, string title)
         {
-            var l = Ui.Line(title, Ui.Big); l.ForeColor = Ui.Accent; l.Margin = new Padding(3, 14, 3, 2);
+            var l = Ui.Section(title); l.Margin = new Padding(3, 16, 3, 2);
             body.Controls.Add(l);
         }
 
@@ -170,30 +259,10 @@ namespace AirFrameXR
             ctl.Margin = new Padding(3, 4, 12, 0);
             top.Controls.Add(ctl);
             top.Controls.Add(new Label { Text = when, AutoSize = true, ForeColor = when == Live ? Color.SeaGreen : Color.DarkGoldenrod, Font = Ui.Bold, Margin = new Padding(8, 5, 3, 0) });
-            if (when == Restart) top.Controls.Add(CloseWarning());
             body.Controls.Add(top);
             var d = Ui.Line(desc); d.ForeColor = Color.DimGray; d.Font = new Font(Ui.Body.FontFamily, 8.5f); d.MaximumSize = new Size(WrapWidth, 0); d.Margin = new Padding(22, 0, 3, 2);
             body.Controls.Add(d);
             tips.SetToolTip(ctl, tip ?? desc);
-        }
-
-        // A change that needs a streamer restart closes the streamer (Save): the row says so while it is running, and nothing when it is already closed. The window never starts it again:
-        // the user may go on ticking, and starts it by hand when done.
-        readonly List<Label> closeWarnings = new List<Label>();
-        Timer closeWarnTimer;
-
-        Label CloseWarning()
-        {
-            var l = new Label { Text = "⚠ streamer will be closed", AutoSize = true, ForeColor = Color.Firebrick, Font = Ui.Bold, Margin = new Padding(8, 5, 3, 0), Visible = StreamerProc.Running };
-            closeWarnings.Add(l);
-            if (closeWarnTimer == null)
-            {
-                closeWarnTimer = new Timer { Interval = 2000 };
-                closeWarnTimer.Tick += (s, e) => { var on = StreamerProc.Running; foreach (var w in closeWarnings) w.Visible = on; };
-                closeWarnTimer.Start();
-                Disposed += (s, e) => closeWarnTimer.Dispose();
-            }
-            return l;
         }
 
         void AddKnob(FlowLayoutPanel body, Knob k)
@@ -269,26 +338,10 @@ namespace AirFrameXR
             catch (Exception e) { status.Text = "Cannot write config\\airframexr.json: " + e.Message; status.ForeColor = Color.Firebrick; return; }
             Log.Write("INFO", "advanced: " + what + " (" + when + ")");
             var running = StreamerProc.Running;
-            void Say(string closed)
-            {
-                status.Text = "Saved: " + what + ". " + (when == Live ? (running ? "The running streamer takes it within a couple of seconds." : "It takes effect when the streamer starts.") : closed ?? (when == Restart ? "It takes effect when the streamer starts." : "It takes effect after a streamer restart."));
-                status.ForeColor = Color.SeaGreen;
-            }
-            if (when == Restart && running)
-            {
-                // the same graceful close the launcher uses before a tool that needs the streamer stopped, off this window's thread (it can take seconds)
-                UseWaitCursor = true;
-                Say("Closing the streamer...");
-                StreamerProc.CloseThen(this, still =>
-                {
-                    UseWaitCursor = false;
-                    Log.Write("INFO", "advanced: streamer closed for '" + what + "'");
-                    foreach (var w in closeWarnings) w.Visible = still;
-                    Say(still ? "The streamer did not close: close it yourself." : "The streamer was closed; start it again when you are done.");
-                });
-                return;
-            }
-            Say(null);
+            status.Text = "Saved: " + what + ". " + (when == Live ? (running ? "The running streamer takes it within a couple of seconds." : "It takes effect when the streamer starts.")
+                                                                  : running ? "It takes effect when the streamer restarts (the bar at the top)." : "It takes effect when the streamer starts.");
+            status.ForeColor = Color.SeaGreen;
+            if (when == Restart) StreamerProc.NeedsRestart(what);   // the window's notice bar offers the restart (2.0: the window no longer closes the streamer by itself)
         }
 
         void ResetAll()

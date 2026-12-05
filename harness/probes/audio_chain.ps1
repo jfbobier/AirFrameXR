@@ -32,7 +32,7 @@ elseif ($Action -eq "micbaseline") {   # the room, nothing playing
   "mic_baseline: " + (Get-Content "$t\lv_base.txt" -ErrorAction SilentlyContinue)
 }
 elseif ($Action -eq "closestreamer") {
-  $p = Get-Process streamer -ErrorAction SilentlyContinue | Select-Object -First 1
+  $p = Get-Process AirFrameXR -ErrorAction SilentlyContinue | Select-Object -First 1   # 2.0: the streamer is a page of AirFrameXR.exe
   if (-not $p) { "streamer: not running"; return }
   $sw = [Diagnostics.Stopwatch]::StartNew(); [void]$p.CloseMainWindow()
   if ($p.WaitForExit(30000)) { "streamer: exited in " + $sw.Elapsed.TotalSeconds.ToString("0.0", [Globalization.CultureInfo]::InvariantCulture) + " s" } else { "streamer: TIMEOUT"; $p.Kill() }

@@ -33,7 +33,7 @@ namespace AirFrameXR
     /// The portable folder: everything next to the exe, config/ and logs/ inside it.
     public static class Paths
     {
-        /// The package root. Everything but the launcher lives in bin\ (AirFrameXR.exe, the launcher, is the only file in the root): their folder's parent is the root.
+        /// The package root: AirFrameXR.exe (the one window, 2.0) and its .config are the root's only files, everything else lives in bin\ (the folder's parent is the root).
         public static readonly string Dir = RootOf(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'));
         static string RootOf(string d) => string.Equals(Path.GetFileName(d), "bin", StringComparison.OrdinalIgnoreCase) ? (Path.GetDirectoryName(d) ?? d) : d;
         public static string Bin => Path.Combine(Dir, "bin");
@@ -54,8 +54,8 @@ namespace AirFrameXR
         public static string MirrorDesktop => Path.Combine(Bin, "mirrordesktop.exe");
         public static string Manifest => Path.Combine(Bin, "virtualdesktop-openxr.json");
         public static string RegisterScript => Path.Combine(Bin, "register_openxr_runtime.ps1");
-        public static string Configure => Path.Combine(Bin, "configure.exe");
-        public static string Runtime => Path.Combine(Bin, "streamer.exe");
+        /// the one window (2.0: streamer, game statistics, settings and advanced settings in AirFrameXR.exe; the launcher, the tray and the separate exes are gone)
+        public static string Runtime => Path.Combine(Dir, "AirFrameXR.exe");
     }
 
     /// Which programs run, by process name (no ".exe"): one walk of the process list for any number of names, every Process object released.
@@ -75,19 +75,43 @@ namespace AirFrameXR
     }
 
     /// The streamer process: whether it runs, and the graceful close the launcher and the settings windows use (a setting that needs a streamer restart closes it and never starts it again).
+    /// What a page or a dialog needs from the streamer (2.0: the streamer is a page of AirFrameXR.exe, StreamerPage, not a process of its own).
+    public interface IStreamerControl
+    {
+        /// alvr_host.exe is running (streaming or waiting for the headset)
+        bool HostRunning { get; }
+        /// a game has the headset now: a restart would take it away for a few seconds
+        bool GameRunning { get; }
+        /// stops the host (seconds: it waits for the host to exit) and restores what it changed (audio route, power plan)
+        void StopHost();
+        /// starts the host again (the session is compiled from the settings first), when it is not running
+        void StartHost();
+        /// a saved change takes effect at the next streamer start: the window says so and offers the restart
+        void NeedsRestart(string what);
+    }
+
+    /// The streamer, for the pages and the dialogs. Inside AirFrameXR.exe (InProcess set by the main window) it is that window's host; in another process (uitest.exe, a
+    /// harness copy) it is the AirFrameXR.exe process, as streamer.exe was until 2.0.
     public static class StreamerProc
     {
-        public static bool Running => Procs.AnyRunning("streamer");
-        /// Asks every streamer window to close and waits for each, up to 10 s: it blocks, so a window calls CloseThen instead.
+        public static IStreamerControl InProcess;
+        public static bool Running => InProcess != null ? InProcess.HostRunning : Procs.AnyRunning("AirFrameXR");
+        /// Stops the streamer and waits, up to 10 s: it blocks, so a window calls CloseThen instead.
         public static void Close()
         {
-            foreach (var p in Process.GetProcessesByName("streamer"))
+            if (InProcess != null) { InProcess.StopHost(); return; }
+            foreach (var p in Process.GetProcessesByName("AirFrameXR"))
                 using (p) { try { p.CloseMainWindow(); p.WaitForExit(10000); } catch { } }
         }
-        /// The same close off the window's thread (the streamer stops its host and restores the audio before it goes: seconds); `then` runs on `ui`'s thread
-        /// with whether a streamer is still running, unless the window is gone by then.
+        /// The same stop without blocking the window: `then` runs on `ui`'s thread with whether the streamer still runs, unless the window is gone by then.
         public static void CloseThen(Control ui, Action<bool> then)
         {
+            if (InProcess != null)
+            {
+                // the host is this process's child: stopping it on the window's thread keeps the page and the host in step; BeginInvoke lets the caller's click return first
+                try { ui.BeginInvoke((Action)(() => { InProcess.StopHost(); if (!ui.IsDisposed) then(InProcess.HostRunning); })); } catch { }
+                return;
+            }
             System.Threading.Tasks.Task.Run(() =>
             {
                 Close();
@@ -95,6 +119,15 @@ namespace AirFrameXR
                 try { ui.BeginInvoke((Action)(() => { if (!ui.IsDisposed) then(still); })); } catch { }
             });
         }
+        /// Starts the streamer: the host again inside AirFrameXR.exe, else the AirFrameXR.exe of this folder (minimized). False when it could not.
+        public static bool Start()
+        {
+            if (InProcess != null) { InProcess.StartHost(); return true; }
+            try { Process.Start(new ProcessStartInfo(Paths.Runtime) { WorkingDirectory = Paths.Dir, WindowStyle = ProcessWindowStyle.Minimized }); return true; }
+            catch (Exception e) { Log.Write("ERROR", "cannot start AirFrameXR.exe: " + e.Message); return false; }
+        }
+        /// A change that takes effect at the next streamer start was saved: the main window offers the restart (nothing to do outside it: the next start reads it).
+        public static void NeedsRestart(string what) { InProcess?.NeedsRestart(what); }
     }
 
     /// JSON as Dictionary / object[] trees (JavaScriptSerializer), written back indented so session.json stays hand-editable.

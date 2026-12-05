@@ -177,6 +177,16 @@ namespace AirFrameXR
         public static readonly Font Bold = new Font(Family, 9.5f, FontStyle.Bold);
         public static readonly Font Big = new Font(Family, 11f, FontStyle.Bold);
         public static readonly Color Accent = Color.FromArgb(0x1E, 0x6B, 0xF0);
+        /// 2.0's window: the thin lines between its parts, the section titles, the footer's grey
+        public static readonly Color Rule = Color.FromArgb(0xDB, 0xDE, 0xE3), SectionBlue = Color.FromArgb(0x00, 0x52, 0xAD), FooterGrey = Color.FromArgb(0xF6, 0xF7, 0xF9);
+        public static readonly Font SectionFont = new Font(Family, 12f, FontStyle.Bold);
+
+        /// A thin horizontal line across its column (a table or a top-down flow: anchored left and right, it takes the column's width).
+        public static Control HRule(int above = 8, int below = 8) => new Panel { Height = 1, BackColor = Rule, Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, above, 0, below), TabStop = false };
+        /// A thin vertical line between two parts of a row (anchored top and bottom: as tall as the row).
+        public static Control VRule(int side = 14) => new Panel { Width = 1, BackColor = Rule, Anchor = AnchorStyles.Top | AnchorStyles.Bottom, Margin = new Padding(side, 4, side, 4), MinimumSize = new Size(1, 20), TabStop = false };
+        /// A section title of the window's pages: blue, bold, a little larger than the text.
+        public static Label Section(string title) => new Label { Text = title, AutoSize = true, Font = SectionFont, ForeColor = SectionBlue, Margin = new Padding(3, 4, 3, 6) };
 
         public static Image Resource(string name)
         {
@@ -299,17 +309,27 @@ namespace AirFrameXR
 
     public class Tile : TableLayoutPanel
     {
-        readonly Label value, note;
+        readonly Label value, note, title;
+        /// the tile's name (2.0's streamer page calls "Headset shows" just "Headset")
+        public string Title { set => title.Text = value; }
         public Tile(string title, string v, string n)
         {
             // design values at 96 dpi: scaled with the window, or by Ui.LateScale when the tile is created after it loaded
             AutoSize = true; ColumnCount = 1; BackColor = Color.FromArgb(0xF3, 0xF5, 0xF9); Padding = new Padding(10, 6, 10, 6); Margin = new Padding(0, 0, 8, 8); MinimumSize = new Size(110, 0);
-            Controls.Add(new Label { Text = title, AutoSize = true, ForeColor = Color.DimGray, Font = Ui.Body, Margin = new Padding(0) });
+            this.title = new Label { Text = title, AutoSize = true, ForeColor = Color.DimGray, Font = Ui.Body, Margin = new Padding(0) };
+            Controls.Add(this.title);
             value = new Label { Text = v, AutoSize = true, Font = new Font("Segoe UI", 15f, FontStyle.Bold), Margin = new Padding(0) };
             note = new Label { Text = n, AutoSize = true, ForeColor = Color.DimGray, Font = new Font("Segoe UI", 8.5f), Margin = new Padding(0) };
             Controls.Add(value); Controls.Add(note);
         }
         static readonly ToolTip tip = new ToolTip { AutoPopDelay = 20000, InitialDelay = 300 };
+        /// 2.0's streamer page: no box, the number larger (the three numbers are what the page is read for), the title and the note as before.
+        public Tile Flat()
+        {
+            BackColor = Color.White; Padding = new Padding(4, 0, 4, 0); Margin = new Padding(0); MinimumSize = new Size(150, 0);
+            value.Font = new Font("Segoe UI", 20f, FontStyle.Bold); note.Font = new Font("Segoe UI", 9f);
+            return this;
+        }
         public string Value => value.Text;
         public string Note => note.Text;
         public Color ValueColor => value.ForeColor;

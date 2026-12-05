@@ -48,7 +48,7 @@ namespace AirFrameXR
             restrictRb = new RadioButton { AutoSize = true, Text = "FOV restriction:", AccessibleName = "FOV restriction", Margin = new Padding(3, 8, 6, 0) };
             profileBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300, FormattingEnabled = true, AccessibleName = "Field of view profile", Margin = new Padding(3, 5, 8, 0) };
             profileBox.Format += (s, e) => { if (e.ListItem is UserFov u) e.Value = u.Name + "   " + string.Join(" / ", u.Tan.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture))); };
-            closeWarn = new Label { Text = "⚠ streamer will be closed", AutoSize = true, ForeColor = Color.Firebrick, Font = Ui.Bold, Margin = new Padding(4, 7, 3, 0), Visible = StreamerProc.Running };
+            closeWarn = new Label { Text = "⚠ streamer will be closed", AutoSize = true, ForeColor = Color.Firebrick, Font = Ui.Bold, Margin = new Padding(4, 7, 3, 0), Visible = false };   // 2.0: the window's notice bar offers the restart instead
             Ui.Exclusive(stockRb, restrictRb);   // the second sits in a row panel of its own: Windows Forms would not make them one group
             stockRb.CheckedChanged += (s, e) => { if (!syncing && stockRb.Checked) { syncing = true; fovTick.Checked = false; syncing = false; } };
             restrictRb.CheckedChanged += (s, e) => { if (!syncing && restrictRb.Checked) { syncing = true; fovTick.Checked = true; syncing = false; } };
@@ -128,8 +128,6 @@ namespace AirFrameXR
             profileBox.SelectedIndexChanged += (s, e) => ProfileChanged();
             fitTick.CheckedChanged += (s, e) => FitChanged();
             HandleCreated += (s, e) => { var f = FindForm(); if (f != null) f.Activated += (s2, e2) => { if (!loading) Reload(); }; };   // a tool (the wizard, the manager) may have changed the settings while this window was behind
-            warnTimer.Tick += (s, e) => closeWarn.Visible = StreamerProc.Running;
-            warnTimer.Start();
             Disposed += (s, e) => { warnTimer.Dispose(); commitTimer.Dispose(); tips.Dispose(); };
             Reload();
         }
@@ -140,7 +138,8 @@ namespace AirFrameXR
 
         void StartManager()
         {
-            try { Process.Start(new ProcessStartInfo(Paths.Configure, "--fov") { WorkingDirectory = Paths.Bin }); }
+            // a dialog of the window (2.0; configure.exe --fov until then)
+            try { using (var f = new FovManagerForm()) f.ShowDialog(FindForm()); Reload(); }
             catch (Exception e) { status.Text = "Could not open the profile manager: " + e.Message; status.ForeColor = Color.Firebrick; }
         }
 
@@ -371,7 +370,7 @@ namespace AirFrameXR
             FovLabels();
         }
 
-        /// Writes the settings; a change that needs a streamer restart closes the streamer (the window never starts it again: the user may go on and starts it by hand).
+        /// Writes the settings; a change that needs a streamer restart says so in the window's notice bar, which offers the restart (until 2.0 the streamer was closed).
         void Save(AppSettings st, string what, string when)
         {
             try { st.Save(); }
@@ -381,15 +380,8 @@ namespace AirFrameXR
             if (testEye == null && testClient == null && storePath == null) PipelineModel.PictureEdgesFoveation.ApplyToFiles(st, true);
             if (StreamerProc.Running && testEye == null && testClient == null)
             {
-                var host = FindForm(); if (host != null) host.UseWaitCursor = true;
-                status.Text = "Saved. Closing the streamer..."; status.ForeColor = Color.SeaGreen;
-                StreamerProc.CloseThen(this, still =>   // off the window's thread: the close can take seconds
-                {
-                    if (host != null) host.UseWaitCursor = false;
-                    status.Text = still ? "Saved. The streamer did not close: close it yourself." : "Saved. The streamer was closed; start it again when you are done.";
-                    status.ForeColor = still ? Color.Firebrick : Color.SeaGreen;
-                    closeWarn.Visible = still;
-                });
+                status.Text = "Saved. It takes effect when the streamer restarts (the bar at the top) and the game starts again."; status.ForeColor = Color.SeaGreen;
+                StreamerProc.NeedsRestart("the field of view");
             }
             else { status.Text = "Saved. " + RestartSentence; status.ForeColor = Color.SeaGreen; }
         }

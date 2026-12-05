@@ -1,4 +1,4 @@
-// performance.exe, the "Game statistics" window: the games that have run (left) and what was stored for the selected one (right): the last session as a strip and
+// The Game statistics page of AirFrameXR.exe (until 2.0 performance.exe, a window of its own): the games that have run (left) and what was stored for the selected one (right): the last session as a strip and
 // tiles, the trends, the last run over time, the recent sessions, and an export of the logs. Data: config\games\<exe>.json written by the streamer. Its drawings are in StatsCharts.cs.
 using System;
 using System.Collections.Generic;
@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 namespace AirFrameXR
 {
-    public class PerformanceForm : DpiForm
+    public class StatsPage : Page
     {
         readonly AppSettings settings = new AppSettings();
         readonly ListBox games = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, BorderStyle = BorderStyle.None, Font = Ui.Body };
@@ -20,30 +20,13 @@ namespace AirFrameXR
         readonly List<string> stems = new List<string>();   // parallel to the list box rows
         readonly Dictionary<string, Dictionary<string, object>> data = new Dictionary<string, Dictionary<string, object>>();
 
-        public PerformanceForm(string select)
+        public StatsPage(string select)
         {
-            Text = "AirFrameXR \u2013 Game statistics";
-            Icon = Ui.AppIcon();
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Font = Ui.Body;
-            StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.White;
-            Width = 1180; Height = 780;   // design values at 96 dpi
-            MinimumSize = new Size(760, 520);
-            Ui.FitToWorkArea(this);
-
-            // troubleshooting and the one preference, folded away: most people never open them
-            var debug = new CheckBox { Text = "Record debug logs at every start (costs about 4.6 ms per frame: turn it off when you are done)", AutoSize = true, Checked = settings.Debug, Margin = new Padding(3, 4, 3, 2) };
-            debug.CheckedChanged += (s, e) => { bool on = debug.Checked; settings.Change(st => st.Debug = on); Log.Write("INFO", "debug logging " + (debug.Checked ? "on" : "off") + " (from the logs window)"); };
-            var autoDel = new CheckBox { Text = "Delete the records of games that are no longer installed", AutoSize = true, Checked = settings.AutoDeleteGameLogs, Margin = new Padding(3, 2, 3, 2) };
+            // the one preference (debug logging and the logs folder are in the window's footer since 2.0)
+            var autoDel = new CheckBox { Text = "Delete the records of games that are no longer installed", AutoSize = true, Checked = settings.AutoDeleteGameLogs, Margin = new Padding(3, 4, 3, 4) };
             autoDel.CheckedChanged += (s, e) => { bool on = autoDel.Checked; settings.Change(st => st.AutoDeleteGameLogs = on); if (autoDel.Checked) { Scan(); Fill(null); } };
-            var open = new Button { Text = "Open the logs folder", AutoSize = true, Margin = new Padding(3, 4, 3, 4) };
-            open.Click += (s, e) => { Directory.CreateDirectory(Paths.Logs); Process.Start("explorer.exe", Paths.Logs); };
-            var trouble = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0) };
-            trouble.Controls.Add(debug); trouble.Controls.Add(autoDel); trouble.Controls.Add(open);
             var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(10, 2, 10, 4), BackColor = Color.FromArgb(0xF3, 0xF5, 0xF9) };
-            bottom.Controls.Add(Ui.Expander("Troubleshooting and settings", trouble));
+            bottom.Controls.Add(autoDel);
 
             var left = new Panel { Dock = DockStyle.Left, Width = 300, Padding = new Padding(8), BackColor = Color.FromArgb(0xF3, 0xF5, 0xF9) };
             left.Controls.Add(games);
@@ -56,7 +39,14 @@ namespace AirFrameXR
             if (settings.AutoDeleteGameLogs) Scan();
             Fill(select);
             Load += (s, e) => { ActiveControl = games; right.AutoScrollPosition = Point.Empty; };   // focus on the list of games: a control lower in the right pane would scroll it
-            Ui.ScreenshotWhenShown(this, 1500);
+        }
+
+        /// Games recorded since the page was built (a game ended while the window was open) show when it comes back to the front; the selection stays.
+        protected override void PageShown(bool first)
+        {
+            if (first) return;
+            var sel = games.SelectedIndex >= 0 && games.SelectedIndex < stems.Count ? stems[games.SelectedIndex] : null;
+            Fill(sel);
         }
 
         static string N(double v, string fmt = "0.0") => double.IsNaN(v) ? "-" : v.ToString(fmt, CultureInfo.InvariantCulture);
@@ -322,16 +312,6 @@ namespace AirFrameXR
             }
             Ui.FitColumns(lv);
             return lv;
-        }
-
-        [STAThread]
-        static void Main()
-        {
-            Log.Component = "performance";
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            var a = Environment.GetCommandLineArgs();
-            Application.Run(new PerformanceForm(a.Length > 2 && a[1] == "--game" ? a[2] : null));
         }
     }
 }

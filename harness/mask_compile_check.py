@@ -172,7 +172,9 @@ def main():
         ("avp_full_split_retired", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), tan, "full-split", avp_view, False),   # the retired name is read as qp-map
         ("avp_profile_without_mask", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(False), tan, "foveated", None, True),
         ("avp_restriction_changed", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), [tan[0] - 0.05] + tan[1:], "foveated", None, True),
-        ("quest3_mask", "Meta Quest 3", quest_box, fit_profile(), tan, "foveated", quest_box, True),
+        # 1.5.2: a Quest's field of view is its own: the restriction, and so its mask, is the Vision Pro's (set aside under video.fov_set_aside while a Quest is
+        # paired). The case expected a Quest mask until 2.0 and failed since 1.5.4; the compile was right
+        ("quest3_no_mask", "Meta Quest 3", quest_box, fit_profile(), tan, "foveated", None, True),
     ]
     for name, headset, box, prof, restr, enc, view, fov_on in cases:
         comp, st, line, ui = compile_case(work, name, headset, box, prof, restr, enc)
@@ -193,7 +195,7 @@ def main():
                 checks[f"{e}_encoder_share"] = bool(pe) and 0.0 <= area_hidden(pe) - encoder_hidden(pe) <= 0.08
             checks["log"] = ("foveated from the mask" in line) if fov_on else ("full frame, foveated by the encoder's QP map only from the mask" in line)
         # F4: the radios name the mask when the profile in force has one; on the Vision Pro the six numbers are the compiled ones, read-only
-        masked = prof.get("mask") is not None and name != "avp_restriction_changed"
+        masked = prof.get("mask") is not None and name not in ("avp_restriction_changed", "quest3_no_mask")
         checks["ui_labels"] = (ui.get("fov_text", "").startswith(f"Foveated from the mask of '{FIT['name']}'") and ui.get("full_text") == f"Full frame, every pixel kept, with the mask of '{FIT['name']}' (needs 2+ NVENC engines)") if masked \
             else ui.get("fov_text", "").startswith("Foveated: fewer pixels")
         checks["ui_choice"] = ui.get("fov_checked") == ("True" if fov_on else "False")

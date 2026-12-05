@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The whole audio chain, driven by the streamer: streamer.exe (AudioRoute) starts alvr_host in the portable folder, the mock headset connects, the Littlest Tokyo scene (xr_probe,
+"""The whole audio chain, driven by the streamer: AirFrameXR.exe (its Streamer page, AudioRoute) starts alvr_host in the portable folder, the mock headset connects, the Littlest Tokyo scene (xr_probe,
 with its music) plays to the Windows default output, and the levels are measured with WASAPI loopback (harness/probes/audio_level.cs):
   - control (no streamer): a tone to the PC speakers is heard by the speakers' loopback (so silence later means something)
   - during: the system default output is the VB-Audio cable, the PC speakers are muted (endpoint state: the builder has no microphone and a muted output's loopback is NOT silent), and
@@ -109,7 +109,7 @@ try:
     cfgf = ROOT / "harness/cache/audio_chain_airframexr.json"; cfgf.write_text(json.dumps({"audio": {"capture": MODE}, "debug": True}))
     lib.b_put(cfgf, f"runs/{rid}/AirFrameXR/config/airframexr.json")
     # the mock headset plays on this PC: the host must not capture its own client again (a real headset is another machine)
-    streamer = lib.start_limited(rid, "va_chain_streamer", "streamer.bat", f"{inst}\\bin\\streamer.exe --test\r\n", "streamer.rc",
+    streamer = lib.start_limited(rid, "va_chain_streamer", "streamer.bat", f"{inst}\\AirFrameXR.exe --test\r\n", "streamer.rc",
                                  env={"AIRFRAMEXR_AUDIO_EXCLUDE_PROCESS": "alvr_client_headless.exe"} if MODE == "process" else None)
     time.sleep(8)
     # the client runs in the interactive session like the host and the app: processes started from the SSH session live in another logon session, and process loopback

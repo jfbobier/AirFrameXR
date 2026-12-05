@@ -150,7 +150,7 @@ def build(what):
                 print(o[-1500:])
                 return 2
             continue
-        if w == "gui":       # AirFrameXR.exe + configure.exe (C# WinForms, .NET Framework 4.8)
+        if w == "gui":       # AirFrameXR.exe, the one window (C# WinForms, .NET Framework 4.8)
             lib.b_run("if not exist _tmp\\gui\\res mkdir _tmp\\gui\\res")
             put_target("gui")   # the sources; the resources are the list below
             for f in ("airframexr.ico", "logo_640.png"):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The streamer routes the game audio like startairframexr.bat did (tools/gui/AudioRoute.cs, Core Audio from .NET). On the builder, from a copy of the package
-(run.py build gui package first), with the PC's own output at 55 % and the VB-Audio cable at 40 %; streamer.exe is started in the interactive session:
+(run.py build gui package first), with the PC's own output at 55 % and the VB-Audio cable at 40 %; AirFrameXR.exe is started in the interactive session:
   plain    the cable is the default output for all three roles, at 100 % and unmuted, the PC output muted with its volume still 55 %; ALVR's mute_when_streaming is
            off in session.json; after the window is closed the streamer exits promptly, the defaults are back on the PC output, unmuted at 55 %
   nomute   audio.mute_pc = false in airframexr.json: the PC output is not muted
@@ -86,7 +86,7 @@ def reset(cable_vol=0.40):
     ps(f'set "{pc}" 0.55'); ps(f'set "CABLE Input" {cable_vol}')
 
 def run(mode="plain", seconds=12):
-    return ps(f'run "{base}\\bin\\streamer.exe" {seconds} {mode} Realtek')
+    return ps(f'run "{base}\\AirFrameXR.exe" {seconds} {mode} Realtek')
 
 def session_text():
     dst = ROOT / "harness/cache/audio_route_session_after.json"; dst.unlink(missing_ok=True)

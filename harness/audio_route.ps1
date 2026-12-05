@@ -2,7 +2,7 @@
 #   audio_route.ps1 snapshot                 -> "default <role> <name>" for the three roles, then "device <name> vol=<0..1> mute=<0|1>" for every active playback device
 #   audio_route.ps1 set <name part> <vol>    -> sets that device's volume (the test's starting state)
 #   audio_route.ps1 setdefault <name part> | mute <name part> <0|1>   -> the lab disturbs the system like Windows, a game or ALVR's mute would
-#   audio_route.ps1 run <streamer.exe> <seconds> [plain|disturb|crash] <pc name part>   -> starts the streamer, waits, prints a snapshot at the end of the wait (streamer still running),
+#   audio_route.ps1 run <AirFrameXR.exe> <seconds> [plain|disturb|crash] <pc name part>   -> starts the streamer, waits, prints a snapshot at the end of the wait (streamer still running),
 #                                                     closes its window, waits for it to exit, prints "exit <seconds to exit>" and a snapshot ("after")
 param([string]$Action, [string]$A = "", [string]$B = "", [string]$Mode = "plain", [string]$Pc = "")
 Add-Type -TypeDefinition @"

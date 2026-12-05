@@ -103,8 +103,6 @@ namespace AirFrameXR
         readonly TextBox[] box = new TextBox[4];
         readonly TextBox name = new TextBox { Width = 170, AccessibleName = "Name of the new profile" };
         readonly ToolTip tips = new ToolTip { AutoPopDelay = 30000, InitialDelay = 400 };
-        readonly Timer watch = new Timer { Interval = 1500 };
-        Process calProc;
         bool loading;
 
         /// The profile highlighted in the list, null when none.
@@ -181,8 +179,7 @@ namespace AirFrameXR
             Controls.Add(rowB); Ui.FitWidth(rowB, 700, asMaximum: true);   // the three buttons wrap in a narrow window
             note = Ui.Line(""); note.ForeColor = Color.DimGray; Controls.Add(note); Ui.FitWidth(note, 700, asMaximum: true);
 
-            watch.Tick += (s, e) => { if (calProc != null && calProc.HasExited) { calProc = null; watch.Stop(); Reload(null); } };
-            Disposed += (s, e) => { watch.Dispose(); tips.Dispose(); };
+            Disposed += (s, e) => { tips.Dispose(); };
             Reload(null);
             Typed();
         }
@@ -333,10 +330,8 @@ namespace AirFrameXR
 
         void Calibrate()
         {
-            var exe = Path.Combine(Paths.Bin, "calibrate.exe");
-            if (!File.Exists(exe)) { MessageBox.Show(FindForm(), "bin\\calibrate.exe is missing from this package.", "Field of view profiles", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            if (calProc != null && !calProc.HasExited) { note.Text = "The calibration is already open."; return; }
-            try { calProc = Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Paths.Bin }); watch.Start(); note.Text = "The calibration window is open; its result is added to the list when you apply or save it."; }
+            // a dialog of the window (2.0; calibrate.exe until then): its result is in the list when it closes
+            try { using (var f = new CalibrateForm()) f.ShowDialog(FindForm()); Reload(null); }
             catch (Exception e) { MessageBox.Show(FindForm(), "Could not start the calibration: " + e.Message, "Field of view profiles", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
@@ -356,8 +351,7 @@ namespace AirFrameXR
             if (new AppSettings().FovOverride && MessageBox.Show(FindForm(), "The field of view restriction is on. The outline is only readable with it off (with it on, the game's view is this rectangle and the outline falls on the edge of the picture): untick it in the main window and restart the streamer first.\n\nShow the grid anyway?", "Field of view profiles", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             try
             {
-                if (!StreamerProc.Running && File.Exists(Paths.Runtime))
-                    Process.Start(new ProcessStartInfo(Paths.Runtime) { WorkingDirectory = Paths.Bin, WindowStyle = ProcessWindowStyle.Minimized });
+                if (!StreamerProc.Running) StreamerProc.Start();
                 var arg = string.Join(",", t.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture)));
                 Process.Start(new ProcessStartInfo(bat, arg) { WorkingDirectory = Path.GetDirectoryName(bat), UseShellExecute = true });
                 note.Text = "Open the headset app: the grid starts in it once it is connected. The white outline is the rectangle " + arg + "; close the grid's console window when done.";

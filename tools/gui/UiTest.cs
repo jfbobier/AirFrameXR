@@ -58,20 +58,20 @@ namespace AirFrameXR
         class Case { public string Name; public Func<Form> Make; public Action<Form> Prepare; }
         static readonly List<string> Json = new List<string>();
 
+        /// the window's streamer page (2.0: the streamer is a page of AirFrameXR.exe)
+        static StreamerPage S(Form f) => ((MainForm)f).Streamer;
+
         static IEnumerable<Case> Cases()
         {
-            yield return new Case { Name = "launcher", Make = () => new LauncherForm() };
-            yield return new Case { Name = "launcher-ready", Make = () => new LauncherForm(true) };
-            yield return new Case { Name = "streamer", Make = () => new RuntimeForm(null), Prepare = f => ((RuntimeForm)f).ApplyDemoState() };
-            yield return new Case { Name = "streamer-clean", Make = () => new RuntimeForm(null), Prepare = f => ((RuntimeForm)f).ApplyDemoState(false) };
-            yield return new Case { Name = "streamer-advanced", Make = () => new RuntimeForm(null), Prepare = f => { ((RuntimeForm)f).ApplyDemoState(false); ((RuntimeForm)f).UiAction("advanced", "on"); } };
-            yield return new Case { Name = "streamer-empty", Make = () => new RuntimeForm(null) };
-            yield return new Case { Name = "streamer-avp-auto", Make = () => new RuntimeForm(null), Prepare = f => ((RuntimeForm)f).ApplyDemoState(false) };   // the fixture config has no height set: a Vision Pro starts on Auto
-            yield return new Case { Name = "streamer-quest", Make = () => new RuntimeForm(null), Prepare = f => { ((RuntimeForm)f).ApplyDemoState(false); ((RuntimeForm)f).HostEvent("client_connected", new Dictionary<string, object> { { "name", "Meta Quest 3" }, { "ip", "192.168.1.60" } }); } };
-            yield return new Case { Name = "streamer-debug-on", Make = () => new RuntimeForm(null), Prepare = f => { ((RuntimeForm)f).ApplyDemoState(true); ((RuntimeForm)f).DemoDebugOn(); } };
-            yield return new Case { Name = "streamer-headset-seen", Make = () => new RuntimeForm(null), Prepare = f => { ((RuntimeForm)f).ApplyDemoState(false); ((RuntimeForm)f).HostEvent("client_disconnected", new Dictionary<string, object>()); ((RuntimeForm)f).HostEvent("headset_seen", new Dictionary<string, object> { { "hostname", "1234.client.alvr" }, { "ip", "192.168.1.50" } }); } };
-            yield return new Case { Name = "streamer-headset-lost", Make = () => new RuntimeForm(null), Prepare = f => { ((RuntimeForm)f).ApplyDemoState(false); ((RuntimeForm)f).HostEvent("client_disconnected", new Dictionary<string, object>()); } };
-            yield return new Case { Name = "advanced-switches", Make = () => new AdvancedForm() };
+            yield return new Case { Name = "streamer", Make = () => new MainForm(null), Prepare = f => S(f).ApplyDemoState() };
+            yield return new Case { Name = "streamer-clean", Make = () => new MainForm(null), Prepare = f => S(f).ApplyDemoState(false) };
+            yield return new Case { Name = "streamer-empty", Make = () => new MainForm(null) };
+            yield return new Case { Name = "streamer-avp-auto", Make = () => new MainForm(null), Prepare = f => S(f).ApplyDemoState(false) };   // the fixture config has no height set: a Vision Pro starts on Auto
+            yield return new Case { Name = "streamer-quest", Make = () => new MainForm(null), Prepare = f => { S(f).ApplyDemoState(false); S(f).HostEvent("client_connected", new Dictionary<string, object> { { "name", "Meta Quest 3" }, { "ip", "192.168.1.60" } }); } };
+            yield return new Case { Name = "streamer-debug-on", Make = () => new MainForm(null), Prepare = f => { S(f).ApplyDemoState(true); S(f).DemoDebugOn(); } };
+            yield return new Case { Name = "streamer-headset-seen", Make = () => new MainForm(null), Prepare = f => { S(f).ApplyDemoState(false); S(f).HostEvent("client_disconnected", new Dictionary<string, object>()); S(f).HostEvent("headset_seen", new Dictionary<string, object> { { "hostname", "1234.client.alvr" }, { "ip", "192.168.1.50" } }); } };
+            yield return new Case { Name = "streamer-headset-lost", Make = () => new MainForm(null), Prepare = f => { S(f).ApplyDemoState(false); S(f).HostEvent("client_disconnected", new Dictionary<string, object>()); } };
+            yield return new Case { Name = "advanced-switches", Make = () => new MainForm(null, MainForm.Tab.Advanced), Prepare = f => S(f).ApplyDemoState(false) };   // the demo footer (the README)
             var avpBox = new[] { 1.045, 0.800, 0.759, 0.871 };   // the AirFrameXR client's declared box
             yield return new Case { Name = "fov-panel-off", Make = () => new FovPanelTestForm(avpBox, false, new[] { 3552, 3200 }, false, FovManagerForm.DemoStore()) };
             yield return new Case { Name = "fov-panel-on", Make = () => new FovPanelTestForm(avpBox, true, new[] { 3552, 3200 }, false, FovManagerForm.DemoStore()) };
@@ -83,8 +83,8 @@ namespace AirFrameXR
             yield return new Case { Name = "fov-panel-empty", Make = () => new FovPanelTestForm(avpBox, false, new[] { 3552, 3200 }, false, Path.Combine(Path.GetTempPath(), "airframexr_fovpanel_empty_" + Guid.NewGuid().ToString("N") + ".json")) };
             yield return new Case { Name = "calibrate-intro", Make = () => new CalibrateForm(Path.Combine(Path.GetTempPath(), "airframexr_calibrate_demo_" + Guid.NewGuid().ToString("N"))) };   // the fit's first page (keys and the Xbox controller)
             yield return new Case { Name = "calibrate-result", Make = () => new CalibrateForm(Path.Combine(Path.GetTempPath(), "airframexr_calibrate_demo_" + Guid.NewGuid().ToString("N"))), Prepare = f => ((CalibrateForm)f).ApplyDemoResult() };   // the README picture: the rays, the window, the rectangle
-            yield return new Case { Name = "performance", Make = () => new PerformanceForm("Cyberpunk2077.exe") };
-            yield return new Case { Name = "performance-pipeline", Make = () => new PerformanceForm("LiesOfP-Win64-Shipping.exe") };   // a record whose pipeline block says split encoding did not engage
+            yield return new Case { Name = "performance", Make = () => new MainForm(null, MainForm.Tab.Statistics, game: "Cyberpunk2077.exe"), Prepare = f => S(f).ApplyDemoState(false) };
+            yield return new Case { Name = "performance-pipeline", Make = () => new MainForm(null, MainForm.Tab.Statistics, game: "LiesOfP-Win64-Shipping.exe") };   // a record whose pipeline block says split encoding did not engage
             for (int p = 0; p <= 7; p++)
             {
                 int page = p;
@@ -95,7 +95,8 @@ namespace AirFrameXR
                 int page = p;
                 yield return new Case { Name = "wizard-quest-page" + page, Make = () => { WizardForm.DemoHeadsetForTest = "quest3"; return new WizardForm(null, true); }, Prepare = f => { ((WizardForm)f).ForTest(page); WizardForm.DemoHeadsetForTest = null; } };
             }
-            yield return new Case { Name = "configure-advanced", Make = () => new ConfigureForm(null) };
+            yield return new Case { Name = "settings", Make = () => new MainForm(null, MainForm.Tab.Settings), Prepare = f => S(f).ApplyDemoState(false) };
+            yield return new Case { Name = "settings-tests", Make = () => new MainForm(null, MainForm.Tab.Settings), Prepare = f => { foreach (var b in Descend(f).OfType<Button>().Where(x => x.Text.Contains("Single tests")).ToList()) b.PerformClick(); } };   // the single tests unfolded
             var quest3 = new[] { 1.376, 0.839, 0.966, 1.428 };
             yield return new Case { Name = "fov-manager", Make = () => new FovManagerForm(FovManagerForm.DemoStore(), new[] { 1.045, 0.800, 0.759, 0.871 }) };
             yield return new Case { Name = "fov-manager-red", Make = () => new FovManagerForm(FovManagerForm.DemoStore(), quest3), Prepare = f => ((FovManagerForm)f).Card.TypeForTest("Degrees", "95", "40", "43", "54") };
@@ -573,27 +574,28 @@ namespace AirFrameXR
         static int DumpPerformance(string game, string outDir)
         {
             var o = new StringBuilder();
-            using (var f = new PerformanceForm(game))
+            using (var f = new MainForm(null, MainForm.Tab.Statistics, game: game))
             {
                 f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0); f.ShowInTaskbar = false; f.Opacity = 0;
                 f.Show();
-                DumpControls(f, o, 0);
+                DumpControls(f.Statistics, o, 0);
             }
             File.WriteAllText(Path.Combine(outDir, "performance.txt"), o.ToString());
             return 0;
         }
 
-        /// One JSON object per line: {"event":...,"data":{...}} goes to RuntimeForm.HostEvent (the function the live host drives); {"dump":"label"} writes the window's text
+        /// One JSON object per line: {"event":...,"data":{...}} goes to StreamerPage.HostEvent (the function the live host drives); {"dump":"label"} writes the window's text
         /// under that label. The last state is always dumped, and a screenshot written.
         static int Replay(string file, string outDir)
         {
             var o = new StringBuilder();
             Ui.WorkAreaOverride = new Rectangle(0, 0, 3840, 2100);   // a big pretend screen: window sizes are the content's, never the builder's screen
-            using (var f = new RuntimeForm(null))
+            using (var w = new MainForm(null))
             {
-                f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0); f.ShowInTaskbar = false; f.Opacity = 0;
-                f.Show();   // no message loop: Shown (which would start the streamer) never runs
-                void dump(string label) { o.AppendLine("== " + label); o.AppendLine("clientsize " + f.ClientSize.Width + "x" + f.ClientSize.Height + " at " + f.Location.X + "," + f.Location.Y); DumpControls(f, o, 0); }
+                var f = w.Streamer;
+                w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.ShowInTaskbar = false; w.Opacity = 0;
+                w.Show();   // no message loop: Shown (which would start the streamer) never runs
+                void dump(string label) { o.AppendLine("== " + label); o.AppendLine("clientsize " + w.ClientSize.Width + "x" + w.ClientSize.Height + " at " + w.Location.X + "," + w.Location.Y); DumpControls(w, o, 0); }
                 int n = 0;
                 foreach (var line in File.ReadAllLines(file))
                 {
@@ -607,7 +609,7 @@ namespace AirFrameXR
                 }
                 dump("end");
                 o.AppendLine("range height " + f.HeightMin.ToString(CultureInfo.InvariantCulture) + " " + f.HeightMax.ToString(CultureInfo.InvariantCulture));
-                try { using (var bmp = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height)); bmp.Save(Path.Combine(outDir, "replay.png"), ImageFormat.Png); } } catch { }
+                try { using (var bmp = new Bitmap(w.Width, w.Height)) { w.DrawToBitmap(bmp, new Rectangle(0, 0, w.Width, w.Height)); bmp.Save(Path.Combine(outDir, "replay.png"), ImageFormat.Png); } } catch { }
             }
             File.WriteAllText(Path.Combine(outDir, "replay.txt"), o.ToString());
             return 0;
@@ -617,7 +619,7 @@ namespace AirFrameXR
         static int CenterSelfTest(string outDir)
         {
             var o = new StringBuilder(); int fails = 0;
-            foreach (var make in new Func<Form>[] { () => new RuntimeForm(null), () => new PerformanceForm("Cyberpunk2077.exe") })
+            foreach (var make in new Func<Form>[] { () => new MainForm(null), () => new MainForm(null, MainForm.Tab.Statistics, game: "Cyberpunk2077.exe") })
                 using (var f = make())
                 {
                     f.Opacity = 0; f.ShowInTaskbar = false; f.Show();

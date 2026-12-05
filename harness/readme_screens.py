@@ -8,7 +8,7 @@ import re, shutil, subprocess, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = {   # harness case -> README image (the size the picture is taken at is the second item when it is not 1080p / 125 %)
-    "launcher-ready": "ui_launcher", "streamer-clean": "ui_streamer", "performance": "ui_performance", "wizard-page3": "ui_wizard",
+    "streamer-clean": "ui_streamer", "performance": "ui_performance", "settings": "ui_settings", "advanced-switches": "ui_advanced", "wizard-page3": "ui_wizard",
     "suggestions": "ui_suggestions", "firewall-rules": "ui_firewall",
     "fov-manager": "ui_fov_manager",   # the profile manager: the one picture of the field of view tool (made-up profiles)
 }

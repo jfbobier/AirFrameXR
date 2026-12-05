@@ -1,5 +1,13 @@
 # AirFrameXR UI specification (0.5)
 
+**2.0 (2026-12-05, owner): one window.** `AirFrameXR.exe` (`tools/gui/MainForm.cs`) is the whole GUI: a header with four pages (**Streamer**, **Game statistics**,
+**Settings**, **Advanced**), a notice bar under it for a saved change that takes effect at the next streamer start (with the restart button, greyed while a game
+runs), and a footer (the GPU and the OpenXR runtime; debug logging, Export logs, Open logs folder). The setup wizard, the field-of-view profiles, the calibration,
+Find headset and the VR guard report are dialogs of the window. The launcher, the tray and the separate programs (streamer.exe, configure.exe, performance.exe,
+calibrate.exe) are gone; the launcher's switches (the OpenXR runtime, OpenComposite) and its OpenXR layers review are on the Advanced page. The sections below
+describe the pages under their 1.x names (Streamer = the Streamer page, Game history = Game statistics, Settings = the Settings page); the Launcher section is
+history.
+
 What each window is for, what it shows, where the numbers come from, and the rules every window follows. Written 2026-10-20 from what was built in
 0.5 (its plan is archived) and the directions of the 2026-10-20 review (the "UI round 2" section of the plan). Marked **[target]** where the window is not
 yet like that. The harnesses that hold each rule are named at the end of each section.
@@ -20,7 +28,7 @@ yet like that. The harnesses that hold each rule are named at the end of each se
 8. **Accessible names** on every control that has no visible text; the tab order follows the reading order.
 
 Harness: `harness/ui_matrix.py` (every window and wizard page at 1080p / 1440p / 4K x 100-200 % scale: fit, clipping, overlap, cut-off text, one
-screenshot each; 0 FAIL required), `harness/launcher_flow.py`.
+screenshot each; 0 FAIL required).
 
 ## Windows
 
@@ -124,5 +132,5 @@ exists only after a click.
 - Logs: `logs\AirFrameXR.log` (one general log for the streamer and the tools), `logs\debug\<time>\` per debug run, `logs\mirrordesktop.log`, `config\games\<exe>.json`.
 
 ## Test matrix the UI must keep passing
-`ui_matrix` (0 FAIL), `launcher_flow`, `advice_check`, `firewall_check`, `mirror_check`, `e2e_mirror`, and (planned) `streamer_events` (event replay with text assertions),
+`ui_matrix` (0 FAIL), `advice_check`, `firewall_check`, `mirror_check`, `e2e_mirror`, and (planned) `streamer_events` (event replay with text assertions),
 `export_logs` (the export without a dialog left open), `dll_install_selftest` (install / update / remove in a temporary game folder, including the elevated copy).
