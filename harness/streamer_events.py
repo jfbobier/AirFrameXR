@@ -16,30 +16,32 @@ FIX = ROOT / "harness/fixtures/streamer_events"
 
 # fixture -> [(snapshot label, [text that must be shown], [text that must not be shown])]
 EXPECT = {
+    # 2.0.1 (the Streamer page redesigned, owner 2026-12-05): "Game:" and the game are two labels, the numbers' state is on the right of the streamed line
+    # ("Live, updated every 10 s" / "Last session: ..."), the notes are capitalised
     "game90": [
-        ("idle", [], ["Game: LiesOfP.exe"]),
-        ("live", ["Game: LiesOfP.exe", "44.8 fps", "Streaming (live"], ["Streaming: last session"]),
-        ("ended", ["Game: none (last: LiesOfP.exe, 1.5 min)"], []),
-        ("after_run", ["last session, LiesOfP.exe, 1.5 min, Apple Vision Pro", "44.8 fps", "57 ms"], []),
-        ("idle_status_after", ["last session, LiesOfP.exe", "44.8 fps"], ["Streaming (live"]),   # a status with no game never replaces the last session's numbers
+        ("idle", [], ["label Game:\nlabel LiesOfP.exe"]),
+        ("live", ["label Game:\nlabel LiesOfP.exe", "44.8 fps", "Live, updated every 10 s"], ["Last session:"]),
+        ("ended", ["label Game:\nlabel none (last: LiesOfP.exe, 1.5 min)"], []),
+        ("after_run", ["Last session: LiesOfP.exe, 1.5 min, Apple Vision Pro", "44.8 fps", "57 ms"], []),
+        ("idle_status_after", ["Last session: LiesOfP.exe", "44.8 fps"], ["Live, updated every 10 s"]),   # a status with no game never replaces the last session's numbers
     ],
     "vr_guard": [   # the VR guard (2026-11-24): a red line after a game that ran with NVIDIA Smooth Motion; the next clean game clears it
-        ("guard", ["NVIDIA frame generation (Smooth Motion) was active in ACBlackFlag.exe", "Turn it off"], []),
-        ("clean", [], ["Smooth Motion"]),
+        ("guard", ["NVIDIA frame generation (Smooth Motion) was active in ACBlackFlag.exe", "Turn it off", "Last game: ACBlackFlag.exe: 1 finding.", "button Open the report..."], []),   # since 2.0.1 the guard's own panel
+        ("clean", ["nothing to change."], ["Smooth Motion", "button Open the report..."]),
     ],
     "absurd_latency": [
         ("live_absurd", ["n/a", "not measured"], ["4958802102", "137"]),
         ("run_absurd", ["n/a", "not measured"], ["4958802102", "29752812252"]),
-        ("run_clean", ["57 ms", "p95 70"], ["n/a"]),   # 2 outliers of 800 samples: still believable
+        ("run_clean", ["57 ms", "P95 70 ms"], ["n/a"]),   # 2 outliers of 800 samples: still believable
     ],
     "controls_avp": [
-        ("avp_auto", ["headset reports 1.62 m", "Eye height", "Debug logging", "Export logs...", "Open logs folder", "Frame generation", "Position", "Picture", "Desktop mirror", "button Statistics", "button Advanced", "x2", "x3"], ["Between games", "vectors", "1/3", "1/2", "2/3", "x1.5", "Uncapped"]),
+        ("avp_auto", ["Headset reports 1.62 m", "Eye height", "Debug logging", "Export logs...", "Open logs folder", "Frame generation", "Position", "Picture", "Desktop mirror", "button Statistics", "button Advanced", "x2", "x3"], ["Between games", "vectors", "1/3", "1/2", "2/3", "x1.5", "Uncapped"]),
         ("frame_gen_on", ["sent frame_gen on"], []),
         ("rate", ["sent frame_gen_rate third"], []),
         ("recenter", ["sent recenter"], []),
-        ("manual", ["sent height 1.30"], ["headset reports"]),
+        ("manual", ["sent height 1.30"], ["Headset reports"]),
         ("height", ["sent height 1.55"], []),
-        ("auto_again", ["sent height 0.00", "headset reports 1.62 m"], []),
+        ("auto_again", ["sent height 0.00", "Headset reports 1.62 m"], []),
         ("gamma", ["sent gamma 1.50"], []),
         ("sharpening", ["sent color 0.00 0.00 0.00 0.40"], []),
         ("color", ["sent color 0.00 0.00 0.10 0.40"], []),
@@ -48,7 +50,7 @@ EXPECT = {
         ("end", ["range height 0.5 2.2"], []),
     ],
     "controls_quest": [
-        ("quest", ["Meta Quest 3"], ["headset reports"]),
+        ("quest", ["Meta Quest 3"], ["Headset reports"]),
         ("quest_manual", ["sent height 0.00"], []),   # a Quest's floor is right: whatever the choice, the engine is told 0
     ],
     "audio_line": [   # the audio notes are in the log, not in the window (2026-11-10)
@@ -67,12 +69,12 @@ EXPECT = {
     "window_size": [],
     "short12": [
         ("ended", [], []),
-        ("after_short_run", ["last session, Short.exe, 0.2 min", "60.0 fps", "50 ms"], ["Streaming (live"]),   # a run under 20 s still updates the tiles
+        ("after_short_run", ["Last session: Short.exe, 0.2 min", "60.0 fps", "50 ms"], ["Live, updated every 10 s"]),   # a run under 20 s still updates the tiles
     ],
     "mirror_between": [
-        ("mirror_before_game", ["Game: none"], ["mirrordesktop", "90.0 fps"]),
-        ("after_game", ["last session, Cyberpunk2077.exe, 5.0 min", "44.8 fps"], ["mirrordesktop"]),
-        ("mirror_after_game", ["last session, Cyberpunk2077.exe, 5.0 min", "44.8 fps", "Game: none (last: Cyberpunk2077.exe"], ["mirrordesktop", "90.0 fps"]),
+        ("mirror_before_game", ["label Game:\nlabel none"], ["mirrordesktop", "90.0 fps"]),
+        ("after_game", ["Last session: Cyberpunk2077.exe, 5.0 min", "44.8 fps"], ["mirrordesktop"]),
+        ("mirror_after_game", ["Last session: Cyberpunk2077.exe, 5.0 min", "44.8 fps", "label Game:\nlabel none (last: Cyberpunk2077.exe"], ["mirrordesktop", "90.0 fps"]),
     ],
 }
 

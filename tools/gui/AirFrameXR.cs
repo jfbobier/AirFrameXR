@@ -17,7 +17,14 @@ namespace AirFrameXR
         readonly AppSettings settings = new AppSettings();
         readonly HostProcess host = new HostProcess();
         readonly AudioRoute audio = new AudioRoute();
-        readonly Label headset = Ui.Line("Headset: -", Ui.Big);
+        // the page's type (2.0.1, owner 2026-12-05: the page's height used, the prototype's sizes): the status line 13 pt, the features 13 pt bold, the sections
+        // 14 pt, the lines 11 pt, what the controls inherit 10.5 pt
+        static readonly Font HeadFont = new Font("Segoe UI", 13f), HeadBold = new Font("Segoe UI", 13f, FontStyle.Bold), SecFont = new Font("Segoe UI", 14f, FontStyle.Bold),
+                             LineFont = new Font("Segoe UI", 11f), SmallFont = new Font("Segoe UI", 10f), SmallItalic = new Font("Segoe UI", 10f, FontStyle.Italic);
+        // the headset line: "Headset:", its name in bold, a light (green connected, amber detected, red otherwise) and the state in the light's colour
+        readonly Label headset = Ui.Line("-", HeadFont);
+        readonly Label hsCaption = Ui.Line("Headset:", HeadFont), hsName = Ui.Line("", HeadBold);
+        readonly StatusDot hsDot = new StatusDot { ForeColor = Color.Firebrick };
         readonly Button find = new Button { Text = "Find headset...", AutoSize = true, Margin = new Padding(12, 0, 0, 0) };
         // Windows Firewall: the rule belongs to this exact folder; a missing or blocking rule means no discovery and no connection
         readonly Label fwWarn = Ui.Line("", Ui.Bold);
@@ -25,12 +32,12 @@ namespace AirFrameXR
         readonly Dictionary<string, object> check;
         readonly bool autoFind;
         bool finding, gameRunning;
-        readonly Label game = Ui.Line("Game: none", Ui.Bold);
+        readonly Label gameCaption = Ui.Line("Game:", HeadFont), game = Ui.Line("none", HeadBold);
         readonly Label runtime = Ui.Line("");
         // the Streaming box: tiles (live numbers during a game, the last session's after it) and one line of text under them
         readonly Tile tGame = Ui.MakeTile("Game"), tStreamed = Ui.MakeTile("Streamed"), tShown = Ui.MakeTile("Headset shows"), tBitrate = Ui.MakeTile("Bitrate"), tLatency = Ui.MakeTile("Latency"), tLoss = Ui.MakeTile("Loss");
-        readonly Label stats = Ui.Line("Waiting for the first statistics (every 10 s)...");
-        readonly Label statsSub = Ui.Line("", new Font("Segoe UI", 9f));   // streamed fps, bitrate and packet loss: read less often than fps and latency
+        readonly Label stats = Ui.Line("Waiting for the first statistics (every 10 s)...", LineFont);
+        readonly Label statsSub = Ui.Line("", LineFont);   // streamed fps, bitrate and packet loss: read less often than fps and latency
         // the tiles that are not shown still hold their numbers; the line is made from them
         void SubLine()
         {
@@ -39,9 +46,9 @@ namespace AirFrameXR
             statsSub.ForeColor = bad ? Color.Firebrick : Color.DimGray;
         }
         // the Streaming box shows live numbers while a game runs and, once it has ended, the run's record and what will be proposed next time
-        readonly Label statsBox = new Label { Text = "Streaming (updated every 10 s)", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 4, 3, 2) };
+        readonly Label statsBox = new Label { Text = "Updated every 10 s", AutoSize = true, ForeColor = Color.DimGray, Font = SmallItalic, Margin = new Padding(12, 4, 3, 2), Anchor = AnchorStyles.Right };
         // display controls: (label, min, max, default, settings getter/setter), values x100 on the track bars
-        class Knob { public string Name; public TrackBar Bar; public Label Value; public double Def; public Func<double> Get; public Action<AppSettings, double> Set; }
+        class Knob { public string Name; public TrackBar Bar; public NumericUpDown Value; public Label ValueText; public double Def; public Func<double> Get; public Action<AppSettings, double> Set; }
         readonly List<Knob> knobs = new List<Knob>();
         readonly CheckBox debug = new CheckBox { Text = "Debug logging", AutoSize = true, Font = Ui.Body };
         readonly ToggleSwitch frameGen = new ToggleSwitch { Margin = new Padding(3, 6, 10, 3), AccessibleName = "Frame generation" };
@@ -56,7 +63,7 @@ namespace AirFrameXR
         readonly TipText fgRateText = new TipText();
         readonly Segmented heightMode = new Segmented("Auto", "Manual") { AccessibleName = "Eye height mode" };
         readonly NumericUpDown heightBox = new NumericUpDown { DecimalPlaces = 2, Increment = 0.05m, Minimum = 0.5m, Maximum = 2.2m, Width = 64, AccessibleName = "Eye height in metres" };
-        readonly Label heightReport = new Label { AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(8, 7, 0, 0), Visible = false };
+        readonly Label heightReport = new Label { AutoSize = true, ForeColor = Color.DimGray, Font = LineFont, Margin = new Padding(8, 7, 0, 0), Visible = false };
         readonly Label exportStatus = new Label { AutoSize = true, Margin = new Padding(3, 4, 3, 0), MaximumSize = new Size(560, 0) };
         readonly LinkLabel exportLink = new LinkLabel { Text = "Open folder", AutoSize = true, Margin = new Padding(3, 4, 3, 0) };
         readonly ToggleButton fgRecommend = new ToggleButton { Text = "Auto", Margin = new Padding(0, 0, 8, 0), AccessibleName = "Choose the game rate automatically from this game's recorded runs" };
@@ -67,7 +74,15 @@ namespace AirFrameXR
         // No run recorded for the game on this headset: nothing proposed, the slider stays live. The streamer itself decides nothing.
         string currentExe = "", headsetName = "";
         bool recommendationApplied;
-        readonly Label footer = Ui.Line("", new Font("Segoe UI", 8.5f));
+        readonly Label footer = Ui.Line("", SmallFont);   // the streamer's status and problems (the VR guard has its own panel at the bottom since 2.0.1)
+        // the VR guard's panel (2.0.1, owner 2026-12-05: the status line keeps the streamer's messages, the guard the bottom of the page): the last game's verdict, its
+        // summary and the report with the Apply buttons
+        readonly Label guardState = new Label { AutoSize = true, Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Color.DimGray, Margin = new Padding(3, 0, 3, 2),
+                                                Text = "Checks every game when it ends." };
+        readonly Label guardText = new Label { AutoSize = true, Font = new Font("Segoe UI", 10.5f), ForeColor = Color.DimGray, MaximumSize = new Size(780, 0), Margin = new Padding(3, 0, 3, 4),
+                                               Text = "The game, frame generation, the encoder, the network and the headset, stage by stage: it says what to change, with an Apply button when the streamer can do it." };
+        readonly StatusDot guardDot = new StatusDot { ForeColor = Color.Silver, Margin = new Padding(3, 5, 0, 0) };
+        readonly Button guardOpen = new Button { Text = "Open the report...", AutoSize = true, Visible = false, Margin = new Padding(12, 6, 3, 3), Anchor = AnchorStyles.Right | AnchorStyles.Top };
         string pairedName = "", pairedIp = "";
         bool closing;
         int restarts;
@@ -89,7 +104,7 @@ namespace AirFrameXR
             expectedExits++;
             headsetConnected = false; MirrorSync();
             host.Stop();
-            SetLink(Link.Red, "Headset: the streamer is stopped");
+            SetLink(Link.Red, "Streamer stopped");
             footer.Text = "Streamer stopped."; footer.ForeColor = Color.DimGray;
             Log.Write("INFO", "streamer stopped (asked)");
         }
@@ -111,17 +126,20 @@ namespace AirFrameXR
 
             // the page is as big as its content; the window scrolls it when it is smaller (MainForm)
             // docked at the top of its scroller: as wide as the window (the lines and the columns stretch, the rows wrap), as tall as its content (the page scrolls)
-            var body = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new Padding(16, 8, 16, 12) };
+            var body = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new Padding(20, 10, 20, 12), Font = new Font("Segoe UI", 10.5f) };
             RefreshRuntimeLine();
             runtime.ForeColor = Color.DimGray;
             // the status line: the headset and its state, Find headset, the game
             var hrow = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 2, 0, 0), Anchor = AnchorStyles.Left | AnchorStyles.Right };   // wraps at the page's width
-            headset.Margin = new Padding(3, 6, 3, 3); game.Margin = new Padding(3, 6, 3, 3); game.Font = Ui.Big;
-            find.Margin = new Padding(10, 2, 0, 0);
-            hrow.Controls.Add(headset);
+            foreach (var l in new Control[] { hsCaption, gameCaption }) l.Margin = new Padding(3, 6, 2, 3);
+            foreach (var l in new Control[] { hsName, game }) l.Margin = new Padding(0, 6, 3, 3);
+            hsDot.Margin = new Padding(12, 12, 0, 0);
+            headset.Margin = new Padding(2, 6, 3, 3);
+            find.Margin = new Padding(10, 4, 0, 0);
+            hrow.Controls.Add(hsCaption); hrow.Controls.Add(hsName); hrow.Controls.Add(hsDot); hrow.Controls.Add(headset);
             hrow.Controls.Add(find);
             hrow.Controls.Add(Ui.VRule());
-            hrow.Controls.Add(game);
+            hrow.Controls.Add(gameCaption); hrow.Controls.Add(game);
             find.Click += (s, e) => FindHeadset(false);
             body.Controls.Add(hrow);
             tips.SetToolTip(find, "Not connecting? Search the network for the headset.");
@@ -135,19 +153,22 @@ namespace AirFrameXR
 
             // the numbers: the game, the headset, the latency, side by side with thin lines between them; under them streamed fps, bitrate and loss in one line,
             // the run's state, and the notices (the VR guard, the streamer's status, a log export)
-            stats.Font = new Font("Segoe UI", 9f);
-            stats.MinimumSize = new Size(0, 22);   // its line is reserved
             stats.ForeColor = Color.DimGray;
             tShown.Title = "Headset";
             // spread over the page's width (three equal columns, the lines between them as wide as they are)
             var tiles = new TableLayoutPanel { AutoSize = true, ColumnCount = 5, Margin = new Padding(0, 0, 0, 4), Anchor = AnchorStyles.Left | AnchorStyles.Right };
             foreach (var w in new[] { 33.3f, 0, 33.3f, 0, 33.4f }) tiles.ColumnStyles.Add(w > 0 ? new ColumnStyle(SizeType.Percent, w) : new ColumnStyle(SizeType.AutoSize));
-            tiles.Controls.Add(tGame.Flat(), 0, 0); tiles.Controls.Add(Ui.VRule(22), 1, 0); tiles.Controls.Add(tShown.Flat(), 2, 0); tiles.Controls.Add(Ui.VRule(22), 3, 0); tiles.Controls.Add(tLatency.Flat(), 4, 0);
+            tiles.Controls.Add(tGame.Large(), 0, 0); tiles.Controls.Add(Ui.VRule(22), 1, 0); tiles.Controls.Add(tShown.Large(), 2, 0); tiles.Controls.Add(Ui.VRule(22), 3, 0); tiles.Controls.Add(tLatency.Large(), 4, 0);
             foreach (Control c in tiles.Controls) if (c.Width == 1) c.Dock = DockStyle.Fill;
-            body.Controls.Add(statsBox);
             body.Controls.Add(tiles);
-            statsSub.MinimumSize = new Size(0, 22);   // its line is reserved
-            body.Controls.Add(statsSub);
+            body.Controls.Add(Ui.HRule(6, 2));
+            // streamed fps, bitrate and loss on the left, what the numbers are (live, or the last session) on the right
+            statsSub.MinimumSize = new Size(0, 24);   // its line is reserved
+            var subRow = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0), Anchor = AnchorStyles.Left | AnchorStyles.Right };
+            subRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); subRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            subRow.Controls.Add(statsSub, 0, 0); subRow.Controls.Add(statsBox, 1, 0);
+            body.Controls.Add(subRow);
+            stats.Visible = false; stats.TextChanged += (o, e) => stats.Visible = stats.Text.Length > 0;   // the last session's extra line: no room taken while empty
             body.Controls.Add(stats);
             var exportRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
             exportRow.Controls.Add(exportStatus); exportRow.Controls.Add(exportLink);
@@ -170,16 +191,19 @@ namespace AirFrameXR
             fgRateText.On = t => { foreach (var c in new Control[] { frameGen, fgRecommend }.Concat(fgRate.Controls.Cast<Control>())) tips.SetToolTip(c, t); };
             var feat = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 2, 0, 2), Anchor = AnchorStyles.Left | AnchorStyles.Right };
             var fgChoices = Row();
-            var segSize = new Size(58, 28);
+            var segSize = new Size(68, 32);
             fgRate.MinButton = segSize; fgRecommend.AutoSize = false; fgRecommend.Size = segSize; fgRecommend.Padding = new Padding(0);
             fgChoices.Controls.Add(fgRate); fgChoices.Controls.Add(fgRecommend);
             fgRecommend.Margin = new Padding(18, 0, 0, 0);
-            Label FeatLabel(string t) => new Label { Text = t, AutoSize = true, Font = Ui.Big, Anchor = AnchorStyles.Left, Margin = new Padding(3, 0, 12, 0) };
-            frameGen.Margin = new Padding(3, 3, 10, 3); mirror.Margin = new Padding(3, 3, 10, 3);
+            Label FeatLabel(string t) => new Label { Text = t, AutoSize = true, Font = HeadBold, Anchor = AnchorStyles.Left, Margin = new Padding(3, 0, 12, 0) };
+            frameGen.Margin = new Padding(3, 3, 6, 3); mirror.Margin = new Padding(3, 3, 6, 3);
+            frameGen.Size = mirror.Size = new Size(60, 32);
+            Label OnOff() => new Label { AutoSize = true, Font = LineFont, Margin = new Padding(0, 9, 16, 0), Anchor = AnchorStyles.Left };   // ON / OFF beside a switch
+            var fgOn = OnOff(); var mirOn = OnOff(); frameGen.StateLabel = fgOn; mirror.StateLabel = mirOn;
             foreach (var c in new Control[] { frameGen, mirror, fgChoices }) c.Anchor = AnchorStyles.Left;
-            var fgLine = Row(); var fgL = FeatLabel("Frame generation"); fgLine.Controls.Add(fgL); fgLine.Controls.Add(frameGen); fgLine.Controls.Add(fgChoices);
-            var mirLine = Row(); var mirL = FeatLabel("Desktop mirror"); mirLine.Controls.Add(mirL); mirLine.Controls.Add(mirror);
-            foreach (var l in new Control[] { fgL, mirL }) l.Margin = new Padding(3, 7, 12, 0);
+            var fgLine = Row(); var fgL = FeatLabel("Frame generation"); fgLine.Controls.Add(fgL); fgLine.Controls.Add(frameGen); fgLine.Controls.Add(fgOn); fgLine.Controls.Add(fgChoices);
+            var mirLine = Row(); var mirL = FeatLabel("Desktop mirror"); mirLine.Controls.Add(mirL); mirLine.Controls.Add(mirror); mirLine.Controls.Add(mirOn);
+            foreach (var l in new Control[] { fgL, mirL }) l.Margin = new Padding(3, 6, 12, 0);
             feat.Controls.Add(fgLine);
             feat.Controls.Add(Ui.VRule(18));
             feat.Controls.Add(mirLine);
@@ -187,10 +211,11 @@ namespace AirFrameXR
             body.Controls.Add(Ui.HRule(6, 4));
 
             // Picture and Position side by side, each under its title; the rarer picture settings are on the Advanced page (PictureExtras)
+            Label Sec(string title) { var l = Ui.Section(title); l.Font = SecFont; return l; }
             var posCol = Col();
-            posCol.Controls.Add(Ui.Section("Position"));
+            posCol.Controls.Add(Sec("Position"));
             var heightRow = Row();
-            heightRow.Controls.Add(new Label { Text = "Eye height", AutoSize = true, Margin = new Padding(3, 7, 10, 0) });
+            heightRow.Controls.Add(new Label { Text = "Eye height:", AutoSize = true, Font = LineFont, Margin = new Padding(3, 7, 10, 0) });
             heightRow.Controls.Add(heightMode);
             heightBox.Margin = new Padding(10, 2, 2, 0);
             heightRow.Controls.Add(heightBox);
@@ -198,21 +223,24 @@ namespace AirFrameXR
             posCol.Controls.Add(heightRow);
             heightReport.Margin = new Padding(3, 2, 0, 2);
             posCol.Controls.Add(heightReport);
-            recenter.Margin = new Padding(3, 10, 3, 3);
+            recenter.Margin = new Padding(3, 12, 3, 3);
+            // the page's one frequent action: outlined in the accent colour (the prototype)
+            recenter.FlatStyle = FlatStyle.Flat; recenter.FlatAppearance.BorderColor = Ui.Accent; recenter.FlatAppearance.BorderSize = 2; recenter.BackColor = Color.White;
+            recenter.Padding = new Padding(24, 3, 24, 3); recenter.Font = LineFont;
             posCol.Controls.Add(recenter);
 
             var pic = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Font = Ui.Body, Margin = new Padding(0) };
             var adv = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Font = Ui.Body, Margin = new Padding(0) };
             AddKnob(pic, "Gamma", 50, 200, AppSettings.DefaultGamma, () => settings.Gamma, (st, v) => st.Gamma = v, "Above 1 is brighter.");
             AddKnob(pic, "Sharpening", 0, 100, 0, () => settings.Sharpening, (st, v) => st.Sharpening = v);
-            AddKnob(adv, "Brightness", -30, 30, 0, () => settings.Brightness, (st, v) => st.Brightness = v);
-            AddKnob(adv, "Contrast", -30, 30, 0, () => settings.Contrast, (st, v) => st.Contrast = v);
-            AddKnob(adv, "Saturation", -50, 50, 0, () => settings.Saturation, (st, v) => st.Saturation = v, "Below 0: less vivid.");
-            var reset = new Button { Text = "Reset picture", AutoSize = true, Margin = new Padding(3, 10, 3, 3) };
+            AddKnob(adv, "Brightness", -30, 30, 0, () => settings.Brightness, (st, v) => st.Brightness = v, large: false);
+            AddKnob(adv, "Contrast", -30, 30, 0, () => settings.Contrast, (st, v) => st.Contrast = v, large: false);
+            AddKnob(adv, "Saturation", -50, 50, 0, () => settings.Saturation, (st, v) => st.Saturation = v, "Below 0: less vivid.", large: false);
+            var reset = new Button { Text = "Reset picture", AutoSize = true, Margin = new Padding(3, 12, 3, 3), Padding = new Padding(12, 3, 12, 3), Font = LineFont };
             reset.Click += (s, e) => { foreach (var k in knobs) k.Bar.Value = (int)Math.Round(k.Def * 100); };
             tips.SetToolTip(reset, "Gamma 1.2, the rest neutral (brightness, contrast and saturation are on the Advanced page).");
             var picCol = Col();
-            picCol.Controls.Add(Ui.Section("Picture"));
+            picCol.Controls.Add(Sec("Picture"));
             picCol.Controls.Add(pic);
             picCol.Controls.Add(reset);
             var pair = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Margin = new Padding(0), Anchor = AnchorStyles.Left | AnchorStyles.Right };
@@ -222,6 +250,18 @@ namespace AirFrameXR
             pair.Controls.Add(posCol, 2, 0);
             body.Controls.Add(pair);
             PictureExtras = adv;
+
+            // the VR guard at the bottom of the page (2.0.1): the last game's verdict, what to change, the report with the Apply buttons
+            body.Controls.Add(Ui.HRule(10, 4));
+            var guardBox = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0), Anchor = AnchorStyles.Left | AnchorStyles.Right };
+            guardBox.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); guardBox.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var guardCol = Col();
+            var guardLine = Row(); guardLine.Controls.Add(guardDot); guardLine.Controls.Add(guardState);
+            guardCol.Controls.Add(Sec("VR guard")); guardCol.Controls.Add(guardLine); guardCol.Controls.Add(guardText);
+            guardBox.Controls.Add(guardCol, 0, 0); guardBox.Controls.Add(guardOpen, 1, 0);
+            body.Controls.Add(guardBox);
+            guardOpen.Font = LineFont; guardOpen.Padding = new Padding(12, 3, 12, 3);
+            guardOpen.Click += (s, e) => GuardOpen();
             tips.SetToolTip(mirror, "Between games the headset shows the Windows desktop on a floating screen; your hand is the mouse (pinch = click). Off by default.");
             tips.SetToolTip(fgRecommend, "Auto: the rate is set from this game's recorded runs on this headset, the fastest one that stayed clean. Pick x2 or x3 yourself to leave Auto.");
             tips.SetToolTip(recenter, "Forward becomes forward and your position the origin. Done at every game start; the recenter key (End by default) does the same while playing.");
@@ -338,18 +378,20 @@ namespace AirFrameXR
             return false;
         });
         static bool AlvrConnecting() => alvrConnecting.Get();
-        void SetLink(Link l, string text)
+        /// the headset line: its name (the paired one unless given), the light and the state in its colour
+        void SetLink(Link l, string state, string name = null)
         {
             link = l;
-            headset.Text = text;
-            headset.ForeColor = l == Link.Green ? Color.SeaGreen : l == Link.Orange ? Color.DarkGoldenrod : Color.Firebrick;
+            hsName.Text = name ?? (pairedName.Length > 0 ? pairedName : "none paired");
+            headset.Text = state;
+            headset.ForeColor = hsDot.ForeColor = l == Link.Green ? Color.SeaGreen : l == Link.Orange ? Color.DarkGoldenrod : Color.Firebrick;
         }
         void LinkTick()
         {
             if (link == Link.Green || closing || finding) return;
-            var name = pairedName.Length > 0 ? $"{pairedName} ({pairedIp})" : "headset";
-            if (AlvrConnecting()) { if (link != Link.Orange || !headset.Text.Contains("connecting")) SetLink(Link.Orange, $"Headset: detected - {name}, connecting..."); }
-            else if (link == Link.Orange && (DateTime.UtcNow - lastSeen).TotalSeconds > 30) SetLink(Link.Red, $"Headset: not found - searching for {name} ...");
+            var at = pairedIp.Length > 0 ? $" ({pairedIp})" : "";
+            if (AlvrConnecting()) { if (link != Link.Orange || !headset.Text.StartsWith("Connecting")) SetLink(Link.Orange, $"Connecting{at}..."); }
+            else if (link == Link.Orange && (DateTime.UtcNow - lastSeen).TotalSeconds > 30) SetLink(Link.Red, $"Not found, searching{at}...");
         }
         DateTime configSeen; string watchRate; double watchCap;
         /// the field-of-view override as the host command takes it: "off", or "on outer inner upper lower render_quality" (tangents, then 0..1)
@@ -442,7 +484,7 @@ namespace AirFrameXR
 
         void CheckFirewall()
         {
-            if (Ui.ScreenshotPath() != null) return;
+            if (Ui.ScreenshotPath() != null || NoHost) return;
             System.Threading.Tasks.Task.Run(() => Firewall.Check(Paths.Host)).ContinueWith(t =>
             {
                 try
@@ -461,23 +503,37 @@ namespace AirFrameXR
             });
         }
 
-        void AddKnob(TableLayoutPanel t, string name, int min, int max, double def, Func<double> get, Action<AppSettings, double> set, string tip = null)
+        /// a slider row: `large` (the Streamer page since 2.0.1) with a number box beside the slider and the page's type; otherwise (the Advanced page's brightness,
+        /// contrast and saturation, owner 2026-12-05: the other pages as they were) the value as text, as in 2.0.0
+        void AddKnob(TableLayoutPanel t, string name, int min, int max, double def, Func<double> get, Action<AppSettings, double> set, string tip = null, bool large = true)
         {
-            var k = new Knob { Name = name, Def = def, Get = get, Set = set, Value = Ui.Line("0.00"),
-                               Bar = new TrackBar { Minimum = min, Maximum = max, TickStyle = TickStyle.None, SmallChange = 5, LargeChange = 10, Width = 170, AutoSize = false, Height = 26, AccessibleName = name } };
+            var k = new Knob { Name = name, Def = def, Get = get, Set = set,
+                               Bar = new TrackBar { Minimum = min, Maximum = max, TickStyle = TickStyle.None, SmallChange = 5, LargeChange = 10, Width = large ? 200 : 170, AutoSize = false, Height = 26, AccessibleName = name } };
             k.Bar.Value = (int)Math.Max(min, Math.Min(max, Math.Round(get() * 100)));
-            k.Value.Text = (k.Bar.Value / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            string V(int v) => (v / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
+            bool sync = false;
+            Control value;
+            if (large)
+            {
+                // the value in a number box beside the slider (the prototype): either one moves the other; the setting is written once, from the slider
+                k.Value = new NumericUpDown { DecimalPlaces = 2, Increment = 0.01m, Minimum = min / 100m, Maximum = max / 100m, Width = 72, Margin = new Padding(10, 2, 3, 3), AccessibleName = name + " value" };
+                sync = true; k.Value.Value = k.Bar.Value / 100m; sync = false;
+                k.Value.ValueChanged += (s, e) => { if (sync) return; sync = true; k.Bar.Value = (int)Math.Round(k.Value.Value * 100); sync = false; };
+                value = k.Value;
+            }
+            else value = k.ValueText = Ui.Line(V(k.Bar.Value));
             k.Bar.ValueChanged += (s, e) =>
             {
                 var v = k.Bar.Value / 100.0;
-                k.Value.Text = v.ToString("0.00", CultureInfo.InvariantCulture);
+                if (k.ValueText != null) k.ValueText.Text = V(k.Bar.Value);
+                else if (!sync) { sync = true; k.Value.Value = k.Bar.Value / 100m; sync = false; }
                 settings.Change(st => k.Set(st, v));
                 SendDisplay();
             };
-            var label = Ui.Line(name + ":");
+            var label = large ? Ui.Line(name + ":", LineFont) : Ui.Line(name + ":");
             t.Controls.Add(label);
             t.Controls.Add(k.Bar);
-            t.Controls.Add(k.Value);
+            t.Controls.Add(value);
             if (tip != null) { tips.SetToolTip(label, tip); tips.SetToolTip(k.Bar, tip); }
             knobs.Add(k);
         }
@@ -568,7 +624,7 @@ namespace AirFrameXR
             heightMode.Value = HeightAuto ? 0 : 1;
             heightBox.Enabled = !HeightAuto;
             heightReport.Visible = HeightAuto && reportedHeight > 0;
-            heightReport.Text = reportedHeight > 0 ? "headset reports " + reportedHeight.ToString("0.00", CultureInfo.InvariantCulture) + " m" : "";
+            heightReport.Text = reportedHeight > 0 ? "Headset reports " + reportedHeight.ToString("0.00", CultureInfo.InvariantCulture) + " m" : "";
             heightUiFromCode = false;
         }
 
@@ -617,14 +673,16 @@ namespace AirFrameXR
             if (plan.Length > 0) System.Threading.Tasks.Task.Run(() => { var m = PowerPlan.Apply(plan); if (m != null) Log.Write("INFO", m); });
         }
 
+        /// the test driver's --show: the window and its demo state without a streamer (nothing to start in the test folder)
+        public static bool NoHost;
         public void StartHost()
         {
-            if (host.Running) return;
+            if (host.Running || NoHost) return;
             headsetConnected = false; MirrorSync();
             var hs = Session.Headset(Session.Load());
             pairedName = hs?.Item2 ?? "";
             pairedIp = hs?.Item3 ?? "";
-            SetLink(Link.Red, hs == null ? "Headset: none paired - click Find headset" : $"Headset: not found - searching for {pairedName} ({pairedIp}) ...");
+            if (hs == null) SetLink(Link.Red, "Click Find headset", "none paired"); else SetLink(Link.Red, $"Not found, searching ({pairedIp})...");
             if (!linkTimer.Enabled) { linkTimer.Tick += (s, e) => LinkTick(); linkTimer.Start(); }
             NeedFind(true);
             var args = $"--install-dir \"{Paths.Dir}\" --shim --daemon --gui" + (debug.Checked ? " --debug" : "");
@@ -699,7 +757,7 @@ namespace AirFrameXR
             finding = true;
             find.Enabled = false;
             closing = true;
-            SetLink(Link.Red, "Headset: searching the network...");
+            SetLink(Link.Red, "Searching the network...");
             host.Stop();
             Log.Write("INFO", "find headset: streamer stopped, searching");
             try
@@ -729,11 +787,10 @@ namespace AirFrameXR
             if (expectedExits > 0) { expectedExits--; return; }
             if (closing) return;
             Log.Write("ERROR", $"alvr_host.exe exited unexpectedly (code {code})");
-            headset.Text = "Streamer stopped (see logs)";
-            headset.ForeColor = Color.Firebrick;
+            SetLink(Link.Red, "Streamer stopped (see logs)");
             if (code == 7)   // setup problem (e.g. config\session.json missing or broken): say what to do, do not restart
             {
-                headset.Text = "Setup problem: the streamer cannot start";
+                SetLink(Link.Red, "Setup problem: the streamer cannot start");
                 footer.Text = setupError ?? host.LastError ?? "The streamer reported a setup problem. Check logs\\AirFrameXR.log.";
                 footer.ForeColor = Color.Firebrick;
                 return;
@@ -761,7 +818,7 @@ namespace AirFrameXR
                     HeightSource(Json.Text(d, "name"));
                     var n = Json.Text(d, "name");
                     var ip = Json.Text(d, "ip");
-                    SetLink(Link.Green, $"Headset: connected - {(n.Length > 0 ? n : pairedName)} ({(ip.Length > 0 ? ip : pairedIp)})");
+                    SetLink(Link.Green, $"Connected ({(ip.Length > 0 ? ip : pairedIp)})", n.Length > 0 ? n : null);
                     NeedFind(false);
                     headsetConnected = true; MirrorSync();
                     if (ip.Length > 0 && ip != settings.HeadsetIp) settings.Change(st => st.HeadsetIp = ip);
@@ -783,7 +840,7 @@ namespace AirFrameXR
                     headsetConnected = false; MirrorSync();
                     NeedFind(true);
                     lastSeen = DateTime.MinValue;
-                    SetLink(Link.Red, $"Headset: disconnected - searching for {pairedName} ({pairedIp}) ...");
+                    SetLink(Link.Red, $"Disconnected, searching ({pairedIp})...");
                     break;
                 case "headset_seen":
                     // the streamer's discovery (mDNS) saw a headset: show it while nothing is connected; a paired headset whose
@@ -793,7 +850,7 @@ namespace AirFrameXR
                         lastSeen = DateTime.UtcNow;
                         var seenName = Json.Text(d, "hostname"); var seenIp = Json.Text(d, "ip");
                         var paired = pairedName.Length > 0 && (seenName == settings.HeadsetHost || seenIp == pairedIp);
-                        SetLink(Link.Orange, paired ? $"Headset: detected - {pairedName} seen at {seenIp}, waiting to connect" : $"Headset: detected - {seenName} at {seenIp}, not paired");
+                        if (paired) SetLink(Link.Orange, $"Detected at {seenIp}, waiting to connect"); else SetLink(Link.Orange, $"Detected at {seenIp}, not paired", seenName);
                         if (paired && seenIp.Length > 0 && seenIp != settings.HeadsetIp) { settings.Change(st => st.HeadsetIp = seenIp); pairedIp = seenIp; }
                     }
                     break;
@@ -805,10 +862,10 @@ namespace AirFrameXR
                         if (frameGen.Checked) host.Send("frame_gen off");
                         break;
                     }
-                    game.Text = "Game: " + Json.Text(d, "exe");
+                    game.Text = Json.Text(d, "exe");
                     gameRunning = true; MirrorSync();
                     currentExe = Json.Text(d, "exe");
-                    statsBox.Text = "Streaming (live, updated every 10 s)";
+                    statsBox.Text = "Live, updated every 10 s";
                     ApplyRecommendation(fgRecommend.Checked);
                     break;
                 case "game_ended":
@@ -818,7 +875,7 @@ namespace AirFrameXR
                         break;
                     }
                     gameRunning = false; mirrorNotBefore = DateTime.Now.AddSeconds(MirrorReturnDelayS); MirrorSync();
-                    game.Text = $"Game: none (last: {Json.Text(d, "exe")}, {F(Json.Val(d, "seconds") / 60, "0.0")} min)";
+                    game.Text = $"none (last: {Json.Text(d, "exe")}, {F(Json.Val(d, "seconds") / 60, "0.0")} min)";
                     VrGuard(Json.Text(d, "exe"), d);
                     break;
                 case "game_run":
@@ -827,19 +884,19 @@ namespace AirFrameXR
                     // (no pop-up; the live numbers come back with the next game)
                     {
                         var mins = Json.Val(d, "seconds") / 60;
-                        statsBox.Text = $"Streaming: last session, {Json.Text(d, "exe")}, {F(mins, "0.0")} min, {Json.Text(d, "headset")}";
+                        statsBox.Text = $"Last session: {Json.Text(d, "exe")}, {F(mins, "0.0")} min, {Json.Text(d, "headset")}";
                         string[] names = { "x2", "x3" };   // in the order of FgRates
                         var lvl = Json.Text(d, "level"); var li = Array.IndexOf(FgRates, lvl);
                         var rec = Recommend(Json.Text(d, "exe"), Json.Text(d, "headset"));
                         var ri = rec == null ? -1 : Array.IndexOf(FgRates, rec.Value.level);
                         var net = d != null && d.TryGetValue("net", out var no) ? no as Dictionary<string, object> : null;
                         var rep = HeadsetShown.Repeated(d) * 100; var resub = HeadsetShown.Resubmits(d) * 100;
-                        tGame.Set(F(Json.Val(d, "rendered_fps"), "0.0") + " fps", $"average, slowest tenth {F(Json.Val(d, "rendered_fps_low"), "0.0")}");
+                        tGame.Set(F(Json.Val(d, "rendered_fps"), "0.0") + " fps", $"Slowest tenth {F(Json.Val(d, "rendered_fps_low"), "0.0")}");
                         tStreamed.Set(F(Json.Val(d, "streamed_fps"), "0.0") + " fps", $"{F(Json.Val(d, "seconds") / 60, "0.0")} min at {(li >= 0 ? names[li] : lvl)}");
-                        tShown.Set(F(HeadsetShown.Fps(d), "0.0") + " fps", $"repeated periods {F(rep, "0.0")} %{(resub > 0 ? $" ({F(resub, "0.0")} % resubmits)" : "")}, {F(Json.Val(net, "displayed_fps"), "0")} reported by timestamp", rep >= 5 ? Color.Firebrick : (Color?)null, resub > 0 ? HeadsetShown.ResubmitWhy : null);
+                        tShown.Set(F(HeadsetShown.Fps(d), "0.0") + " fps", $"Repeated periods {F(rep, "0.0")} %{(resub > 0 ? $" ({F(resub, "0.0")} % resubmits)" : "")}, {F(Json.Val(net, "displayed_fps"), "0")} reported by timestamp", rep >= 5 ? Color.Firebrick : (Color?)null, resub > 0 ? HeadsetShown.ResubmitWhy : null);
                         tBitrate.Set(F(Json.Val(net, "bitrate_mbps"), "0") + " Mbps", "average");
                         var latBad = Latency.Absurd(Json.Val(net, "latency_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) || Latency.Absurd(Json.Val(net, "latency_p95_ms"));
-                        tLatency.Set(latBad ? "n/a" : F(Json.Val(net, "latency_ms"), "0") + " ms", latBad ? "not measured" : $"p95 {F(Json.Val(net, "latency_p95_ms"), "0")}, streamer {F(Json.Val(net, "encode_ms") + Json.Val(net, "network_ms") + Json.Val(net, "decode_ms"), "0")}", null, latBad ? Latency.Why : Latency.Meaning + "  This run: " + Latency.Split(Json.Val(net, "latency_ms"), Json.Val(net, "encode_ms"), Json.Val(net, "network_ms"), Json.Val(net, "decode_ms")));
+                        tLatency.Set(latBad ? "n/a" : F(Json.Val(net, "latency_ms"), "0") + " ms", latBad ? "not measured" : $"P95 {F(Json.Val(net, "latency_p95_ms"), "0")} ms, streamer {F(Json.Val(net, "encode_ms") + Json.Val(net, "network_ms") + Json.Val(net, "decode_ms"), "0")}", null, latBad ? Latency.Why : Latency.Meaning + "  This run: " + Latency.Split(Json.Val(net, "latency_ms"), Json.Val(net, "encode_ms"), Json.Val(net, "network_ms"), Json.Val(net, "decode_ms")));
                         tLoss.Set(F(Json.Val(net, "packets_lost"), "0"), "packets lost", Json.Val(net, "packets_lost") > 0 ? Color.Firebrick : (Color?)null);
                         SubLine();
                         VrGuardRun(d);
@@ -865,7 +922,7 @@ namespace AirFrameXR
                         tShown.Set(F(double.IsNaN(Json.Val(c, "displayed_fps")) ? Json.Val(c, "client_fps") : Json.Val(c, "displayed_fps"), "0.0") + " fps", "");
                         tBitrate.Set(F(Json.Val(d, "mbps"), "0") + " Mbps", "");
                         var liveBad = Latency.Absurd(Json.Val(c, "total_latency_ms"), Json.Val(c, "latency_outliers"), Json.Val(c, "samples"));
-                        tLatency.Set(liveBad ? "n/a" : F(Json.Val(c, "total_latency_ms"), "0") + " ms", liveBad ? "not measured" : $"enc {F(Json.Val(c, "encode_ms"), "0")} + net {F(Json.Val(c, "network_ms"), "0")} + dec {F(Json.Val(c, "decode_ms"), "0")} + rest {F(Math.Max(0, Json.Val(c, "total_latency_ms") - Json.Val(c, "encode_ms") - Json.Val(c, "network_ms") - Json.Val(c, "decode_ms")), "0")}", null, liveBad ? Latency.Why : Latency.Meaning);
+                        tLatency.Set(liveBad ? "n/a" : F(Json.Val(c, "total_latency_ms"), "0") + " ms", liveBad ? "not measured" : $"Encode {F(Json.Val(c, "encode_ms"), "0")} / Network {F(Json.Val(c, "network_ms"), "0")} / Decode {F(Json.Val(c, "decode_ms"), "0")} ms", null, liveBad ? Latency.Why : Latency.Meaning);
                         tLoss.Set(Json.Text(d, "packets_lost"), "packets lost", Json.Val(d, "packets_lost") > 0 ? Color.Firebrick : (Color?)null);
                         SubLine();
                         stats.Text = "";
@@ -939,30 +996,31 @@ namespace AirFrameXR
             if (list != null) foreach (var o in list) seen.Add(Convert.ToString(o));
             lastSmoothMotion = seen.Contains("smooth_motion");   // the run's record is judged with it (VrGuardRun)
             lastRepeatPattern = seen.Contains("repeat_pattern") && !Json.Bool(settings.Root, "video.drop_duplicate_frames", false);   // category 9: the pattern, with the compatibility mode off
-            if (!lastSmoothMotion && !lastRepeatPattern) { GuardFooter(null); return; }   // a clean game clears the last one's warning
+            if (!lastSmoothMotion && !lastRepeatPattern) { GuardFooter(null, exe); return; }   // a clean game clears the last one's warning
             var found = VrGuardRules.Diagnose(new Dictionary<string, object> { ["exe"] = exe }, new VrGuardRules.Context { SmoothMotion = lastSmoothMotion, RepeatPattern = lastRepeatPattern });
             GuardKeep(found, exe, double.NaN);
-            GuardFooter(found);
+            GuardFooter(found, exe);
             if (lastSmoothMotion) Log.Write("WARN", "VR guard: NVIDIA Smooth Motion was active in " + exe);
             if (lastRepeatPattern) Log.Write("WARN", "VR guard: " + exe + " submitted each picture more than once while the compatibility mode was off");
         }
-        bool vrGuardShown, lastSmoothMotion, lastRepeatPattern;
-
-        /// The footer's VR guard line: the cause and its action (VrGuardRules.Summary), an alert red, a warning dark orange (readable on the window's grey), bold;
-        /// nothing found clears the line a guard put there (never another message).
-        void GuardFooter(List<VrGuardRules.Finding> found)
+        /// The page's VR guard panel (2.0.1; until 2.0.0 a bold line in the status line): the last game's verdict, alert red, warning dark orange, nothing to change
+        /// green; the cause and its action under it (VrGuardRules.Summary) and the report with the Apply buttons behind the button.
+        void GuardFooter(List<VrGuardRules.Finding> found, string exe = null, double seconds = double.NaN)
         {
             var line = VrGuardRules.Summary(found);
+            var what = (exe == null || exe.Length == 0 ? "the last game" : exe) + (double.IsNaN(seconds) ? "" : $", {F(seconds / 60, "0.0")} min");
             if (line == null)
             {
-                if (vrGuardShown) { vrGuardShown = false; footer.Text = ""; footer.ForeColor = Color.DimGray; footer.Font = new Font(footer.Font, FontStyle.Regular); }
+                guardState.Text = $"Last game: {what}: nothing to change."; guardState.ForeColor = guardDot.ForeColor = Color.SeaGreen;
+                guardText.Visible = false; guardOpen.Visible = false;
                 return;
             }
-            footer.Text = line + "  Click for details.";
-            footer.ForeColor = VrGuardRules.AnyAlert(found) ? Color.Firebrick : Color.FromArgb(0xA8, 0x55, 0x00);
-            footer.Font = new Font(footer.Font, FontStyle.Bold);
-            vrGuardShown = true;
+            guardState.Text = $"Last game: {what}: {found.Count} finding{(found.Count == 1 ? "" : "s")}.";
+            guardState.ForeColor = guardDot.ForeColor = VrGuardRules.AnyAlert(found) ? Color.Firebrick : Color.FromArgb(0xA8, 0x55, 0x00);
+            foreach (var pre in new[] { "VR guard alert: ", "VR guard warning: " }) if (line.StartsWith(pre)) line = line.Substring(pre.Length);
+            guardText.Text = line; guardText.ForeColor = Color.Black; guardText.Visible = true; guardOpen.Visible = true;
         }
+        bool lastSmoothMotion, lastRepeatPattern;
 
         // VR guard, stage 1 (docs/PLAN_VR_GUARD.md, tools/gui/VrGuard.cs): the run's record judged stage by stage; the cause and its action in the footer, every
         // finding in the log. A clean run clears the footer; a click on the footer opens the report with the apply buttons (GuardOpen, VrGuardForm).
@@ -986,7 +1044,7 @@ namespace AirFrameXR
                 Log.Write("WARN", $"VR guard ({f.Id}{(f.Consequence ? ", a consequence" : "")}): {f.Text}" + (f.Streamer != null ? " Streamer: " + f.Streamer : "") + (f.Outside != null ? $" {f.OutsideTitle}: " + f.Outside : "") + (f.Note != null ? " Note: " + f.Note : ""));
             found = VrGuardRules.Shown(found);   // a finding without a lever stays in the log
             GuardKeep(found, Json.Text(d, "exe"), Json.Val(d, "seconds"));
-            GuardFooter(found);
+            GuardFooter(found, Json.Text(d, "exe"), Json.Val(d, "seconds"));
             // an alert while the user does not look at this window (in the headset, the window minimized or behind the game): one notification per run; a
             // warning stays in the footer
             if (found.Count > 0 && VrGuardRules.AnyAlert(found) && (FindForm()?.WindowState == FormWindowState.Minimized || Form.ActiveForm == null))
@@ -1004,10 +1062,8 @@ namespace AirFrameXR
         {
             guardFound = found != null && found.Count > 0 ? found : null;
             guardTitle = $"VR guard: {exe}" + (double.IsNaN(seconds) ? "" : $", {F(seconds / 60, "0.0")} min") + $", {DateTime.Now.ToString("d MMM HH:mm", CultureInfo.InvariantCulture)}";
-            footer.Cursor = guardFound != null ? Cursors.Hand : Cursors.Default;
             if (guardHooked) return;
             guardHooked = true;
-            footer.Click += (s, e) => GuardOpen();
             Disposed += (s, e) => { guardIcon?.Dispose(); guardIcon = null; };
         }
 
@@ -1076,26 +1132,41 @@ namespace AirFrameXR
 
         public void DemoDebugOn() { debug.Checked = true; settings.Change(st => st.Debug = false); exportStatus.Text = "Saved to C:\\Users\\someone\\Documents\\AirFrameXR-logs-20261020-1200.zip"; exportStatus.ForeColor = Color.SeaGreen; exportStatus.Visible = exportLink.Visible = true; }
 
+        /// the VR guard panel with a verdict (uitest streamer-guard): a warning with its action, a second finding behind "+1 more" and in the report
+        public void DemoGuard()
+        {
+            var found = new List<VrGuardRules.Finding> {
+                new VrGuardRules.Finding { Id = "latency", Text = "Latency: the headset's decode was above its limit (total 62 ms, p95 71).",
+                                           Streamer = "Lower the bitrate from 300 to 240 Mbps.", SettingKey = VrGuardRules.BitrateKey, SettingValue = 240 },
+                new VrGuardRules.Finding { Id = "headset", Text = "The headset repeated 6.1 % of its display periods although the stream was full (89.7 fps): frames arrived too late or unevenly.",
+                                           OutsideTitle = "Your Wi-Fi", Outside = "The headset close to the router on a 5 or 6 GHz channel." } };
+            GuardKeep(found, "Cyberpunk2077.exe", 25 * 60);
+            GuardFooter(found, "Cyberpunk2077.exe", 25 * 60);
+        }
+
         public void ApplyDemoState(bool worstCase = true)
         {
             HostEvent("client_connected", new Dictionary<string, object> { { "name", "Apple Vision Pro" }, { "ip", "192.168.1.50" } });
             HostEvent("height_calibrated", new Dictionary<string, object> { { "headset_y", 1.62 } });
-            headset.Text = worstCase ? "Headset: connected - Apple Vision Pro of a person with a long name (192.168.100.123)" : "Headset: connected - Apple Vision Pro (192.168.1.50)"; headset.ForeColor = Color.SeaGreen;
+            if (worstCase) SetLink(Link.Green, "Connected (192.168.100.123)", "Apple Vision Pro of a person with a long name"); else SetLink(Link.Green, "Connected (192.168.1.50)", "Apple Vision Pro");
             runtime.Text = "GPU: NVIDIA GeForce RTX 5090 (driver 617.42)   \u00B7   OpenXR runtime: AirFrameXR"; runtime.ForeColor = Color.DimGray;
             if (!worstCase)
             {
                 NeedFind(false);
-                game.Text = "Game: Cyberpunk2077.exe";
-                tGame.Set("44.8 fps", "average, slowest tenth 38.2"); tStreamed.Set("89.7 fps", "25.0 min at x2"); tShown.Set("89.1 fps", "repeated periods 1.0 %");
-                tBitrate.Set("120 Mbps", "average"); tLatency.Set("57 ms", "enc 6 + net 9 + dec 14"); tLoss.Set("0", "packets lost"); SubLine();
+                game.Text = "Cyberpunk2077.exe";
+                tGame.Set("44.8 fps", "Slowest tenth 38.2"); tStreamed.Set("89.7 fps", "25.0 min at x2"); tShown.Set("89.1 fps", "Repeated periods 1.0 %");
+                tBitrate.Set("120 Mbps", "average"); tLatency.Set("57 ms", "Encode 6 / Network 9 / Decode 14 ms"); tLoss.Set("0", "packets lost"); SubLine();
+                statsBox.Text = "Live, updated every 10 s";
                 stats.Text = ""; frameGen.SetCheckedInstant(true);
+                GuardFooter(null, "HalfLifeAlyx.exe", 42 * 60);   // the previous game's verdict: clean
                 return;
             }
             NeedFind(true);
             fwWarn.Text = "Windows Firewall blocks alvr_host.exe: the headset cannot connect."; fwWarn.Visible = fwFix.Visible = true;
-            game.Text = "Game: Cyberpunk2077.exe (Cyberpunk 2077) after 123 min";
-            tGame.Set("144.4 fps", "average, slowest tenth 120.0"); tStreamed.Set("144.4 fps", "123.4 min at x2"); tShown.Set("144.4 fps", "repeated periods 12.3 %", Color.Firebrick);
-            tBitrate.Set("1000 Mbps", "average"); tLatency.Set("123 ms", "enc 12 + net 12 + dec 12"); tLoss.Set("1234", "packets lost", Color.Firebrick); SubLine();
+            game.Text = "Cyberpunk2077.exe (Cyberpunk 2077) after 123 min";
+            tGame.Set("144.4 fps", "Slowest tenth 120.0"); tStreamed.Set("144.4 fps", "123.4 min at x2"); tShown.Set("144.4 fps", "Repeated periods 12.3 %", Color.Firebrick);
+            tBitrate.Set("1000 Mbps", "average"); tLatency.Set("123 ms", "Encode 12 / Network 12 / Decode 12 ms"); tLoss.Set("1234", "packets lost", Color.Firebrick); SubLine();
+            statsBox.Text = "Last session: Cyberpunk2077.exe, 123.4 min, Apple Vision Pro of a person with a long name";
             stats.Text = "Host repeats 12.3 %, skipped 12.3 %.  Next time: x2.";
             fgRateText.Text = FgRateText[0];
             footer.Text = "config\\session.json is missing: this folder is incomplete. Unzip the release again (keep your config\\ folder).";

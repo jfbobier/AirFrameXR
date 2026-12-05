@@ -66,6 +66,7 @@ namespace AirFrameXR
             yield return new Case { Name = "streamer", Make = () => new MainForm(null), Prepare = f => S(f).ApplyDemoState() };
             yield return new Case { Name = "streamer-clean", Make = () => new MainForm(null), Prepare = f => S(f).ApplyDemoState(false) };
             yield return new Case { Name = "streamer-empty", Make = () => new MainForm(null) };
+            yield return new Case { Name = "streamer-guard", Make = () => new MainForm(null), Prepare = f => { S(f).ApplyDemoState(false); S(f).DemoGuard(); } };   // the VR guard panel with findings
             yield return new Case { Name = "streamer-avp-auto", Make = () => new MainForm(null), Prepare = f => S(f).ApplyDemoState(false) };   // the fixture config has no height set: a Vision Pro starts on Auto
             yield return new Case { Name = "streamer-quest", Make = () => new MainForm(null), Prepare = f => { S(f).ApplyDemoState(false); S(f).HostEvent("client_connected", new Dictionary<string, object> { { "name", "Meta Quest 3" }, { "ip", "192.168.1.60" } }); } };
             yield return new Case { Name = "streamer-debug-on", Make = () => new MainForm(null), Prepare = f => { S(f).ApplyDemoState(true); S(f).DemoDebugOn(); } };
@@ -649,6 +650,7 @@ namespace AirFrameXR
             {
                 var c = Cases().FirstOrDefault(x => x.Name == showCase);
                 if (c == null) { Console.Error.WriteLine("no such case: " + showCase); return 2; }
+                StreamerPage.NoHost = true;   // the demo state stays: no streamer is started from the test folder
                 var f = c.Make(); f.StartPosition = FormStartPosition.CenterScreen;
                 f.Shown += (o, e) => c.Prepare?.Invoke(f);
                 Application.Run(f); return 0;

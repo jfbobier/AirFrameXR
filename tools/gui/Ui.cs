@@ -307,6 +307,23 @@ namespace AirFrameXR
         }
     }
 
+    /// A small round state light in its ForeColor (the Streamer page's headset line: green connected, amber detected, red otherwise).
+    public class StatusDot : Control
+    {
+        public StatusDot()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent; Size = new Size(14, 14); TabStop = false; AccessibleRole = AccessibleRole.Indicator;
+        }
+        protected override void OnForeColorChanged(EventArgs e) { base.OnForeColorChanged(e); Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float d = Math.Min(Width, Height) - 2;
+            using (var b = new SolidBrush(ForeColor)) e.Graphics.FillEllipse(b, (Width - d) / 2f, (Height - d) / 2f, d, d);
+        }
+    }
+
     public class Tile : TableLayoutPanel
     {
         readonly Label value, note, title;
@@ -330,6 +347,14 @@ namespace AirFrameXR
             value.Font = new Font("Segoe UI", 20f, FontStyle.Bold); note.Font = new Font("Segoe UI", 9f);
             return this;
         }
+        /// The Streamer page since 2.0.1 (owner 2026-12-05: the page's height used, the prototype's sizes): Flat, the title and the note larger, the number at 26 pt.
+        public Tile Large()
+        {
+            Flat();
+            title.Font = new Font("Segoe UI", 11f); value.Font = new Font("Segoe UI", 26f, FontStyle.Bold); note.Font = new Font("Segoe UI", 10.5f);
+            value.Margin = new Padding(0, 0, 0, 2);
+            return this;
+        }
         public string Value => value.Text;
         public string Note => note.Text;
         public Color ValueColor => value.ForeColor;
@@ -351,7 +376,7 @@ namespace AirFrameXR
         public bool Checked
         {
             get => on;
-            set { if (on == value) return; on = value; anim.Start(); CheckedChanged?.Invoke(this, EventArgs.Empty); }
+            set { if (on == value) return; on = value; if (IsHandleCreated && Visible) anim.Start(); else { pos = on ? 1f : 0f; Invalidate(); } ShowState(); CheckedChanged?.Invoke(this, EventArgs.Empty); }
         }
         public ToggleSwitch()
         {
@@ -367,7 +392,11 @@ namespace AirFrameXR
             };
         }
         /// Sets the state without the slide (a screenshot, the initial state).
-        public void SetCheckedInstant(bool v) { on = v; pos = v ? 1f : 0f; Invalidate(); }
+        public void SetCheckedInstant(bool v) { on = v; pos = v ? 1f : 0f; Invalidate(); ShowState(); }
+        /// a label beside the switch that says ON or OFF (the Streamer page): kept in step whichever way the state changes
+        public Label StateLabel { get => stateLabel; set { stateLabel = value; ShowState(); } }
+        Label stateLabel;
+        void ShowState() { if (stateLabel != null) stateLabel.Text = on ? "ON" : "OFF"; }
         protected override void OnClick(EventArgs e) { Checked = !Checked; base.OnClick(e); }
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Space) Checked = !Checked; base.OnKeyDown(e); }
         protected override void OnPaint(PaintEventArgs e)

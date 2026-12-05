@@ -127,14 +127,14 @@ namespace AirFrameXR
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var brand = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), Anchor = AnchorStyles.Left };
             var logo = Ui.Resource("logo_640.png");
-            if (logo != null) brand.Controls.Add(new PictureBox { Image = logo, SizeMode = PictureBoxSizeMode.Zoom, Width = 150, Height = 52, Margin = new Padding(0), AccessibleName = "AirFrameXR" });
+            if (logo != null) brand.Controls.Add(new PictureBox { Image = logo, SizeMode = PictureBoxSizeMode.Zoom, Width = 172, Height = 60, Margin = new Padding(0), AccessibleName = "AirFrameXR" });
             else brand.Controls.Add(new Label { Text = "AirFrameXR", AutoSize = true, Font = Ui.SectionFont, Margin = new Padding(0, 14, 0, 0) });
-            brand.Controls.Add(new Label { Text = Version.Text, AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(14, 18, 0, 0) });
+            brand.Controls.Add(new Label { Text = Version.Text, AutoSize = true, ForeColor = Color.DimGray, Font = new Font("Segoe UI", 11f), Margin = new Padding(14, 20, 0, 0) });
             header.Controls.Add(brand, 0, 0);
             var navRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
             void Nav(Tab t, string name, string glyph)
             {
-                var b = new NavButton(name, glyph);
+                var b = new NavButton(name, glyph) { Font = new Font("Segoe UI", 12f) };   // 2.0.1: the page's sizes (owner 2026-12-05)
                 b.Click += (s, e) => Select(t);
                 nav[t] = b; navRow.Controls.Add(b);
             }
