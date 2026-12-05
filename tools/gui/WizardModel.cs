@@ -196,7 +196,7 @@ namespace AirFrameXR
                 ? (scale >= 0.999 ? $"{p.EyeW} x {p.EyeH} per eye: the {src}" : $"{p.EyeW} x {p.EyeH}: {scale * 100:0}% of the {src} ({prof.EyeW} x {prof.EyeH})")
                 : $"{p.EyeW} x {p.EyeH} per eye: the headset's own default (the {src} leaves the resolution to ALVR)" + (scale >= 0.999 ? "" : $", scaled to {scale * 100:0}%");
             p.why["bitrate"] = $"{p.BitrateMbps:0} Mbps: the {src}, network '{v.Label}'. The tests check this value on your link; nothing is searched.";
-            p.why["foveation"] = (foveated ? "foveated encoding (your choice)" : "full frame, no foveation") + $"; the {src} " + (prof.Foveated ? "uses foveation" : "uses the full frame");
+            p.why["foveation"] = (foveated ? "Foveated (your choice)" : "Full frame (your choice): every pixel kept, the encoder gives the centre more bits") + $"; the {src} " + (prof.Foveated ? "uses foveation" : "uses the full frame");
             p.why["codec"] = $"{prof.Codec.ToUpperInvariant()}" + (prof.BitDepth > 0 ? $", {prof.BitDepth}-bit" : "") + (prof.Gamma > 0 ? $", gamma {prof.Gamma:0.0#}" : "") + $" (the {src}; what it leaves out stays at ALVR's default)";
             p.why["audio"] = "game audio to the headset";
             p.Profile = prof;
@@ -205,8 +205,19 @@ namespace AirFrameXR
 
         public HmdProfile Profile;
 
-        public static Proposal Build(Handshake hs, Results r, double chosenFps)
+        /// The most bitrate a proposal from these results can ask for: Build without a network result (twice the comfortable bitrate of the stream that is
+        /// sent). The network test's ramp needs to go no higher (HostTests.RampSteps).
+        public static double BitrateCeiling(Handshake hs, Results r, double chosenFps, bool? foveated = null)
         {
+            var clean = r.CleanMbps; r.CleanMbps = 0;
+            try { return Build(hs, r, chosenFps, foveated).BitrateMbps; } finally { r.CleanMbps = clean; }
+        }
+
+        /// `foveated`: the Encoding choice of the setup page (its Foveated box); null = Foveated whenever the headset supports it. Until 2.0 the choice was dropped
+        /// here: a person who unticked the box got Foveated back in the proposal, with a bitrate sized for the foveated frame.
+        public static Proposal Build(Handshake hs, Results r, double chosenFps, bool? foveated = null)
+        {
+            var fov = (foveated ?? hs.Foveation) && hs.Foveation;
             var p = new Proposal();
             // refresh: the one the tests ran at, unless the encoder could not keep up with it: then the highest supported rate that it can
             var fps = chosenFps > 0 ? chosenFps : (hs.Rates.Count > 0 ? hs.Rates.Max() : 90);
@@ -242,8 +253,8 @@ namespace AirFrameXR
                 : $"scaled to {share * 100:0}% of the panel: the encoder needs {r.EncodeP95:0.0} ms at full size, the frame time is {budget:0.0} ms (estimate: encode time follows the pixel count)";
             // bitrate: twice the rule-of-thumb target for the stream that is sent (the comfortable value with headroom), within what the link carried cleanly
             var fromBench = r.QualityEyeW > 0;   // the encoder test ran at another resolution than the proposal: estimate the encoded size
-            var ew = r.EncW > 0 && !fromBench ? r.EncW : (int)(p.EyeW * 2 * (hs.Foveation ? 0.35 : 1.0));
-            var eh = r.EncH > 0 && !fromBench ? r.EncH : (int)(p.EyeH * (hs.Foveation ? 0.52 : 1.0));
+            var ew = r.EncW > 0 && !fromBench ? r.EncW : (int)(p.EyeW * 2 * (fov ? 0.35 : 1.0));
+            var eh = r.EncH > 0 && !fromBench ? r.EncH : (int)(p.EyeH * (fov ? 0.52 : 1.0));
             var tg = Targets.For(ew, eh, p.Fps);
             var want = Math.Max(60, Math.Round(2 * tg.GoodMbps / 10) * 10);
             if (r.CleanMbps > 0)
@@ -254,9 +265,11 @@ namespace AirFrameXR
                     : $"{p.BitrateMbps:0} Mbps: all your link carried cleanly in the network test (the rule-of-thumb target is {tg.GoodMbps:0} Mbps for {ew}x{eh} at {p.Fps:0} Hz)";
             }
             else { p.BitrateMbps = want; p.why["bitrate"] = $"{want:0} Mbps = about twice the rule-of-thumb target ({tg.GoodMbps:0} Mbps for {ew}x{eh} at {p.Fps:0} Hz); the network test did not run or no step passed"; }
-            p.Foveated = hs.Foveation;
+            p.Foveated = fov;
             p.why["codec"] = hs.Profile.CodecAdvice;
-            p.why["foveation"] = hs.Foveation ? "the headset supports ALVR's foveated encoding: fewer pixels at the edges, same sharpness where you look" : "the headset did not advertise foveated encoding: full frame (needs a strong link)";
+            p.why["foveation"] = !hs.Foveation ? "the headset did not advertise foveated encoding: Full frame (every pixel kept, more bits for the centre; needs 2 or more NVENC engines and a strong link)"
+                : fov ? "recommended: it suits every GPU"
+                : "Full frame (your choice): every pixel kept, the encoder gives the centre more bits; needs 2 or more NVENC engines";
             p.Audio = true;
             p.why["audio"] = hs.MicRate > 0 ? $"game audio to the headset (it advertised a {hs.MicRate} Hz microphone path)" : "game audio to the headset";
             return p;

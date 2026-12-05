@@ -18,9 +18,8 @@ namespace AirFrameXR
 
         public readonly NumericUpDown EyeW = Num(SettingsValues.WizardMinEye, Nvenc.MaxEyeWidth, 32), EyeH = Num(SettingsValues.WizardMinEye, Nvenc.MaxEyeHeight, 32), Bitrate = Num(SettingsValues.MinBitrate, SettingsValues.MaxBitrate, 10);
         public readonly ComboBox Fps = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
-        public readonly RadioButton ProfFov = new RadioButton { Text = "Foveated (ALVR foveated encoding; recommended)", AutoSize = true };
-        public readonly RadioButton ProfFull = new RadioButton { Text = "Full frame, no warp (the encoder favours the centre; needs a fast GPU)", AutoSize = true };
-        public readonly CheckBox Split = new CheckBox { Text = "Split encoding: one strip per NVENC engine (needs 2 or more)", AutoSize = true };
+        public readonly RadioButton ProfFov = new RadioButton { Text = MaskChoice.FovText, AutoSize = true };
+        public readonly RadioButton ProfFull = new RadioButton { Text = MaskChoice.FullText, AutoSize = true };
         public readonly CheckBox FrameGen = new CheckBox { Text = "Frame generation (also in the streamer window)", AutoSize = true };
         public readonly NumericUpDown Fcx = Dec(0.1m, 1m), Fcy = Dec(0.1m, 1m), Fsx = Dec(-1m, 1m), Fsy = Dec(-1m, 1m), Frx = Dec(1m, 10m), Fry = Dec(1m, 10m);
         readonly Button idle = new Button { Width = 90, Height = 24, FlatStyle = FlatStyle.Flat };
@@ -75,12 +74,14 @@ namespace AirFrameXR
             prof.Controls.Add(ProfFull);
             labProfile = new LabProfileLine(ProfFov, ProfFull);
             prof.Controls.Add(labProfile.Label);
+            prof.Controls.Add(MaskChoice.ExplainLine());
             row("Encoding", prof, ProfFov);
-            row("Split encoding", Split, Split);
+            // split encoding is always on (owner, 2026-12-03): no box; the save writes it on (Get)
             row("Frame generation", FrameGen, FrameGen);
             row("Foveation center size", flow(Fcx, Fcy), Fcx);
             row("Foveation center shift", flow(Fsx, Fsy), Fsx);
-            row("Foveation edge ratio", flow(Frx, Fry, Ui.Line("(higher = fewer pixels at the edges)")), Frx);
+            row("Foveation edge ratio", flow(Frx, Fry, Ui.Line(MaskChoice.EdgeRatioNote)), Frx);
+            ProfFull.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, ProfFull, Six);
             idle.Click += (s, e) =>
             {
                 using (var cd = new ColorDialog { Color = idle.BackColor, FullOpen = true })
@@ -169,7 +170,6 @@ namespace AirFrameXR
             Fps.SelectedItem = f;
             Bitrate.Value = Clamp(Bitrate, v.Bitrate);
             labProfile.Put(v);
-            Split.Checked = v.Split;
             FrameGen.Checked = v.FrameGen;
             var six = Six;
             for (int k = 0; k < 6; k++) six[k].Value = Clamp(six[k], v.Foveation[k]);
@@ -190,7 +190,7 @@ namespace AirFrameXR
         SettingsValues Get() => new SettingsValues
         {
             EyeW = (double)EyeW.Value, EyeH = (double)EyeH.Value, Fps = int.Parse((string)Fps.SelectedItem, CultureInfo.InvariantCulture), Bitrate = (double)Bitrate.Value,
-            Foveated = ProfFov.Checked, LabProfile = labProfile.Kept, Split = Split.Checked, FrameGen = FrameGen.Checked,
+            Foveated = ProfFov.Checked, LabProfile = labProfile.Kept, Split = true, FrameGen = FrameGen.Checked,
             Foveation = Six.Select(n => (double)n.Value).ToArray(), FoveationComputed = foveationComputed,
             ChromaOn = ChromaOn.Checked, IdleRgb = $"{idle.BackColor.R:x2}{idle.BackColor.G:x2}{idle.BackColor.B:x2}",
             Audio = Audio.Checked, Mic = Mic.Checked, Mute = Mute.Checked, AudioCapture = CaptureBox.SelectedIndex == 1 ? "device" : "process",
@@ -206,7 +206,7 @@ namespace AirFrameXR
             // the Vision Pro the six numbers are the compiled ones (MaskChoice)
             var u = MaskChoice.Profile(settings);
             foveationComputed = v.FoveationComputed;
-            MaskChoice.Label(u, foveationComputed, ProfFov, ProfFull, "Foveated (ALVR foveated encoding; recommended)", "Full frame, no warp (the encoder favours the centre; needs a fast GPU)", Six);
+            MaskChoice.Label(u, foveationComputed, ProfFov, ProfFull, Six);
             SetReason(ProfFov, u != null ? MaskChoice.Reason : "");
             SetReason(Fcx, foveationComputed ? MaskChoice.ComputedReason : "");
             plan.Show(settings.PowerPlan);
@@ -219,11 +219,11 @@ namespace AirFrameXR
             var v = Get();
             v.Take(p);
             Put(v);
+            MaskChoice.EdgeRatio(foveationComputed, ProfFull, Six);   // the proposal may have changed the Encoding choice
             SetReason(EyeW, p.Why("resolution"));
             SetReason(Fps, p.Why("fps"));
             SetReason(Bitrate, p.Why("bitrate"));
             SetReason(ProfFov, p.Why("foveation"));
-            SetReason(Split, "on by default: it cut the encode of the foveated frame from 6.9 to 2.5 ms on an RTX 5090 (a GPU with one engine simply ignores it)");
             SetReason(Audio, p.Why("audio"));
         }
 

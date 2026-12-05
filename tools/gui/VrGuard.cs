@@ -100,7 +100,7 @@ namespace AirFrameXR
             // category 9: the pattern the compatibility mode exists for, seen while it was off (owner 2026-11-23: no compatibility mode without facts)
             if (ctx.RepeatPattern)
                 found.Add(new Finding { Id = "compat", Text = $"{exe} submitted each picture more than once (a VR mod that submits from the game's flat frames): it was paced once per submit, not once per picture.",
-                    Streamer = "Turn on Maximum OpenXR compatibility mode: the game is then paced once per picture.", SettingKey = "video.drop_duplicate_frames", SettingValue = true });
+                    Streamer = "Turn on Maximum OpenXR compatibility mode (Advanced settings, Game compatibility): the game is then paced once per picture.", SettingKey = "video.drop_duplicate_frames", SettingValue = true });
             double secs = Json.Val(run, "seconds"), hz = Json.Val(run, "display_hz");
             if (double.IsNaN(secs) || secs < MinSeconds || double.IsNaN(hz) || hz <= 0) return found;
             double period = 1000.0 / hz;

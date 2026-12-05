@@ -105,8 +105,7 @@ namespace AirFrameXR
             var vl = Ui.Line(verdict, Ui.Big);
             vl.ForeColor = count("Poor") > 0 ? Color.Firebrick : count("Ok") > 0 ? Color.DarkOrange : Color.SeaGreen;
             p.Controls.Add(vl);
-            if (profile == null && r.CleanMbps >= 2 * tg.GoodMbps && r.CleanMbps > 0)
-                p.Controls.Add(Ui.Line($"\u2022 Your link carries {r.CleanMbps:0} Mbps, far more than this stream needs ({tg.GoodMbps:0} Mbps): there is room for a higher resolution or less foveation if your GPU's encoder allows it."));
+            // (until 2.0 a line here said the link carried far more than the stream needs: the network test now stops at what the proposal can use, so it no longer measures the spare)
             foreach (var a in bad.Distinct()) p.Controls.Add(Ui.Line("\u2022 " + a));
             details.Controls.Add(Ui.Line($"\u2022 Network advice for {prof.Label}: {prof.WifiAdvice}."));
             // suggestions from docs/PERFORMANCE_KNOBS.md: this run's measurements, and the logs when there are any

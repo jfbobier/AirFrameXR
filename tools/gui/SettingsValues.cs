@@ -193,6 +193,16 @@ namespace AirFrameXR
     public static class MaskChoice
     {
         public const string Reason = "The mask's hidden corners get the encoder's highest quantizer (nearly no bits); the visible picture gets them.";
+        // the two Encoding choices (2.0: both put more of the bitrate where you look; "Full frame" is the whole frame with the encoder's QP map, encode profile qp-map).
+        // The radio texts must start with "Foveated" and "Full frame" (uitest --encoding-selftest, harness/mask_compile_check.py).
+        public const string FovText = "Foveated: fewer pixels at the edges (recommended)";
+        public const string FullText = "Full frame: every pixel kept, more bits for the centre (needs 2+ NVENC engines)";
+        public const string Explain = "Both spend more of the bitrate where you look. Foveated also shrinks the edges of the picture before encoding (fewer pixels to encode, send and decode). "
+            + "Full frame keeps every pixel at full resolution and only gives the edges fewer bits (the encoder's QP map): sharper edges, for a longer encode.";
+        public const string EdgeRatioNote = "(Foveated only: higher = fewer pixels at the edges)";
+
+        /// the line under the two radios that says what each choice does
+        public static Label ExplainLine() => new Label { Text = Explain, AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 2, 3, 3), MaximumSize = new Size(520, 0) };
         public const string ComputedReason = "Computed at every start from the headset's box and Apple's map (the mask does not change these: they are one curve across and one down).";
 
         /// the profile whose mask drives the encoding, or null
@@ -221,11 +231,18 @@ namespace AirFrameXR
         }
 
         /// labels the two radios for the profile and locks the six fields when their numbers are computed
-        public static void Label(UserFov u, bool computed, RadioButton fov, RadioButton full, string fovText, string fullText, NumericUpDown[] six)
+        public static void Label(UserFov u, bool computed, RadioButton fov, RadioButton full, NumericUpDown[] six)
         {
-            fov.Text = u != null ? $"Foveated from the mask of '{u.Name}' (recommended)" : fovText;
-            full.Text = u != null ? $"Full frame, no warp, with the mask of '{u.Name}' (needs a fast GPU)" : fullText;
+            fov.Text = u != null ? $"Foveated from the mask of '{u.Name}' (recommended)" : FovText;
+            full.Text = u != null ? $"Full frame, every pixel kept, with the mask of '{u.Name}' (needs 2+ NVENC engines)" : FullText;
             foreach (var n in six) n.Enabled = !computed;
+            EdgeRatio(computed, full, six);
+        }
+
+        /// the edge ratio is the warp's alone (the Full frame's QP map follows the centre's size and shift, nvh_build_qp_map): greyed while Full frame is chosen
+        public static void EdgeRatio(bool computed, RadioButton full, NumericUpDown[] six)
+        {
+            six[4].Enabled = six[5].Enabled = !computed && !full.Checked;
         }
     }
 

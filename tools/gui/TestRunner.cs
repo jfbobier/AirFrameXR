@@ -36,18 +36,21 @@ namespace AirFrameXR
         /// asks the person whether they heard the scene's music in the headset (set by the wizard; null in the lab, then the answer stays unknown)
         public Func<bool?> AskHeard;
         public bool HeadsetAvailable;
-        /// 1.5.2: up to 400 Mbps (Wi-Fi); WiredSteps follow only on a cable (see the network test)
+        /// the most bitrate the proposal can ask for, known once the encoder test has run (Proposal.BitrateCeiling; set by the wizard): the generic path's network
+        /// ramp goes no higher (HostTests.RampSteps). Null (no wizard): the fixed steps below
+        public Func<double> BitrateCeiling;
         public string NetSteps = "100,150,200,250,300,350,400";
-        public string WiredSteps = "450,500,600,700,800";
         /// the community profile in use (null: the generic path with its searches) and the bitrate it asks for; the tests then verify that configuration
         public HmdProfile Profile;
         public double ConfigMbps;
         /// the user's own ALVR / AirFrameXR settings are used as they are (third option of the wizard): the tests verify them like a profile, nothing is searched or changed
         public bool Existing;
         public string ExistingEncodeProfile = "foveated";
+        /// the generic path's Encoding choice (the setup page's Foveated box): the encoder test measures that encoding, the bitrate ceiling is sized for it
+        public bool Foveated = true;
         /// a fixed configuration to verify (a profile or the existing settings), as opposed to the generic path with its searches
         public bool Fixed => Profile != null || Existing;
-        public string EncodeProfileArg => Profile != null ? (Profile.Foveated ? "foveated" : "qp-map") : Existing ? ExistingEncodeProfile : "foveated";
+        public string EncodeProfileArg => Profile != null ? (Profile.Foveated ? "foveated" : "qp-map") : Existing ? ExistingEncodeProfile : Foveated ? "foveated" : "qp-map";
         public int StepSecs = 6;
         public Action<string> Status = s => { };
         /// called when the encoder test is done: the wizard applies the interim proposal (so the later tests run at a configuration the encoder can sustain)
@@ -60,6 +63,18 @@ namespace AirFrameXR
     public static class HostTests
     {
         static string Base => $"--install-dir \"{Paths.Dir}\" ";
+        /// The generic path's network ramp (2.0, owner 2026-12-05: the wizard was too long, the network test most of all): three steps up to the most the proposal
+        /// can use. The proposal never takes more than that ceiling (twice the stream's comfortable bitrate, Proposal.Build), so the ramp of 1.5 (100 to 400 Mbps in
+        /// steps of 50, then on to 800 on a cable: 7 to 12 steps of 8 s) measured mostly bitrates nothing used. The top step carries the host's 10 % headroom, so a
+        /// clean top step recommends the ceiling itself; the first is at most 100 Mbps, the old ramp's first, because a link that passes no step gets the ceiling
+        /// (Build's rule without a clean result); the host still stops at the first step that fails. 250 Mbps: 90, 190, 280; 60: 30, 50, 70; 330: 100, 250, 370.
+        public static string RampSteps(double ceilingMbps)
+        {
+            var top = Math.Max(70, Math.Ceiling(ceilingMbps / 0.9 / 10) * 10);
+            var steps = new[] { Math.Min(100, top / 3), top * 2 / 3, top }.Select(x => Math.Max(30, Math.Round(x / 10) * 10)).Distinct();
+            return string.Join(",", steps.Select(x => x.ToString("0", CultureInfo.InvariantCulture)));
+        }
+
         /// the encoder alone on generated frames: one `bench` event (p50_ms, p95_ms, fits, width, height, fps, nvenc_engines, ...)
         public static string EncoderArgs(string encodeProfile) => Base + $"--live --bench 300 --noise-temporal --encode-profile {encodeProfile}";
         /// the benchmark scene through foveation and NVENC at about 30 settings: `bq_result` per configuration, `bq_summary` with the three proposals at the end
@@ -222,46 +237,35 @@ namespace AirFrameXR
                         return $"{mbps} Mbps ran clean (no packet loss, the headset kept its frame rate, the network latency did not rise)";
                     }
                     string error = null; int rec = 0; var lost = new List<double>(); string note = null;
-                    double lastNet = double.NaN, lastTarget = 0; bool lastOk = false;
-                    // one ramp: the streamer stops it at the first step that fails (1.5.2) and judges each step as it ends
-                    async Task Ramp(string list, string label)
-                    {
-                        note = null;
-                        await Host(ctx, HostTests.NetworkArgs(list, ctx.StepSecs, "foveated"), (n, d) =>
-                        {
-                            switch (n)
-                            {
-                                case "client_connected": ctx.Status($"Network test{label}: headset connected, testing..."); break;
-                                case "setup_error": error = HostTests.Message(d, "setup error"); break;
-                                case "bench_step_start": ctx.Status($"Network test{label}: {d?["target_mbps"]} Mbps..."); break;
-                                case "bench_step":
-                                    lost.Add(Json.Val(d, "packets_lost_per_s", 0)); lastTarget = Json.Val(d, "target_mbps", 0); lastNet = Json.Val(d, "network_ms", 0);
-                                    lastOk = HostTests.Flag(d, "ok");
-                                    break;
-                                case "bench_result":
-                                    rec = Math.Max(rec, (int)Json.Val(d, "recommended_mbps", 0));
-                                    note = "done";
-                                    break;
-                            }
-                        }, 1200000);
-                    }
+                    double lastTarget = 0; bool lastOk = false;
+                    var list = ctx.BitrateCeiling != null ? HostTests.RampSteps(ctx.BitrateCeiling()) : ctx.NetSteps;
+                    var top = list.Split(',').Select(x => double.TryParse(x.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0).Max();
+                    Log.Write("INFO", $"network test: steps {list} Mbps" + (ctx.BitrateCeiling != null ? " (up to what the proposal can use)" : ""));
                     ctx.Status("Network test: waiting for the headset (open the headset app)...");
-                    await Ramp(ctx.NetSteps, "");
+                    // one ramp: the streamer stops it at the first step that fails (1.5.2) and judges each step as it ends
+                    await Host(ctx, HostTests.NetworkArgs(list, ctx.StepSecs, "foveated"), (n, d) =>
+                    {
+                        switch (n)
+                        {
+                            case "client_connected": ctx.Status("Network test: headset connected, testing..."); break;
+                            case "setup_error": error = HostTests.Message(d, "setup error"); break;
+                            case "bench_step_start": ctx.Status($"Network test: {d?["target_mbps"]} Mbps..."); break;
+                            case "bench_step":
+                                lost.Add(Json.Val(d, "packets_lost_per_s", 0)); lastTarget = Json.Val(d, "target_mbps", 0);
+                                lastOk = HostTests.Flag(d, "ok");
+                                break;
+                            case "bench_result":
+                                rec = Math.Max(rec, (int)Json.Val(d, "recommended_mbps", 0));
+                                note = "done";
+                                break;
+                        }
+                    }, 600000);
                     if (error != null) throw new TestFailed(error);
                     if (note == null) throw new TestFailed("the headset did not connect or the test did not finish");
-                    // Past 400 Mbps only on a cable (owner, 2026-11-27: the ramp froze a Quest on Wi-Fi): the Quest's USB bridge (ALVR's ADBForwarder, the headset at 127.0.0.1)
-                    // or a link whose network latency stayed at 3 ms or less at 400 Mbps (Wi-Fi measured 5 to 9 ms at these rates), which is how the Vision Pro's
-                    // Developer Strap shows, whatever its adapter
-                    var top = ctx.NetSteps.Split(',').Select(x => double.TryParse(x.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0).Max();
-                    bool wired = lastOk && lastTarget >= top && (ctx.HS?.Ip == QuestUsb.Address || (lastNet > 0 && lastNet <= 3.0));
-                    if (wired && ctx.WiredSteps.Length > 0)
-                    {
-                        Log.Write("INFO", $"network test: a wired link ({(ctx.HS?.Ip == QuestUsb.Address ? "the USB bridge" : $"{lastNet:0.0} ms at {lastTarget:0} Mbps")}): testing above {top:0} Mbps");
-                        await Ramp(ctx.WiredSteps, " (wired)");
-                        if (error != null) throw new TestFailed(error);
-                    }
-                    note = rec > 0 ? $"clean up to {rec} Mbps (the highest clean step minus 10%)" + (wired ? ", on a wired link" : top > 0 && lastOk ? $"; tested up to {top:0} Mbps (a Wi-Fi link: higher only on a cable)" : "")
-                                   : "no step passed: check the Wi-Fi link (5/6 GHz, close to the router) and try lower bitrates";
+                    var allClean = lastOk && lastTarget >= top;
+                    note = rec <= 0 ? "no step passed: check the Wi-Fi link (5/6 GHz, close to the router) and try lower bitrates"
+                         : allClean ? $"clean at every step up to {top:0} Mbps: {rec} Mbps, the most this stream can use, is safe on your link"
+                                    : $"clean up to {rec} Mbps (the highest clean step minus 10%; {lastTarget:0} Mbps did not hold)";
                     ctx.R.CleanMbps = rec;
                     ctx.R.LossPerS = lost.Count > 0 ? lost.Average() : -1;
                     if (rec <= 0) { st.Warn(); }
@@ -455,7 +459,7 @@ namespace AirFrameXR
                     await Task.Yield();
                     var r = ctx.R;
                     // split encoding matters for the foveated frame too (forced 3 strips: 6.9 -> 2.5 ms at 4224x1664 on an RTX 5090), so every configuration is judged
-                    if (r.SplitMode == 15 && r.Engines >= 2) { st.Warn(); return $"OFF: split encoding is turned off (video.split_encode is \"off\" in config\\airframexr.json, or the Split encoding box in step 6), so every frame is encoded in one piece although this GPU has {r.Engines} NVENC engines. Tick the box in the last step to use them."; }
+                    if (r.SplitMode == 15 && r.Engines >= 2) { st.Warn(); return $"OFF: video.split_encode is \"off\" in config\\airframexr.json, so every frame is encoded in one piece although this GPU has {r.Engines} NVENC engines. Delete that line, or save a configuration at the end of the setup wizard: it turns split encoding back on."; }
                     var benchOn = r.Engines >= 2 && r.Slices >= 1.5;
                     var live = r.SceneRan ? $"; the live stream carried {r.SliceLive:0.#} strips per frame" : "";
                     if (benchOn && (!r.SceneRan || r.SliceLive >= 1.5)) return $"engaged: {r.Slices:0.#} strips per frame on {r.Engines} NVENC engines (encoder test){live}";

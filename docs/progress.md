@@ -13,6 +13,23 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **2.0 windows review (2026-12-05, branch `2.0`, GUI and harness only, no engine change; the owner's three choices):** *Advanced settings*
+  keeps the switches a user may need (the field of view, the game fps lock, the synthesis, the Maximum OpenXR compatibility mode), their
+  texts brought up to 2.0 (the synthesis tip said the optical flow still ran under neural; the compatibility mode's name matches the VR
+  guard's again). Out of the window, keys still read: the latency and pacing fold (phase lock, whose text described the lock before 1.5.1,
+  running start, intake gate, frame-start gate), the QP map (off with Full frame it was the retired `full-split`) and keep-panel-size (it acts
+  only under the `bitrate` stream sharpness no window offers: found while reviewing). A value an older version left in the file, or the
+  gate's registry value, is named with a button that puts the default back. *Settings and the wizard's last step:* "Foveated: fewer pixels
+  at the edges" / "Full frame: every pixel kept, more bits for the centre", a line under them, the edge ratio greyed with Full frame (the QP
+  map reads only the centre's size and shift); the wizard's Split encoding box is gone (always on). *Wizard:* without a profile the network
+  test runs three steps up to the most the proposal can use (`HostTests.RampSteps`: 250 Mbps -> 90, 190, 280; about 24 s against 56 s, 96 s
+  on a cable), no cable ramp; the encoder test, the bitrate ceiling and the proposal now follow the setup page's Foveated box (unticked, the
+  proposal used to come back Foveated). **tested-pass:** `tools/wsl/check_gui.sh` (every exe); `ui_matrix.py` on the RTX 5090, all windows and
+  wizard pages, 468 renders, 0 FAIL, 0 warnings; `encoding_radios_check` (5090), `settings_save_check` (laptop), `mask_compile_check` (laptop)
+  5 of 6 with the new label and field checks, `quest3_mask` failing as before; on the laptop, Advanced rendered with `qp_map` / `phase_lock`
+  set in the file (the line and its button shown) and Settings with Full frame (edge ratio greyed). **Not run:** the wizard against a headset
+  (the shorter ramp, its notes and the proposal it gives have run on no link), the button's administrator prompt for the gate, a real 4K
+  screen.
 - **Late pick (2026-12-04, `main`, on by default; kept by the owner on 2026-12-05 after the headset pairs below):** without frame
   generation, a game frame that arrives up to 3 ms after a display boundary that found nothing is sent at once as that boundary's frame, where
   it used to wait a whole period and start a standing queue (`AIRFRAMEXR_LATE_PICK_MS`, default 3, 0 = off; docs/FOLLOW_THE_FRAME_LAB.md,

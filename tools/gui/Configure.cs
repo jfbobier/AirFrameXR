@@ -20,8 +20,8 @@ namespace AirFrameXR
         // settings controls
         readonly NumericUpDown eyeW = Num(SettingsValues.WindowMinEye, Nvenc.MaxEyeWidth, 32), eyeH = Num(SettingsValues.WindowMinEye, Nvenc.MaxEyeHeight, 32), bitrate = Num(SettingsValues.MinBitrate, SettingsValues.MaxBitrate, 10);
         readonly ComboBox fps = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
-        readonly RadioButton profFov = new RadioButton { Text = "Foveated (ALVR foveated encoding; recommended)", AutoSize = true };
-        readonly RadioButton profFull = new RadioButton { Text = "Full frame, no warp (the encoder favours the centre; needs a fast GPU)", AutoSize = true };
+        readonly RadioButton profFov = new RadioButton { Text = MaskChoice.FovText, AutoSize = true };
+        readonly RadioButton profFull = new RadioButton { Text = MaskChoice.FullText, AutoSize = true };
         readonly NumericUpDown fcx = Dec(0.1m, 1m), fcy = Dec(0.1m, 1m), fsx = Dec(-1m, 1m), fsy = Dec(-1m, 1m), frx = Dec(1m, 10m), fry = Dec(1m, 10m);
         readonly Button idle = new Button { Width = 90, Height = 24, FlatStyle = FlatStyle.Flat };
         readonly CheckBox chromaOn = new CheckBox { Text = "Show my room where the screen is this colour", AutoSize = true };
@@ -118,10 +118,12 @@ namespace AirFrameXR
             prof.Controls.Add(profFull);
             labProfile = new LabProfileLine(profFov, profFull);
             prof.Controls.Add(labProfile.Label);
+            prof.Controls.Add(MaskChoice.ExplainLine());
             row("Encoding", prof);
             row("Foveation center size", flow(fcx, fcy));
             row("Foveation center shift", flow(fsx, fsy));
-            row("Foveation edge ratio", flow(frx, fry, Ui.Line("(higher = fewer pixels at the edges)")));
+            row("Foveation edge ratio", flow(frx, fry, Ui.Line(MaskChoice.EdgeRatioNote)));
+            profFull.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, profFull, Six);
             idle.Click += (s, e) =>
             {
                 using (var cd = new ColorDialog { Color = idle.BackColor, FullOpen = true })
@@ -209,8 +211,7 @@ namespace AirFrameXR
             for (int k = 0; k < 6; k++) six[k].Value = Clamp(six[k], v.Foveation[k]);
             // 1.4-foundation F4: with a mask profile in force, the mask's foveation or none; on the Vision Pro the numbers are the compiled ones, read-only
             foveationComputed = v.FoveationComputed;
-            MaskChoice.Label(MaskChoice.Profile(settings), foveationComputed, profFov, profFull, "Foveated (ALVR foveated encoding; recommended)",
-                "Full frame, no warp (the encoder favours the centre; needs a fast GPU)", six);
+            MaskChoice.Label(MaskChoice.Profile(settings), foveationComputed, profFov, profFull, six);
             chromaOn.Checked = v.ChromaOn;
             try { SetIdle(ColorTranslator.FromHtml("#" + v.IdleRgb)); } catch { SetIdle(Color.FromArgb(0, 255, 0)); }
             idle.Enabled = chromaOn.Checked;

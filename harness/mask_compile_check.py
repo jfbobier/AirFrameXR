@@ -194,11 +194,12 @@ def main():
             checks["log"] = ("foveated from the mask" in line) if fov_on else ("full frame, foveated by the encoder's QP map only from the mask" in line)
         # F4: the radios name the mask when the profile in force has one; on the Vision Pro the six numbers are the compiled ones, read-only
         masked = prof.get("mask") is not None and name != "avp_restriction_changed"
-        checks["ui_labels"] = (ui.get("fov_text", "").startswith(f"Foveated from the mask of '{FIT['name']}'") and ui.get("full_text") == f"Full frame, no warp, with the mask of '{FIT['name']}' (needs a fast GPU)") if masked \
-            else ui.get("fov_text", "").startswith("Foveated (ALVR")
+        checks["ui_labels"] = (ui.get("fov_text", "").startswith(f"Foveated from the mask of '{FIT['name']}'") and ui.get("full_text") == f"Full frame, every pixel kept, with the mask of '{FIT['name']}' (needs 2+ NVENC engines)") if masked \
+            else ui.get("fov_text", "").startswith("Foveated: fewer pixels")
         checks["ui_choice"] = ui.get("fov_checked") == ("True" if fov_on else "False")
         computed = masked and headset.startswith("Apple")
-        checks["ui_fields"] = ui.get("fields_enabled") == ",".join(["False" if computed else "True"] * 6)
+        # the six are read-only when computed; otherwise the edge ratio (the last two) is the warp's alone, greyed while Full frame is chosen (2.0)
+        checks["ui_fields"] = ui.get("fields_enabled") == ",".join(["False" if computed else "True"] * 4 + ["False" if computed or not fov_on else "True"] * 2)
         if computed:
             want6 = [getp(comp, "session_settings.video.foveated_encoding.content." + k) for k in ("center_size_x", "center_size_y", "center_shift_x", "center_shift_y", "edge_ratio_x", "edge_ratio_y")]
             got6 = [float(x) for x in ui.get("fields", "").split(",") if x]

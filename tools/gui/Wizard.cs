@@ -557,7 +557,7 @@ namespace AirFrameXR
                 profile = null;
                 modePanel.Controls.Add(Ui.Line("Values proposed from what the headset reported. Change what you like: the tests measure this PC and your link, and the proposal at the end adjusts what does not hold."));
                 var g = new TableLayoutPanel { ColumnCount = 3, AutoSize = true };
-                void row(string k, string v, Control edit) { g.Controls.Add(Ui.Line(k, Ui.Bold)); g.Controls.Add(edit); g.Controls.Add(Ui.Line(v)); }
+                void row(string k, string v, Control edit, int wrap = 0) { g.Controls.Add(Ui.Line(k, Ui.Bold)); g.Controls.Add(edit); var l = Ui.Line(v); if (wrap > 0) l.MaximumSize = new Size(wrap, 0); g.Controls.Add(l); }
                 rateBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
                 foreach (var r in hs.Rates) rateBox.Items.Add(r.ToString("0.#", CultureInfo.InvariantCulture));
                 // a headset does not always list every rate it can run (a Quest 3 may leave 120 out of what it reports): the usual ones stay selectable, with a warning
@@ -578,7 +578,7 @@ namespace AirFrameXR
                 scaleBox = new NumericUpDown { Minimum = 40, Maximum = 100, Increment = 5, Value = 100, Width = 70 };
                 row("Resolution scale (%)", "100% = the panel's own resolution; lower renders and streams less", scaleBox);
                 foveationBox = new CheckBox { Text = "use it", Checked = hs.Foveation, Enabled = hs.Foveation, AutoSize = true };
-                row("Foveated encoding", hs.Foveation ? "fewer pixels at the edges; full frame needs a stronger link and GPU" : "not advertised by the headset", foveationBox);
+                row("Foveated encoding", hs.Foveation ? "fewer pixels at the edges; unticked: Full frame, every pixel kept with more bits for the centre (needs 2+ NVENC engines)" : "not advertised by the headset", foveationBox, 280);   // wraps: at 4K and 200 % the column has about 280 design px (the UI matrix)
                 modePanel.Controls.Add(g);
                 hsGo.Enabled = true;
             }
@@ -714,7 +714,8 @@ namespace AirFrameXR
         void StartTests()
         {
             // the candidate configuration (the headset's panel, the chosen rate) goes to disk first: the encoder tests read it
-            ctx = new TestContext { HS = hs, Check = check, Fps = ctxFps, HeadsetAvailable = hs.FromHeadset };
+            ctx = new TestContext { HS = hs, Check = check, Fps = ctxFps, HeadsetAvailable = hs.FromHeadset, Foveated = ctxFoveation };
+            ctx.BitrateCeiling = () => Proposal.BitrateCeiling(hs, ctx.R, ctxFps, ctxFoveation);   // the generic path's network ramp stops at what the proposal can use
             ctx.AskHeard = () =>
             {
                 bool? heard = null;
@@ -761,8 +762,7 @@ namespace AirFrameXR
             {
                 if (ctx.Fixed) return;   // a profile or the existing settings are verified as it is: the later tests run at the same configuration, nothing is lowered silently
                 // the encoder test measured the candidate: the tests that follow run at the interim proposal (lower resolution / rate if it could not keep up)
-                var interim = Proposal.Build(hs, ctx.R, ctxFps);
-                interim.Foveated = ctxFoveation;
+                var interim = Proposal.Build(hs, ctx.R, ctxFps, ctxFoveation);
                 if (interim.EyeW > (int)(hs.PanelW * ctxScale) / 32 * 32) interim.EyeW = (int)(hs.PanelW * ctxScale) / 32 * 32;
                 if (SettingsValues.Write(settings, interim) == null) Log.Write("INFO", $"wizard: tests continue at {interim.EyeW}x{interim.EyeH} @ {interim.Fps} Hz");
             }));
@@ -795,7 +795,7 @@ namespace AirFrameXR
             var failed = steps.Count(x => x.State == TestState.Failed);
             testStatus.Text = failed == 0 ? "Done." : $"Done: {failed} test(s) failed (details in logs\\AirFrameXR.log); the proposal uses defaults where a measurement is missing.";
             testStatus.ForeColor = failed == 0 ? Color.SeaGreen : Color.DarkOrange;
-            proposal = profile != null ? Proposal.FromProfile(hs, profile, variantId, ctxFps, ctxScale, ctxFoveation) : Proposal.Build(hs, ctx.R, ctxFps);
+            proposal = profile != null ? Proposal.FromProfile(hs, profile, variantId, ctxFps, ctxScale, ctxFoveation) : Proposal.Build(hs, ctx.R, ctxFps, ctxFoveation);
             next.Enabled = true;
             if (auto) GoNext();
         }
@@ -1020,7 +1020,7 @@ namespace AirFrameXR
         {
             var l = new List<TestStep>();
             var states = new[] { (TestState.Passed, "NVIDIA GeForce RTX 5090 (Blackwell), driver 617.42, 32 GB, NVENC API 13.0"), (TestState.Passed, "3552x3200 encoded: p50 3.1 ms, p95 3.6 ms of 11.1 ms per frame; 3 NVENC engine(s)"),
-                (TestState.Passed, "recommended: P3 foveated (47.1 dB, encode p95 3.6 ms)"), (TestState.Passed, "clean up to 270 Mbps (the highest clean step minus 10%)"),
+                (TestState.Passed, "recommended: P3 foveated (47.1 dB, encode p95 3.6 ms)"), (TestState.Passed, "clean at every step up to 300 Mbps: 270 Mbps, the most this stream can use, is safe on your link"),
                 (TestState.Warning, "head pose reaches the scene (90/s; turned 62 deg); streamed 90 fps, 1% repeated head samples; latency 52.0 ms, 89 fps shown; frame generation x2 (neural, 1.3 ms a run): 90 of 90 fps streamed, game 45 fps, latency 61.0 ms (+9.0 ms)"),
                 (TestState.Passed, "engaged: 3 strips per frame on 3 NVENC engines"), (TestState.Running, "") };
             var names = new[] { "System check (GPU, driver, hardware encoder)", "Encoder speed at the chosen resolution and refresh rate", "Picture quality benchmark (about 1.5 minutes)", "Network test with the headset",
