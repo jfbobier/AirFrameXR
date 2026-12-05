@@ -14,7 +14,8 @@ function Check($name, $ok, $detail) { if (-not $ok) { $script:fails++ }; Write-H
 $top = (Get-ChildItem $t | ForEach-Object Name) -join ','
 Check 'single_top_folder' ($top -eq 'AirFrameXR') $top
 $rootFiles = @(Get-ChildItem $d -File | ForEach-Object Name)
-Check 'root_holds_only_the_launcher' ($rootFiles.Count -eq 1 -and $rootFiles[0] -eq 'AirFrameXR.exe') ($rootFiles -join ',')
+# 2.0: the one window and its .config (native per-monitor DPI), as tools/remote/package.ps1 checks
+Check 'root_holds_only_the_window' ((($rootFiles | Sort-Object) -join ',') -eq 'AirFrameXR.exe,AirFrameXR.exe.config') ($rootFiles -join ',')
 # no script ships except the FoV grid's launcher (bench\fovgrid.bat, docs/FOV_GRID.md): the personal start-up bat of the early builds must never come back
 $bats = @(Get-ChildItem $d -Recurse -Filter *.bat | Where-Object { $_.FullName -notlike '*\bench\fovgrid.bat' })
 Check 'no_bat_files' ($bats.Count -eq 0) (($bats | ForEach-Object Name) -join ',')
