@@ -8,7 +8,7 @@ Requirements: Windows 10/11, an NVIDIA GPU with a current driver (RTX 40 series 
 
 | Path | What it is |
 |---|---|
-| `AirFrameXR.exe` | **the window** (2.0): keep it open while you play. Its pages: Streamer (starts the streamer, live numbers, frame generation, the desktop mirror, picture and position), Game statistics, Settings (the setup wizard, Check my setup, the single tests) and Advanced (the field of view, the game fps lock, the compatibility mode, the OpenXR runtime, OpenComposite) |
+| `AirFrameXR.exe` | **the window** (2.0): keep it open while you play. Its pages: Streamer (starts the streamer, live numbers, frame generation, the desktop mirror, picture and position), Statistics, Settings (the setup wizard, Check my setup, the single tests) and Advanced (the field of view, the game fps lock, the compatibility mode, the OpenXR runtime, OpenComposite) |
 | `AirFrameXR.exe.config` | WinForms' own per-monitor DPI mode (the window follows its monitor's scale) |
 | `bin\alvr_host.exe` | the streamer proper (ALVR server_core + NVENC); started by the window, no window of its own |
 | `bin\virtualdesktop-openxr.dll`, `.json`, `LibOVRRT64_1.dll` | the OpenXR runtime games load (VDXR + AirFrameXR's OVR shim; VDXR loads the shim from its own folder) |

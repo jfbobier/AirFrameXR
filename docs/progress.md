@@ -13,6 +13,56 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **2.0 one window (2026-12-05, branch `ui-2.0` from `2.0`, GUI, harness and docs only, no engine change; the owner's design):**
+  `AirFrameXR.exe` is the whole GUI: pages Streamer, Statistics (1.x *Game statistics*, renamed by the owner: the streamer plays more than
+  games), Settings, Advanced across the top; a notice bar when a saved change needs a streamer restart; the footer with the GPU, the OpenXR
+  runtime and the logs; the streamer runs inside the window (`StreamerProc.InProcess`), the wizard and the single tests pause it. The launcher,
+  the tray (its sign-in entry removed at the first start) and `streamer.exe` / `configure.exe` / `performance.exe` / `calibrate.exe` are
+  gone; OpenComposite and the OpenXR runtime switch are on Advanced. *Statistics* gains two lines for the last session (owner, the same day):
+  split encoding engaged (green), not engaged on a GPU with the engines (red, with the reason), or not available (grey, one NVENC engine); and
+  the sharpness in pixels per degree of the game, the stream and the headset over the box the headset declared, the smallest named, per
+  platform (owner): a Quest on its panel's scale, the owner's formula: width / panel width (`display.panel`) x its `display.ppd` (Quest 3
+  21.5, Quest 3S and Quest 2 20.6, Quest Pro 18.8: the owner's figures, the panel's width over its field in degrees; Meta advertises 25 / 20 /
+  20 / 22 without saying how it measures), linear in the width, so a stream of the panel's width ties the panel (it read 22.0 against 21.5
+  when divided by the 94 degrees the Quest 3 declares); a Vision Pro (a profile with a `ratemap`) at the centre (pixels over tangents, the Settings FoV panel's measure) against
+  its map's full-rate density, 40 px/deg. The average had been tried for the Vision Pro first (34.4): over its wide box it reads about 1.5 x
+  the centre, so a maxer at NVENC's 4096 px per eye (25.4 at the centre of 40) would have read "set by the display". *Harness fixed where it was stale* (whole suite on the RTX 5090, the first time there): `e2e_probe_array_resubmit`
+  ("fails since 1.4") paired the app's frame number with the shim's counter, which runs twice as fast when the app resubmits: paired by
+  display time its pose error is 5e-7 rad (was 0.77); `e2e_qpmap_on` still expected the warp's transition 1.0 on the whole frame (0.25 since
+  `b89116e`): the map now equals the oracle (0 of 5550 blocks), its detail floor and `e2e_qpmap_off`'s ceiling are 1.3 on the 0.25 regions
+  (measured 1.38 / 1.40 with the map, 1.18 without); `e2e_fg_latency` and `e2e_fov_stream_r_fg` kept the neural floor 0.02 ms per Mpx that
+  the other scenarios lowered to 0.005 (`9e5f574`). **tested-pass:** the lab suite on the RTX 5090 (debug flavour, mock headset, 111
+  scenarios, 2026-12-05): 105 pass with the scenario files as now, and the three fixed above pass on a rerun; `e2e_baseline`'s first run of
+  the day read intake p99 19.7 ms (16), its three reruns 14.8 / 14.8 / 14.9 with 0 late frames. The GUI checks on the 5090 against this
+  tree: `performance_check` (with the new split and sharpness cases: 10 split states, 5 sharpness records, the two fixture records' green and
+  red lines), `advice_check`, `encoding_radios_check`, `export_logs`, `firewall_check`, `json_atomic_check`, `center_check`,
+  `log_timeline_check` (the fixture log), `milder_check`, `fov_profile_check`, `fov_store_check`, `opencomposite_check`,
+  `pipeline_model_check` (148 cases), `vr_guard_check`, `neural_scale_check`, `ratemap_check`, `render_plan_check`, `streamer_events`,
+  `settings_save_check`, `mask_compile_check`, `density_check`. Two were stale and fixed: `firewall_check` made its redundant protocol rules
+  for the Public network, which the 5090 is not on (a rule for another network does not apply, so it was rightly not proposed: the rules now
+  use the network in use); `streamer_events` still looked for 1.x's Features box and menu button (now the header's page buttons).
+  The resolution mismatch open since 1.5.2 was the harness (the owner asked for it fixed): `e2e_session_compiled` pinned 2336 x 1856,
+  the 1.3 bitrate sizing; since 1.4 the Balanced sizing gives the golden 3552 x 3200's density over the box it declares, 2112 x 1856, which
+  the compile made (the "model's 2176" was the Vision Pro's 3648 golden): pinned now, the saved run passes. `session_compile_check`'s 4
+  mismatches (`fit_restriction`, `idempotent`) asked a Vision Pro for the 1.2 stream fit under Balanced, where the presets replace it since
+  1.4: the two cases now use the hand-set `bitrate` sizing the fit still applies under, and a new case `fit_preset` pins that Balanced keeps
+  the typed size. `timestamps_monotonic` allows one step back (owner: one frame out of place is no fault): one `e2e_baseline` rerun of
+  three had one green idle frame sent after the game's first frame when the mock headset's first tracking sample came with it (the idle
+  frames stamped on the host's clock, the "never behind the last frame sent" rule kept the one after the game's first frame there; engine,
+  `tools/host/src/pipeline.rs`, not touched; a real headset tracks before the game starts, so at most one green frame at a game's start);
+  that run passes under the new rule. End to end on the 5090 (quiet, after the owner closed a game that had loaded it for an hour and
+  caused one 44 s display-clock stall in `e2e_vrg_decode12`): `wizard_e2e` (the whole wizard unattended in about 2.5 minutes, the network
+  test stopping at 160 Mbps for a 140 Mbps proposal, split encoding 3 strips on 3 engines), `audio_chain_check`, `audio_route_check`,
+  `vr_guard_e2e` (13 scenarios, 14 verdicts; `e2e_vrg_decode12` expected the smaller stream that 2.0's guard replaced with a lower bitrate
+  for a slow decoder, as `vr_guard_check`'s `headset_decoder`: brought up to date), `find_headset_e2e` (three cases; its button and unpaired
+  cases ended at the first stream, which with a headset paired at a wrong address came before the dialog paired anything, and killed the
+  window mid-dialog: they now wait for the stream after the pairing, and the test stops only its own processes and the mirrors it
+  started), the hardening suite `harness/stability` (15 scenarios; the three memory ones needed the ballast built in this builder root).
+  `ui_matrix.py` (450 renders over 9 display cases, 0 FAIL, 0 warnings; the Statistics strip's six stages now fit one row at 1920 x 1080 /
+  125 %: a stage's minimum 96 design px instead of 104, the games list 260 instead of 300), the README pictures re-rendered with the shipped
+  profiles (`uitest --profiles`, as installed; the other checks keep their folder without them).
+  **Not run:** a headset with the one window; a real 4K screen.
+
 - **2.0 windows review (2026-12-05, branch `2.0`, GUI and harness only, no engine change; the owner's three choices):** *Advanced settings*
   keeps the switches a user may need (the field of view, the game fps lock, the synthesis, the Maximum OpenXR compatibility mode), their
   texts brought up to 2.0 (the synthesis tip said the optical flow still ran under neural; the compatibility mode's name matches the VR

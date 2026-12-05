@@ -101,9 +101,9 @@ The windows at 1080p and 125 % scale, rendered by the project's UI harness with 
 
 <p align="center"><img src="docs/images/ui_settings.png" width="420" alt="The Settings page: the setup wizard, the headset, resolution, refresh rate, bitrate and the two Encoding choices"> <img src="docs/images/ui_advanced.png" width="420" alt="The Advanced page: the field of view, the game fps lock, the generated-frame synthesis"></p>
 
-**What happened in each game.** One record per game: the last session drawn from the game to the headset with the latency split into its parts, and trends over the last sessions.
+**Statistics: what happened in each session.** One record per game or app: the last session drawn from the game to the headset with the latency split into its parts, whether split encoding engaged on your GPU (green or red), the sharpness in pixels per degree (the game, the stream and your headset, each headset measured the way its limit works: a Vision Pro at the centre of the view, a Quest on average), and trends over the last sessions.
 
-<p align="center"><img src="docs/images/ui_performance.png" width="860" alt="Game statistics: a session drawn from the game to the headset as six stages with the latency split, trend charts over the sessions"></p>
+<p align="center"><img src="docs/images/ui_performance.png" width="860" alt="Statistics: a session drawn from the game to the headset as six stages with the latency split, trend charts over the sessions"></p>
 
 **Setup, once.** The wizard reads what the headset supports, offers a community profile, a manual setup or your existing ALVR settings, then tests the result on your PC and network. **Diagnose** runs the same checks later and lists suggestions with what it measured; nothing changes unless you press a button.
 

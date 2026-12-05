@@ -1,11 +1,11 @@
 # AirFrameXR UI specification (0.5)
 
-**2.0 (2026-12-05, owner): one window.** `AirFrameXR.exe` (`tools/gui/MainForm.cs`) is the whole GUI: a header with four pages (**Streamer**, **Game statistics**,
+**2.0 (2026-12-05, owner): one window.** `AirFrameXR.exe` (`tools/gui/MainForm.cs`) is the whole GUI: a header with four pages (**Streamer**, **Statistics**,
 **Settings**, **Advanced**), a notice bar under it for a saved change that takes effect at the next streamer start (with the restart button, greyed while a game
 runs), and a footer (the GPU and the OpenXR runtime; debug logging, Export logs, Open logs folder). The setup wizard, the field-of-view profiles, the calibration,
 Find headset and the VR guard report are dialogs of the window. The launcher, the tray and the separate programs (streamer.exe, configure.exe, performance.exe,
 calibrate.exe) are gone; the launcher's switches (the OpenXR runtime, OpenComposite) and its OpenXR layers review are on the Advanced page. The sections below
-describe the pages under their 1.x names (Streamer = the Streamer page, Game history = Game statistics, Settings = the Settings page); the Launcher section is
+describe the pages under their 1.x names (Streamer = the Streamer page, Game history = Statistics, Settings = the Settings page); the Launcher section is
 history.
 
 What each window is for, what it shows, where the numbers come from, and the rules every window follows. Written 2026-10-20 from what was built in
