@@ -13,7 +13,7 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
-- **Late pick (2026-12-04, `main`; a candidate, on by default; the owner's decision, the weekend's headset sessions decide):** without frame
+- **Late pick (2026-12-04, `main`, on by default; kept by the owner on 2026-12-05 after the headset pairs below):** without frame
   generation, a game frame that arrives up to 3 ms after a display boundary that found nothing is sent at once as that boundary's frame, where
   it used to wait a whole period and start a standing queue (`AIRFRAMEXR_LATE_PICK_MS`, default 3, 0 = off; docs/FOLLOW_THE_FRAME_LAB.md,
   experiment 6). The run record's ledger carries `late_picks`. **tested-pass** in the lab on one scenario only (`e2e_openxr_probe`, RTX 5090,
@@ -26,9 +26,9 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   empty count are the ones those sessions ran. **tested-pass** on a Quest 3 at 90 Hz the same night (one off / on pair each): Gears of War
   E-Day at 40 fps without generation, the wait in the host 5.8 -> 2.5 ms and visibly better to the owner; Galactic Racer at the display rate,
   no difference seen or measured in the wait, fewer missed ticks (1.6 -> 0.8 %); no frame dropped by the Quest's queue in any run. **Not
-  tested:** a second off / on pair per case, 120 Hz, a weaker GPU, the lab's other scenarios. The owner's keep-or-remove decision is open.
+  tested:** a second off / on pair per case, 120 Hz, a weaker GPU, the lab's other scenarios.
 - **2.0.0 (2026-12-04, branch `2.0`: the `refactor` branch, renamed `1.6`, then `2.0`; the owner's decisions after the headset session of
-  2026-12-03 and the lab's batches; nothing here has been on a headset yet). Named 2.0.0 the same day (owner: the baseline release; notes
+  2026-12-03 and the lab's batches; on two headsets on 2026-12-04 and 12-05, see the end of this entry). Named 2.0.0 the same day (owner: the baseline release; notes
   `docs/releases/v2.0.0.md`, a draft): the lab runs below were made on the build numbered 1.6.0, and only the version number and the documents
   changed after them (the renamed build has not been built or run):**
   *Encoding:* Settings' second Encoding choice is the whole frame foveated by the encoder's QP map (`qp-map`, with the mask; transition 0.25 on
@@ -58,6 +58,14 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   whole-frame cases pass). **Not run:** the whole suite, `vr_guard_e2e.py`, `host_tests.py` on the builder, the 3080 Ti, a Quest, **a headset**: the
   guard's new findings, the report's link, Apply for a refresh rate, the qp-map radio in a real Settings window and the map's 0.25 transition have
   been seen by nobody yet.
+  **tested-pass on headsets (2026-12-04 and 12-05, RTX 5090, release flavour, the personal build of `4dbcf09`: 2.0.0 with the late pick;
+  the owner: no visible regression):** Apple Vision Pro at 100 Hz, `qp-map` with the mask at 3840 x 2368 and 275 Mbps, four games without
+  generation (Galactic Racer, Mortal Shell 2, Killzone Shadow Fall, Gravity Rush 2), about an hour, no encoder overrun and no send-queue
+  drop; Quest 3 at 90 Hz, the wizard from the start (its tests passed, the audio test a warning: silence during the scene test), the
+  Full frame radio chosen in it (`qp-map` without a mask, 3264 x 1760, 60 Mbps: the host's log and the stream confirm it), Galactic Racer
+  and Gears of War E-Day without generation, no frame dropped by the Quest's queue. The VR guard's findings appeared in these sessions
+  (repeat pattern, latency, game under 70 fps; one stutter finding came from a loading screen, a false alarm). **Not on a headset yet:**
+  frame generation in a game on this build (the wizard's 30 s scene test at x2 on the Quest only), the 3080 Ti, the guard's Apply.
 - **Performance, threading, settings and logging batch (2026-12-02, branch `refactor`; the owner: "go with all the proposals, we aim at best
   performance, we'll debug and verify as a whole"):** built from reading the code, **not run on a GPU, in a game or with a headset**; what to look
   at first and the switch that goes back for each: `docs/PLAN_REFACTOR_LIVE_TESTS.md` section 5.

@@ -15,7 +15,7 @@ exist; the steps marked **engine edit** need the owner's go first, and each land
 | 3 | Generation: the rendered frame no longer waits a display period | in 20 of 24 runs the rendered frame waits one period in the intake (`fg_queued` on every pair): its generated frame leaves 16 ms after its arrival, itself 27 ms after (x3: 20 and 38); in the other regime 4.7 and 16.5 ms, with 229 re-sent frames of 1800 in the one run that held it | one display period (10 to 11 ms) on the age of the game's content, sticks and hands under generation; the head pose is not concerned | step 0 none; step 1 yes (host) |
 | 4 | The camera-turn wait gets a bound | on the headset (2026-12-03) the first output of a turning pair waited 2.2 ms on average and 9.9 ms once; the wait has no limit | fewer late outputs during stick turns, if there are any | step 0 none; step 1 yes (generator) |
 | 5 | The send path: one call per frame, not per packet | from the code: two copies of each encoded frame, about 250 `send` calls per frame at 250 Mbps, two locks per frame; the cost was never measured | CPU only (the hop itself measures 0.01 ms) | step 0 none; step 1 yes (`alvr/sockets`) |
-| 6 | The late pick: a frame up to 3 ms late fills the boundary it missed (added 2026-12-04, experiment 6) | one late frame starts a standing queue that lasts until an empty boundary, a skipped release or a drain | the standing period itself, without a lost frame | yes (host); built, on by default as a candidate |
+| 6 | The late pick: a frame up to 3 ms late fills the boundary it missed (added 2026-12-04, experiment 6) | one late frame starts a standing queue that lasts until an empty boundary, a skipped release or a drain | the standing period itself, without a lost frame | yes (host); kept, on by default (the owner, 2026-12-05, after the headset pairs of section 7) |
 
 Already tried, not to be repeated here (docs/PERFORMANCE_FINDINGS.md): the pick `newest` (lost 15 to 30 % of a heavy game's frames), a gate on a single
 boundary (skipped 16 % of the releases), the drain at 8 boundaries (77 drops in 206 s), the early hand-over under generation (2026-11-25: late host
@@ -170,7 +170,7 @@ Otherwise closed and recorded: the hop's latency is already known to be 0.01 ms.
 (Windows' UDP send offload, a proven mechanism, where the stream runs over UDP); the two per-frame locks last, and only if a profile shows them.
 Checked by the loopback replay (`tools/wsl/loopback_test.sh`: the wire must stay byte-identical) and the same CPU measurement.
 
-### Experiment 6: the late pick (added 2026-12-04; built, on by default as a candidate)
+### Experiment 6: the late pick (added 2026-12-04; kept 2026-12-05, on by default)
 
 **The rule (`pipeline.rs`, the intake thread; `AIRFRAMEXR_LATE_PICK_MS`, default 3, 0 = off, at most 5).** A frame that arrives up to 3 ms after a
 boundary that found the intake empty goes to the encoder at once, as that boundary's frame. Today it waits for the next boundary, meets the next
@@ -297,6 +297,9 @@ for (a game well under the display rate, no generation): 3.3 ms less in the host
 evenness the eye saw (the two sessions are short and mix menus and play). SWGR reaches the display rate at this size: the median wait does not
 move, the rule fills about half of the boundaries the game missed by a little (one pair). The stutter warning of the off SWGR run is its
 loading screen, not the rule's absence.
+
+**The owner's decision, 2026-12-05: the rule stays, on by default at 3 ms** (it gains about 3.3 ms in the host where a game runs under the
+display rate without generation, on both headsets, costs nothing elsewhere, and one case is visible by eye).
 
 Not tested: frame generation on with the rule's build beyond the code path being closed, 120 Hz, a weaker GPU (encode + 3 ms against the
 period), a second off / on pair per case (the spread of the pair itself). Logs: the owner's machine, `private/logs/latepick3-2026-12-04`,
