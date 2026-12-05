@@ -280,7 +280,8 @@ Shadow Fall (three sessions, a mod that resubmits to the display rate), 887 to 1
 in all three; Gravity Rush 2 (60 fps resubmitted to the display rate), 183 late picks, host wait 3.3 ms. No encoder overrun and no video queue
 drop in any session. A game that fills every boundary (by itself or by resubmitting) gives the rule almost nothing to do.
 
-Quest 3 at 90 Hz the same night (3264 x 1760 full frame with the QP map, 60 Mbps, generation off), one off / on pair per game, back to back:
+Quest 3 at 90 Hz the same night (3264 x 1760 full frame with the QP map, 60 Mbps, generation off), one off / on pair per game, back to back.
+The Quest is on the ISP's router, the Vision Pro on its own access point: compare each pair within its headset, not the latencies across the two.
 
 | | SWGR, off (150 s) | SWGR, 3 ms (195 s) | Gears of War E-Day, off (77 s) | Gears of War E-Day, 3 ms (85 s) |
 |---|---|---|---|---|
