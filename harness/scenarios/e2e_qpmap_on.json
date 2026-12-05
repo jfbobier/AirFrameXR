@@ -1,5 +1,5 @@
 {
- "description": "QP delta map ON (center -3, edge +6) on high-entropy content at 3552x1600: NVENC must accept the per-CTB map (qpMapMode delta), the C++ map must equal the independent Python port, and the decoded detail in the foveal CTBs must exceed the periphery's (25 Mbps so rate control is actually constrained; the content itself has ~1.3x more detail in the center region, so the control reads ~1.35 and the map-on run ~1.8) The rate fill is off here (host env AIRFRAMEXR_RATE_FILL=1): the 25 Mbps must reach NVENC as is, or rate control is not constrained (2026-11-21: with the fill x1.30 the map-on ratio fell from 1.80 to 1.48).",
+ "description": "QP delta map ON (center -3, edge +6) on high-entropy content at 3552x1600: NVENC must accept the per-CTB map (qpMapMode delta), the C++ map must equal the independent Python port, and the decoded detail in the foveal CTBs must exceed the periphery's (25 Mbps so rate control is actually constrained; the content itself has ~1.3x more detail in the center region, so the control reads ~1.35 and the map-on run ~1.8 on the regions of transition 1.0; since 2.0 the whole frame's map has transition 0.25 (docs/QP_MAP_TUNING.md, Decided), and on its regions the 5090 lab of 2026-12-05 read 1.18 with the map off and 1.40 with it on: 1.3 between them) The rate fill is off here (host env AIRFRAMEXR_RATE_FILL=1): the 25 Mbps must reach NVENC as is, or rate control is not constrained (2026-11-21: with the fill x1.30 the map-on ratio fell from 1.80 to 1.48).",
  "topology": {
   "host": "builder",
   "client": "builder",
@@ -72,11 +72,11 @@
    "on": true,
    "center": -3,
    "edge": 6,
-   "transition": 1.0,
+   "transition": 0.25,
    "effect": {
     "frame": 60
    },
-   "min_detail_ratio": 1.6
+   "min_detail_ratio": 1.3
   }
  },
  "client_env": {

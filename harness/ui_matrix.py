@@ -23,7 +23,8 @@ def opt(k):
 
 rid = uicheck.build("uimatrix_" + time.strftime("%Y%m%d_%H%M%S"))   # a folder per run: the builder wrapper refuses delete commands
 
-extra = (f" --matrix {opt('--matrix')}" if opt("--matrix") else "") + (f" --only {opt('--only')}" if opt("--only") else "")
+extra = (f" --matrix {opt('--matrix')}" if opt("--matrix") else "") + (f" --only {opt('--only')}" if opt("--only") else "") \
+    + (" --profiles _tmp\\uitest\\profiles" if "--profiles" in args else "")   # the windows with the shipped profiles, as installed (harness/readme_screens.py)
 body = f"_tmp\\uitest\\run\\uitest.exe --out runs\\{rid}\\out{extra} > runs\\{rid}\\uitest.txt 2>&1\r\n"
 proc = lib.start_limited(rid, "va_uimatrix", "uimatrix.bat", body, "rc.txt")
 try:

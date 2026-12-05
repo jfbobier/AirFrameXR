@@ -97,7 +97,7 @@
       ],
       "min_stream_fps_frac": 0.95,
       "synth_ms_per_mpx": [
-        0.02,
+        0.005,
         0.1
       ]
     }

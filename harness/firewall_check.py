@@ -52,12 +52,13 @@ try:
     # which network profile is NOT in use: a rule for it does not let anything in
     active = ps("(Get-NetConnectionProfile | ForEach-Object { [string]$_.NetworkCategory }) -join ','").strip()
     idle = "Domain" if "Domain" not in active else "Public"
+    cur = (active.split(",")[0] or "Private").strip()   # a protocol rule for the network in use: redundant next to the any-protocol rule (one for another network does not apply now, and is left alone)
     st, _ = analyse()
     check("no rule at all", st == "Missing", st)
     ps(rule("1", exe))
     st, r = analyse()
     check("one good rule", st == "Allowed" and "INPLACE" in r["1"], f"{st} {r.get('1')}")
-    ps(rule("2", exe, proto="TCP", profile="Public") + rule("3", exe, proto="UDP", profile="Public") + rule("4", gone, proto="UDP") + rule("5", other))
+    ps(rule("2", exe, proto="TCP", profile=cur) + rule("3", exe, proto="UDP", profile=cur) + rule("4", gone, proto="UDP") + rule("5", other))
     st, r = analyse()
     check("redundant protocol rules are proposed", st == "Allowed" and "PROPOSE" in r["2"] and "PROPOSE" in r["3"], f"{r['2'][-2:]} {r['3'][-2:]}")
     check("a rule for a file that is gone is proposed as stale", "PROPOSE" in r["4"] and "stale" in r["4"][-1], r["4"][-1])
@@ -75,7 +76,7 @@ try:
     # tools/check_firewall_rules.bat: the same judgement, answered Y by the test hook, then only the in-place rule and the other copy are left
     exe_bin = f"{d}\\bin\\alvr_host.exe"   # the one the .bat finds next to itself
     ps(f"New-Item -ItemType Directory -Force '{d}\\bin' | Out-Null; Copy-Item '{exe}' '{exe_bin}' -Force\n")
-    ps(f"Remove-NetFirewallRule -Name '{P}*'\n" + rule("1", exe_bin) + rule("2", exe_bin, proto="TCP", profile="Public") + rule("3", exe_bin, proto="UDP", profile="Public") + rule("4", gone, proto="UDP") + rule("5", other) + rule("6", exe_bin, action="Block", profile="Public"))
+    ps(f"Remove-NetFirewallRule -Name '{P}*'\n" + rule("1", exe_bin) + rule("2", exe_bin, proto="TCP", profile=cur) + rule("3", exe_bin, proto="UDP", profile=cur) + rule("4", gone, proto="UDP") + rule("5", other) + rule("6", exe_bin, action="Block", profile="Public"))
     lib.b_put(lib.ROOT / "tools/check_firewall_rules.bat", f"runs/fwbat_{stamp}.bat")
     ps(f"Copy-Item '{base}\\runs\\fwbat_{stamp}.bat' '{d}\\check_firewall_rules.bat' -Force\n")
     out = lib.b_run(f'cmd /c "set FWCHECK_ANSWERS=Y& \"{d}\\check_firewall_rules.bat\" < nul"', timeout=120)[1]

@@ -4,7 +4,9 @@
 config\\session.base.json is the only session file the windows edit; config\\session.json is compiled from it and the settings at every streamer start. Builds uitest.exe on the builder,
 lays out one config\\ folder per case next to a copy of it, runs --session-compile-selftest, and checks with an independent calculation:
 
-  fit_restriction    stream fit on, the headset declares a smaller box: session.json gets the fit size, session.base.json is byte for byte unchanged (the restriction never changes the resolution)
+  fit_restriction    stream fit on under the hand-set "bitrate" sizing (since 1.4 the only one a Vision Pro's fit applies under), the headset declares a smaller box:
+                     session.json gets the fit size, session.base.json is byte for byte unchanged (the restriction never changes the resolution)
+  fit_preset         stream fit on under the default Balanced sizing: the preset replaces the fit, the typed size is kept
   fit_off            fit off, size typed (manual): session.json keeps the golden size
   hand_edit_lost     a key edited by hand in session.json is gone after the compile
   pairing_taken      ALVR trusted another headset while running (live newer than the master): the master takes it, as Disconnected
@@ -54,12 +56,14 @@ def golden(w, h, paired="hs-a"):
     return s
 
 
-def settings(fit=True, manual=True):
+def settings(fit=True, manual=True, density=None):
     v = {"stream_reference_eye": [3552.0, 3200.0], "stream_reference_fov": REF_FOV}
     if fit:
         v["stream_fit_window"] = True
     if manual:
         v["stream_size_manual"] = True
+    if density:
+        v["stream_density"] = density
     return {"headset": {"name": "Apple Headset"}, "video": v}
 
 
@@ -89,7 +93,10 @@ def vp_settings(box, density=None, profile=None):
 
 def main():
     cases = []
-    cases.append(case("fit_restriction", golden(3552, 3200), settings(True)))
+    # since 1.4 a Vision Pro's stream sizing presets (video.stream_density, Balanced by default) replace the fit (SessionCompiler: `preset`); the fit is left
+    # only under the hand-set "bitrate" sizing, which these two cases use. fit_preset: the fit switch under the default preset, ignored, the typed size kept.
+    cases.append(case("fit_restriction", golden(3552, 3200), settings(True, density="bitrate")))
+    cases.append(case("fit_preset", golden(3552, 3200), settings(True)))
     cases.append(case("fit_off", golden(3552, 3200), settings(False, True)))
     junk = golden(3552, 3200); junk["hand_edit_marker"] = 1
     cases.append(case("hand_edit_lost", golden(3552, 3200), settings(False, True), live=junk, live_newer=False))
@@ -98,7 +105,7 @@ def main():
     cases.append(case("pairing_kept", golden(3552, 3200, "hs-a"), settings(False, True), live=other, live_newer=False))
     # an older install: its session.json holds the fit size (3168 x 2496), the settings remember the size the user chose
     cases.append(case("migrate", None, settings(False, True), live=golden(3168, 2496), no_base=True))
-    cases.append(case("idempotent", golden(3552, 3200), settings(True)))
+    cases.append(case("idempotent", golden(3552, 3200), settings(True, density="bitrate")))
     cases.append(case("neural_owner", golden(3648, 3200), vp_settings([0.9215, 0.5775, 0.90, 0.77], profile="std-apple-vision-pro-tradeoff"), views=AVP1, profile=True))
     cases.append(case("neural_sharp", golden(3648, 3200), vp_settings([1.20, 0.80, 0.70, 1.00], density="sharp"), views=AVP1, profile=True))
     quest = {"headset": {"name": "Meta Quest 3"}, "video": {"stream_reference_eye": [2064.0, 2208.0], "stream_size_manual": True}}
@@ -153,7 +160,7 @@ def main():
             if eye(base) != [3552, 3200]: fails.append((n, f"golden resolution changed: {eye(base)}"))
             if base != c["base"]: fails.append((n, "the master differs from what the case wrote"))
             if [out.get("openvr_config", {}).get("eye_resolution_width"), out.get("openvr_config", {}).get("eye_resolution_height")] != want: fails.append((n, "openvr_config size is not the compiled size"))
-        elif n == "fit_off":
+        elif n in ("fit_off", "fit_preset"):
             if eye(out) != [3552, 3200]: fails.append((n, f"typed size not kept: {eye(out)}"))
             if base != c["base"]: fails.append((n, "the master changed"))
         elif n == "hand_edit_lost":

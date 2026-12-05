@@ -17,7 +17,8 @@ def build(rid):
     for f in ("airframexr.ico", "logo_640.png"):
         lib.b_put(ROOT / "tools/gui/res" / f, f"_tmp/uitest/src/res/{f}")
     lib.b_put(ROOT / "harness/fixtures/ui_matrix/config", "_tmp/uitest/run/")
-    lib.b_put(ROOT / "harness/fixtures/ui_matrix/logs", "_tmp/uitest/run/")   # a debug session of a noisy laptop: the results page then shows a full list of suggestions
+    lib.b_put(ROOT / "harness/fixtures/ui_matrix/logs", "_tmp/uitest/run/")
+    lib.b_put(ROOT / "profiles", "_tmp/uitest/")   # the shipped profiles beside the run folder, not in it: only `uitest --profiles` reads them (the README pictures)   # a debug session of a noisy laptop: the results page then shows a full list of suggestions
     lib.b_put(ROOT / "tools/gui/app.exe.config", "_tmp/uitest/run/uitest.exe.config")   # native per-monitor DPI mode, like the shipped exes
     rc, here = lib.b_run("cd")   # the builder's working folder: %USERPROFILE%\<root> over ssh, $AIRFRAMEXR_LOCAL_BASE\<root> with AIRFRAMEXR_BUILDER=local
     base = here.strip().splitlines()[-1].strip()

@@ -234,7 +234,7 @@ only guard against loopback regressions.
 
 ## Checks (per scenario, `checks` block)
 Protocol: host/client connected, negotiated config (resolution, full range, foveation), codec, timestamp
-monotonic/duplicates, pose-match (client timestamp echo), arrival-minus-timestamp p95, fps, delivery ratio (UDP loss).
+monotonic (one step back allowed: one frame out of place, owner 2026-12-05) / duplicates, pose-match (client timestamp echo), arrival-minus-timestamp p95, fps, delivery ratio (UDP loss).
 Stream: ffprobe profile/pix_fmt/size/range. Decode: Windows `ffmpeg.exe -hwaccel d3d11va` on the AMD iGPU (software
 ffmpeg fallback), frame count vs received, and **content integrity** (per-frame md5 of every received frame against the
 source stream decoded the same way; tolerance = `max_unknown_frame_ratio`, to allow loss-damaged frames).

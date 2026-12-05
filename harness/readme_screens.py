@@ -19,7 +19,7 @@ for case, v in SHOTS.items():
 out = ROOT / "docs/images"; out.mkdir(exist_ok=True)
 code = 0
 for size, items in sizes.items():
-    p = subprocess.run([sys.executable, str(ROOT / "harness/ui_matrix.py"), "--matrix", size], capture_output=True, text=True)
+    p = subprocess.run([sys.executable, str(ROOT / "harness/ui_matrix.py"), "--matrix", size, "--profiles"], capture_output=True, text=True)   # the windows with the shipped profiles, as installed
     m = re.search(r"PNGs in (\S+)", p.stdout)
     if not m:
         print(p.stdout[-600:]); sys.exit(2)

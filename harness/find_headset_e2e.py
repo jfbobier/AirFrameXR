@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The headset's address is not fixed: the streamer (AirFrameXR.exe, its Streamer page) against the mock headset (alvr_client_headless at the PC's own LAN address).
-    python3 harness/find_headset_e2e.py [auto] [button] [unpaired] [--seconds 90]
+    python3 harness/find_headset_e2e.py [auto] [button] [unpaired] [--seconds 90] [--no-mirror]
 Scenarios (each from a fresh copy of the package folder out\\dist\\AirFrameXR on the PC, default AIRFRAMEXR_PROFILE = tools/pc.local):
   auto      session pairs the mock headset at a WRONG address: the streamer must still connect (ALVR re-finds it by name from its announcements)
   button    same wrong address, AirFrameXR.exe --find-auto: the 'Find headset' dialog lists the headset at its new address, pairs it, restarts the streamer
@@ -54,9 +54,12 @@ def task(name, lines):
 
 
 def stop():
-    live.ps("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'announce.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; "
+    # this test's processes only: its announcer, the window and what it starts (the desktop mirror from the test folder: a mirror left running connects to
+    # the next case's streamer as an app), its two task scripts' cmd (not every cmd on the PC: the PC may be in use)
+    live.ps("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'announce.ps1' -or ($_.Name -eq 'cmd.exe' -and $_.CommandLine -match 'va_mock|va_gui') -or "
+            f"($_.Name -eq 'mirrordesktop.exe' -and $_.ExecutablePath -like '{wd}\\*') }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; "
             "Stop-Process -Name AirFrameXR,streamer,configure,alvr_host,alvr_client_headless -Force -ErrorAction SilentlyContinue; "
-            "schtasks /delete /tn va_mock /f 2>$null | Out-Null; schtasks /delete /tn va_gui /f 2>$null | Out-Null; Stop-Process -Name cmd -Force -ErrorAction SilentlyContinue")
+            "schtasks /delete /tn va_mock /f 2>$null | Out-Null; schtasks /delete /tn va_gui /f 2>$null | Out-Null")
     time.sleep(2)
 
 
@@ -73,6 +76,10 @@ New-Item -ItemType Directory -Force '{wd}\\config' | Out-Null
     live.SCRATCH.mkdir(parents=True, exist_ok=True)
     sess.write_text(json.dumps(session_for(None if name == "unpaired" else WRONG_IP), indent=2))
     live.put(sess, f"{wdf}/config/session.base.json")   # the golden master: the windows read and save it, session.json is compiled from it at the start
+    if "--no-mirror" in sys.argv:   # the desktop mirror off (display.mirror_desktop): the cases without the OpenXR app the window starts between games
+        st = live.SCRATCH / "find_settings.json"
+        st.write_text(json.dumps({"display": {"mirror_desktop": False}}))
+        live.put(st, f"{wdf}/config/airframexr.json")
     client = rf"{live.CLONE}\{lib.CLIENT_EXE}"
     ann = live.SCRATCH / "announce.ps1"
     ann.write_text(ANNOUNCE)
@@ -81,23 +88,36 @@ New-Item -ItemType Directory -Force '{wd}\\config' | Out-Null
                      f'start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File {wd}\\announce.ps1 {host} {HMD_IP} {PROTO}', ":loop",
                      f'"{client}" --report {wd}\\mock_report.json --connect-timeout 900 --seconds 1200 --refresh 90 --real-views > {wd}\\mock_stdout.txt 2>&1', "goto loop"])
     gui_args = "--test" + (" --find-auto" if name != "auto" else "")
-    task("va_gui", ["@echo off", f'"{wd}\\AirFrameXR.exe" {gui_args}'])   # 2.0: the one window in the package root
+    # 2.0: the one window in the package root; a batch file waits for it, so its exit code is kept (gui_exit.txt: how the window ended, if it ended)
+    task("va_gui", ["@echo off", f'"{wd}\\AirFrameXR.exe" {gui_args}', f'echo %errorlevel% > {wd}\\gui_exit.txt'])
     live.ps("schtasks /run /tn va_mock | Out-Null")
     time.sleep(3)
     live.ps("schtasks /run /tn va_gui | Out-Null")
     t0 = time.time()
     ok = False
+    # auto: the first stream is the pass. button / unpaired: the stream that follows the dialog's pairing. With a headset paired at a wrong address the
+    # streamer may already stream to it (ALVR re-finds it by name) before the dialog has paired anything, and that first stream ended the case early
+    # (the window killed while its dialog worked, 2026-12-05). The dialog stops the streamer first (the mock logs streaming_stopped), so once the window's
+    # log says "find headset: paired", a mock whose last event is streaming_started streams to the streamer the pairing restarted.
+    after_dialog = name in ("button", "unpaired")
+    base = None
     while time.time() - t0 < limit:
         time.sleep(5)
-        out = live.ps(f"if (Test-Path '{wd}\\mock_stdout.txt') {{ Select-String -Path '{wd}\\mock_stdout.txt' -Pattern streaming_started -SimpleMatch | Select-Object -First 1 | ForEach-Object {{ 'YES' }} }}").strip()
-        if "YES" in out:
+        out = live.ps(f"$l = ''; if (Test-Path '{wd}\\mock_stdout.txt') {{ $m = @(Select-String -Path '{wd}\\mock_stdout.txt' -Pattern 'streaming_started','streaming_stopped' -SimpleMatch); if ($m.Count) {{ $l = $m[-1].Line }} }}; "
+                      f"$p = (Test-Path '{wd}\\logs\\AirFrameXR.log') -and [bool](Select-String -Path '{wd}\\logs\\AirFrameXR.log' -Pattern 'find headset: paired' -SimpleMatch -Quiet); "
+                      "'LAST ' + $(if ($l -match 'streaming_started') { 'started' } elseif ($l -match 'streaming_stopped') { 'stopped' } else { 'none' }) + ' PAIRED ' + $p").strip()
+        streaming = "LAST started" in out
+        paired = "PAIRED True" in out
+        if paired:
+            base = True
+        if streaming and (not after_dialog or paired):
             ok = True
             break
     took = time.time() - t0
     time.sleep(3)
     res = live.ROOT / "harness" / "results" / f"find_headset_{time.strftime('%Y%m%dT%H%M%S')}_{name}"
     res.mkdir(parents=True, exist_ok=True)
-    for f in ("config/session.base.json", "config/session.json", "logs/AirFrameXR.log", "mock_stdout.txt"):
+    for f in ("config/session.base.json", "config/session.json", "logs/AirFrameXR.log", "mock_stdout.txt", "gui_exit.txt"):
         (res / Path(f).parent).mkdir(parents=True, exist_ok=True)
         live._retry(["scp", "-o", "BatchMode=yes", *live.MUX, "-q", f"{live.PC}:{wdf}/{f}", str(res / f)])
     stop()
@@ -111,12 +131,18 @@ New-Item -ItemType Directory -Force '{wd}\\config' | Out-Null
             detail.append(f"the dialog did not save the headset's address {HMD_IP}")
     except Exception as e:
         detail.append(f"session unreadable: {e}")
+    ge = res / "gui_exit.txt"
+    if ge.exists() and ge.read_text(errors="replace").strip():
+        code = ge.read_text(errors="replace").strip()
+        detail.append(f"the window ended during the run, exit code {code}" + (f" (0x{int(code) & 0xffffffff:08X})" if code.lstrip('-').isdigit() else ""))
     try:
         lg = (res / "logs/AirFrameXR.log").read_text(errors="replace")
         detail += [l for l in lg.splitlines() if "find headset" in l]
     except Exception:
         detail.append("no AirFrameXR.log")
-    print(f"[{'PASS' if ok else 'FAIL'}] {name}: streaming after {took:.0f} s" if ok else f"[FAIL] {name}: no streaming within {limit} s")
+    why = ("no streaming within {limit} s" if not after_dialog else "the dialog paired nothing within {limit} s" if base is None
+           else "no new stream after the dialog paired the headset within {limit} s").format(limit=limit)
+    print(f"[PASS] {name}: streaming after {took:.0f} s" if ok else f"[FAIL] {name}: {why if took >= limit else 'see below'}")
     for d in detail:
         print("   ", d)
     return ok

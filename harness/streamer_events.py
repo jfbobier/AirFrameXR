@@ -33,7 +33,7 @@ EXPECT = {
         ("run_clean", ["57 ms", "p95 70"], ["n/a"]),   # 2 outliers of 800 samples: still believable
     ],
     "controls_avp": [
-        ("avp_auto", ["headset reports 1.62 m", "Eye height", "Debug logging", "Export logs...", "Open logs folder", "Features", "Frame generation", "Position", "Picture", "Desktop mirror", "button \u2630", "x2", "x3"], ["Between games", "vectors", "1/3", "1/2", "2/3", "x1.5", "Uncapped"]),
+        ("avp_auto", ["headset reports 1.62 m", "Eye height", "Debug logging", "Export logs...", "Open logs folder", "Frame generation", "Position", "Picture", "Desktop mirror", "button Statistics", "button Advanced", "x2", "x3"], ["Between games", "vectors", "1/3", "1/2", "2/3", "x1.5", "Uncapped"]),
         ("frame_gen_on", ["sent frame_gen on"], []),
         ("rate", ["sent frame_gen_rate third"], []),
         ("recenter", ["sent recenter"], []),

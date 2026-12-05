@@ -43,7 +43,11 @@ def evaluate(sc, a):
         chk("client_frames", c["frames"] >= ck["client_min_frames"], c["frames"], f">={ck['client_min_frames']}")
     if ck.get("timestamps_monotonic", True):
         mono = c.get("timestamps_monotonic_tracked", c.get("timestamps_monotonic"))
-        chk("timestamps_monotonic", mono, {"all": c.get("timestamps_monotonic"), "from_first_tracked_frame": mono, "frames_before_tracking": c.get("frames_before_tracking")}, "non-decreasing from the first frame that carries a pose the client sent (frames stamped before the first tracking sample use the host's clock)")
+        back = c.get("backward_steps_tracked")   # analyses before 2026-12-05 have only the yes / no
+        allowed = ck.get("max_backward_steps", 1)   # one frame out of place is no fault (owner 2026-12-05)
+        chk("timestamps_monotonic", mono if back is None else back <= allowed,
+            {"all": c.get("timestamps_monotonic"), "from_first_tracked_frame": mono, "backward_steps": back, "frames_before_tracking": c.get("frames_before_tracking")},
+            f"non-decreasing from the first frame that carries a pose the client sent, at most {allowed} step back (one frame out of place); frames stamped before the first tracking sample use the host's clock")
     dups = c.get("duplicate_timestamps_tracked", c.get("duplicate_timestamps", 0))   # from the first frame that carries a client pose (see analyse)
     chk("duplicate_timestamps", dups <= ck.get("max_duplicate_timestamps", 0), {"tracked": dups, "all": c.get("duplicate_timestamps"), "frames_before_tracking": c.get("frames_before_tracking")},
         f"<={ck.get('max_duplicate_timestamps', 0)} among the frames from the first tracked one")
@@ -365,7 +369,7 @@ def evaluate(sc, a):
         if runs:
             chk("game_run_latency_ms", 0 < net.get("latency_ms", 0) < g.get("max_latency_ms", 200), net.get("latency_ms"), f"0 < x < {g.get('max_latency_ms', 200)}")
             chk("game_run_latency_outliers", net.get("latency_outliers", 99) <= g.get("max_latency_outliers", 0), net.get("latency_outliers"), f"<= {g.get('max_latency_outliers', 0)}")
-            if g.get("pipeline"):   # the frame pipeline block the Game statistics app draws (docs/FOV_PIPELINE_OPTIM.md S8): every stage present and plausible
+            if g.get("pipeline"):   # the frame pipeline block the Statistics page draws (docs/FOV_PIPELINE_OPTIM.md S8): every stage present and plausible
                 pb = runs[-1].get("pipeline") or {}
                 want = g["pipeline"] if isinstance(g["pipeline"], dict) else {}
                 nv = pb.get("nvenc") or {}

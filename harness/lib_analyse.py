@@ -850,6 +850,9 @@ def analyse(sc, outdir: Path):
         first = next((i for i, r in enumerate(fr) if r.get("yaw_near")), 0)
         ts_ = [int(r["ts_ns"]) for r in fr[first:]]
         a["client"]["timestamps_monotonic_tracked"] = all(y >= x for x, y in zip(ts_, ts_[1:]))
+        # how many times the timestamp went back: one frame out of place is one step (the check allows one, the owner 2026-12-05: a green idle frame the host sent
+        # once after the game's first frame, stamped on its own clock when the first tracking sample came with that frame, 1 run in 3 of e2e_baseline)
+        a["client"]["backward_steps_tracked"] = sum(1 for x, y in zip(ts_, ts_[1:]) if y < x)
         a["client"]["frames_before_tracking"] = first
         # duplicates likewise: the frames before the first tracking sample carry the host's own clock, so consecutive ones are identical whatever the pipeline does, and how many there are
         # is the rig's start (about 5 frames, or 22 to 28 in the slow start the mock client shows on every build, bimodal for weeks): only the duplicates among the tracked frames count
@@ -887,9 +890,19 @@ def analyse(sc, outdir: Path):
         _, crow2 = read_csv(outdir / "frames.csv")             # ts_ns,arrival_ns,len,yaw
         host_ts2 = {int(r[0]): r[1] for r in hrow2}
         client_yaw = {c[0]: float(c[3]) for c in crow2 if len(c) > 3 and c[3]}
+        # the host numbers frames with the shim's counter, one per xrEndFrame; the app counts its own frames. They are the same number unless the app
+        # resubmits (XR_PROBE_RESUBMIT: a second wait / begin / end per frame, so app frame N is shim frame 2N-1), so the app's frame is found by its
+        # display time in the shim's per-frame file when the run has one (the first shim frame with that time: the real one, not its resubmit)
+        _, srow = read_csv(outdir / "shim_frames.csv")   # counter,slot,client_ts,display_time (s, 6 decimals),...
+        shim_at = {}
+        for s_ in srow:
+            if len(s_) > 3 and s_[0] and s_[3]:
+                shim_at.setdefault(round(float(s_[3]) * 1e6), int(s_[0]))
         devs = []
         for r in prow:
             f = int(r[0])
+            if shim_at and len(r) > 5 and r[5]:
+                f = shim_at.get(round(int(r[5]) / 1e3), -1)
             if f in host_ts2 and host_ts2[f] in client_yaw:
                 devs.append(float(r[1]) - client_yaw[host_ts2[f]])
         med = sorted(devs)[len(devs) // 2] if devs else 0.0
