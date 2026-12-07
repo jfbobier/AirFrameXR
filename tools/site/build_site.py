@@ -111,6 +111,9 @@ def build(out):
         page = page.replace(key, value)
     (out / "index.html").write_text(page, encoding="utf-8")
     (out / ".nojekyll").write_text("")
+    # Google Search Console ownership proof: any googleXXXX.html next to this script is served at the site root
+    for proof in Path(__file__).parent.glob("google*.html"):
+        shutil.copyfile(proof, out / proof.name)
     # for search engines: a sitemap (one page) and a robots.txt that points at it
     base = SITE
     (out / "sitemap.xml").write_text(
