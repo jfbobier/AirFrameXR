@@ -161,12 +161,6 @@ The stream is 100+ Mbit/s of low-latency video: the network matters more than th
 
 Download the release zip, unzip it anywhere and double-click `AirFrameXR.exe`: answer Yes to make AirFrameXR the OpenXR runtime (one administrator prompt; Advanced, OpenXR and OpenVR, switches back), let the **setup wizard** pair your headset, then keep the window open while you play. Details, settings and logs: [docs/INSTALL.md](docs/INSTALL.md).
 
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-Which files are signed, who approves a signing request and the privacy statement: [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
-(Releases up to 1.5.3 are unsigned.)
-
 ## Build from source
 
 Windows only (MSVC, the Windows SDK, NVENC). With the prerequisites of [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (Git, Rust, CMake, LLVM, NuGet, Visual Studio 2026 with C++, all through `winget`):
