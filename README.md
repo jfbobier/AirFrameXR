@@ -30,7 +30,7 @@ AirFrameXR is for the games that are hardest on a GPU: flat games brought to VR 
 
 ## 2.0: the baseline
 
-**2.0 is the version the project builds on from here.** It is in pre-release testing: tested in the lab, the headset test of the final build is pending ([what was tested, what was not](docs/progress.md)).
+**2.0 is the final version.** There is no roadmap: the UI and the engine are stable, and from here it is bug fixes and performance improvements. It was tested in the lab (the whole automated suite) and by outside users before the release ([what was tested, what was not](docs/progress.md)). More headsets can be added if I can get one to test on.
 
 - **One pipeline, a short list of settings.** After 1.5 the engine was reworked from its foundations: ALVR's server code and the NVENC encoder are part of this repository, cut down to what the streamer uses, and every experimental switch was measured, then kept without its switch or removed with its code.
 - **Removed features stay removed.** Each one went on a measurement, or because nothing used it: [what was removed, and why](docs/releases/v2.0.0.md#removed-and-why). Bringing one back needs a measurement that shows a gain ([the development philosophy](docs/DEVELOPMENT_PHILOSOPHY.md)).
