@@ -131,6 +131,9 @@ pub(crate) struct Shared {
     idr_requests: AtomicUsize,
     /// frames ALVR's send queue refused because it was full (the frame ledger)
     pub(crate) video_queue_drops: AtomicUsize,
+    /// frames handed to ALVR that it did not queue for the network (its queue full, or dropped while it waits for a key frame); not in frames_sent
+    pub(crate) frames_not_queued: AtomicUsize,
+    /// frames ALVR queued for the network (until 2.0.1 every frame handed to it, the refused ones included)
     frames_sent: AtomicUsize,
     bytes_sent: AtomicU64,
     config_sent: AtomicUsize,
@@ -1054,12 +1057,16 @@ fn main() {
             ctx.set_video_config_nals(c.to_vec(), CodecType::Hevc);
             shared.config_sent.fetch_add(1, Ordering::Relaxed);
         }
-        ctx.send_video_nal(ts, frame.to_vec(), au.is_idr);
+        let queued = ctx.send_video_nal(ts, frame.to_vec(), au.is_idr);
         ctx.report_composed(ts, Duration::from_millis(1));
         ctx.report_present(ts, Duration::from_millis(1));
-        sent_ts.push(ts.as_nanos() as u64);
-        shared.frames_sent.fetch_add(1, Ordering::Relaxed);
-        shared.bytes_sent.fetch_add(frame.len() as u64, Ordering::Relaxed);
+        if queued {
+            sent_ts.push(ts.as_nanos() as u64);
+            shared.frames_sent.fetch_add(1, Ordering::Relaxed);
+            shared.bytes_sent.fetch_add(frame.len() as u64, Ordering::Relaxed);
+        } else {
+            shared.frames_not_queued.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     watchdog::main_stopped();
@@ -1126,6 +1133,7 @@ fn main() {
         "pass": pass,
         "connected": connected,
         "frames_sent": frames,
+        "frames_not_queued": shared.frames_not_queued.load(Ordering::Relaxed),
         "bytes_sent": shared.bytes_sent.load(Ordering::Relaxed),
         "distinct_timestamps_sent": distinct_ts,
         "config_nal_sends": shared.config_sent.load(Ordering::Relaxed),

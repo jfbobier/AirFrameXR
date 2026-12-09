@@ -92,11 +92,12 @@ struct Arrived {
 /// ones that got a picture, see `late_pick_ms`); superseded and intake_drains are game frames dropped before the pick; encoder_overruns are jobs replaced at the
 /// encoder's mailbox while it was still busy (`_frames`: the ones that were a game frame's); fg_* are frame generation's dropped late frames,
 /// re-sent frames and boundaries skipped for want of a tracking sample; key_frames the key frames sent on request; video_queue_drops the
-/// frames ALVR's send queue refused (a stalled link).
+/// times ALVR's send queue was full (a stalled link); frames_not_queued the frames ALVR did not queue (its queue full, or dropped while it
+/// waits for the key frame after that), not counted as sent.
 #[derive(Clone, Copy, Default)]
 pub struct Ledger {
     pub filled: u64, pub empty: u64, pub late_picks: u64, pub superseded: u64, pub intake_drains: u64, pub encoder_overruns: u64, pub encoder_overruns_frames: u64,
-    pub fg_dropped: u64, pub fg_repeats: u64, pub fg_no_sample: u64, pub key_frames: u64, pub video_queue_drops: u64,
+    pub fg_dropped: u64, pub fg_repeats: u64, pub fg_no_sample: u64, pub key_frames: u64, pub video_queue_drops: u64, pub frames_not_queued: u64,
 }
 
 impl Ledger {
@@ -110,6 +111,7 @@ impl Ledger {
             "encoder_overruns": d(self.encoder_overruns, start.encoder_overruns), "encoder_overruns_frames": d(self.encoder_overruns_frames, start.encoder_overruns_frames),
             "fg_dropped": d(self.fg_dropped, start.fg_dropped), "fg_repeats": d(self.fg_repeats, start.fg_repeats), "fg_no_sample": d(self.fg_no_sample, start.fg_no_sample),
             "key_frames": d(self.key_frames, start.key_frames), "video_queue_drops": d(self.video_queue_drops, start.video_queue_drops),
+            "frames_not_queued": d(self.frames_not_queued, start.frames_not_queued),
         })
     }
 }
@@ -1166,13 +1168,14 @@ impl Pipeline {
             if is_green {
                 self.green_frames.fetch_add(1, Ordering::Relaxed);
             }
-            self.shared.bytes_sent.fetch_add(bytes as u64, Ordering::Relaxed);
             // ---- send: the frame's packets to ALVR, in order (the configuration NALs before the frame that needs them). `send_video_nal`
             // does not block: it is a try_send into ALVR's queue for its video send thread (a full queue drops the frame and asks for an IDR).
+            // A frame counts as sent (frames_sent, bytes_sent, its row) only when ALVR queued all its packets; the others are frames_not_queued
+            // (until 2.0.1 every frame handed over counted as sent, and its time was taken before the hand-over)
             let n = pending.len();
+            let mut queued = true;
             for (k, (pts, frame, is_idr, config)) in pending.into_iter().enumerate() {
                 let last = k + 1 == n;   // the last packet of the frame: the frame is counted, timed and logged once, with it
-                let now = Instant::now();
                 if let Some(c) = config {
                     self.ctx.set_video_config_nals(c, CodecType::Hevc);
                     self.shared.config_sent.fetch_add(1, Ordering::Relaxed);
@@ -1183,11 +1186,18 @@ impl Pipeline {
                         crate::simrig::delivered(sim_ring, pts.as_nanos() as u64);
                     }
                 } else {
-                    self.ctx.send_video_nal(pts, frame, is_idr);
+                    queued &= self.ctx.send_video_nal(pts, frame, is_idr);
                 }
                 #[cfg(not(feature = "simrig"))]
-                self.ctx.send_video_nal(pts, frame, is_idr);
-                if last {
+                {
+                    queued &= self.ctx.send_video_nal(pts, frame, is_idr);
+                }
+                let now = Instant::now();
+                if last && !queued {
+                    self.shared.frames_not_queued.fetch_add(1, Ordering::Relaxed);
+                }
+                if last && queued {
+                    self.shared.bytes_sent.fetch_add(bytes as u64, Ordering::Relaxed);
                     self.shared.frames_sent.fetch_add(1, Ordering::Relaxed);
                     push_bounded(&SEND_PHASE_MS, now.saturating_duration_since(p.boundary).as_secs_f64() * 1000.0);
                     #[cfg(feature = "telemetry")]
@@ -1215,6 +1225,7 @@ impl Pipeline {
             encoder_overruns: c(&self.encoder_overruns), encoder_overruns_frames: c(&self.encoder_overruns_frames), fg_dropped: c(&self.fg_dropped),
             fg_repeats: c(&self.fg_repeats), fg_no_sample: c(&self.fg_no_sample), key_frames: c(&self.idr_restarts),
             video_queue_drops: self.shared.video_queue_drops.load(Ordering::Relaxed) as u64,
+            frames_not_queued: self.shared.frames_not_queued.load(Ordering::Relaxed) as u64,
         }
     }
 

@@ -427,6 +427,9 @@ protected:
 
     int32_t m_iToSend = 0;
     int32_t m_iGot = 0;
+    // a frame did not complete in the 20 s wait (the encode engine hung or was reset): nothing more is encoded or flushed, so the host's
+    // error count ends the session at once and the window restarts the streamer, instead of a wait per frame (threading review, 2026-12-10)
+    bool m_lost = false;
     int32_t m_nEncoderBuffer = 0;
     int32_t m_nOutputDelay = 0;
     IVFUtils m_IVFUtils;

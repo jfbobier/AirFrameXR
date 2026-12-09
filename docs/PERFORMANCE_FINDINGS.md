@@ -123,17 +123,30 @@ the 3 x spread rule). The pass saves less than the hidden share (27 % against 41
   `fg_repeats`, not `fg_queued`). Open: whether the release can aim at the generated frame's boundary with a margin that holds.
   The lab plan for these candidates: [FOLLOW_THE_FRAME_LAB.md](FOLLOW_THE_FRAME_LAB.md) (nothing in it run yet).
 
-- **An outside review of the threading (Codex, 2026-12-10, on 0bf75a2; its two bugs fixed in 2.0.1, see docs/progress.md), ideas kept open:**
-  (1) before any work on late outputs, trace where each late boundary's time goes, per output position of the pair (worker pickup, the arrival
-  wait of `AIRFRAMEXR_FG_ARRIVAL_WAIT_MS`, pair ingest, the pose wait, the turn readback, NVENC submit and completion, ALVR's queue acceptance),
-  on one clock, written off the worker threads: `encode_ms` leaves out both waits, the send time is taken before the hand-over to ALVR, and
-  `frames_sent` also counts frames ALVR's queue drops (`video_queue_drops` counts the overflows, nothing the frames dropped until the next key
-  frame); (2) the early hand-over above, re-proposed with one addition at x3: compute the network's 1/3 point during the early ingest (the 2/3
-  stays at output time). Waits for a mid-range GPU on a headset, like the hand-over; (3) NVENC's completion on a thread of its own, only if
-  the trace shows work for the next pair waiting on it (the C++ path assumes the send is done when the encode returns). Not changed: the clock's
-  600 us spin margin (the review's laptop measurement, no load: p99 wake 131-140 us at 600 against 271-424 at 300 and 418-573 at 150), and
-  NVENC's 20 s completion wait that falls through to a blocking lock (NVIDIA's sample code; only a GPU that is gone reaches it, and a recovery
-  would need the encoder rebuilt and a fault to test it with).
+- **Lab plan from the threading review (Codex, 2026-12-10, on 0bf75a2; its bugs fixed in 2.0.1, see docs/progress.md). Not run yet; on the
+  builder, in this order, each step only if the one before calls for it:**
+  1. **Where a late output's time goes** (instrumentation first). One record per boundary in the telemetry flavour: boundary id, game frame
+     counter, the output's position in its pair (real, 1/2, 1/3, 2/3), pose timestamp, and on one clock (QPC) the worker's pickup, the end of
+     the arrival wait (`AIRFRAMEXR_FG_ARRIVAL_WAIT_MS`, 4 ms past the boundary), pair ingest, the pose wait (its own 3 ms, which can start
+     after the arrival wait), the turn readback, NVENC submit and completion, ALVR's queue acceptance. Today `encode_ms` leaves out both waits
+     and the ingest. Written by the logging thread (`logsink.rs`), never from the workers, with a count of records lost; the intake and the
+     clock must not write under their queue lock (`fate` does today, telemetry flavour only). Scenarios `e2e_avp_tradeoff_qpmap_fg_x2` and
+     `_x3` (the shipped combination). Read p95 / p99 and the share over one period per output position: an average hides a first generated
+     output that is always late. Then check the cost: the same scenario without the records, interleaved, `ab_report.py`.
+  2. **If the pose wait dominates:** A/B a pose deadline capped at the boundary + one period - the measured remaining render and encode time,
+     keeping the one-sample reserve, the owed-output sequence and the tracking-blackout recovery. Passes on fewer late outputs with no more
+     `fg_repeats` or `fg_no_sample` (a shorter wait can itself cost a repeat on the headset).
+  3. **Early hand-over at the shipped combination** (branch `perf-early-handover`, see the row above), then its x3 variant: compute the
+     network's 1/3 point during the early ingest (reuse only for the same pair, time and orientation; drop it on a turn correction, a mode change
+     or a menu; the 2/3 stays at output time). Arms alternated every 30 s in one session (the 2026-11-25 method), the 3080 Ti first (where the
+     lab gained), then the 5090. Read late outputs per position, `fg.neural.runs_per_pair`, the speculative runs thrown away, and on a headset
+     the repeated periods: only a headset decides a release (on the 5090 its queue hid the host's gain).
+  4. **NVENC completion on a thread of its own**, only if 1. shows work for the next pair waiting between submit and completion. Constraints
+     for a prototype: each submission owns its input / output slot, frame identity, pose timestamp, IDR and configuration; the pending work is
+     bounded and drained before a reconfiguration or teardown; the Rust callback mutates a shared `LiveCtx` and the C++ path assumes the send is
+     done when the encode returns; NVIDIA's threading model for D3D11 devices. Track the p99 frame age, not only the throughput.
+  Kept as it is: the clock's 600 us spin margin (the review's laptop measurement, no load: p99 wake lateness 131-140 us at 600 against
+  271-424 at 300 and 418-573 at 150, for 69-75 % fewer cycles at 300; a change would need a loaded game on a headset).
 
 ## Future work on the ALVR visionOS client (why re-stamped frames tremble there and not on the Quest)
 

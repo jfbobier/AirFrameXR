@@ -22,10 +22,18 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   ALVR's shutdown (the PC speakers un-muted, the session saved) and the shim's "connected" flag cleared. The flag is now set under the lock.
   **A tracking sample lost its pose**: when the measured tracking cadence is none of the headset's refresh rates (a Quest 3 tracks at 270 Hz),
   the rate check's `continue` skipped the rest of the sample, its head pose to the shim included (one sample in 90); only the rate update is
-  skipped now. The review's other points (a trace of the waits per late boundary, early hand-over with the x3 1/3 point, NVENC completion
-  on its own thread, the clock's spin margin, NVENC's 20 s wait) are in docs/PERFORMANCE_FINDINGS.md, "Still open". **tested-pass**
-  (laptop): `test_host.sh` 73 + 2, no warning. **Not tested:** both on a GPU or a headset (the race was not reproduced here: the review
-  reports forcing it in a separate probe of the same lock protocol, 10 of 10 hangs before, 0 of 10 after; not re-run).
+  skipped now. **A lost encoder:** NVENC's completion wait (20 s, NVIDIA's sample code) went on into a lock that waits without a limit
+  when it timed out; a timeout now marks the encoder lost (`NvEncoder::m_lost`): later encodes fail at once and the shutdown skips the flush,
+  so the host's 30-error limit ends the session and the window restarts the streamer. Windows can reset one hung GPU engine without the
+  rest (TDR per engine since Windows 8), so the encoder can die while the game lives; not seen in the field (the Enshrouded tester's NVENC
+  was saturated, 11 ms encodes, not hung). **The statistics:** `frames_sent` and `bytes_sent` counted every frame handed to ALVR, the ones
+  its queue refused included; ALVR's `send_video_nal` now says whether it queued the packet, a frame counts as sent only when all its packets
+  were, and the others are `frames_not_queued` (host report, the run record's ledger; with a full queue or after it, until the key frame;
+  `video_queue_drops` still counts the full-queue events); the send time is taken after the hand-over. The review's lab ideas are a plan in
+  docs/PERFORMANCE_FINDINGS.md, "Still open". **tested-pass** (laptop): `test_host.sh` 73 + 2, no warning; `check_cpp.sh`; `check_msvc.sh`
+  (17 objects, both links, QP maps 6 of 6). **Not tested:** any of it on a GPU or a headset; the quit race was not reproduced here (the review
+  reports forcing it in a separate probe of the same lock protocol, 10 of 10 hangs before, 0 of 10 after; not re-run); the lost encoder
+  needs a fault (a completion that never comes) that nothing can inject today.
 - **Code review fixes (2026-12-09, branch `code-review` from `2.0.1`; an outside review of 2.0 at 0bf75a2, engine changes allowed for its
   findings by the owner):** **the shim** hands a frame to the host only once the GPU has finished it (`ovrshim/driver.cpp`): until now the
   publisher published after 50 ms whether or not DXGI's event had come (no keyed mutex: the event is the only fence), so a game slower than

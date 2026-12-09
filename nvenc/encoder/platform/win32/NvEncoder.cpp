@@ -475,6 +475,10 @@ void NvEncoder::EncodeFrame(std::vector<std::vector<uint8_t>> &vPacket, NV_ENC_P
     {
         NVENC_THROW_ERROR("Encoder device not found", NV_ENC_ERR_NO_ENCODE_DEVICE);
     }
+    if (m_lost)
+    {
+        NVENC_THROW_ERROR("Encoder lost: a frame did not complete in 20 s", NV_ENC_ERR_GENERIC);
+    }
 
     int bfrIdx = m_iToSend % m_nEncoderBuffer;
 
@@ -574,6 +578,10 @@ void NvEncoder::EndEncode(std::vector<std::vector<uint8_t>> &vPacket)
     if (!IsHWEncoderInitialized())
     {
         NVENC_THROW_ERROR("Encoder device not initialized", NV_ENC_ERR_ENCODER_NOT_INITIALIZED);
+    }
+    if (m_lost)
+    {
+        return;   // no flush: it would wait for the frame that never completed
     }
 
     SendEOS();
@@ -783,10 +791,12 @@ void NvEncoder::WaitForCompletionEvent(int iEvent)
 #ifdef DEBUG
     WaitForSingleObject(m_vpCompletionEvent[iEvent], INFINITE);
 #else
-    // wait for 20s which is infinite on terms of gpu time
-    if (WaitForSingleObject(m_vpCompletionEvent[iEvent], 20000) == WAIT_FAILED)
+    // wait for 20s which is infinite on terms of gpu time. Anything but the event (a timeout too: until 2.0.1 it went on into a lock that
+    // waits without a limit) leaves the encoder lost (m_lost)
+    if (WaitForSingleObject(m_vpCompletionEvent[iEvent], 20000) != WAIT_OBJECT_0)
     {
-        NVENC_THROW_ERROR("Failed to encode frame", NV_ENC_ERR_GENERIC);
+        m_lost = true;
+        NVENC_THROW_ERROR("Encoder lost: a frame did not complete in 20 s", NV_ENC_ERR_GENERIC);
     }
 #endif
 #endif

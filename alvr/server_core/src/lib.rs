@@ -320,8 +320,11 @@ impl ServerCoreContext {
         });
     }
 
-    pub fn send_video_nal(&self, target_timestamp: Duration, nal_buffer: Vec<u8>, is_idr: bool) {
+    /// Returns whether the packet went into the network queue: false with no connection, a full queue, or a frame dropped while the
+    /// stream waits for a key frame (AirFrameXR: the host counts only the frames that went out, 2026-12-10)
+    pub fn send_video_nal(&self, target_timestamp: Duration, nal_buffer: Vec<u8>, is_idr: bool) -> bool {
         dbg_server_core!("send_video_nal");
+        let mut queued = false;
 
         // start in the corrupts state, the client didn't receive the initial IDR yet.
         static STREAM_CORRUPTED: AtomicBool = AtomicBool::new(true);
@@ -340,23 +343,24 @@ impl ServerCoreContext {
                     .connection
                     .avoid_video_glitching
             {
-                if matches!(
-                    sender.try_send(VideoPacket {
-                        header: VideoPacketHeader {
-                            timestamp: target_timestamp,
-                            is_idr
-                        },
-                        payload: nal_buffer,
-                    }),
-                    Err(TrySendError::Full(_))
-                ) {
-                    STREAM_CORRUPTED.store(true, Ordering::SeqCst);
-                    self.connection_context
-                        .events_sender
-                        .send(ServerCoreEvent::VideoQueueOverflow)
-                        .ok();
-                    static DROPPED: DropWarning = DropWarning::new("Can't push to network");
-                    DROPPED.dropped();
+                match sender.try_send(VideoPacket {
+                    header: VideoPacketHeader {
+                        timestamp: target_timestamp,
+                        is_idr,
+                    },
+                    payload: nal_buffer,
+                }) {
+                    Ok(()) => queued = true,
+                    Err(TrySendError::Full(_)) => {
+                        STREAM_CORRUPTED.store(true, Ordering::SeqCst);
+                        self.connection_context
+                            .events_sender
+                            .send(ServerCoreEvent::VideoQueueOverflow)
+                            .ok();
+                        static DROPPED: DropWarning = DropWarning::new("Can't push to network");
+                        DROPPED.dropped();
+                    }
+                    Err(_) => {}
                 }
             } else {
                 static DROPPED: DropWarning = DropWarning::new("Waiting for IDR frame");
@@ -367,6 +371,7 @@ impl ServerCoreContext {
                 stats.report_frame_encoded(target_timestamp, buffer_size);
             }
         }
+        queued
     }
 
     pub fn get_dynamic_encoder_params(&self) -> Option<DynamicEncoderParams> {
