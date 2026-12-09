@@ -121,7 +121,7 @@ later presents from its own thread). A finding goes to the run log (WARN), to th
 |---|---|---|---|
 | Game render → VDXR async submission → shim `ovr_EndFrame` compose into a ring slot | VDXR submission thread | the game's own loop | `PickSlot()`: never a slot the host holds, one still on the GPU, or the last published |
 | Shim `ovr_WaitToBeginFrame` (**running start**) | VDXR submission thread | release = next host boundary − app frame-time envelope − `running_start_ms` (2 ms); one release per boundary; a game slower than a period free-runs. The release time is met by a sleep that stops 1 ms short, then a spin of at most 1.5 ms (since 2.0; against the millisecond-granular wait alone: late frames 1.19 against 1.77 %, lab, RTX 5090). The game's `xrWaitFrame` waits for this release (VDXR patch 5, 2026-10-23: VDXR's own running start woke the app a period earlier). With the compatibility mode acting, the waits after a real picture return at once (free waits, see "Frames, repeats and the pose each eye is shown at") | the boundary grid (host ticks); GPU throttle ≤ 1 frame in flight |
-| Shim GPU-complete wait → IPC publish | shim publisher thread (time-critical) | DXGI completion event per slot | the GPU |
+| Shim GPU-complete wait → IPC publish | shim publisher thread (time-critical) | DXGI completion event per slot; a frame is published only once its event fired (see "A frame the GPU has not finished" under Buffers) | the GPU |
 | Shim display clock (predicted display time to the game) | shim server thread (time-critical) | host vsync event | the host tick |
 | **Host clock**: display ticks to the shim, **compositor boundary** pick (newest complete frame → encoder mailbox; green idle frame at 30 fps with no game; empty boundary left empty) | host vsync thread (HIGHEST, sleep-then-spin) | ALVR's `duration_until_next_vsync` grid at the headset's refresh | nothing (one-deep mailboxes, newest wins) |
 | **Field of view**: the headset's FoV (ViewsConfig) is the stream frame's and the composition target's; the game is told a per-edge restricted FoV and a recommended size reduced with its area (shim `GetEyeFov` / `GetRecommendedResolution`, host `fovScale`, taken at the app's start). 1.4: our Vision Pro app declares the box the host sent it (`video.client_box`, Reserved message), so the restriction scales nothing and the game's frame is the stream's | shim, host | the FOV card's profile | nothing |
@@ -145,7 +145,29 @@ the one SteamVR's compositor runs with, so the encoder's copy never queues behin
 - **Ring of 6 side-by-side textures** in the game process (`kSlots`), shared with the host by handle. Ownership: the shim
   writes a slot only if it is not in `slotBusyMask` (set by the host's intake for the newest published frame and by its encoder
   while it reads one), not still completing on the GPU, and not the last one published. Up to two frames can be in flight on the
-  GPU, two held by the host; six slots never wait in practice (`slotBusyWaits` counts if they do).
+  GPU, two held by the host; six slots never wait in practice (`slotBusyWaits` counts if they do). With every slot excluded the shim waits
+  50 ms at most, then does not send the frame (`no free slot` on the shim's pacing line; until 2.0.1 it took the next slot anyway, one the host
+  could be reading).
+- **A frame the GPU has not finished** (2.0.1, from the code review; compared with other implementations 2026-12-10). The ring has no keyed
+  mutex: the completion event is the only fence before the host reads a slot. OpenXR hands a released image over with the game's GPU work
+  possibly still running and leaves the wait to the runtime (the D3D12 binding: the image is "available for read/write on the queue";
+  `xrEndFrame` "may return immediately"), and the Oculus SDK says the same of a commit (the runtime "will synchronize with the app's graphics
+  context", `OVR_CAPI.h`): in our chain the shim is that runtime. So the shim never publishes an unfinished frame. The publisher waits in
+  50 ms steps until the event or the session's end and publishes late; the sync mode (`OVRSHIM_SYNC_SUBMIT=1`, or a failed
+  `EnqueueSetEvent`) waits on the submission thread, a 50 ms spin then sleeps, 1 s at most, then drops the frame. Until 2.0.1 the publisher
+  published after 50 ms, finished or not: every frame of a game under 20 fps on the GPU could be encoded half drawn. The shim's pacing line
+  counts completions over 50 ms and frames not sent (GPU unfinished, no free slot).
+  The same choices elsewhere, read in their sources: Monado's multi compositor waits for the client's fence on its own thread in 100 ms
+  steps with no limit, the display keeping the last complete frame (`comp_multi_compositor.c`); its D3D11 client without a shareable fence
+  blocks `xrEndFrame` 500 ms at most, then drops the frame (`comp_d3d11_client.cpp`); WiVRn, the open-source OpenXR streamer built on
+  Monado (Linux), skips a new frame when its encoder still holds every image (`server/compositor/compositor.cpp`); ALVR v20's SteamVR
+  driver waits 10 ms for SteamVR's keyed mutex, then skips the frame (`OvrDirectModeComponent.cpp`); VDXR's own sync option waits
+  without a limit (`d3d11_native.cpp`). Two differences, kept for now: with two finished frames waiting Monado keeps the newer and drops
+  the older, while we (and WiVRn) drop the new one, rare with six slots (the `no free slot` count shows whether it happens); and WiVRn and
+  VDXR can make the consumer wait on the GPU (a shared fence), while our host must know on the CPU which frames are finished, because it
+  picks the newest finished one for pacing and frame generation (Monado also waits on the CPU for D3D11: `ID3D11DeviceContext4::Wait`
+  has no timeout). The 1 s bound is not measured (Monado: 500 ms; both are far above a real frame and below Windows' 2 s GPU reset).
+  Built and checked on a laptop only; the GPU runs owed are in `docs/progress.md`.
 - **Intake queue and gate.** The host's intake holds up to three finished frames in order (`INTAKE_DEPTH`); a boundary takes the oldest. When the game
   delivers one frame per period but runs a frame ahead of the stream (after a bunch: two frames completed in one period), the queue
   never empties and every frame waits a period more than it needs to (a standing queue, measured at 10-12 ms on the headset). Once
