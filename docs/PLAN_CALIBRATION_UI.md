@@ -4,9 +4,10 @@ Status (2026-12-09): step 1 and step 2 (the mouse) are **built** on branch `2.0.
 the interaction model's unit tests (`tools/probe/fit_model_test.cpp`, g++ on Linux: all pass), the scene's real drawing code rendered with
 D3D11 WARP for a scripted session (a mingw-w64 build of `xr_tool.h`, not MSVC; the pictures were looked at: ring, lit, held, second eye,
 "Saved"), the GUIs compiled (`tools/wsl/check_gui.sh`, the .NET SDK's Roslyn) and the four calibration pages rendered by `uitest` at
-100-200 % with no layout failure, the harness's new tool checks fed with the model's event lines (pass, and fail on a wrong expectation).
-**Not run:** an MSVC build of `xr_probe.exe` (no C++ toolset on the laptop, the builder offline), the lab scenarios on the builder, the
-window's capture screen with a real mouse, anything on a headset. Legend for what was tested: `docs/progress.md`.
+100-200 % with no layout failure, the harness's new tool checks fed with the model's event lines (pass, and fail on a wrong expectation),
+`xr_probe.exe` compiled by MSVC 14.52 at `/W4` (only the C4996 "unsafe sscanf/getenv" notes the rest of the file also gets) and linked
+against the OpenXR loader's exports (`tools/wsl/check_cpp.sh` passes too). **Not run:** `xr_probe.exe` itself (no OpenXR runtime on the
+laptop), the lab scenarios on the builder (offline), the window's capture screen with a real mouse, anything on a headset. Legend for what was tested: `docs/progress.md`.
 
 The calibration is the line test of `docs/FOV_CALIBRATION.md` / `docs/FOV_CONTRACT_PLAN.md`: an OpenXR "game" (`tools/probe/xr_tool.h`, scene `fit`, started as `bench\xr_probe.exe`) streamed like any game, driven by the tool window (`tools/gui/Calibrate.cs`, inside `AirFrameXR.exe` since 2.0). It touches **no engine code**: the scene is a client of the engine like the desktop mirror, the window changes only through existing parameters. Keep it that way.
 
@@ -174,4 +175,4 @@ held, as in the headset); the light seal proposed is the one of the last fit of 
 
 ## 6. Delivery
 
-Branch `2.0.1` (from `origin/main` = 2.0, which stays untouched; `2.0.1` becomes `main` when the owner says so, pushing is his call). Changed binaries: `AirFrameXR.exe` and `bench\xr_probe.exe` only (nothing in the engine). The builder was offline and the laptop's Build Tools have no C++ toolset (2026-12-09), so `xr_probe.exe` has not been built by MSVC; a build with the builder (or the laptop once the C++ workload is added: `tools/wsl/setup.sh` then finds it), then the two lab scenarios, are the next steps before a tester receives anything.
+Branch `2.0.1` (from `origin/main` = 2.0, which stays untouched; `2.0.1` becomes `main` when the owner says so, pushing is his call). Changed binaries: `AirFrameXR.exe` and `bench\xr_probe.exe` only (nothing in the engine). `xr_probe.exe` compiles and links with MSVC 14.52 on the laptop (2026-12-09, the C++ workload added to the Build Tools); it has not run. The builder was offline: a build there, then the two lab scenarios, are the next steps before a tester receives anything.

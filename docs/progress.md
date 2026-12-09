@@ -24,7 +24,8 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   the PC is clicked. The light seal is asked on the first page. The restriction tool and the box style (lab only since 2.0) are removed with four
   scenarios. **tested-pass** (the laptop): the interaction model's unit tests (`tools/probe/fit_model_test.cpp`, g++), the scene's drawing rendered
   with D3D11 WARP from a mingw-w64 build and looked at, `check_gui.sh` (now also with a .NET SDK's compiler), `uitest` on the five calibration
-  pages at 100-200 % (0 failures), the harness's new tool checks on the model's event lines. **Not run:** an MSVC build of `xr_probe.exe`, the
+  pages at 100-200 % (0 failures), the harness's new tool checks on the model's event lines, `xr_probe.exe` compiled (MSVC 14.52, `/W4`) and
+  linked on the laptop. **Not run:** `xr_probe.exe` itself, the
   lab scenarios `e2e_fov_tool_mask` / `e2e_fov_tool_fit`, the capture screen with a real mouse or touchpad, a headset.
 - **The Streamer page redesigned (2026-12-05, branch `streamer-polish`, GUI only; the owner's request after 2.0.0: a quarter of the page
   blank on a 1440p screen, his earlier prototype; validated by the owner on the RTX 5090 with `uitest --show streamer-guard`, shipped in the
