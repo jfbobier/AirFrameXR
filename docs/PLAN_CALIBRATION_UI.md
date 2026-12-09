@@ -55,8 +55,12 @@ Question: are the mask's four diagonals still used, especially with `qp-map`? **
   `what_the_encode_profile_implies_ranks_below_every_explicit_source`, `tools/host/src/args.rs`).
 - The encoder's QP map (`nvh_build_qp_map`, `nvenc/hostlib/nvh.cpp`): a 32 x 32 block wholly outside the octagon climbs to QP +51 across the band
   (`MASK_QP_BAND`, 10 % of the eye width), +51 beyond. With `qp-map` it is applied to the unwarped frame.
-- Frame generation's output pass (`nvenc/hostlib/nvh_fg.cpp`) draws only the octagon and the band: 0.74 -> 0.54 ms per output, 77.2 -> 80.4 fps
-  (3080 Ti lab, warped frame; `docs/PERFORMANCE_FINDINGS.md`).
+- Frame generation's output pass (`FrameGen::SetMask`, `nvenc/hostlib/framegen.cpp`) draws only the octagon and the band, for both syntheses.
+  Measured with the edge synthesis only: 0.74 -> 0.54 ms per output, 77.2 -> 80.4 fps (3080 Ti lab, 2026-11-20, `docs/PERFORMANCE_FINDINGS.md`).
+  With neural (the default since 1.4.2) the masked pass is the compose, 0.14 ms of about 1.9 ms per run at the owner's size: RIFE itself (1.77 ms)
+  and the edge path's motion search run on the whole rectangle. A crop would save nothing (the octagon touches all four edges of the box);
+  skipping the corners inside the network would need tile skipping in our CUDA kernels, not built, not measured. So the corners pay mostly
+  through the encoder.
 - Seen on a headset with `qp-map`: Vision Pro, 3840 x 2368, 275 Mbps, 2026-12-04/05 (`docs/progress.md`, 2.0.0).
 
 With `qp-map` the corners matter more than with the warp: unwarped, they are full-resolution blocks. The fits hide about 35-42 % of each eye's
