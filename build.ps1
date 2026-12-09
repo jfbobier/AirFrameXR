@@ -97,6 +97,7 @@ Set-Content -Path "$repo\_tmp\install\user_fov_profiles.personal.json" -Value '{
 Set-Content -Path "$repo\_tmp\install\personal_files.txt" -Value '' -NoNewline
 Put "$repo\tools\probe\xr_probe.cpp" "$repo\_tmp\xr_probe.cpp"
 Put "$repo\tools\probe\xr_tool.h" "$repo\_tmp\xr_tool.h"
+Put "$repo\tools\probe\fit_model.h" "$repo\_tmp\fit_model.h"   # xr_tool.h's interaction model (2.0.1)
 Put "$repo\tools\probe\xr_modsim.cpp" "$repo\_tmp\xr_modsim.cpp"
 
 # ---- the benchmark scene: converted in Linux by tools\bench_scene\build.sh, else taken from the published release (verified)

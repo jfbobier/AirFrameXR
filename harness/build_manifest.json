@@ -62,6 +62,7 @@
   "probe": [
    ["tools/probe/xr_probe.cpp", "_tmp/xr_probe.cpp"],
    ["tools/probe/xr_tool.h", "_tmp/xr_tool.h"],
+   ["tools/probe/fit_model.h", "_tmp/fit_model.h"],
    ["tools/probe/xr_modsim.cpp", "_tmp/xr_modsim.cpp"],
    ["nvenc/hostlib/bench_scene.h", "nvenc/hostlib/bench_scene.h"],
    ["third_party/stb/stb_image.h", "third_party/stb/stb_image.h"],
