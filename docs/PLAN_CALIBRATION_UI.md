@@ -1,7 +1,7 @@
 # Calibration UI: evolution plan (2.0.1)
 
 Status: step 1 written and compile-checked (commit 64c6463 on branch `2.0.1`), **not run**: no lab scenario, no real scene on Windows, no headset.
-Step 2 (the mouse) is a design, nothing is built. Legend for what was tested: `docs/progress.md`.
+Step 2 (the mouse) is a design, revised 2026-12-09 (right click = reset, the corner lines kept after a check of what uses them), nothing is built. Legend for what was tested: `docs/progress.md`.
 
 The calibration is the line test of `docs/FOV_CALIBRATION.md` / `docs/FOV_CONTRACT_PLAN.md`: an OpenXR "game" (`tools/probe/xr_tool.h`, scene `fit`, started as `bench\xr_probe.exe`) streamed like any game, driven by the tool window (`tools/gui/Calibrate.cs`, inside `AirFrameXR.exe` since 2.0). It touches **no engine code**: the scene is a client of the engine like the desktop mirror, the window changes only through existing parameters. Keep it that way.
 
@@ -41,28 +41,114 @@ Acceptance for step 1 (all **owed**):
 - Headset (Vision Pro): start with the streamer closed, with it running and the headset off, with it running and the headset on; a mask is visible at start; Space and Enter both advance; a stray Enter while the headset goes on does nothing; the window's steps match what happens; result saved and applied (`kept and applied`).
 - Not covered by the log: a tester without a prior profile, without a keyboard in reach.
 
-## 4. Step 2: the mouse (design, not built)
+## 4. Step 2: the mouse (design, revised 2026-12-09, nothing built)
 
-Goal: the mouse replaces the numpad, the controller and Tab. It goes from 0 to 100 % in one move, it is precise, it is what everybody already owns.
+Goal: the mouse replaces the numpad, the controller and Tab. It goes from 0 to 100 % in one move, it is precise, everybody owns one, and a touchpad
+works too. Nothing is read in the headset: what the hand does shows in the picture.
 
-**Model.** Eight handles per eye: four edges (outer, inner, upper, lower) and four corner lines (the 1.4 mask). The wearer sees one eye at a time (the other is black, as now).
-- A **click** near a handle grabs it: the handle is chosen by the pointer's direction from the view axis (8 sectors). A second click releases it. (Click-to-grab, click-to-release: nobody holds a button with a headset on.)
-- While grabbed, the line's position follows the pointer's **distance from the centre along that handle's direction** as a percentage, 0 to 100 %, and the line moves live. **100 % = the headset's declared view** (the panel `P` the scene already knows): a line cannot go past it. A floor (the current code uses 5 % of the panel for edges, 0.4 of the corner for the mask) stays.
-- Percentages are the one scale of the tool: the start (75 %), the display in the window ("outer 72 %") and the mask. The profile still stores tangents; the conversion is `tan = pct * P`.
-- **Space or Enter** ends the eye (as in step 1): two presses in all.
+### 4.1 The corner lines stay (checked 2026-12-09, code and docs read, nothing run)
 
-**Pointer.** A virtual cursor drawn in the eye being fitted: a large ring with a contrasting outline and a crosshair, bigger than the mirror's, visible on any background (the scene is black with yellow and cyan lines). Reuse the mirror's handling of a physical mouse (`tools/mirrordesktop/mirrordesktop.cpp`: it takes the cursor when the mouse moves) where it fits; to be checked, the mirror draws the Windows cursor inside the desktop picture, not a separate glyph.
+Question: are the mask's four diagonals still used, especially with `qp-map`? **Yes, in both encodings**, whenever a profile with a mask is in force
+(picked, its numbers not changed since; `MaskEncoding.ProfileInForce`):
+- The compile (`MaskEncoding.Apply`, `tools/gui/PipelineModel.cs`) turns the profile's corner fractions into a convex octagon per eye in the stream
+  eye's uv (`video.encode_mask`). `MaskEncoding.Active` does not look at the encode profile, and the host keeps the mask with `qp-map` (unit test
+  `what_the_encode_profile_implies_ranks_below_every_explicit_source`, `tools/host/src/args.rs`).
+- The encoder's QP map (`nvh_build_qp_map`, `nvenc/hostlib/nvh.cpp`): a 32 x 32 block wholly outside the octagon climbs to QP +51 across the band
+  (`MASK_QP_BAND`, 10 % of the eye width), +51 beyond. With `qp-map` it is applied to the unwarped frame.
+- Frame generation's output pass (`nvenc/hostlib/nvh_fg.cpp`) draws only the octagon and the band: 0.74 -> 0.54 ms per output, 77.2 -> 80.4 fps
+  (3080 Ti lab, warped frame; `docs/PERFORMANCE_FINDINGS.md`).
+- Seen on a headset with `qp-map`: Vision Pro, 3840 x 2368, 275 Mbps, 2026-12-04/05 (`docs/progress.md`, 2.0.0).
 
-**Capture (the main risk).** The wearer cannot see the PC screen. A click or a move must never reach another window (the Stop button, the browser). Proposal: while the scene runs, the tool window covers the screen it is on (topmost, borderless), swallows the mouse, and reads relative movement; the scene gets the movement and the buttons from the window (stdin of the child is free; the window already reads the scene's stdout) or from raw input. It also shows the same status text. Esc leaves. This also removes "keep this window in front", the sentence the numpad design needed. To decide at the build: raw input in the scene (`RIDEV_INPUTSINK`, works without focus, but the Windows cursor still moves and clicks elsewhere) versus the window as the capture surface (clicks cannot leak). The window is the safer choice.
+With `qp-map` the corners matter more than with the warp: unwarped, they are full-resolution blocks. The fits hide about 35-42 % of each eye's
+picture, against 22-30 % of the encoded blocks under the warp. Not used: the games (no visibility mask, `docs/PLAN_1_4_FOUNDATION.md`), the centre
+of the QP ramp (it follows the session's foveation numbers, not the outline), the fill (`mask_fill`, off). **Not measured:** what the freed bits
+give the visible picture (only the estimate of 1.35 x the bits per visible pixel, `docs/PLAN_1_4_FOUNDATION.md` F).
 
-**Removed.** Numpad, Shift, Tab, the Xbox controller (XInput code, `StickCal`, drift handling) and their texts: keeping both defeats the simplification (the owner's lean rule). The restrict tool no longer exists in 2.0, so nothing else uses them. Scripted lab input (`XR_PROBE_KEYS`) gains mouse events (`move <dx> <dy>`, `click`) and the pad scenarios are retired with the controller.
+Two faults of the current tool found on the way, both fixed by step 2:
+- **A corner line moves when an edge moves.** It is drawn and saved as a fraction of the box's corner (`xr_tool.h` `Draw`, `corner[][]`). Set a
+  corner just visible, then push the outer edge out 10 %: the corner line moves out with it, likely behind the lens, and the saved mask hides pixels
+  the wearer sees (QP up to +51 there). Nothing in the instructions says "edges first".
+- **The result page says the mask is "for games that use the runtime's mask"** (`Calibrate.cs` `Finish`). It is the encoder's and frame generation's.
 
-Acceptance for step 2 (all **owed**): lab scenarios with scripted mouse events reach given percentages and produce the expected box in the saved profile; a headset pass checks that pointer visibility, grab and release are obvious on the first try (a person who has not seen the tool), that no click leaks to the PC, and the time to finish both eyes compared with the numpad.
+### 4.2 Interaction
+
+Per eye eight lines: four edges (yellow) and four corner lines (blue, dotted). One eye at a time, the other black, as now.
+- **Pointer.** A ring with a contrasting outline and a crosshair, larger than the mirror's, drawn in the eye being fitted (visible on black with
+  yellow and blue lines). It never goes past the panel `P` (100 %). The mirror draws the Windows cursor inside its desktop picture, not a glyph of
+  its own: its handling of a physical mouse (`tools/mirrordesktop/mirrordesktop.cpp`) is reused only where it fits.
+- **One scale: percentages of `P`.** The start (75 %), the window's display ("outer 72 %") and the reset; the profile still stores tangents
+  (`tan = pct * P`). The floors stay: 5 % of the panel for an edge, 0.4 of the corner for a corner line.
+- **The lit line.** The pointer's direction from the view axis picks one line: eight sectors, each boundary halfway between two neighbouring lines'
+  directions (a corner line's direction is its box corner's, not 45 degrees). That line is drawn brighter and thicker. The wearer sees which line
+  will move before pressing, and never has to aim at a thin line at the edge of the view.
+- **Move.** A left press grabs the lit line and puts the pointer on it (the pointer is the scene's own, so it can be moved: the line does not jump to
+  the pointer). From then on the line passes through the pointer: its position is the pointer's distance along the line's direction, as a share of
+  `P`, live. The release drops it. A short click (released within 0.3 s, no motion) keeps the line held until the next click, so a touchpad works
+  without holding a button. One rule for both.
+- **Reset (owner, 2026-12-09): right click.** The lit line (held or not) goes back to a position the wearer surely sees, and the pointer onto it.
+  It is the way back when a line and the pointer were pushed behind the lens and are both gone. The position is the start of section 3, in
+  tangents, whichever eye: Vision Pro, 75 % of the "AVP optimized trade-off" box; other headsets, 85 % of the declared view. A corner line goes to
+  the trade-off's fraction of that 75 % box's corner, at most the current box's corner.
+- **A corner line keeps its place when an edge moves.** During the test it is held as its distance from the view axis along its corner's direction
+  (tangents); when an edge moves, the distance stays and the angle follows the new corner. At the save it becomes the fraction of the final box's
+  corner, clamped to `FovMask.Min` (0.4) .. 1, as the profile stores it.
+- **End an eye: Space or Enter** (section 3, decided), with the same guards (1.5 s after the scene opens, 0.6 s after an eye ended). Esc leaves.
+- **The second eye starts at the first eye's result, mirrored, pulled in to 85 %.** Every line is visible and close to its end, so the second eye
+  is mostly a check. 85 %, not 90: the author's two eyes (trade-off revision 1) differ by 12 % on the inner edge (0.5775 / 0.5097); at 90 % the right
+  eye's inner line would start behind the lens (0.52). Reset still goes to the safe start above.
+
+What the wearer does: Start, headset on; per eye, point at a line, drag it out until it vanishes and back until it shows (right click if one is
+lost), the next line; Space. About sixteen drags, nothing to read.
+
+### 4.3 Capture (the main risk)
+
+The wearer cannot see the PC screen: a click or a move must never reach another window (the Stop button, a browser). While the scene runs, the tool
+window covers the screen it is on (topmost, borderless, the status in large type for whoever looks), hides the Windows cursor and clips it to
+itself (`ClipCursor`). Each mouse move is read as the cursor's displacement from the window's centre, the cursor is put back there
+(`SetCursorPos`), and the displacement and the buttons go to the scene over the child's stdin (free today: the window reads only its stdout). The
+scene owns the pointer, the lit line, the grab and the reset. Cursor displacements rather than raw input: the user's pointer speed applies and a
+touchpad works like a mouse. Scale: the screen's height is the panel's height. Esc and Stop leave. This also removes "keep this window in front".
+
+Raw input in the scene (`RIDEV_INPUTSINK`) is not used: the Windows cursor would still move and click elsewhere. Risk: a window that takes the
+focus during the test (the streamer restarting, a notification). The guard timer takes it back as now (`Calibrate.cs` `GuardTick`), and the clip
+is set again at every activation.
+
+### 4.4 The window
+
+- **Intro:** the three gestures and Space, the light seal as a list remembered from the last fit, Start. The light seal was a dialog after the
+  test: it opened on the PC screen while the wearer was still in the headset, and the headset said "Saved" before the profile was saved.
+- **Running:** the steps of section 3, then "LEFT EYE" / "RIGHT EYE" and the lit line's percentage ("outer 72 %"), for a helper.
+- **Result:** the map (`FovMap`, with the octagon) and the edges in percent of the headset's view; the tangents in a dim line; the mask sentence
+  says what it does ("the streamer spends almost no bits there").
+
+### 4.5 Removed
+
+Numpad, Shift, Tab, the Xbox controller (XInput, `StickCal`, drift handling) and their texts: keeping them defeats the simplification (the
+owner's lean rule). Proposed with them, since nothing in the product starts them since 2.0: the restrict tool and the box-style fit
+(`XR_PROBE_TOOL=restrict`, `XR_PROBE_FIT_STYLE=box`), with the scenarios `e2e_fov_tool_restrict`, `e2e_fov_tool_pad_restrict`, `e2e_fov_tool_pad` and
+`e2e_fov_tool_pad_drift`; `e2e_fov_tool_fit` moves to the line style. About half of `xr_tool.h` goes.
+
+Lab input: `XR_PROBE_KEYS` gains mouse events (`move <dx> <dy>`, `ldown`, `lup`, `click`, `rclick`); the scene reads the same events from stdin
+when the window starts it.
+
+### 4.6 Acceptance for step 2 (all owed)
+
+- Lab, scripted mouse: given percentages reached and the expected box and mask in the saved profile, for a drag, a click-click, a reset of an edge
+  and of a corner, an edge moved after a corner (the corner line stays where it was), the second eye's mirrored start.
+- `uitest`: the intro, running and result pages.
+- Headset (Vision Pro), with a person who has not seen the tool: the lit line and the pointer are obvious on the first try; a lost line comes back
+  with a right click; no click reaches the PC (a browser window behind the tool); the time for both eyes against the numpad.
 
 ## 5. Decisions and open points
 
-- Decided (owner, 2026-12-09): no instructions in the headset; 75 % of the trade-off profile as the start; Space and Enter both advance, once per eye; the mouse as the input; 100 % maximum; pointer more visible than the mirror's.
-- Open: window as capture surface or raw input in the scene (see section 4); whether Tab (both eyes at once) is dropped with the numpad (proposal: yes, one eye at a time as now, nothing else); the start percentage for non-Vision-Pro headsets (85 % today, 75 % would be consistent); a second line in the window for the mouse's current percentage.
+- Decided (owner, 2026-12-09): no instructions in the headset; 75 % of the trade-off profile as the start; Space and Enter both advance, once per
+  eye; the mouse as the input; 100 % maximum; pointer more visible than the mirror's; right click resets the lit line to a visible position.
+- Proposed in this plan, for the owner to confirm: the corner lines stay in the tool (section 4.1); the lit line, drag or click-click; corner lines
+  that keep their place; the second eye from the mirrored first at 85 %; the window as the capture surface with cursor displacements; the light
+  seal on the intro page; Tab dropped (one eye at a time, nothing else); the restrict tool, the box style and their scenarios removed.
+- Open: the start for headsets other than the Vision Pro (85 % today, 75 % would be consistent; the reset uses the same value), and their corner
+  lines, which start at 1 (the box's corner, which a round lens may hide: the corner version of trap 1); whether the window also draws the live
+  octagon for a helper.
 - Out of scope: the profile format, the engine, auto-calibration (the previous note "next: auto FOV calibration" is a separate decision).
 
 ## 6. Delivery
