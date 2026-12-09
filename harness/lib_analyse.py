@@ -7,6 +7,9 @@ from lib_builder import (FFMPEG, sh)
 from lib_artifacts import (jload, report_from_stdout, ffprobe_props, win, framemd5, source_md5, read_counters, fov_vars, stamp_points,
     read_stamps_at, PHASE_FRAMES, layer_expectations, idle_rgb, is_idle_px, lead_idle_frames, read_rgb_at, qp_map_expected, region_detail)
 
+# the tail of the shim's pacing line (ovrshim/driver.cpp, 2.0.1 code review); harness_selftest.py checks it still matches the shim's format string
+SHIM_GPU_RE = re.compile(r"GPU completions over 50 ms (\d+), frames not sent: GPU unfinished (\d+), no free slot (\d+)")
+
 
 def negotiated_cfg(outdir):
     """openvr_config the oracles expect: what ALVR persisted after negotiating with the client (the input session's copy is only
@@ -850,7 +853,7 @@ def analyse(sc, outdir: Path):
     a["shim_standalone"] = "host IPC not available" in sl
     # the shim's GPU-completion counters (2.0.1 code review, the pacing line's tail; the last line holds the run's totals): completions that took over
     # 50 ms, frames not sent because the GPU had not finished them, frames not sent because no ring slot was free. None from a shim before them
-    gm = re.findall(r"GPU completions over 50 ms (\d+), frames not sent: GPU unfinished (\d+), no free slot (\d+)", sl)
+    gm = SHIM_GPU_RE.findall(sl)
     a["shim_gpu"] = dict(zip(("over_50ms", "unfinished", "no_slot"), (int(x) for x in gm[-1]))) if gm else None
     a["bench_steps"] = [json.loads(l)["data"] for l in hs.splitlines() if '"event":"bench_step"' in l]
     mem = [json.loads(l)["data"] for l in hs.splitlines() if '"event":"memory"' in l]   # every 30 s while a headset is connected (watchdog.rs): the last one

@@ -40,7 +40,8 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   **tested-pass** (the laptop, no NVIDIA GPU): `check_cpp.sh`; `check_msvc.sh` (17 objects, both links, the six QP maps equal the port); the
   shim alone with MSVC 14.52 at `/W4` (no warning in the changed code); `test_host.sh` 73 + 2 (the new `after_send` test included);
   `check_gui.sh`; `mask_compile_check` 6 of 6 (2.0.1's GUI fails its two full-frame cases on the new check); `build_manifest_check`; the
-  analyser and evaluator fixes on synthetic inputs (2.0.1's code fails 4 of 8, the fixed 8 of 8). **Not run:** anything on a GPU. **Owed on
+  analyser and evaluator fixes on synthetic inputs, kept as `harness/harness_selftest.py` (12 cases with the shim's counters; the
+  2.0.1 pre-release's harness fails 9). **Not run:** anything on a GPU. **Owed on
   the builder:** the build and `host_tests.py`; `run.py run id_gpu_over_50ms` and `id_gpu_over_50ms_sync` here and on 2.0.0 (raise
   `MODSIM_GPU_COPIES` if `shim_gpu_min_over_50ms` fails; on 2.0.0 read `identity_stamp_clean_before_change`); `run.py run
   e2e_avp_tradeoff_qpmap_fg_x2 e2e_avp_tradeoff_qpmap_fg_x3`; the VRAM A/B (2.0.0 and this branch interleaved on `_x2`, three runs each,

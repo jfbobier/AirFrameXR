@@ -34,7 +34,8 @@ either list. A new file a stage reads goes into the manifest and into `build.ps1
 **Library modules.** `harness/lib.py` is the name every script imports; its parts are `lib_builder.py` (the builder: `b_run`, `b_put`, `b_get`,
 `start_limited`, the constants), `lib_run.py` (one scenario run: `run_scenario`, the app launch, the artifact fetch), `lib_artifacts.py`
 (readers of the artifacts and the oracles the checks compare with), `lib_analyse.py` (`analyse` and the `analyse_*` functions) and
-`lib_evaluate.py` (`evaluate`: analysis and scenario `checks` to PASS / FAIL lines). `mathutil.py` holds the two pure helpers several analyses
+`lib_evaluate.py` (`evaluate`: analysis and scenario `checks` to PASS / FAIL lines). `python3 harness/harness_selftest.py` (local, no builder) checks the
+checks: the analyser and the evaluator on made-up inputs, one case per harness bug found (run it after changing either; add a case for a new bug). `mathutil.py` holds the two pure helpers several analyses
 share (`pct`, the nearest-rank percentile, and `qang`); `uicheck.py` the steps the `*_check.py` wrappers around `uitest.exe` share.
 
 ## GUI and desktop-configuration harnesses (0.5)
