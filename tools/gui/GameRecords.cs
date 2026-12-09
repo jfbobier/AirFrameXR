@@ -56,12 +56,16 @@ namespace AirFrameXR
                 add(Path.Combine(Paths.Logs, "AirFrameXR.log"), "AirFrameXR.log");
                 // the game's newest run logs (logs\\games\\<exe>\\<time>.log, 1.3.10) and the newest rolled-over main log (the day before)
                 var games = Path.Combine(Paths.Logs, "games");
+                // the folder the host names after the game's executable (LogTimeline.SanitizeExe), exactly: until 2.0.1 a prefix, so Foo took FooBar's logs too
                 if (!string.IsNullOrEmpty(stem) && Directory.Exists(games))
-                    foreach (var gd in new DirectoryInfo(games).GetDirectories().Where(d => d.Name.StartsWith(stem, StringComparison.OrdinalIgnoreCase)))
+                    foreach (var gd in new DirectoryInfo(games).GetDirectories().Where(d => string.Equals(d.Name, LogTimeline.SanitizeExe(stem + ".exe"), StringComparison.OrdinalIgnoreCase)
+                                                                                         || string.Equals(d.Name, LogTimeline.SanitizeExe(stem), StringComparison.OrdinalIgnoreCase)))
                         foreach (var f in gd.GetFiles("*.log").OrderByDescending(x => x.Name).Take(3)) add(f.FullName, "games/" + gd.Name + "/" + f.Name);
                 var rolled = new DirectoryInfo(Paths.Logs).GetFiles("AirFrameXR.*.log").OrderByDescending(x => x.Name).FirstOrDefault();
                 if (rolled != null) add(rolled.FullName, rolled.Name);
                 add(Path.Combine(Paths.Logs, "mirrordesktop.log"), "mirrordesktop.log");   // before 1.3.10: the desktop mirror's own log
+                var ui = Path.Combine(Paths.Logs, "ui");   // the windows' own logs (<time>-<component>.log, one per process and run): the newest three, for a problem in the windows
+                if (Directory.Exists(ui)) foreach (var f in new DirectoryInfo(ui).GetFiles("*.log").OrderByDescending(x => x.Name).Take(3)) add(f.FullName, "ui/" + f.Name);
                 var md = Path.Combine(Paths.Logs, "mirrordesktop");   // 1.3.10: one file per run (what the mirror saw of the controllers and of a game starting)
                 if (Directory.Exists(md)) foreach (var f in new DirectoryInfo(md).GetFiles("*.log").OrderByDescending(x => x.Name).Take(3)) add(f.FullName, "mirrordesktop/" + f.Name);
                 var dbg = Path.Combine(Paths.Logs, "debug");

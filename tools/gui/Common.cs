@@ -403,6 +403,11 @@ namespace AirFrameXR
         }
         /// Waits (2 s at most) until what is queued is on disk: at exit.
         public void Flush() { try { idle.WaitOne(2000); } catch { } }
+        /// An append-only handle (FILE_APPEND_DATA, no write access): every write lands at the end of the file as it is then. The host and the shim
+        /// append to the same AirFrameXR.log; with FileMode.Append and write access (until 2.0.1) a write went where the end was when the file was
+        /// opened and overwrote what another process had appended since (logging review, 2026-12-10; the shim's fallback opens it the same way).
+        static FileStream AppendOnly(string path) => new FileStream(path, FileMode.Append, System.Security.AccessControl.FileSystemRights.AppendData,
+            FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.None);
         void Run()
         {
             var sb = new StringBuilder();
@@ -417,8 +422,8 @@ namespace AirFrameXR
                 try
                 {
                     var b = Encoding.UTF8.GetBytes(sb.ToString());
-                    if (reopen) { using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) fs.Write(b, 0, b.Length); }
-                    else { if (keep == null) keep = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete); keep.Write(b, 0, b.Length); keep.Flush(); }
+                    if (reopen) { using (var fs = AppendOnly(path)) fs.Write(b, 0, b.Length); }
+                    else { if (keep == null) keep = AppendOnly(path); keep.Write(b, 0, b.Length); keep.Flush(); }
                 }
                 catch { }
                 if (q.Count == 0) idle.Set();

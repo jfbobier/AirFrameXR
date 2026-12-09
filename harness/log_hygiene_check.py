@@ -29,14 +29,18 @@ def routing(main, run):
     if not rl:
         return False, {"note": "run log has no lines"}
     t0, t1 = rl[0].group(1), rl[-1].group(1)
-    have = {(m.group(2), m.group(4)) for m in rl}
+    # every occurrence, keyed by its producer's timestamp, component, level and text (the writer puts the same stamped line in both files): with the
+    # text alone (until 2.0.1) a warning repeated at two times passed with one copy in the run log (logging review, 2026-12-10)
+    have = Counter(m.groups() for m in rl)
     missing = []
     for l in main.splitlines():
         m = LINE.match(l)
         if not m or not (t0 <= m.group(1) <= t1):
             continue
         if m.group(3).strip() in ("WARN", "ERROR") or m.group(2).startswith("shim:"):   # "client frame gaps" goes to the run log only since the refactor (Dest::RunOnly): it is no longer in the main log
-            if (m.group(2), m.group(4)) not in have:
+            if have[m.groups()] > 0:
+                have[m.groups()] -= 1
+            else:
                 missing.append(l[:120])
     return not missing, {"window": [t0, t1], "missing": missing[:5], "missing_n": len(missing)}
 
@@ -54,6 +58,10 @@ def _self():
     ok, d = routing(bad, run); assert not ok and d["missing_n"] == 2, d
     good = run + f"{ts(2)} [host] WARN  stall detected\n{ts(3)} [shim:g.exe] INFO  game start\n"
     assert routing(bad, good)[0]
+    twice = f"{ts(2)} [host] WARN  stall detected\n{ts(4)} [host] WARN  stall detected\n"   # the same warning at two times, one copy in the run log
+    run_log = lambda *body: f"{ts(1)} [log] INFO  g.exe: run log started\n" + "".join(body) + f"{ts(5)} [host] INFO  game ended\n"
+    ok, d = routing(twice, run_log(f"{ts(2)} [host] WARN  stall detected\n")); assert not ok and d["missing_n"] == 1, d
+    assert routing(twice, run_log(f"{ts(2)} [host] WARN  stall detected\n", f"{ts(4)} [host] WARN  stall detected\n"))[0]
     print("log_hygiene_check selftest: PASS")
 
 
