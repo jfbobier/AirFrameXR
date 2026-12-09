@@ -1,5 +1,5 @@
 {
-  "description": "1.4 mask: the line test's corner lines (tools/probe/xr_tool.h). The fit tool in its line style starts on corner fractions 0.8 / 0.8 / 0.7 / 0.8 (left eye) and 0.9 / 0.8 / 0.7 / 0.8 (right), the scripted numpad keys push the left eye's upper-outer line out three steps (n7) and bring its lower-inner back two (shift+n3), then the right eye's upper-outer (n9) and lower-inner (n1) out one step each; the tool reports the corners with each event, and the last one must be where the keys put them.",
+  "description": "The calibration's corner lines (the 1.4 mask) and edges moved with the mouse (tools/probe/fit_model.h, scripted through XR_PROBE_KEYS like the tool app's stdin): from a start box of 0.6 / 0.5 / 0.5 / 0.45 and corner fractions 0.8 / 0.8 / 0.7 / 0.8 (left) and 0.9 / 0.8 / 0.7 / 0.8 (right), the left eye's upper-outer corner line is dragged out, then the outer edge (the corner lines keep their distance: their fractions drop), the lower-inner corner line dragged out and put back with a right click, the upper edge moved with click-click; Enter, the right eye starts at 85 % of the left one; its outer edge dragged out, its upper-inner corner line dragged, the outer edge put back with a right click (to the start box), Enter saves. The expected box and corners are fit_model_test --script's for the same keys; the tool reports them with its last event.",
   "topology": {
     "host": "builder",
     "client": "builder",
@@ -68,7 +68,8 @@
     "timeout_s": 60,
     "env": {
       "XR_PROBE_TOOL": "fit",
-      "XR_PROBE_KEYS": "150:n7,154:n7,158:n7,180:shift+n3,184:shift+n3,330:enter,350:n9,360:n1,1000:enter",
+      "XR_PROBE_KEYS": "150:move -0.25 -0.21,152:ldown,155:move -0.06 -0.05,166:lup,180:move 0.14 0.45,192:ldown,195:move -0.1 0,206:lup,210:move 1.0 0.295,218:ldown,221:move 0.1 0.1,232:lup,240:rclick,245:move -0.35 -0.615,250:click,255:move 0 -0.08,262:click,300:enter,320:move 0.3 0,330:ldown,333:move 0.2 0,344:lup,350:move -0.995 -0.175,360:ldown,363:move -0.05 -0.05,374:lup,390:move 0.9 0.4,392:rclick,450:enter",
+      "XR_PROBE_START_BOX": "0.6,0.5,0.5,0.45",
       "XR_PROBE_START_CORNERS": "0.8,0.8,0.7,0.8,0.9,0.8,0.7,0.8"
     }
   },
@@ -94,21 +95,44 @@
     "max_pipeline_latency_ms": 150,
     "decode_frame_slack": 60,
     "tool": {
-      "corners": [
+      "box": [
         [
-          0.83,
-          0.8,
-          0.68,
-          0.8
+          0.7,
+          0.5,
+          0.58,
+          0.45
         ],
         [
-          0.91,
-          0.8,
-          0.71,
-          0.8
+          0.6,
+          0.425,
+          0.493,
+          0.3825
         ]
       ],
-      "corners_tol": 0.006
+      "box_tol": 0.002,
+      "corners": [
+        [
+          0.773,
+          0.739,
+          0.7,
+          0.721
+        ],
+        [
+          0.769,
+          0.847,
+          0.7,
+          0.717
+        ]
+      ],
+      "corners_tol": 0.006,
+      "events": [
+        "grab",
+        "drop",
+        "hold",
+        "reset",
+        "eye",
+        "enter"
+      ]
     }
   }
 }

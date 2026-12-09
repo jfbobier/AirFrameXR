@@ -13,6 +13,19 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **The calibration with the mouse (2026-12-09, branch `2.0.1`; plan and decisions `docs/PLAN_CALIBRATION_UI.md`; GUI, the probe's scene and the
+  harness, no engine change):** after a tester's "it just sits there": the scene opens on the left eye with no text, a Vision Pro's lines start at
+  75 % of the trade-off profile, the window says which of its three waits it is in (streamer, headset, scene) and, inside `AirFrameXR.exe`, takes
+  the headset's connection and views from the streamer page's events (not the log), and says so when the headset drops out during the test.
+  The numpad, Tab and the Xbox controller are replaced by the mouse: the line in the ring's direction turns white, a press or a click grabs it
+  (green, it follows the ring), a right click puts a lost line back where it is seen, Space or Enter ends an eye; the second eye starts at the
+  first one's result (85 %); a corner line keeps its place when an edge moves (until now it moved with it, and a corner set first could end
+  behind the lens: the saved mask then hid pixels the wearer sees). While the scene runs a black screen holds the Windows cursor, so nothing on
+  the PC is clicked. The light seal is asked on the first page. The restriction tool and the box style (lab only since 2.0) are removed with four
+  scenarios. **tested-pass** (the laptop): the interaction model's unit tests (`tools/probe/fit_model_test.cpp`, g++), the scene's drawing rendered
+  with D3D11 WARP from a mingw-w64 build and looked at, `check_gui.sh` (now also with a .NET SDK's compiler), `uitest` on the five calibration
+  pages at 100-200 % (0 failures), the harness's new tool checks on the model's event lines. **Not run:** an MSVC build of `xr_probe.exe`, the
+  lab scenarios `e2e_fov_tool_mask` / `e2e_fov_tool_fit`, the capture screen with a real mouse or touchpad, a headset.
 - **The Streamer page redesigned (2026-12-05, branch `streamer-polish`, GUI only; the owner's request after 2.0.0: a quarter of the page
   blank on a 1440p screen, his earlier prototype; validated by the owner on the RTX 5090 with `uitest --show streamer-guard`, shipped in the
   2.0.0 release by clobbering its zip):** the headset line "Headset: **name** ● state" (a light: green connected, amber detected, red

@@ -109,7 +109,7 @@ The windows at 1080p and 125 % scale, rendered by the project's UI harness with 
 
 <p align="center"><img src="docs/images/ui_wizard.png" width="520" alt="The setup wizard: choose a setup"> <img src="docs/images/ui_suggestions.png" width="380" alt="Suggestions: encoder headroom, bursty tracking, GPU power state, with the measured numbers"></p>
 
-**Your field of view.** The profile manager keeps every calibration and every set of values you type, apart from the settings. *Calibrate (1 min, headset on)* shows four bright lines per eye in the headset: push each one out with the arrow keys until the lens cuts it, bring it back until it is visible, Enter. The maths: [docs/FOV_CALIBRATION.md](docs/FOV_CALIBRATION.md).
+**Your field of view.** The profile manager keeps every calibration and every set of values you type, apart from the settings. *Calibrate (2 min, headset on)* shows four edge lines and four corner lines per eye in the headset: with the mouse, push each one out until the lens cuts it, bring it back until it is visible (a right click brings a lost line back), then Space. The maths: [docs/FOV_CALIBRATION.md](docs/FOV_CALIBRATION.md).
 
 <p align="center"><img src="docs/images/ui_fov_manager.png" width="640" alt="The field of view profile manager: the list of profiles, the map of the selected one, the values entered by hand, and the calibrate, fovgrid and import buttons"></p>
 

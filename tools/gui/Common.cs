@@ -82,6 +82,10 @@ namespace AirFrameXR
         bool HostRunning { get; }
         /// a game has the headset now: a restart would take it away for a few seconds
         bool GameRunning { get; }
+        /// the host reported the headset connected (client_connected, until client_disconnected or the host's stop): the calibration waits for it
+        bool HeadsetConnected { get; }
+        /// when the headset last declared its views to the host (views_config); DateTime.MinValue = not since this window opened
+        DateTime ViewsDeclaredAt { get; }
         /// stops the host (seconds: it waits for the host to exit) and restores what it changed (audio route, power plan)
         void StopHost();
         /// starts the host again (the session is compiled from the settings first), when it is not running

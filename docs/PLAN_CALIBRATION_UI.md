@@ -1,7 +1,12 @@
 # Calibration UI: evolution plan (2.0.1)
 
-Status: step 1 written and compile-checked (commit 64c6463 on branch `2.0.1`), **not run**: no lab scenario, no real scene on Windows, no headset.
-Step 2 (the mouse) is a design, revised 2026-12-09 (right click = reset, the corner lines kept after a check of what uses them), nothing is built. Legend for what was tested: `docs/progress.md`.
+Status (2026-12-09): step 1 and step 2 (the mouse) are **built** on branch `2.0.1`. Tested here (the laptop, no headset, no streamer):
+the interaction model's unit tests (`tools/probe/fit_model_test.cpp`, g++ on Linux: all pass), the scene's real drawing code rendered with
+D3D11 WARP for a scripted session (a mingw-w64 build of `xr_tool.h`, not MSVC; the pictures were looked at: ring, lit, held, second eye,
+"Saved"), the GUIs compiled (`tools/wsl/check_gui.sh`, the .NET SDK's Roslyn) and the four calibration pages rendered by `uitest` at
+100-200 % with no layout failure, the harness's new tool checks fed with the model's event lines (pass, and fail on a wrong expectation).
+**Not run:** an MSVC build of `xr_probe.exe` (no C++ toolset on the laptop, the builder offline), the lab scenarios on the builder, the
+window's capture screen with a real mouse, anything on a headset. Legend for what was tested: `docs/progress.md`.
 
 The calibration is the line test of `docs/FOV_CALIBRATION.md` / `docs/FOV_CONTRACT_PLAN.md`: an OpenXR "game" (`tools/probe/xr_tool.h`, scene `fit`, started as `bench\xr_probe.exe`) streamed like any game, driven by the tool window (`tools/gui/Calibrate.cs`, inside `AirFrameXR.exe` since 2.0). It touches **no engine code**: the scene is a client of the engine like the desktop mirror, the window changes only through existing parameters. Keep it that way.
 
@@ -31,17 +36,18 @@ Evidence that the tool itself works when it starts: the log has four complete ru
 | No intro, no text in the headset | `xr_tool.h` (line-style fit) | The scene opens on the left eye (`phase = Working` at the first frame, event `start` right after `box`). `BaseText` returns nothing except "Saved. You can take the headset off." The box-style fit and the restrict tool are unchanged (lab scenarios use them). |
 | Space or Enter | `xr_tool.h` | Both end an eye (left, then right which saves). Ignored for 1.5 s after the scene opens (a key pressed while the headset goes on) and 0.6 s after an eye ended (double tap). Hold-Space compare is off in this mode. Xbox A = Enter as before. |
 | Steps and waits | `Calibrate.cs` | "Step 1 of 3" streamer, "Step 2 of 3" waiting for the headset to connect (seconds counter, 120 s timeout, "open the AirFrameXR app on the headset"), "Step 3 of 3" scene; then, from the scene's `box`/`start` events, which eye to close and "press SPACE or ENTER". |
-| Headset must be connected first | `Calibrate.cs` `HeadsetConnectedInLog` | When the streamer is already up, the scene waits for the last of `headset connected:` / `headset disconnected` / `host start` / `host stop` in `logs\AirFrameXR.log`. (A log read, not an IPC: nothing new in the engine.) |
+| Headset must be connected first | `Calibrate.cs` `HeadsetConnected`, `ViewsDeclaredSince` | When the streamer is already up, the scene waits for the headset's connection; after a restart, for its views on the new connection. Inside `AirFrameXR.exe` (the usual case since 2.0) from the streamer page's own host events (`client_connected`, `client_disconnected`, `views_config`; `IStreamerControl.HeadsetConnected` / `ViewsDeclaredAt`, revised 2026-12-09); when the calibration runs alone (`--calibrate`) from the last of `headset connected:` / `headset disconnected` / `host start` / `host stop` in the last 1 MB of `logs\AirFrameXR.log` and the date of `config\airframexr_views.json`. Nothing new in the engine. |
+| The headset drops out during the test | `Calibrate.cs` `WatchHeadset` (2026-12-09) | Every second (every 3 s from the log): "The headset is not connected. Waiting for it: your lines are kept", and back to the eye's instructions when it returns. The scene keeps its state. |
 | Intro page | `Calibrate.cs` | Button `Start` (was `Retry`); text without "press SPACE to start". |
-| Lab | `harness/scenarios/e2e_fov_tool_mask|pad|pad_drift.json` | The first start key (`120:space`, `120:a`) removed. `e2e_fov_tool_fit` uses the box style: unchanged. |
+| Lab | `harness/scenarios/e2e_fov_tool_mask|pad|pad_drift.json` | The first start key (`120:space`, `120:a`) removed. (Step 2 replaced the scene's input, removed the box style, the restrict tool, the controller and the pad scenarios, and rewrote `e2e_fov_tool_mask` / `_fit`: section 4.5.) |
 
-Acceptance for step 1 (all **owed**):
+Acceptance for step 1 (with step 2's build; the compile and `uitest` parts are done, see the status at the top; the rest **owed**):
 - Compile of `xr_probe.exe` (MSVC, builder) and `AirFrameXR.exe`; `uitest` cases `calibrate-intro`, `calibrate-result`.
-- Lab: `e2e_fov_tool_mask`, `e2e_fov_tool_pad`, `e2e_fov_tool_pad_drift` (the pad scenarios depend on the stick-drift calibration that used to run during the intro screen: check it still runs), `e2e_fov_tool_fit`.
+- Lab: `e2e_fov_tool_mask`, `e2e_fov_tool_fit` (as rewritten in step 2).
 - Headset (Vision Pro): start with the streamer closed, with it running and the headset off, with it running and the headset on; a mask is visible at start; Space and Enter both advance; a stray Enter while the headset goes on does nothing; the window's steps match what happens; result saved and applied (`kept and applied`).
 - Not covered by the log: a tester without a prior profile, without a keyboard in reach.
 
-## 4. Step 2: the mouse (design, revised 2026-12-09, nothing built)
+## 4. Step 2: the mouse (built 2026-12-09; see the status at the top)
 
 Goal: the mouse replaces the numpad, the controller and Tab. It goes from 0 to 100 % in one move, it is precise, everybody owns one, and a touchpad
 works too. Nothing is read in the headset: what the hand does shows in the picture.
@@ -127,29 +133,40 @@ is set again at every activation.
 
 ### 4.5 Removed
 
-Numpad, Shift, Tab, the Xbox controller (XInput, `StickCal`, drift handling) and their texts: keeping them defeats the simplification (the
-owner's lean rule). Proposed with them, since nothing in the product starts them since 2.0: the restrict tool and the box-style fit
-(`XR_PROBE_TOOL=restrict`, `XR_PROBE_FIT_STYLE=box`), with the scenarios `e2e_fov_tool_restrict`, `e2e_fov_tool_pad_restrict`, `e2e_fov_tool_pad` and
-`e2e_fov_tool_pad_drift`; `e2e_fov_tool_fit` moves to the line style. About half of `xr_tool.h` goes.
+Removed (done): numpad, Shift, Tab, the Xbox controller (XInput, `StickCal`, drift handling) and their texts, the restrict tool and the
+box-style fit (`XR_PROBE_TOOL=restrict`, `XR_PROBE_FIT_STYLE=box`: nothing in the product started them since 2.0), the dialog asking for the light
+seal after the test, and the scenarios `e2e_fov_tool_restrict`, `e2e_fov_tool_pad_restrict`, `e2e_fov_tool_pad`, `e2e_fov_tool_pad_drift`.
+`xr_tool.h` went from 490 to 234 lines; the interaction is `tools/probe/fit_model.h` (no Windows, no D3D) so it can be tested on Linux.
 
-Lab input: `XR_PROBE_KEYS` gains mouse events (`move <dx> <dy>`, `ldown`, `lup`, `click`, `rclick`); the scene reads the same events from stdin
-when the window starts it.
+Lab input: `XR_PROBE_KEYS` takes mouse events (`move <dx> <dy>` in tangents, y down like a mouse, `ldown`, `lup`, `click`, `rclick`, `space`,
+`esc`); the scene reads the window's mouse from stdin (`XR_PROBE_STDIN_MOUSE=1`: `m <dx> <dy>` in screen heights, `l 1` / `l 0`, `r`).
+`e2e_fov_tool_mask` and `e2e_fov_tool_fit` were rewritten for it; their expected boxes and corners are `fit_model_test --script`'s for the same
+keys, so the lab checks that the real probe, through the streamer, does what the tested model does.
 
-### 4.6 Acceptance for step 2 (all owed)
+What the build added to the design, for an obvious first try: the ring is about 5 degrees across with a crosshair and a black outline (the first
+render at 3 degrees was small, and a held ring vanished into its green line); "Saved" is the only text, larger and centred; the window's
+running page and the capture screen say which line the ring is on ("Holding the outer edge: 72 % of what the headset can show", green while
+held, as in the headset); the light seal proposed is the one of the last fit of that headset.
 
-- Lab, scripted mouse: given percentages reached and the expected box and mask in the saved profile, for a drag, a click-click, a reset of an edge
-  and of a corner, an edge moved after a corner (the corner line stays where it was), the second eye's mirrored start.
-- `uitest`: the intro, running and result pages.
+### 4.6 Acceptance for step 2
+
+- Done (see the status at the top): the model's unit tests (drag, click-click, the reset of an edge and of a corner, an edge moved after a corner,
+  the second eye at 85 %, the Enter guards, a panel change); the scene's pictures rendered from the real drawing code; `uitest` cases
+  `calibrate-intro`, `calibrate-running`, `calibrate-saved`, `calibrate-capture` (and `calibrate-result`, the 1.3 page) at 100-200 %.
+- Owed: an MSVC build of `xr_probe.exe` and `AirFrameXR.exe` on the builder; `e2e_fov_tool_mask`, `e2e_fov_tool_fit` (the scripted mouse through
+  the real chain, the stream's pictures); the capture screen with a real mouse and a touchpad (the cursor held, a click never reaching the
+  window behind, Esc, a focus stolen by the streamer's restart).
 - Headset (Vision Pro), with a person who has not seen the tool: the lit line and the pointer are obvious on the first try; a lost line comes back
   with a right click; no click reaches the PC (a browser window behind the tool); the time for both eyes against the numpad.
 
 ## 5. Decisions and open points
 
 - Decided (owner, 2026-12-09): no instructions in the headset; 75 % of the trade-off profile as the start; Space and Enter both advance, once per
-  eye; the mouse as the input; 100 % maximum; pointer more visible than the mirror's; right click resets the lit line to a visible position.
-- Proposed in this plan, for the owner to confirm: the corner lines stay in the tool (section 4.1); the lit line, drag or click-click; corner lines
-  that keep their place; the second eye from the mirrored first at 85 %; the window as the capture surface with cursor displacements; the light
-  seal on the intro page; Tab dropped (one eye at a time, nothing else); the restrict tool, the box style and their scenarios removed.
+  eye; the mouse as the input; 100 % maximum; pointer more visible than the mirror's; right click resets the lit line to a visible position;
+  then "implement the plan", which took the rest of section 4 as it stood: the corner lines stay (4.1); the lit line, drag or click-click; corner
+  lines that keep their place; the second eye from the mirrored first at 85 %; the window as the capture surface with cursor displacements; the
+  light seal on the intro page; Tab dropped; the restrict tool, the box style and their scenarios removed. The UI should leave nothing to guess
+  (the ring visible, a held line changing colour).
 - Open: the start for headsets other than the Vision Pro (85 % today, 75 % would be consistent; the reset uses the same value), and their corner
   lines, which start at 1 (the box's corner, which a round lens may hide: the corner version of trap 1); whether the window also draws the live
   octagon for a helper.
@@ -157,4 +174,4 @@ when the window starts it.
 
 ## 6. Delivery
 
-Branch `2.0.1` (from `origin/main` = 2.0, which stays untouched; `2.0.1` becomes `main` when the owner says so, pushing is his call). Changed binaries for step 1: `AirFrameXR.exe` and `bench\xr_probe.exe` only. The builder was offline when this was written and the laptop has no C++ toolchain, so `xr_probe.exe` cannot be built there; a build with the builder is the next step before a tester receives anything.
+Branch `2.0.1` (from `origin/main` = 2.0, which stays untouched; `2.0.1` becomes `main` when the owner says so, pushing is his call). Changed binaries: `AirFrameXR.exe` and `bench\xr_probe.exe` only (nothing in the engine). The builder was offline and the laptop's Build Tools have no C++ toolset (2026-12-09), so `xr_probe.exe` has not been built by MSVC; a build with the builder (or the laptop once the C++ workload is added: `tools/wsl/setup.sh` then finds it), then the two lab scenarios, are the next steps before a tester receives anything.

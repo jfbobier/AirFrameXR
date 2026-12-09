@@ -285,7 +285,7 @@ namespace AirFrameXR
 
     /// 1.4 the mask of a profile (docs/FOV_CONTRACT_PLAN.md): the parts of the rectangle the lens never shows, cut off at the four corners. A corner fraction f puts a
     /// straight line across that corner, perpendicular to the direction from the view axis to the rectangle's corner, at f times the corner's distance (1 = through the corner,
-    /// nothing cut). The line test (tools/probe/xr_tool.h, numpad 7 9 1 3) pushes each line out until the lens cuts it; the visible window is convex, so nothing beyond a line
+    /// nothing cut). The line test (tools/probe/xr_tool.h, the mouse) pushes each line out until the lens cuts it; the visible window is convex, so nothing beyond a line
     /// is visible. The rectangle and the four lines make an octagon per eye: what a game with the runtime's visibility mask shades. Order: upper-outer, upper-inner,
     /// lower-inner, lower-outer; coordinates x outward from the nose, y up (the FovMap's).
     public static class FovMask

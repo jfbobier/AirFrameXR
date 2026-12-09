@@ -444,6 +444,8 @@ namespace AirFrameXR
         const int MirrorReturnDelayS = 5;
         DateTime mirrorNotBefore = DateTime.MinValue;
         Process mirrorProc; bool headsetConnected; int mirrorFails; DateTime mirrorStarted;
+        internal bool HeadsetConnected => headsetConnected;
+        internal DateTime ViewsDeclaredAt { get; private set; } = DateTime.MinValue;   // the calibration waits for the headset's views on a new connection
         readonly Timer mirrorTimer = new Timer { Interval = 1500 };
         void MirrorSync()
         {
@@ -824,6 +826,7 @@ namespace AirFrameXR
                     if (ip.Length > 0 && ip != settings.HeadsetIp) settings.Change(st => st.HeadsetIp = ip);
                     break;
                 case "views_config":   // the box the headset declares (8 tangents): with the stream fit on, the session's stream size follows the saved density
+                    ViewsDeclaredAt = DateTime.Now;
                     if (d != null && d.TryGetValue("fov_tan", out var ft) && ft is object[] fa && fa.Length >= 8)
                     {
                         try

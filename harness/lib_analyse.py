@@ -743,9 +743,10 @@ def analyse_qpmap(sc, outdir, host):
 
 
 def analyse_tool(sc, outdir):
-    """The headset tools (the picture-edges design, archived with the 1.4 research line: docs/permanent_record/1.4_research_line.md; its sections 6 and 6b) (xr_probe XR_PROBE_TOOL=fit|restrict with scripted keys, XR_PROBE_KEYS): the probe's JSON lines
-    (app_stdout.txt: the box per eye after every key) against the keys that were pressed, and the decoded stream against the box: where the blue box (fit) or the scene (restrict)
-    ends in each eye, which eye is black, and where the in-headset text is (white pixels, inside 12 degrees of the view axis). tool = {"samples": [{"app_frame", "eye", "what"}...]}."""
+    """The calibration scene (xr_probe XR_PROBE_TOOL=fit, tools/probe/xr_tool.h on fit_model.h, a scripted mouse in XR_PROBE_KEYS): the probe's JSON lines
+    (app_stdout.txt: the box, the corners, the line lit or held after every change) for the checks on the result, and, when the scenario asks for samples, the
+    decoded stream at those app frames: which eye is black, the pointer ring at the view axis, green pixels (a held line and the ring while it is held),
+    where the in-headset text is (white pixels, inside 12 degrees of the view axis). tool = {"samples": [{"app_frame", "what", ...}...]}."""
     import numpy as np
     ck = sc["checks"]["tool"]
     out = {"events": [], "samples": []}
@@ -756,12 +757,17 @@ def analyse_tool(sc, outdir):
                 out["events"].append(json.loads(line))
             except ValueError:
                 pass
+    if not out["events"]:
+        out["error"] = "no tool event in app_stdout.txt"
+        return out
+    if not ck.get("samples"):   # the result only (the JSON lines): no picture to read
+        return out
     headset = host_views_fov(outdir)
     cfg = negotiated_cfg(outdir)
     ew, eh = cfg["eye_resolution_width"], cfg["eye_resolution_height"]
     out["headset_fov"], out["stream_eye"] = headset, (ew, eh)
-    if not headset or not out["events"] or not (outdir / "client.hevc").exists():
-        out["error"] = "no views_config / views_placeholder event / no tool event in app_stdout.txt / no client.hevc"
+    if not headset or not (outdir / "client.hevc").exists():
+        out["error"] = "no views_config / views_placeholder event / no client.hevc"
         return out
     hevc = str(outdir / "client.hevc")
 
@@ -771,25 +777,17 @@ def analyse_tool(sc, outdir):
             return None
         return np.frombuffer(p.stdout, dtype=np.uint8).reshape(eh, 2 * ew, 3).astype(np.int16)
 
-    # the stream frame that carries the app's first frame: the first one with the blue box (or the scene's sky) at the centre of the left eye, not the
-    # streamer's waiting picture before it (green, bright enough to pass for the sky: it made every sample read 28-55 frames early, 2026-11-27)
+    # the stream frame that carries the app's first frame: the first one with the pointer's crosshair at the left eye's view axis (white; the scene opens on the
+    # left eye with the ring there), not the streamer's waiting picture before it (green, idle_rgb)
     L, R, U, D = headset[0:4]
     cx0, cy0 = int(L / (L + R) * ew), int((1 - D / (U + D)) * eh)   # the view axis in the stream (left eye)
     irgb = idle_rgb(sc)
-    first = next((i for i, fr in enumerate(read_rgb_at(outdir / "client.hevc", [(cx0 - 60, cy0 + 120), (cx0 + 60, cy0 - 120)]))
-                  if any((px[2] - px[0] > 60 or sum(px) > 90) and not is_idle_px(px, irgb) for px in fr)), None)
+    first = next((i for i, fr in enumerate(read_rgb_at(outdir / "client.hevc", [(cx0, cy0), (cx0 + 3, cy0), (cx0, cy0 + 3)]))
+                  if any(min(px) > 150 and not is_idle_px(px, irgb) for px in fr)), None)
     out["first_frame"] = first
     if first is None:
-        out["error"] = "no frame with the tool's picture in the decoded stream"
+        out["error"] = "no frame with the pointer at the left eye's view axis in the decoded stream"
         return out
-    mode = ck.get("mode", "fit")
-    box_at = {}   # the last box event at or before an app frame
-    for ev in out["events"]:
-        if ev.get("event") in ("box", "start", "enter"):
-            box_at[ev["frame"]] = ev
-    def last_box(f):
-        ks = [k for k in box_at if k <= f]
-        return box_at[max(ks)] if ks else None
     for smp in ck.get("samples", []):
         f = smp["app_frame"]
         img = decode(first + f)
@@ -797,9 +795,6 @@ def analyse_tool(sc, outdir):
         out["samples"].append(res)
         if img is None:
             continue
-        ev = last_box(f)
-        whole = bool(smp.get("whole_view"))   # the restriction's Space held: the stream shows the whole view, not the box
-        res["event_frame"] = ev["frame"] if ev else None
         for e in range(2):
             l, r, u, d = headset[4 * e:4 * e + 4]
             ppt = ew / (l + r)
@@ -807,33 +802,14 @@ def analyse_tool(sc, outdir):
             eye = img[:, e * ew:(e + 1) * ew]
             lum = eye.mean(axis=2)
             white = (eye.min(axis=2) > 215)
-            blue = ((eye[:, :, 2] - eye[:, :, 0]) > 80) & (eye[:, :, 2] > 140)
-            info = {"black_frac": round(float((lum < 16).mean()), 4), "white_px": int(white.sum())}
+            green = (eye[:, :, 1] > 150) & (eye[:, :, 1] - eye[:, :, 0] > 70) & (eye[:, :, 1] - eye[:, :, 2] > 50)
+            rr = int(np.tan(np.radians(4)) * ppt)   # the ring (2.4 degrees) and its crosshair, around the axis
+            info = {"black_frac": round(float((lum < 16).mean()), 4), "white_px": int(white.sum()), "green_px": int(green.sum()),
+                    "pointer_px": int(white[max(0, ay - rr):ay + rr, max(0, ax - rr):ax + rr].sum())}
             if white.any():
                 ys, xs = np.nonzero(white)
                 info["text_extent_deg"] = {"x": [round(float(np.degrees(np.arctan((xs.min() - ax) / ppt))), 1), round(float(np.degrees(np.arctan((xs.max() - ax) / ppt))), 1)],
                                            "y": [round(float(np.degrees(np.arctan((ay - ys.max()) / ppt))), 1), round(float(np.degrees(np.arctan((ay - ys.min()) / ppt))), 1)]}
-            if mode == "fit" and blue.any():
-                row = np.nonzero(blue[ay])[0]; col = np.nonzero(blue[:, ax])[0]
-                if len(row) and len(col):
-                    info["edges_px"] = {"left": int(row.min()), "right": int(row.max()), "top": int(col.min()), "bottom": int(col.max())}
-                    if ev:
-                        b = ev["panel" if whole else "box"][e]   # outer, inner, upper, lower (tangents; the told view = the headset's)
-                        xl, xr = (-b[0], b[1]) if e == 0 else (-b[1], b[0])
-                        info["expected_px"] = {"left": round((xl + l) * ppt), "right": round((xr + l) * ppt), "top": round((1 - (b[2] + d) / (u + d)) * eh), "bottom": round((1 - (-b[3] + d) / (u + d)) * eh)}
-                        info["max_err_px"] = max(abs(info["edges_px"][k] - info["expected_px"][k]) for k in ("left", "right", "top", "bottom"))
-            if mode == "restrict" and ev:
-                b = ev["panel" if whole else "box"][e]
-                xl, xr = (-b[0], b[1]) if e == 0 else (-b[1], b[0])
-                exp = {"left": (xl + l) * ppt, "right": (xr + l) * ppt, "top": (1 - (b[2] + d) / (u + d)) * eh, "bottom": (1 - (-b[3] + d) / (u + d)) * eh}
-                info["expected_px"] = {k: round(v) for k, v in exp.items()}
-                # inside the box the scene is lit (the sky is not black), outside it is black (a few pixels of margin around the edge for the codec)
-                m = 12
-                x0, x1, y0, y1 = max(0, int(exp["left"])), min(ew, int(exp["right"])), max(0, int(exp["top"])), min(eh, int(exp["bottom"]))
-                core = np.zeros((eh, ew), dtype=bool); core[min(eh, y0 + m):max(0, y1 - m), min(ew, x0 + m):max(0, x1 - m)] = True
-                out_ring = np.ones((eh, ew), dtype=bool); out_ring[max(0, y0 - m):min(eh, y1 + m), max(0, x0 - m):min(ew, x1 + m)] = False
-                info["outside_black"] = round(float((lum[out_ring] < 16).mean()), 4) if out_ring.any() else 1.0
-                info["inside_lit"] = round(float((lum[core] >= 16).mean()), 4) if core.any() else 0.0
             res[f"eye{e}"] = info
     return out
 

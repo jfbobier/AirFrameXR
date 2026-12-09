@@ -51,7 +51,7 @@
 #define XR_USE_PLATFORM_WIN32
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
-#include "xr_tool.h"   // XR_PROBE_TOOL=fit|restrict: the headset tools (the picture-edges design, archived in docs/permanent_record/1.4_research_line.md, sections 6, 6b)
+#include "xr_tool.h"   // XR_PROBE_TOOL=fit: the calibration scene (docs/PLAN_CALIBRATION_UI.md; the interaction in fit_model.h)
 
 static FILE* g_log;
 static void L(const char* fmt, ...) {
@@ -743,7 +743,7 @@ int main(int argc, char** argv) {
                             gc->Release();
                         }
                     }
-                    if (tool.On() && i < 2) { tool.sceneDrawn = sceneOn; ID3D11DeviceContext1* tc = nullptr; if (SUCCEEDED(ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), (void**)&tc))) { tool.Draw((int)i, dev, ctx, tc, rtv, imgs[i][idx].texture, views[i].fov); tc->Release(); } }
+                    if (tool.On() && i < 2) { ID3D11DeviceContext1* tc = nullptr; if (SUCCEEDED(ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), (void**)&tc))) { tool.Draw((int)i, dev, ctx, tc, rtv, imgs[i][idx].texture, views[i].fov); tc->Release(); } }
                     if (markF && i < 2) {
                         FILETIME wft; GetSystemTimePreciseAsFileTime(&wft);
                         const unsigned long long wallNs = ((((unsigned long long)wft.dwHighDateTime << 32) | wft.dwLowDateTime) - 116444736000000000ull) * 100ull;

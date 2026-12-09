@@ -219,6 +219,8 @@ namespace AirFrameXR
         // a dialog may ask from a worker thread (the calibration closes the streamer off its own thread): the host and the page are this window's thread's
         public bool HostRunning => Streamer.HostRunning;
         public bool GameRunning => Streamer.GameRunning;
+        public bool HeadsetConnected => Streamer.HeadsetConnected;
+        public DateTime ViewsDeclaredAt => Streamer.ViewsDeclaredAt;
         public void StopHost() { if (InvokeRequired) { Invoke((Action)StopHost); return; } Streamer.StopHost(); ShowNotice(); }
         public void StartHost() { if (InvokeRequired) { Invoke((Action)StartHost); return; } pending.Clear(); ShowNotice(); Streamer.StartHost(); }
 

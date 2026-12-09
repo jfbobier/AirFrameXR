@@ -243,50 +243,49 @@ def evaluate(sc, a):
             else:
                 chk("mask_hidden_keep_picture", ml.get("hidden_blocks") and ml.get("hidden_max", 0) >= want.get("min_hidden_max", 40),
                     ml or qa.get("mask_luma_error"), f"fill off: the hidden blocks at the highest QP still carry the picture (max >= {want.get('min_hidden_max', 40)}): the fill is off by default")
-    if "tool" in ck:   # the headset tools (xr_probe XR_PROBE_TOOL, scripted keys): analyse_tool
-        import math
+    if "tool" in ck:   # the calibration scene (xr_probe XR_PROBE_TOOL=fit, a scripted mouse): analyse_tool
         tk, ta = ck["tool"], a.get("tool") or {}
         if ta.get("error"):
-            chk("tool_seen", False, ta["error"], "the probe's tool lines, the headset's views and the tool's picture in the decoded stream")
+            chk("tool_seen", False, ta["error"], "the probe's tool lines and, with samples, the tool's picture in the decoded stream")
         else:
             evs = ta["events"]
-            if "corners" in tk:   # 1.4 mask: the corner fractions the tool reports with its last event (numpad keys), per eye
+            enter = [e for e in evs if e["event"] == "enter"]
+            chk("tool_start_and_enter", any(e["event"] == "start" for e in evs) and bool(enter), [e["event"] for e in evs][:3] + ["..."], "the scene opened (start) and the second eye's Enter saved (enter)")
+            if "events" in tk:   # every kind of step the script makes happened (grab, drop, a click's hold, a right click's reset, the second eye)
+                seen = sorted({e["event"] for e in evs})
+                chk("tool_events", all(k in seen for k in tk["events"]), {"seen": seen, "want": tk["events"]}, "each scripted gesture produced its event")
+            if "box" in tk and enter:   # the box the save reports, against fit_model_test --script's for the same keys
+                got = enter[-1]["box"]
+                err = max(abs(got[e][k] - tk["box"][e][k]) for e in range(2) for k in range(4))
+                chk("tool_box", err <= tk.get("box_tol", 0.002), {"got": got, "want": tk["box"], "max_err": round(err, 5)}, "the edges of both eyes end where the scripted mouse put them")
+            if "corners" in tk:   # the corner fractions the tool reports with its last event, per eye
                 last = next((e_["corners"] for e_ in reversed(evs) if "corners" in e_), None)
                 err = max(abs(g - w) for e in range(2) for g, w in zip(last[e], tk["corners"][e])) if last else 9
-                chk("tool_corners", err <= tk.get("corners_tol", 0.006), {"got": last, "want": tk["corners"]}, "the corner lines moved by the scripted numpad keys (n7 / n9 / n3 / n1, Shift = back) end where the keys put them, per eye")
-            enter = [e for e in evs if e["event"] == "enter"]
-            chk("tool_start_and_enter", any(e["event"] == "start" for e in evs) and bool(enter), [e["event"] for e in evs][:3] + ["..."], "Space started the tool and Enter kept the result (the probe's JSON lines)")
-            if tk.get("expect") and enter:   # the keys that were scripted, applied to the start box of the panel the app was told
-                pan = enter[-1]["panel"]; st = tk["expect"]["start"]
-                exp = [[math.tan(math.atan(st * pan[e][k]) + math.radians(tk["expect"]["deltas"][e][k])) for k in range(4)] for e in range(2)]
-                err = max(abs(exp[e][k] - enter[-1]["box"][e][k]) for e in range(2) for k in range(4))
-                chk("tool_keys_move_edges", err <= 0.002, {"max_err": round(err, 5), "box": enter[-1]["box"], "expected": [[round(v, 4) for v in b] for b in exp]},
-                    "each scripted arrow moved its edge by the step (0.5 degree out in the fit, 1 degree in in the restriction), Shift reversed it, Tab switched the eye / the edit")
+                chk("tool_corners", err <= tk.get("corners_tol", 0.006), {"got": last, "want": tk["corners"]}, "the corner lines end where the scripted mouse put them (and keep their place when an edge moves), per eye")
             for smp in ta["samples"]:
                 want = next((w for w in tk.get("samples", []) if w["app_frame"] == smp["app_frame"]), {})
                 tag = f"{smp['what']}@{smp['app_frame']}"
                 if not smp["decoded"]:
                     chk(f"tool_{tag}_decoded", False, None, "the stream frame decodes"); continue
-                for e in want.get("edges_eyes", []):
-                    i = smp.get(f"eye{e}", {})
-                    chk(f"tool_{tag}_eye{e}_edges", i.get("max_err_px", 999) <= tk.get("edge_tol_px", 8), {"edges": i.get("edges_px"), "expected": i.get("expected_px"), "err": i.get("max_err_px")},
-                        f"the blue box ends where the tool's box says (within {tk.get('edge_tol_px', 8)} px of the stream)")
                 for e in want.get("black_eyes", []):
                     i = smp.get(f"eye{e}", {})
-                    chk(f"tool_{tag}_eye{e}_black", i.get("black_frac", 0) >= 0.97, i.get("black_frac"), "the eye that is not being fitted is black")
+                    bm = tk.get("black_min", 0.97)   # thin lines on black leave the fitted eye 99.3 % black: the scenario sets a stricter floor
+                    chk(f"tool_{tag}_eye{e}_black", i.get("black_frac", 0) >= bm, i.get("black_frac"), f"the eye that is not being fitted is black (>= {bm:.1%} of it)")
+                for e in want.get("pointer_eyes", []):
+                    i = smp.get(f"eye{e}", {})
+                    chk(f"tool_{tag}_eye{e}_pointer", i.get("pointer_px", 0) >= tk.get("min_pointer_px", 150), i.get("pointer_px"), "the pointer ring is at the view axis when the eye opens")
+                for e in want.get("green_eyes", []):
+                    i = smp.get(f"eye{e}", {})
+                    chk(f"tool_{tag}_eye{e}_held_green", i.get("green_px", 0) >= tk.get("min_green_px", 300), i.get("green_px"), "a held line (and the ring) is green")
+                for e in want.get("no_green_eyes", []):
+                    i = smp.get(f"eye{e}", {})
+                    chk(f"tool_{tag}_eye{e}_no_green", i.get("green_px", 999) <= 40, i.get("green_px"), "nothing is held: nothing green")
                 for e in want.get("text_eyes", []):
                     i = smp.get(f"eye{e}", {}); x = (i.get("text_extent_deg") or {})
                     lim = tk.get("text_deg", 12.5)
                     inside = bool(x) and all(abs(v) <= lim for v in x["x"] + x["y"])
                     chk(f"tool_{tag}_eye{e}_text", i.get("white_px", 0) >= tk.get("min_text_px", 150) and inside, {"white_px": i.get("white_px"), "extent_deg": x},
-                        f"the in-headset text is there (>= {tk.get('min_text_px', 150)} white pixels) and inside {lim} degrees of the view axis")
-                for e in want.get("no_text_eyes", []):
-                    i = smp.get(f"eye{e}", {})
-                    chk(f"tool_{tag}_eye{e}_no_text", i.get("white_px", 999) <= 40, i.get("white_px"), "no text (it faded after 5 s without a key / this eye is black)")
-                for e in want.get("restrict_eyes", []):
-                    i = smp.get(f"eye{e}", {})
-                    chk(f"tool_{tag}_eye{e}_scene_in_box", i.get("outside_black", 0) >= 0.97 and i.get("inside_lit", 0) >= 0.9, {"outside_black": i.get("outside_black"), "inside_lit": i.get("inside_lit"), "box_px": i.get("expected_px")},
-                        "the scene is lit inside the box and black outside it")
+                        f"the in-headset text ('Saved') is there (>= {tk.get('min_text_px', 150)} white pixels) and inside {lim} degrees of the view axis")
     if "display" in ck:
         dc, dk = ck["display"], a.get("display")
         chk("display_measured", dk is not None and dk.get("ticks", 0) > 200, dk and dk.get("ticks"), "> 200 emulated display ticks")
