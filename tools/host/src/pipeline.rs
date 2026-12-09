@@ -750,7 +750,13 @@ impl Pipeline {
     }
 
     pub fn stop(&self) {
-        self.stop.store(true, Ordering::SeqCst);
+        {
+            // under the mailbox lock: the encoder tests the flag and goes to sleep under it, so the wake cannot fall between its test and its
+            // wait. Set without the lock (until 2.0.1) the wake could be lost, the encoder slept for good and this join hung the host's exit: the
+            // window killed it after 6 s, before ALVR un-muted the speakers and saved the session (threading review, 2026-12-10)
+            let _mailbox = self.picked.lock();
+            self.stop.store(true, Ordering::SeqCst);
+        }
         self.picked_cv.notify_all();
         let threads: Vec<_> = self.threads.lock().drain(..).collect();
         for t in threads {

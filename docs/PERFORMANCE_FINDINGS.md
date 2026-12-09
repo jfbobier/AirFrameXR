@@ -123,6 +123,18 @@ the 3 x spread rule). The pass saves less than the hidden share (27 % against 41
   `fg_repeats`, not `fg_queued`). Open: whether the release can aim at the generated frame's boundary with a margin that holds.
   The lab plan for these candidates: [FOLLOW_THE_FRAME_LAB.md](FOLLOW_THE_FRAME_LAB.md) (nothing in it run yet).
 
+- **An outside review of the threading (Codex, 2026-12-10, on 0bf75a2; its two bugs fixed in 2.0.1, see docs/progress.md), ideas kept open:**
+  (1) before any work on late outputs, trace where each late boundary's time goes, per output position of the pair (worker pickup, the arrival
+  wait of `AIRFRAMEXR_FG_ARRIVAL_WAIT_MS`, pair ingest, the pose wait, the turn readback, NVENC submit and completion, ALVR's queue acceptance),
+  on one clock, written off the worker threads: `encode_ms` leaves out both waits, the send time is taken before the hand-over to ALVR, and
+  `frames_sent` also counts frames ALVR's queue drops (`video_queue_drops` counts the overflows, nothing the frames dropped until the next key
+  frame); (2) the early hand-over above, re-proposed with one addition at x3: compute the network's 1/3 point during the early ingest (the 2/3
+  stays at output time). Waits for a mid-range GPU on a headset, like the hand-over; (3) NVENC's completion on a thread of its own, only if
+  the trace shows work for the next pair waiting on it (the C++ path assumes the send is done when the encode returns). Not changed: the clock's
+  600 us spin margin (the review's laptop measurement, no load: p99 wake 131-140 us at 600 against 271-424 at 300 and 418-573 at 150), and
+  NVENC's 20 s completion wait that falls through to a blocking lock (NVIDIA's sample code; only a GPU that is gone reaches it, and a recovery
+  would need the encoder rebuilt and a fault to test it with).
+
 ## Future work on the ALVR visionOS client (why re-stamped frames tremble there and not on the Quest)
 
 Observations, 2026-10-13 night (Cyberpunk intro, same host build, A/B by the user): shim-side re-stamp (nearly every frame stamped with the

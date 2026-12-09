@@ -16,6 +16,16 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **Threading review fixes (2026-12-10, on `2.0.1`; an outside review of the threads at 0bf75a2, the owner chose the two fixes):** **the host's
+  exit could hang**: `Pipeline::stop` set the stop flag and woke the encoder without the mailbox lock the encoder tests it under, so a wake
+  falling between that test and its wait was lost, the encoder slept for good and the join hung; the window kills the host after 6 s, before
+  ALVR's shutdown (the PC speakers un-muted, the session saved) and the shim's "connected" flag cleared. The flag is now set under the lock.
+  **A tracking sample lost its pose**: when the measured tracking cadence is none of the headset's refresh rates (a Quest 3 tracks at 270 Hz),
+  the rate check's `continue` skipped the rest of the sample, its head pose to the shim included (one sample in 90); only the rate update is
+  skipped now. The review's other points (a trace of the waits per late boundary, early hand-over with the x3 1/3 point, NVENC completion
+  on its own thread, the clock's spin margin, NVENC's 20 s wait) are in docs/PERFORMANCE_FINDINGS.md, "Still open". **tested-pass**
+  (laptop): `test_host.sh` 73 + 2, no warning. **Not tested:** both on a GPU or a headset (the race was not reproduced here: the review
+  reports forcing it in a separate probe of the same lock protocol, 10 of 10 hangs before, 0 of 10 after; not re-run).
 - **Code review fixes (2026-12-09, branch `code-review` from `2.0.1`; an outside review of 2.0 at 0bf75a2, engine changes allowed for its
   findings by the owner):** **the shim** hands a frame to the host only once the GPU has finished it (`ovrshim/driver.cpp`): until now the
   publisher published after 50 ms whether or not DXGI's event had come (no keyed mutex: the event is the only fence), so a game slower than

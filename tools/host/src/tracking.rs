@@ -188,18 +188,21 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
                                         known.iter().map(|r| format!("{r:.0}")).collect::<Vec<_>>().join(" / "), 1e9 / nominal_period_ns as f64));
                                     event(origin, "display_rate", json!({ "client_period_ms": period as f64 / 1e6, "client_hz": hz, "host_period_ms": nominal_period_ns as f64 / 1e6, "following": false, "ignored": true, "declared_hz": known }));
                                 }
-                                continue;
-                            }
-                            let cur = vsync_period_ns.load(Ordering::Relaxed);
-                            let off_nominal = (period as f64 - nominal_period_ns as f64).abs() / nominal_period_ns as f64 > 0.025;
-                            let target = if off_nominal { period } else { nominal_period_ns };
-                            if (target as f64 - cur as f64).abs() / cur as f64 > 0.005 {
-                                vsync_period_ns.store(target, Ordering::Relaxed);
-                                FOLLOW_RATE.store(off_nominal, Ordering::Relaxed);
-                                event(origin, "display_rate", json!({ "client_period_ms": period as f64 / 1e6, "client_hz": 1e9 / period as f64,
-                                    "host_period_ms": target as f64 / 1e6, "following": off_nominal }));
-                                logs::general("INFO", &format!("client display rate {:.1} Hz: host clock {}", 1e9 / period as f64,
-                                    if off_nominal { "follows it" } else { "back on the nominal grid" }));
+                                // only the rate update is skipped: the sample itself (its pose, the display clock) is handled below like any other.
+                                // Until 2.0.1 a `continue` here dropped the sample: one pose in 90 not published on a Quest 3 tracking at 270 Hz
+                                // (threading review, 2026-12-10)
+                            } else {
+                                let cur = vsync_period_ns.load(Ordering::Relaxed);
+                                let off_nominal = (period as f64 - nominal_period_ns as f64).abs() / nominal_period_ns as f64 > 0.025;
+                                let target = if off_nominal { period } else { nominal_period_ns };
+                                if (target as f64 - cur as f64).abs() / cur as f64 > 0.005 {
+                                    vsync_period_ns.store(target, Ordering::Relaxed);
+                                    FOLLOW_RATE.store(off_nominal, Ordering::Relaxed);
+                                    event(origin, "display_rate", json!({ "client_period_ms": period as f64 / 1e6, "client_hz": 1e9 / period as f64,
+                                        "host_period_ms": target as f64 / 1e6, "following": off_nominal }));
+                                    logs::general("INFO", &format!("client display rate {:.1} Hz: host clock {}", 1e9 / period as f64,
+                                        if off_nominal { "follows it" } else { "back on the nominal grid" }));
+                                }
                             }
                         }
                     }
