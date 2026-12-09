@@ -4,6 +4,11 @@ Builds AirFrameXR on Windows from this checkout (see docs/DEVELOPMENT.md for the
     powershell -ExecutionPolicy Bypass -File build.ps1                 # everything for the release zip
     powershell -ExecutionPolicy Bypass -File build.ps1 host gui        # only some parts (setup runs first if needed)
 
+Two halves (docs/DEVELOPMENT.md, "Two halves"): `engine` = vdxr host shim (the Rust/ALVR and C++ engine, slow, frozen between releases) and `app` = mirrordesktop probe gui package (the .NET window,
+the OpenXR probe and mirror, the zip). A build of the engine writes a snapshot in engine\ (gitignored); `app` packages with it and refuses when the engine sources changed since it was made. The zip is still one bundle.
+    build.ps1 engine                                                     # build the engine and snapshot it
+    build.ps1 app                                                        # the app half, packaged with the snapshot
+    build.ps1 app --engine-from <zip or folder> --engine-ref v2.0.0      # no engine build at all: seed the snapshot from an earlier package, declared to be the engine of that tag
 Add `debug` to keep the debug traces (default flavour: release). Targets, in build order: vdxr host shim mirrordesktop gui package (default: all six), plus client, probe (the OpenXR test app) and neural (the CUDA network, needs the CUDA toolkit 13.5).
 The first run clones VDXR (our fork of VirtualDesktop-OpenXR) at the commit in deps.lock.json into src\ and builds its prerequisites
 (tools\remote\setup_builder.ps1, idempotent). The host and the mock client are built in place (the Cargo workspace in alvr\, cargo writes to
@@ -15,6 +20,22 @@ $ErrorActionPreference = 'Continue'
 $repo = $PSScriptRoot
 $env:AIRFRAMEXR_ROOT = $repo          # the build scripts work in <root>\src, <root>\alvr\target, <root>\out, <root>\_tmp, <root>\logs
 $all = @('vdxr', 'host', 'shim', 'mirrordesktop', 'gui', 'package')
+$root = $repo; . "$repo\tools\remote\engine_snapshot.ps1"
+# --engine-from <path> --engine-ref <ref>: options of the app half, taken out of the target list
+$engineFrom = $null; $engineRef = $null; $rest = @()
+for ($i = 0; $i -lt $Targets.Count; $i++) {
+    if ($Targets[$i] -eq '--engine-from' -and $i + 1 -lt $Targets.Count) { $engineFrom = $Targets[++$i] }
+    elseif ($Targets[$i] -eq '--engine-ref' -and $i + 1 -lt $Targets.Count) { $engineRef = $Targets[++$i] }
+    else { $rest += $Targets[$i] }
+}
+$Targets = $rest
+# the two halves: `engine` and `app` stand for their targets
+$expanded = @()
+foreach ($t in $Targets) {
+    if ($t -eq 'engine') { $expanded += @('vdxr', 'host', 'shim') } elseif ($t -eq 'app') { $expanded += @('mirrordesktop', 'probe', 'gui', 'package') } else { $expanded += $t }
+}
+$appHalf = $Targets -contains 'app'; $engineHalf = $Targets -contains 'engine'
+$Targets = @($expanded | Select-Object -Unique)
 # flavour: the release build (default) compiles the per-frame debug traces out; `debug` as a target keeps them (harness / developers)
 $flavour = if ($Targets -contains 'debug') { 'debug' } else { 'release' }
 $Targets = @($Targets | Where-Object { $_ -ne 'debug' -and $_ -ne 'release' })
@@ -24,6 +45,13 @@ foreach ($t in $Targets) { if ($known -notcontains $t) { Write-Host "unknown tar
 New-Item -ItemType Directory -Force "$repo\_tmp", "$repo\logs", "$repo\bench" | Out-Null
 Set-Content -Path "$repo\_tmp\flavour.txt" -Value $flavour -NoNewline
 Write-Host "flavour: $flavour"
+# the app half packages with the engine snapshot: seeded from an earlier package when asked, then checked against the engine sources before anything is built
+if ($engineFrom -and -not $appHalf) { Write-Host '--engine-from belongs to the app half: build.ps1 app --engine-from <zip or folder> --engine-ref <tag>'; exit 3 }
+if ($appHalf) {
+    if ($engineFrom) { try { Import-EngineSnapshot $engineFrom $engineRef $flavour } catch { Write-Host "FAILED: $($_.Exception.Message)"; exit 4 } }
+    if (-not (Assert-EngineCurrent $flavour)) { exit 4 }
+    $env:AIRFRAMEXR_ENGINE_SNAPSHOT = '1'   # package.ps1 takes the engine files from engine\ instead of the build trees
+}
 
 function Stage($name, $script, $ok, [string[]]$a = @()) {
     Write-Host "== $name"
@@ -92,6 +120,8 @@ if (-not (Test-Path $vab) -or (Get-FileHash $vab -Algorithm SHA256).Hash.ToLower
 
 # ---- pinned sources + prerequisites (skipped once done: the VDXR clone and the VDXR/OpenXR builds exist)
 $ready = (Test-Path "$repo\out\vdxr-null\virtualdesktop-openxr.json") -and (Test-Path "$repo\build\oxr-sdk\src\loader\Release\openxr_loader.lib")
+# the app half needs only the OpenXR SDK headers and the loader library the probe and the mirror link (not the VDXR / shim builds)
+if ($appHalf -and -not $engineHalf) { $ready = (Test-Path "$repo\src\VDXR\external\OpenXR-SDK\include") -and (Test-Path "$repo\build\oxr-sdk\src\loader\Release\openxr_loader.lib") }
 if (-not $ready) { Stage 'setup' 'setup_builder.ps1' 'RESULT: OK' }
 
 # ---- the builds, in dependency order
@@ -101,6 +131,8 @@ if ($Targets -contains 'client')  { Stage 'client'  'build_client.ps1'  'Finishe
 if ($Targets -contains 'shim')    { Stage 'shim'    'build_shim.ps1'    'RESULT: OK' }
 if ($Targets -contains 'mirrordesktop') { Stage 'mirrordesktop' 'build_mirrordesktop.ps1' 'RESULT: OK' }
 if ($Targets -contains 'neural')  { Stage 'neural'  'build_neural.ps1'      'RESULT: OK' }   # needs the CUDA toolkit 13.5 (docs/NEURAL_RIFE_CUDA.md)
+# the whole engine built (vdxr host shim): its outputs are kept in engine\, stamped with the sources they came from, for the app half
+if (($Targets -contains 'vdxr') -and ($Targets -contains 'host') -and ($Targets -contains 'shim')) { if (-not (Save-EngineSnapshot $flavour)) { Write-Host 'WARNING: no engine snapshot (build.ps1 app will not work until the engine is built whole)' } }
 if ($Targets -contains 'probe')   { Stage 'probe'   'build_probe.ps1' 'RESULT: OK' }
 if ($Targets -contains 'gui')     { Stage 'gui'     'build_gui.ps1'        'RESULT: OK' }
 if ($Targets -contains 'package') { Stage 'package' 'package.ps1'    'RESULT: OK' }

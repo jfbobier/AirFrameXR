@@ -12,11 +12,16 @@ $pkg = "$root\out\dist\AirFrameXR"   # a folder no earlier layout used (out\airf
 $stale = (Test-Path $pkg) -and ((@(Get-ChildItem $pkg -File | Where-Object { $_.Name -ne 'AirFrameXR.exe' }).Count -gt 0) -or (Test-Path "$pkg\libs") -or (Test-Path "$pkg\licenses") -or (Test-Path "$pkg\bin\logs"))
 if ($stale) { Move-Item $pkg "$pkg.old-$((Get-Date).ToString('yyyyMMdd-HHmmss'))" }
 New-Item -ItemType Directory -Force $pkg, "$pkg\config", "$pkg\bin", "$pkg\docs" | Out-Null
+if ($env:AIRFRAMEXR_ENGINE_SNAPSHOT -eq '1') {   # build.ps1 app: the engine is the snapshot in engine\ (engine_snapshot.ps1 checked it against the sources)
+    foreach ($f in 'LibOVRRT64_1.dll', 'virtualdesktop-openxr.dll', 'virtualdesktop-openxr.json', 'alvr_host.exe') { Copy-Item "$root\engine\bin\$f" "$pkg\bin" -Force }
+} else {
 Copy-Item "$root\out\vdxr-shim\*.dll", "$root\out\vdxr-shim\*.json" "$pkg\bin" -Force                 # virtualdesktop-openxr.dll / .json, LibOVRRT64_1.dll
 Copy-Item "$root\alvr\target\release\alvr_host.exe" "$pkg\bin" -Force
+}
 # the neural frame generation network (run.py build neural, nvenc\rife\build.ps1): the streamer loads it from bin\neural
 New-Item -ItemType Directory -Force "$pkg\bin\neural" | Out-Null
-foreach ($f in 'airframexr_rife.dll', 'rife44.afxw') { if (Test-Path "$root\out\neural\$f") { Copy-Item "$root\out\neural\$f" "$pkg\bin\neural" -Force } }
+$neuralDir = if ($env:AIRFRAMEXR_ENGINE_SNAPSHOT -eq '1') { "$root\engine\bin\neural" } else { "$root\out\neural" }
+foreach ($f in 'airframexr_rife.dll', 'rife44.afxw') { if (Test-Path "$neuralDir\$f") { Copy-Item "$neuralDir\$f" "$pkg\bin\neural" -Force } }
 # 2.0: one window, AirFrameXR.exe, in the root with its .config (WinForms' per-monitor DPI mode, tools/gui/app.exe.config); the separate exes of 1.x are gone
 if (Test-Path "$root\out\gui\AirFrameXR.exe") { Copy-Item "$root\out\gui\AirFrameXR.exe" $pkg -Force }
 Copy-Item "$root\_tmp\gui\app.exe.config" "$pkg\AirFrameXR.exe.config" -Force

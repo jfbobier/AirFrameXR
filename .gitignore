@@ -5,6 +5,7 @@
 /bench/
 /build/
 /out/
+/engine/
 /dist/
 /runs/
 target/

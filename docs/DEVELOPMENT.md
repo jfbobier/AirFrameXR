@@ -41,6 +41,24 @@ powershell -ExecutionPolicy Bypass -File build.ps1 host gui     # only some part
   (SHA-256 checked); to regenerate it, `tools/bench_scene/build.sh <work dir> build/bench/littlest_tokyo.vab` (a Linux shell
   with g++, cmake and curl: downloads the pinned GLB, Draco and cgltf, checks their hashes, converts).
 
+## Two halves: engine and app
+The release is one zip, but the build has two halves so that a change to the window or to an OpenXR client does not rebuild the engine.
+
+| Half | Targets | Needs |
+|---|---|---|
+| **engine** | `vdxr host shim` (+ `neural`): the Rust/ALVR host, the VDXR runtime and the OVR shim | Rust, CMake, LLVM, MSVC; slow; frozen between releases (a bugfix is the exception) |
+| **app** | `mirrordesktop probe gui package`: `AirFrameXR.exe` (.NET), `xr_probe.exe` and `mirrordesktop.exe` (small C++ OpenXR clients), the zip | MSVC and the OpenXR loader library for the two C++ tools; no Rust, no VDXR or shim build, no CUDA |
+
+```powershell
+build.ps1 engine                      # build the engine; its outputs are kept in engine\ (gitignored) with the id of the sources they came from
+build.ps1 app                         # the app half, packaged with that snapshot into the usual out\dist\AirFrameXR-<version>.zip
+build.ps1 app --engine-from C:\path\AirFrameXR-2.0.0.zip --engine-ref v2.0.0   # no engine build at all: seed engine\ from an earlier package (or its unzipped folder) declared to be the engine of that tag
+```
+`build.ps1` with no target, or `host`, `shim`... as before, builds and packages as one (a build of vdxr + host + shim also writes the snapshot).
+
+**The guard.** `engine\engine.json` records a tree id: a SHA-256 over the blob ids of the files under `alvr/`, `ovrshim/`, `nvenc/`, `tools/host/` and `deps.lock.json` (tracked or new; commit and working tree give the same id). `build.ps1 app` stops with a message when that id differs from the working tree (the engine changed: build it), when a snapshot file no longer matches its recorded SHA-256, or when the snapshot's flavour (release or debug traces) is not the one requested. `tools/remote/engine_snapshot.ps1` holds all of it. The loader library and the SDK headers (`build\oxr-sdk`, `src\VDXR\external\OpenXR-SDK`) are still made by the setup step on the first run.
+Tested: the id function, seeding from a folder and from a zip, and the guard's four refusals, in a scratch repository on Windows PowerShell 5.1; the id of `v2.0.0` equals the working tree's on `2.0.1`. Not run: `build.ps1 app` end to end (this needs MSVC and the OpenXR loader, not available on the machine where it was written).
+
 ## C++ compiler and flags
 
 The C++ binaries (VDXR runtime, shim, desktop mirror, probe) are built with Visual Studio 2026's compiler, MSVC 14.52 (toolset v145; the project files name v143, `tools/remote/vs.ps1`
