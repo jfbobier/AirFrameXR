@@ -11,6 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Rust as deps.lock.json records it (tools/remote/build_host.ps1 refuses another version)
+        shell: pwsh
+        run: |
+          $v = [regex]::Match((Get-Content deps.lock.json -Raw | ConvertFrom-Json).toolchain_builder.rustc, '^\d+\.\d+\.\d+').Value
+          rustup toolchain install $v --profile minimal
+          rustup default $v
+
       - name: Toolchain
         shell: pwsh
         run: |

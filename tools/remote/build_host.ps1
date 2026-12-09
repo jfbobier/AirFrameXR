@@ -3,6 +3,17 @@ $ErrorActionPreference = 'Continue'
 $root = if ($env:AIRFRAMEXR_ROOT) { $env:AIRFRAMEXR_ROOT } else { "$env:USERPROFILE\openxr" }
 Set-Location "$root\alvr"
 $env:PATH += ";$env:USERPROFILE\.cargo\bin"
+# the Rust compiler must be the one deps.lock.json records (toolchain_builder.rustc): every builder and every release on the same version.
+# Changing it is a decision: update the record (and run harness/baseline.py against the previous build), or `rustup update` here.
+$lockFile = "$root\_tmp\deps.lock.json"
+$want = if (Test-Path $lockFile) { [regex]::Match((Get-Content $lockFile -Raw | ConvertFrom-Json).toolchain_builder.rustc, '^\d+\.\d+\.\d+').Value } else { '' }
+$rustcLine = (rustc --version 2>&1 | Select-Object -First 1) -as [string]
+$have = [regex]::Match("$rustcLine", 'rustc (\d+\.\d+\.\d+)').Groups[1].Value
+Write-Host "rustc: $rustcLine (deps.lock.json: $(if ($want) { $want } else { 'no record' }))"
+if (-not $want -or $have -ne $want) {
+    Write-Host "RESULT: FAILED (rustc $(if ($have) { $have } else { 'not found' }) here, deps.lock.json records $(if ($want) { $want } else { 'nothing' }) in toolchain_builder.rustc: install that version, or update the record)"
+    exit 1
+}
 # flavour (run.py build --release): the release host drops the per-frame telemetry (cargo feature `telemetry`)
 $flavour = if (Test-Path "$root\_tmp\flavour.txt") { (Get-Content "$root\_tmp\flavour.txt" -Raw).Trim() } else { 'debug' }
 $cargoArgs = @('build', '--release', '-p', 'alvr_host')

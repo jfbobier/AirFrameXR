@@ -39,6 +39,7 @@
    ["tools/mock_client/src/main.rs", "tools/mock_client/src/main.rs"]
   ],
   "host": [
+   ["deps.lock.json", "_tmp/deps.lock.json"],
    ["nvenc", "nvenc", ["tree"]],
    ["ovrshim", "ovrshim", ["tree"]],
    ["third_party/stb/stb_image.h", "third_party/stb/stb_image.h"],
