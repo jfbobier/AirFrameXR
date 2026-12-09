@@ -69,7 +69,7 @@
     "env": {
       "XR_PROBE_TOOL": "fit",
       "XR_PROBE_TOOL_START": "0.8",
-      "XR_PROBE_KEYS": "120:a,130:+ls_drift,150:rs_up,154:rs_up,190:rs_upleft,194:rs_upleft,198:rs_upleft,300:ls_left,330:a,350:rs_right,360:rs_downleft,1000:a",
+      "XR_PROBE_KEYS": "130:+ls_drift,150:rs_up,154:rs_up,190:rs_upleft,194:rs_upleft,198:rs_upleft,300:ls_left,330:a,350:rs_right,360:rs_downleft,1000:a",
       "XR_PROBE_START_CORNERS": "0.8,0.8,0.7,0.8,0.9,0.8,0.7,0.8"
     }
   },

@@ -1,6 +1,7 @@
 // The headset tools of the picture-edges design, archived in docs/permanent_record/1.4_research_line.md, sections 6 and 6b, as scenes of the probe (an ordinary OpenXR app on the PC, streamed like a game):
 //   XR_PROBE_TOOL=fit       "Fit the picture to your eyes": a mid-blue box on black (the scene inside the box when XR_PROBE_SCENE is set), one eye at a time, numpad 8 / 2 / 4 / 6 push an edge out until its black bar is gone.
-//                           Enter = this eye is finished (the other eye comes; on the second eye it saves), Tab goes to the other eye and back.
+//                           Enter or Space = this eye is finished (the other eye comes; on the second eye it saves), Tab goes to the other eye and back. The line style (the default) has no
+//                           intro screen and no text in the headset: it opens on the left eye, the instructions are in the tool app (calibrate.exe).
 //   XR_PROBE_TOOL=restrict  "Choose what the game renders": the scene (XR_PROBE_SCENE=<file.vab>, flat grey without it) inside the box, black outside, both eyes,
 //                           numpad 8 / 2 / 4 / 6 pull an edge in; Space (held) shows the whole view. (The arrow keys are the same keys: the numpad sends them with Num Lock off.)
 // Keys: the PC keyboard through GetAsyncKeyState (whatever window has the focus: with the headset on nobody can click a window back into focus), or scripted for the
@@ -51,6 +52,8 @@ struct XrTool {
     HANDLE parentH = nullptr;   // XR_PROBE_PARENT_PID: the tool app that started this scene; when it is gone the scene ends (an orphan kept streaming stale textures into every new host)
     bool lineStyle = true;   // fit: four bright line segments (visible until the lens cuts them), not a filled box; XR_PROBE_FIT_STYLE=box = the old blue box (lab scenarios)
     int frame = 0;
+    double lastAdvanceMs = 0;   // fit lines: Space / Enter ends an eye; ignored for 1.5 s after the scene opens (a key pressed while the headset goes on) and for 0.6 s after an eye ended (a double tap)
+    bool fitLines() const { return mode == Fit && lineStyle; }
 
     struct Ev { int frame; Key key; bool down; };
     std::vector<Ev> events; size_t nextEv = 0;
@@ -222,7 +225,11 @@ struct XrTool {
             memcpy(P[e], np, sizeof np);
             if (!havePanel) for (int k = 0; k < 4; k++) box[e][k] = useStartBox ? std::min(np[k], startBox[k]) : np[k] * (mode == Fit ? startFrac : 1.f);
         }
-        if (!havePanel) { havePanel = true; startMs = nowMs; lastKeyMs = nowMs; Emit("box"); }
+        if (!havePanel) {
+            havePanel = true; startMs = nowMs; lastKeyMs = nowMs; lastAdvanceMs = nowMs;
+            if (fitLines()) phase = Working;   // the line-style fit has no intro screen in the headset: the instructions are in the tool app (nobody reads text through a lens while the lines wait)
+            Emit("box"); if (fitLines()) Emit("start");
+        }
         bool pressed[KCount] = {};
         Pad pad; bool havePad = false;
         if (scripted) {
@@ -258,7 +265,11 @@ struct XrTool {
         bool any = false;
         for (int k = 0; k < KCount; k++) if (pressed[k]) any = true;
         if (any) lastKeyMs = nowMs;
-        compare = down[KSpace] && phase == Working;
+        compare = down[KSpace] && phase == Working && !fitLines();
+        if (fitLines() && phase == Working) {   // Space does what Enter does
+            if (pressed[KSpace]) pressed[KEnter] = true;
+            if (pressed[KEnter] && nowMs - lastAdvanceMs < (eye == 0 && nowMs - startMs < 1500 ? 1500.0 : 600.0)) pressed[KEnter] = false;
+        }
         if (phase == Saved) { if (nowMs - savedMs >= savedFor) quit = true; return; }
         if (pressed[KEsc]) { Emit("esc"); quit = true; return; }
         if (phase == Intro) { if (pressed[KSpace]) { phase = Working; startMs = nowMs; lastKeyMs = nowMs; Emit("start"); } return; }
@@ -272,6 +283,7 @@ struct XrTool {
         if (mode == Fit) for (int a = KN7; a <= KN1; a++) if (pressed[a]) { Corner((Key)a, shift); changed = true; }
         if (changed) Emit("box");
         if (pressed[KEnter]) {
+            lastAdvanceMs = nowMs;
             if (mode == Fit && eye == 0) { eye = 1; Emit("box"); }   // the first eye is finished: the other eye comes
             else { Emit("enter"); phase = Saved; savedMs = nowMs; }
         }
@@ -332,6 +344,7 @@ struct XrTool {
     }
     std::wstring BaseText(int e, bool& show) const {
         show = true;
+        if (fitLines()) { if (phase == Saved) return L"Saved. You can take the headset off."; show = false; return L""; }   // the instructions are in the tool app
         if (mode == Fit) {
             if (lineStyle && phase == Intro) return L"Fit the picture to your eyes.\nMove each line with the numpad: 8 2 4 6 the yellow edges (up, down, left, right), 7 9 1 3 the blue corners. Push a line out until it disappears, then bring it back with Shift + the same key until you just see it.\nXbox controller: right stick pushes the line in its direction out, left stick brings it back; diagonals for the corners.\nEnter or A: this eye is finished (the second eye saves). Esc: quit.\nPress SPACE or A to start.";
             if (phase == Intro) return L"Fit the picture to your eyes.\nNumpad 8 2 4 6 push an edge out until its black bar is gone. Shift + the same key pulls it back. Xbox controller: right stick out, left stick back.\nHold SPACE: compare. Enter or A: this eye is finished (the second eye saves). Esc: quit.\nPress SPACE or A to start.";

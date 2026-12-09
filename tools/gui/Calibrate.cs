@@ -80,15 +80,15 @@ namespace AirFrameXR
         void ShowIntro()
         {
             Reset("Fit the picture to your eyes");
-            Text_("Two minutes, the headset on, one eye at a time. Four bright lines mark the edges of the picture: look at a line and push it outward until it just disappears behind the lens edge, then bring it back until it is clearly visible again. When all four edges are done, press Enter: the other eye comes, and Enter on the second eye saves. The result is kept as one of your profiles.");
-            Text_("Press SPACE on the PC keyboard (or A on an Xbox controller) to start; the text in the headset says which eye to close and which edge you are on. No numpad: the controller's right stick pushes a line out in its direction, the left stick brings it back (diagonals: the corners), A finishes the eye.", true);
+            Text_("Two minutes, the headset on, one eye at a time. Four yellow lines mark the edges of the picture and four dotted blue lines its corners. They start well inside what you see: push a line outward until it just disappears behind the lens edge, then bring it back until it is clearly visible again. Nothing is written in the headset: the instructions are on this page while the test runs.");
+            Text_("Click Start, put the headset on, then press SPACE or ENTER on this PC's keyboard (or A on an Xbox controller) when the four edges of an eye are set: the left eye first, then the right eye, which saves. The result is kept as one of your profiles.", true);
             var problems = new List<string>();
             if (headset.Length == 0) problems.Add("No headset is known yet: connect it once with the streamer.");
             if (demoDir == null && !StreamerProc.Running && File.Exists(Paths.Runtime)) { StartStreamer(); return; }
             if (demoDir == null && !File.Exists(Probe)) problems.Add("bench\\xr_probe.exe is missing from this package.");
             foreach (var p in problems) { var l = Text_(p); l.ForeColor = Color.Firebrick; }
             Text_($"Headset: {(headset.Length > 0 ? headset : "none seen yet")}.", true);
-            Buttons(Btn("Retry", Retry), Btn("Close", Close));
+            Buttons(Btn("Start", Retry), Btn("Close", Close));
             note = Text_("", true);
         }
         Label note;
@@ -170,8 +170,8 @@ namespace AirFrameXR
                 if (!hostPrepared) { t.Stop(); t.Dispose(); return; }   // stopped meanwhile
                 waited++;
                 bool viewsNow = !waitViews || (File.Exists(views) && File.GetLastWriteTime(views) > since);
-                if (StreamerProc.Running && waited >= 4 && viewsNow) { t.Stop(); t.Dispose(); Log.Write("INFO", $"calibrate: the streamer is back and the headset declared its view ({waited} s)"); then(); }
-                else if (waited == 20 && liveState != null) liveState.Text = "Waiting for the headset: keep the headset app open, it reconnects to the restarted streamer...";
+                if (StreamerProc.Running && waited >= 4 && viewsNow) { t.Stop(); t.Dispose(); Status("Step 3 of 3: starting the scene..."); Log.Write("INFO", $"calibrate: the streamer is back and the headset declared its view ({waited} s)"); then(); }
+                else if (waited <= 120 && liveState != null) liveState.Text = $"Step 2 of 3: waiting for the headset to reconnect ({waited} s). Keep the AirFrameXR app open on the headset, it reconnects to the restarted streamer by itself.";
                 else if (waited > 120) { t.Stop(); t.Dispose(); EndTool(); Reset("The headset did not reconnect"); Text_("The streamer restarted, but the headset app did not connect within two minutes. Open the headset app, then try again."); Buttons(Btn("Retry", Retry), Btn("Close", Close)); }
             };
             t.Start();
@@ -224,8 +224,8 @@ namespace AirFrameXR
             PrepareHost();
             StartGuard();
             Reset("Fit the picture to your eyes");
-            Text_("Put the headset on. The instructions are in the headset; press SPACE on this PC's keyboard (or A on an Xbox controller) to start.");
-            liveState = Text_("Starting the OpenXR scene...", true);
+            Text_("Put the headset on once the scene is running (the status below says when). Nothing is written in the headset: everything you need is on this page. Press SPACE or ENTER on this PC's keyboard (or A on an Xbox controller) when the four edges of an eye are set.");
+            liveState = Text_("Step 1 of 3: preparing...", true);
             liveLabel = Text_("", true);
             Text_("Numpad 8 2 4 6 move the yellow edge lines (up, down, left, right), 7 9 1 3 the blue corner lines: push a line out until it disappears, then Shift + the same key until you just see it. Xbox controller: the right stick pushes the line in its direction out, the left stick brings it back, the diagonals move the corners. Enter or A: this eye is finished (the second eye saves), Esc: leave. One eye at a time: close the other. Keep this window in front: it receives the keys.", true);
             Buttons(Btn("Stop", () => { EndTool(); ShowIntro(); }));
@@ -234,15 +234,45 @@ namespace AirFrameXR
             if (priorOverride == true || !StreamerProc.Running)
             {
                 restartedForTool = priorOverride == true;
-                liveState.Text = restartedForTool ? "Restarting the streamer without the restriction; the headset reconnects (keep the headset app open)..." : "Starting the streamer...";
+                liveState.Text = restartedForTool ? "Step 1 of 3: restarting the streamer without the restriction (a few seconds)..." : "Step 1 of 3: starting the streamer (a few seconds)...";
                 RestartStreamer(false, true, () => { starting = false; if (hostPrepared) LaunchProbe(); });
             }
             else
             {
+                // the streamer is already up: the scene is launched once the headset is connected (before, it renders into nothing and the wearer sees only the idle picture)
+                int waited = 0;
                 var t = new Timer { Interval = 1000 };
-                t.Tick += (s, e) => { t.Stop(); t.Dispose(); starting = false; if (hostPrepared) LaunchProbe(); };
+                t.Tick += (s, e) =>
+                {
+                    if (!hostPrepared) { t.Stop(); t.Dispose(); starting = false; return; }   // stopped meanwhile
+                    waited++;
+                    if (HeadsetConnectedInLog()) { t.Stop(); t.Dispose(); starting = false; Status("Step 3 of 3: starting the scene..."); LaunchProbe(); }
+                    else if (waited > 120) { t.Stop(); t.Dispose(); starting = false; EndTool(); Reset("The headset is not connected"); Text_("The streamer is running, but the headset did not connect within two minutes. Open the AirFrameXR app on the headset (it connects by itself), then click Start again."); Buttons(Btn("Start", Retry), Btn("Close", Close)); }
+                    else Status($"Step 2 of 3: waiting for the headset to connect ({waited} s). Open the AirFrameXR app on the headset.");
+                };
+                Status("Step 2 of 3: waiting for the headset to connect. Open the AirFrameXR app on the headset.");
                 t.Start();
             }
+        }
+
+        void Status(string text) { if (liveState != null) liveState.Text = text; }
+
+        /// Whether the streamer's host last logged the headset as connected (the launcher's log: the last of connected / disconnected / host start / host stop wins).
+        static bool HeadsetConnectedInLog()
+        {
+            try
+            {
+                using (var fs = new FileStream(Path.Combine(Paths.Logs, "AirFrameXR.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    var n = (int)Math.Min(fs.Length, 262144); fs.Seek(-n, SeekOrigin.End);
+                    var buf = new byte[n]; int got = 0; while (got < n) { var r = fs.Read(buf, got, n - got); if (r <= 0) break; got += r; }
+                    var text = System.Text.Encoding.UTF8.GetString(buf, 0, got);
+                    int up = text.LastIndexOf("headset connected:", StringComparison.Ordinal);
+                    int down = Math.Max(Math.Max(text.LastIndexOf("headset disconnected", StringComparison.Ordinal), text.LastIndexOf("host stop", StringComparison.Ordinal)), text.LastIndexOf("host start", StringComparison.Ordinal));
+                    return up >= 0 && up > down;
+                }
+            }
+            catch { return false; }
         }
 
         bool starting;
@@ -255,15 +285,17 @@ namespace AirFrameXR
                 Directory.CreateDirectory(Path.GetDirectoryName(ProbeLog));
                 var psi = new ProcessStartInfo(Probe, "\"" + ProbeLog + "\" 100000000 86400") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Probe) };
                 psi.EnvironmentVariables["XR_PROBE_TOOL"] = "fit";
-                // a Vision Pro's lines start on the profile in use (1.4: with its mask's corner lines), else the AVP optimized window; any other headset starts at 85 % of what it declares
-                var all = UserFovStore.Load(); var inUse = Json.Str(new AppSettings().Root, "video.fov_profile", "");
-                var author = all.FirstOrDefault(u => u.Id == inUse) ?? all.FirstOrDefault(u => u.Source == "author");
+                // a Vision Pro's lines start at 75 % of the shipped "AVP optimized trade-off" window with its mask, whatever profile is in use: a line that starts on the wearer's own
+                // earlier fit sits right at the lens edge and cannot be seen (a tester sat in front of an empty picture). Any other headset starts at 85 % of what it declares.
+                var all = UserFovStore.Load();
+                var author = all.FirstOrDefault(u => u.Id == "std-apple-vision-pro-tradeoff") ?? all.FirstOrDefault(u => u.Source == "author");
                 psi.EnvironmentVariables["XR_PROBE_PARENT_PID"] = Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture);   // the scene ends with this window, whatever happens to it
                 if (author != null && (headset.IndexOf("Apple", StringComparison.OrdinalIgnoreCase) >= 0 || headset.IndexOf("Vision", StringComparison.OrdinalIgnoreCase) >= 0))
                 {
-                    psi.EnvironmentVariables["XR_PROBE_START_BOX"] = string.Join(",", author.Tan.Select(v => v.ToString("0.####", CultureInfo.InvariantCulture)));
+                    const double Start = 0.75;   // of each edge's distance from the view axis; the mask's corner lines are fractions of the box's corners, so they shrink with it
+                    psi.EnvironmentVariables["XR_PROBE_START_BOX"] = string.Join(",", author.Tan.Select(v => (v * Start).ToString("0.####", CultureInfo.InvariantCulture)));
                     if (author.HasMask) psi.EnvironmentVariables["XR_PROBE_START_CORNERS"] = string.Join(",", author.MaskLeft.Concat(author.MaskRight).Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)));
-                    Log.Write("INFO", $"calibrate: the lines start on '{author.Name}'" + (author.HasMask ? " with its mask" : ""));
+                    Log.Write("INFO", $"calibrate: the lines start on '{author.Name}'" + " at 75 %" + (author.HasMask ? " with its mask" : ""));
                 }
                 probe = Process.Start(psi);
                 probe.OutputDataReceived += (s, e) => { if (e.Data != null) try { BeginInvoke((Action)(() => HandleLine(e.Data))); } catch { } };
@@ -303,7 +335,10 @@ namespace AirFrameXR
             string Deg(double t) => (Math.Atan(t) * 180 / Math.PI).ToString("0.0", CultureInfo.InvariantCulture);
             if (liveLabel != null && liveBox != null)
                 liveLabel.Text = string.Join("\n", new[] { 0, 1 }.Select(e => (e == 0 ? "Left eye:  " : "Right eye: ") + $"outer {Deg(liveBox[e][0])}  inner {Deg(liveBox[e][1])}  up {Deg(liveBox[e][2])}  down {Deg(liveBox[e][3])} degrees"));
-            if (ev == "start" && liveState != null) { liveState.Text = "Running."; }
+            if (liveState != null && (ev == "start" || ev == "box"))
+                liveState.Text = Json.Num(d, "eye", 0) < 0.5
+                    ? "The scene is running: put the headset on. LEFT EYE: close your right eye. Push each line out until it disappears, bring it back until you just see it, then press SPACE or ENTER."
+                    : "RIGHT EYE: close your left eye and do the same. SPACE or ENTER saves.";
             else if (ev == "esc") { finished = true; EndTool(); ShowIntro(); if (note != null) note.Text = "You left without saving."; }
             else if (ev == "enter" && liveBox != null) { finished = true; Finish(); }
         }

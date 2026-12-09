@@ -68,7 +68,7 @@
     "timeout_s": 60,
     "env": {
       "XR_PROBE_TOOL": "fit",
-      "XR_PROBE_KEYS": "120:space,150:n7,154:n7,158:n7,180:shift+n3,184:shift+n3,330:enter,350:n9,360:n1,1000:enter",
+      "XR_PROBE_KEYS": "150:n7,154:n7,158:n7,180:shift+n3,184:shift+n3,330:enter,350:n9,360:n1,1000:enter",
       "XR_PROBE_START_CORNERS": "0.8,0.8,0.7,0.8,0.9,0.8,0.7,0.8"
     }
   },
