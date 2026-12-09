@@ -586,9 +586,11 @@ namespace AirFrameXR
 
             /// the numbers of a compile: the encoded frame of geometry `g`, its bits per pixel at the session's bitrate, the densities of the stream (over the box) and of the game
             /// (over the window it is told, the render plan's size; without a window the game renders the stream's own size over the box)
-            public static Result Describe(string mode, string boxSource, int[] golden, int[] eye, double[] g, double[] view, double[] window, int[] game, RateMap rm, double mbps, double fps)
+            /// `warped` false: the encoder takes the whole stream eye (qp-map: no foveation warp, MaskEncoding.Warped), so the encoded frame is the eye itself
+            public static Result Describe(string mode, string boxSource, int[] golden, int[] eye, double[] g, double[] view, double[] window, int[] game, RateMap rm, double mbps, double fps, bool warped = true)
             {
                 FfrVars(eye[0], eye[1], g[0], g[1], g[2], g[3], g[4], g[5], out var ow, out var oh, out _, out _, out _, out _);
+                if (!warped) { ow = eye[0]; oh = eye[1]; }
                 var r = new Result { Mode = mode, BoxSource = boxSource, View = view, Window = window, Golden = golden, Eye = eye, Encoded = new[] { 2 * ow, oh }, Mbps = mbps, Fps = fps };
                 r.Mpx = 2.0 * ow * oh / 1e6;
                 r.Bpp = mbps > 0 && fps > 0 && r.Mpx > 0 ? mbps * 1e6 / (fps * r.Mpx * 1e6) : 0;
@@ -735,6 +737,10 @@ namespace AirFrameXR
                 var g = RateMapFoveation.Milder(view, eye, rm, fovea, mode != "bitrate");
                 RateMapFoveation.ApplyGeometry(session, g);
                 FfrVars(eye[0], eye[1], g[0], g[1], g[2], g[3], g[4], g[5], out var encW, out var encH, out _, out _, out _, out _);   // what the encoder is given, for the log
+                // the whole frame (qp-map): no warp, the encoder takes the stream eye as it is (until 2.0.1 the log and the bits per pixel gave the warped size: 1632 x 1824
+                // and 0.46 for a 1920 x 2368 eye encoded whole at 0.30, code review 2026-12-09)
+                bool warped = MaskEncoding.Warped(st, session);
+                if (!warped) { encW = eye[0]; encH = eye[1]; }
                 // the render choice follows the stream size and the box: the percentage the user chose is turned into the engine's quality again at every start and every choice
                 string render = "";
                 var reference = st.RenderReferenceEye ?? rm.RecommendedEye;
@@ -752,7 +758,7 @@ namespace AirFrameXR
                 }
                 var logLine = $"foveation from the picture edges {string.Join(" / ", view.Select(x => x.ToString("0.00", c)))} and Apple's map{sized}, over {eye[0]} x {eye[1]} per eye (encoded {encW} x {encH} per eye, {(2.0 * encW * encH / 1e6).ToString("0.0", c)} Mpx both): centre {g[0].ToString("0.000", c)} x {g[1].ToString("0.000", c)}, shift {g[2].ToString("0.000", c)} / {g[3].ToString("0.000", c)}, edge ratio {g[4].ToString("0.000", c)} / {g[5].ToString("0.000", c)}" + (window != null ? $" (centred on the restriction {string.Join(" / ", window.Select(x => x.ToString("0.00", c)))}" + (mode != "bitrate" ? ", full density where Apple's map keeps it" : "") + ")" : "") + " (never stronger than ALVR's 0.45 x 0.40, 4 / 5)";
                 // what reaches the eye (docs/FOV_CONTRACT_PLAN.md): one line a log reader can compare between sessions
-                var d = StreamDensity.Describe(mode, boxSource, golden, eye, g, view, window, game, rm, sMbps, sFps);
+                var d = StreamDensity.Describe(mode, boxSource, golden, eye, g, view, window, game, rm, sMbps, sFps, warped);
                 Last = d;
                 var density = $"; density at the centre: stream {StreamDensity.PpdText(d.StreamPpd)} px/deg, game {StreamDensity.PpdText(d.GamePpd)} px/deg, the headset samples up to {d.HeadsetPpd.ToString("0.0", c)}; "
                     + $"{d.Bpp.ToString("0.00", c)} bits per encoded pixel at {sMbps.ToString("0", c)} Mbps / {sFps.ToString("0", c)} Hz; stream sharpness {mode}; the box is {boxSource}"
@@ -781,6 +787,10 @@ namespace AirFrameXR
         public static class MaskEncoding
         {
             public const string Key = "video.encode_mask", Kind = "polygon_uv_v1";
+
+            /// whether the encoder gets ALVR's foveation warp: not for the whole frame (qp-map); the "session" profile keeps the session's own flag (Apply below writes it for the others)
+            public static bool Warped(AppSettings st, Dictionary<string, object> session) =>
+                st.EncodeProfile == "session" ? Json.Bool(session, "session_settings.video.foveated_encoding.enabled", true) : !EncodeProfiles.FullFrame(st.EncodeProfile);
 
             /// the profile in use when its rectangle is the restriction in force (picked in the FOV card, numbers not changed since); null otherwise
             public static UserFov ProfileInForce(AppSettings st, IList<UserFov> store = null)

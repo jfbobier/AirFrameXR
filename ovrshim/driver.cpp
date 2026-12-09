@@ -1770,12 +1770,14 @@ namespace {
 
             if (m_ipc.state && m_sbsWidth) {
                 const double composeStart = QpcSeconds();
-                const uint32_t slot = PickSlot();
+                const uint32_t slot = PickSlot();   // kNoSlot: every slot is still held or in flight, this frame is not sent
                 int composed = 0;
                 for (const ovrLayerHeader* h : layers) {
                     composed += IsComposedLayerType(h) ? 1 : 0;
                 }
-                if (composed > 1 && m_linearRTV) {
+                if (slot == kNoSlot) {
+                    m_framesNoSlot++;
+                } else if (composed > 1 && m_linearRTV) {
                     // Several layers (e.g. quads over the world): blend in linear light like a real compositor, then
                     // sRGB-encode once into the shared slot.
                     ok &= ComposeLayers(layers, m_linearRTV.Get(), m_sbsWidth, m_sbsHeight, TargetMode::Linear);
@@ -1853,14 +1855,16 @@ namespace {
                             (unsigned long long)m_poseKeptHead.load(std::memory_order_relaxed), (unsigned long long)m_poseKeptHand.load(std::memory_order_relaxed));
                     ShimLog("pacing: running start %s (margin %.1f ms), app time envelope %.2f ms, releases %llu "
                             "(late %llu), intake gate %s (skips %llu, standing seen while quiet %llu), GPU throttle timeouts %llu, slot waits %llu, host busy mask 0x%x, "
-                            "period mul %u, fps cap %.1f (holds %llu), duplicate frames seen %llu dropped %llu (pacing fix %s, %d duplicates per real frame, free waits %llu)",
+                            "period mul %u, fps cap %.1f (holds %llu), duplicate frames seen %llu dropped %llu (pacing fix %s, %d duplicates per real frame, free waits %llu)"
+                            "; GPU completions over 50 ms %llu, frames not sent: GPU unfinished %llu, no free slot %llu",
                             m_ipc.state->host.runningStartMs > 0.f ? "on" : "off", m_ipc.state->host.runningStartMs,
                             m_appTimeS.load() * 1000.0, (unsigned long long)m_releases.load(),
                             (unsigned long long)m_releasesLate.load(), m_ipc.state->host.intakeGate ? "on" : "off",
                             (unsigned long long)m_gateHolds, (unsigned long long)m_gateSuppressed, (unsigned long long)m_gpuThrottleTimeouts,
                             (unsigned long long)m_slotBusyWaits.load(), (unsigned)m_ipc.state->host.slotBusyMask, (unsigned)m_ipc.state->host.appPeriodMul,
                             m_ipc.state->host.appMinPeriodUs ? 1e6 / (double)m_ipc.state->host.appMinPeriodUs : 0.0, (unsigned long long)m_capHolds,
-                            (unsigned long long)m_dupSeen, (unsigned long long)m_dupDropped, m_ipc.state->host.dropDuplicateFrames ? "on" : "off", m_dupPerReal.load(), (unsigned long long)m_freeWaits);
+                            (unsigned long long)m_dupSeen, (unsigned long long)m_dupDropped, m_ipc.state->host.dropDuplicateFrames ? "on" : "off", m_dupPerReal.load(), (unsigned long long)m_freeWaits,
+                            (unsigned long long)m_gpuWaitsOver50ms.load(), (unsigned long long)m_framesGpuUnfinished.load(), (unsigned long long)m_framesNoSlot);
                     ShimLog("identity: arm %u, submits %llu, same poses with an image released %llu, new poses with nothing released %llu, "
                             "re-stamped %llu, without runtime facts %llu, with several %llu; eyes mapped by their own poses %llu (right eye newer %llu, "
                             "angle mean %.3f max %.3f deg)",
@@ -1909,7 +1913,9 @@ namespace {
                         ShimLog("app frames (VDXR): no per-frame facts from the runtime (a libOVR game, or a VDXR build without ovrshim_Trace)");
                     }
                 }
-                if (m_publishThread.joinable()) {
+                if (slot == kNoSlot) {
+                    TakeFrameRelease();   // the release this frame would have carried: the next frame takes its own
+                } else if (m_publishThread.joinable()) {
                     // The host may only read the slot once the GPU is done with it, and that includes the app's own rendering of
                     // this frame (same device, in order). Waiting here would block the app's render thread for the whole GPU frame
                     // (CPU and GPU work serialised: a 6 ms CPU + 8 ms GPU frame drops from 90 to 45 fps). Like a real compositor,
@@ -1918,27 +1924,41 @@ namespace {
                     // at most 2 frames in flight (the ring has kSlots = 6: the host holds up to 2 more, see ipc.h)
                     m_publishCv.wait_for(lock, std::chrono::milliseconds(50), [&] { return m_publishQueue.size() < 2; });
                     ResetEvent(m_gpuDone[slot]);
+                    bool queue = true;
                     if (FAILED(m_dxgiDevice2->EnqueueSetEvent(m_gpuDone[slot]))) {
-                        // still hand it to the publisher (the only thread that publishes while it runs), already complete
-                        WaitGpuIdleSpin();
-                        SetEvent(m_gpuDone[slot]);
+                        // still hand it to the publisher (the only thread that publishes while it runs), already complete; a GPU not done
+                        // within the wait's bound (1 s, a hung GPU): not sent (the host would read a slot the GPU is still writing)
+                        queue = WaitGpuIdleSpin();
+                        if (queue) {
+                            SetEvent(m_gpuDone[slot]);
+                        } else {
+                            m_framesGpuUnfinished++;
+                        }
                     }
                     const double releaseS = TakeFrameRelease();
-                    PendingFrame pf{slot, clientTs, composeStart, releaseS, trace};
-                    FrameRenderOrientation(layers, pf.renderQ, pf.hasProjection);
-                    MappedOrientation(pf.renderQ);
-                    pf.displayS = displayS;
-                    m_publishQueue.push_back(pf);
+                    if (queue) {
+                        PendingFrame pf{slot, clientTs, composeStart, releaseS, trace};
+                        FrameRenderOrientation(layers, pf.renderQ, pf.hasProjection);
+                        MappedOrientation(pf.renderQ);
+                        pf.displayS = displayS;
+                        m_publishQueue.push_back(pf);
+                    }
                     lock.unlock();
                     m_publishCv.notify_all();
                 } else {
-                    // OVRSHIM_SYNC_SUBMIT=1: wait for the GPU on the app thread (previous behaviour, kill switch)
-                    WaitGpuIdleSpin();
-                    float renderQ[2][4];
-                    bool hasProjection = false;
-                    FrameRenderOrientation(layers, renderQ, hasProjection);
-                    MappedOrientation(renderQ);
-                    PublishFrame(slot, clientTs, composeStart, TakeFrameRelease(), trace, renderQ, hasProjection, displayS);
+                    // OVRSHIM_SYNC_SUBMIT=1: wait for the GPU on the app thread (previous behaviour, kill switch); a GPU not done within the
+                    // wait's bound (1 s, a hung GPU): not sent (the slot is not the host's, the next frame may take it: same device, in order)
+                    const bool done = WaitGpuIdleSpin();
+                    const double releaseS = TakeFrameRelease();
+                    if (done) {
+                        float renderQ[2][4];
+                        bool hasProjection = false;
+                        FrameRenderOrientation(layers, renderQ, hasProjection);
+                        MappedOrientation(renderQ);
+                        PublishFrame(slot, clientTs, composeStart, releaseS, trace, renderQ, hasProjection, displayS);
+                    } else {
+                        m_framesGpuUnfinished++;
+                    }
                 }
             }
 
@@ -1959,18 +1979,31 @@ namespace {
             return ok;
         }
 
-        // The shim's own spin wait (OVRSHIM_SYNC_SUBMIT=1, or if EnqueueSetEvent fails): until the GPU is done, at most 50 ms.
-        void WaitGpuIdleSpin() {
+        // The shim's own wait (OVRSHIM_SYNC_SUBMIT=1, or if EnqueueSetEvent fails): until the GPU is done, spinning for the first 50 ms, then in 1 ms
+        // sleeps up to kGpuWaitMaxS. Until 2.0.1 it gave up at 50 ms and the frame was published unfinished (a game slower than 20 fps on the GPU:
+        // every frame). False: not done within the bound (a hung GPU): the frame must not be published, the host would read a slot still written.
+        static constexpr double kGpuWaitMaxS = 1.0;
+        bool WaitGpuIdleSpin() {
             m_submissionContext->End(m_doneQuery.Get());
             m_submissionContext->Flush();
             const double t0 = QpcSeconds();
             BOOL done = FALSE;
+            bool late = false;
             while (m_submissionContext->GetData(m_doneQuery.Get(), &done, sizeof(done), 0) != S_OK || !done) {
-                if (QpcSeconds() - t0 > 0.05) {
-                    break;
+                const double t = QpcSeconds() - t0;
+                if (t > kGpuWaitMaxS) {
+                    m_gpuWaitsOver50ms++;
+                    return false;
                 }
-                _mm_pause();
+                if (t > 0.05) {
+                    late = true;
+                    Sleep(1);
+                } else {
+                    _mm_pause();
+                }
             }
+            m_gpuWaitsOver50ms += late ? 1 : 0;
+            return true;
         }
 
         // The orientation each eye's projection layer was rendered with (identity when the frame has no projection layer): the host's
@@ -2053,7 +2086,10 @@ namespace {
 
         // Ring slot for the next frame: never one the host holds (slotBusyMask: its newest frame, or the one its encoder reads),
         // nor one still in flight on the GPU (publish queue), nor the last one published (the host's intake may take it at any
-        // moment). Round-robin otherwise. With every slot excluded (not expected with 6 slots), wait for one, 50 ms at most.
+        // moment). Round-robin otherwise. With every slot excluded (6 slots: only when the GPU is far behind, the publisher waiting for a frame
+        // that takes over 50 ms to complete), wait for one, 50 ms at most, then kNoSlot: the frame is not sent. Until 2.0.1 the next slot in turn
+        // was returned anyway, one the host could be encoding from or the GPU still writing (code review 2026-12-09).
+        static constexpr uint32_t kNoSlot = 0xFFFFFFFFu;
         uint32_t PickSlot() {
             std::unique_lock lock(m_publishMutex);
             for (int attempt = 0; attempt < 26; attempt++) {
@@ -2079,9 +2115,7 @@ namespace {
                 }
                 m_publishCv.wait_for(lock, std::chrono::milliseconds(2));
             }
-            const uint32_t s = m_nextSlot;
-            m_nextSlot = (s + 1) % airframexr_ipc::kSlots;
-            return s;
+            return kNoSlot;
         }
 
         void StartPublisher() {
@@ -2108,9 +2142,34 @@ namespace {
                             }
                             f = m_publishQueue.front();
                         }
-                        // same 50 ms cap as the spin wait: a hung GPU must not stall the stream forever
-                        WaitForSingleObject(m_gpuDone[f.slot], 50);
-                        PublishFrame(f.slot, f.clientTs, f.composeStart, f.releaseS, f.tr, f.renderQ, f.hasProjection, f.displayS);
+                        // published only once the GPU has signalled it: until 2.0.1 a frame went out after 50 ms whether or not it was
+                        // done (a game slower than 20 fps on the GPU had every frame read while the GPU still wrote it). A frame still not
+                        // done is waited for in 50 ms steps and dropped only when the publisher stops (session end) or the wait fails.
+                        // Meanwhile PickSlot keeps its slot out of use, and the app thread's own waits stay bounded (GPU throttle 50 ms,
+                        // PickSlot 52 ms then kNoSlot): a GPU far behind costs frames, never a deadlock. (No device call here: the
+                        // submission device may be the game's own, possibly created single-threaded.)
+                        bool done = false, late = false;
+                        for (;;) {
+                            const DWORD w = WaitForSingleObject(m_gpuDone[f.slot], 50);
+                            if (w == WAIT_OBJECT_0) {
+                                done = true;
+                                break;
+                            }
+                            late = true;
+                            if (w != WAIT_TIMEOUT) {
+                                break;
+                            }
+                            std::unique_lock lock(m_publishMutex);
+                            if (m_stopPublisher) {
+                                break;
+                            }
+                        }
+                        m_gpuWaitsOver50ms += late ? 1 : 0;
+                        if (done) {
+                            PublishFrame(f.slot, f.clientTs, f.composeStart, f.releaseS, f.tr, f.renderQ, f.hasProjection, f.displayS);
+                        } else {
+                            m_framesGpuUnfinished++;
+                        }
                         {
                             std::unique_lock lock(m_publishMutex);
                             m_publishQueue.pop_front();
@@ -3134,6 +3193,10 @@ namespace {
         double m_latestTickS{0.0};                 // shim-clock time of the host's latest display tick (under m_frameMutex)
         std::atomic<uint64_t> m_releases{0}, m_releasesLate{0}, m_slotBusyWaits{0};
         uint64_t m_gpuThrottleTimeouts{0};
+        // frames whose GPU completion took over 50 ms (the publisher or the sync wait waited on), frames not sent because the GPU had not finished
+        // them (publisher stopping, or the sync wait's 1 s bound), and frames not sent because no ring slot was free (PickSlot kNoSlot)
+        std::atomic<uint64_t> m_gpuWaitsOver50ms{0}, m_framesGpuUnfinished{0};
+        uint64_t m_framesNoSlot{0};
         uint64_t m_gateHolds{0}, m_gateSuppressed{0}; // intake gate (WaitForVsync): releases skipped for a standing host queue, standing seen while quiet
         long long m_gateQuietUntil{0};                 // boundary index until which the gate stays quiet after a skip (its effect is still in flight)
         uint32_t m_nextSlot{0};                    // round-robin position of PickSlot

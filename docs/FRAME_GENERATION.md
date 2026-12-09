@@ -217,12 +217,13 @@ rate, removed with it in 1.5.0): every generated output composed from the fields
 2026-11-22, Hellraiser, Gears): better than the edge synthesis; x1.5 / x3 shook until each output got fields of its own time (fixed). Not yet: a
 game on the CUDA backend; the GPU cost under a GPU-bound game.
 
-## Passes per pair and per output (the refactor after 1.5.4; built, not run on a GPU)
+## Passes per pair and per output (the refactor after 1.5.4, in 2.0)
 
-Three changes to what the generator runs, each with its switch (an environment variable read once at start: `docs/EXPERIMENTAL_SWITCHES.md`
-section 2), the new behaviour the default. **Nothing here has run on a GPU**: checked by `tools/wsl/check_cpp.sh`, `check_msvc.sh`, `test_host.sh`
-and `tools/wsl/check_fg_shaders.sh`, which compiles the generator's shaders (HLSL inside `framegen.cpp` / `neural.cpp`, compiled at run time) with
-fxc: every entry point with the profiles and macro sets the code uses, read from the code.
+Three changes to what the generator runs were built in the refactor, each behind a switch: the camera turn from the network's fields stayed as the
+default, the other two were removed (below); every switch went on 2026-12-04 after its measurement. Built
+and checked by `tools/wsl/check_cpp.sh`, `check_msvc.sh`, `test_host.sh` and `tools/wsl/check_fg_shaders.sh` (the generator's shaders, HLSL inside
+`framegen.cpp` / `neural.cpp`, compiled with fxc: every entry point with the profiles and macro sets the code uses); then measured on the RTX 5090 and
+on a headset (SWGR x2, 2026-12-03/04: below, and `docs/PERFORMANCE_FINDINGS.md` "Tried and removed").
 
 Under the neural synthesis (the default) a pair costs the prep (4 small draws), the network's prep and run (x2: one, x3: two) and one small
 pass that writes the camera turn's record from the network's fields; the optical-flow engine, its cost pass and its median do not run. An

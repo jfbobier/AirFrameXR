@@ -178,6 +178,15 @@ fn pick_fresh(ring: &VecDeque<(Duration, [f32; 4])>, last: Duration, period: Dur
     }
 }
 
+/// The two timestamp floors `(pose, green)` after a frame stamped `ts` went out. The pose floor is what "a sample newer than the last frame
+/// sent" means (`pick_fresh`); a green frame carries no pose, so it moves only the green floor. Until 2.0.1 one floor took both (code review
+/// 2026-12-09): a green frame sent after a reconnect and before the first sample is stamped with the host's clock (500 s into a run), and
+/// against it a restarted headset's samples (1 s) all read as old: frame generation found no fresh sample until the new clock passed it.
+/// Green frames are stamped as before (never behind any frame sent): their floor is the larger of the two.
+fn after_send(pose: Duration, green: Duration, ts: Duration, is_green: bool) -> (Duration, Duration) {
+    if is_green { (pose, green.max(ts)) } else { (pose.max(ts), green) }
+}
+
 enum Job {
     App(Arrived),
     Green,
@@ -340,7 +349,10 @@ pub struct Pipeline {
     pub idr_restarts: AtomicU64,
     pub frames_before_first_tracking: AtomicU64,
     drained: Mutex<Drained>,
+    /// the newest timestamp sent with a pose (a game frame or a generated one): "newer than the last frame sent" (`pick_fresh`)
     last_sent_ts: Mutex<Duration>,
+    /// the newest timestamp a green frame was sent with: with `last_sent_ts`, the floor of the next green frame's (see `after_send`)
+    last_green_ts: Mutex<Duration>,
     frame_idx: AtomicU64,
     last_idr_restart: Mutex<Instant>,
     green_active: AtomicBool,
@@ -434,6 +446,7 @@ impl Pipeline {
             frames_before_first_tracking: AtomicU64::new(0),
             drained: Mutex::new(Drained::default()),
             last_sent_ts: Mutex::new(Duration::ZERO),
+            last_green_ts: Mutex::new(Duration::ZERO),
             frame_idx: AtomicU64::new(0),
             last_idr_restart: Mutex::new(Instant::now() - Duration::from_secs(1)),
             green_active: AtomicBool::new(false),
@@ -477,6 +490,7 @@ impl Pipeline {
     /// new connection read as old: frame generation found no fresh sample until the new clock passed the old one.
     pub fn on_connect(&self) {
         *self.last_sent_ts.lock() = Duration::ZERO;
+        *self.last_green_ts.lock() = Duration::ZERO;
     }
 
     /// Frame generation on/off (before `start`, or whenever the encoder is rebuilt).
@@ -1003,8 +1017,9 @@ impl Pipeline {
                 }
                 Plan::Fg { ts, counter, submit_s, .. } => (*ts, None, *counter, *submit_s),
                 Plan::Green | Plan::Skip => {
+                    let floor = (*self.last_sent_ts.lock()).max(*self.last_green_ts.lock());   // never behind any frame sent, green or not
                     let ts = self.shared.latest_sample_ts.lock().map(|t| t.saturating_sub(Duration::from_millis(50)))
-                        .unwrap_or_else(|| origin.elapsed()).max(*self.last_sent_ts.lock());
+                        .unwrap_or_else(|| origin.elapsed()).max(floor);
                     (ts, None, 0, 0.0)
                 }
             };
@@ -1024,7 +1039,8 @@ impl Pipeline {
                 if !is_green && ts != Duration::ZERO && ts == *last {
                     SAME_TS_FRAMES.fetch_add(1, Ordering::Relaxed);
                 }
-                *last = (*last).max(ts);
+                let mut green = self.last_green_ts.lock();
+                (*last, *green) = after_send(*last, *green, ts, is_green);
             }
             let l = &mut *enc.live;
             l.packet_bytes = 0;
@@ -1266,5 +1282,22 @@ mod tests {
         assert!(pick_fresh(&new_ring, Duration::from_secs(500), p).is_none());
         // ... which is what `Pipeline::on_connect` resets
         assert_eq!(pick_fresh(&new_ring, Duration::ZERO, p).map(|(s, _, _)| s.0), Some(ms(1010)));
+    }
+
+    #[test]
+    fn a_green_frame_before_the_first_sample_leaves_the_new_connection_s_samples_fresh() {
+        // after the reset (`on_connect`: both floors zero) a green frame goes out before the first sample, stamped with the host's clock (500 s)
+        let s500 = Duration::from_secs(500);
+        let (pose, green) = after_send(Duration::ZERO, Duration::ZERO, s500, true);
+        assert_eq!((pose, green), (Duration::ZERO, s500));
+        // the restarted headset's samples (1 s) are still newer than the last frame sent with a pose
+        let (p, new_ring) = (ms(10), ring(&[1000, 1010, 1020]));
+        assert_eq!(pick_fresh(&new_ring, pose, p).map(|(s, _, _)| s.0), Some(ms(1010)));
+        // a frame stamped with one moves the pose floor only; the next green frame's floor is still the newest timestamp sent
+        let (pose, green) = after_send(pose, green, ms(1010), false);
+        assert_eq!((pose, green), (ms(1010), s500));
+        assert_eq!(pose.max(green), s500);
+        // with one floor for both (until 2.0.1) the same green frame hid every new sample
+        assert!(pick_fresh(&new_ring, s500, p).is_none());
     }
 }

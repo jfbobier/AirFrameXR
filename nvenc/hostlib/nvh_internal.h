@@ -75,9 +75,10 @@ struct KeepAlive {
 struct Nvh {
     std::shared_ptr<CD3DRender> render;
     std::unique_ptr<VideoEncoderNVENC> enc;
-    ID3D11Texture2D* tex = nullptr;   // encoder source, WxH
+    ID3D11Texture2D* tex = nullptr;   // synthetic encoder source, WxH (made at the first nvh_encode: ensureTestPattern)
     ID3D11Texture2D* base = nullptr;  // (W+PAD)xH scrolling pattern, uploaded once
-    int w = 0, h = 0, bits = 8;
+    bool patternReady = false;        // tex, base, counter (and noiseTex with noise 2) made
+    int w = 0, h = 0, bits = 8, noise = 0;
     static const int PAD = 512;
     std::vector<uint32_t> counter;    // 2048x128 stamped region
     LUID luid{};

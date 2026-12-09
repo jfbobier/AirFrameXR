@@ -314,38 +314,25 @@ int nvh_qpmap_dump(const char* path) {
     fprintf(f, "]}\n"); fclose(f); return 1;
 }
 
-void* nvh_create(int W, int H, int noise, nvh_packet_cb pcb, nvh_params_cb qcb, void* user, char* err, int errlen) {
-    g_stubs.packet_cb = (decltype(g_stubs.packet_cb))nullptr;
-    g_stubs.user = user;
-    static nvh_packet_cb s_pcb; static nvh_params_cb s_qcb;
-    s_pcb = pcb; s_qcb = qcb;
-    g_stubs.packet_cb = [](void* u, const unsigned char* d, int l, unsigned long long ts, bool idr) { s_pcb(u, d, l, ts, idr ? 1 : 0); };
-    g_stubs.params_cb = [](void* u, unsigned long long* br, float* fr) -> bool { uint64_t b = 0; float f = 0; int r = s_qcb ? s_qcb(u, &b, &f) : 0; *br = b; *fr = f; return r != 0; };
-
-    auto* n = new Nvh();
-    n->w = W; n->h = H; n->bits = Settings::Instance().m_use10bitEncoder ? 10 : 8;
-
-    IDXGIFactory1* fac; CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&fac);
-    int adapter = pickNvidiaAdapter(fac, n);
-    fac->Release();
-    if (adapter < 0) { seterr(err, errlen, "no NVIDIA adapter"); delete n; return nullptr; }
-    n->render = std::make_shared<CD3DRender>();
-    if (!n->render->Initialize((uint32_t)adapter)) { seterr(err, errlen, "CD3DRender init failed"); delete n; return nullptr; }
-    if (g_gpuThreadPriority != 0) {
-        // GPU scheduling priority of the encoder device (FFR pass + NVENC input copy), so a GPU-bound game does not queue ahead of it
-        IDXGIDevice* dx = nullptr;
-        if (SUCCEEDED(n->render->GetDevice()->QueryInterface(__uuidof(IDXGIDevice), (void**)&dx))) {
-            n->gpuPriorityHr = (long)dx->SetGPUThreadPriority(g_gpuThreadPriority);
-            dx->Release();
-        }
-        n->gpuPriority = g_gpuThreadPriority;
-    }
-
+// The synthetic test pattern (nvh_encode: the lab's synthetic source and --bench), made at the first synthetic encode. Until 2.0.1 every encoder
+// made it at its creation, game sessions included, which never draw it: 2 x 4 bytes x W x H of VRAM (74 MiB at 3840 x 2368, six more frames
+// with noise 2) and the CPU image while it is made (code review 2026-12-09). A failure releases what was made; the next encode tries again.
+static bool ensureTestPattern(Nvh* n, char* err, int errlen) {
+    if (n->patternReady) return true;
+    auto undo = [&](const char* why) {
+        seterr(err, errlen, why);
+        if (n->tex) { n->tex->Release(); n->tex = nullptr; }
+        if (n->base) { n->base->Release(); n->base = nullptr; }
+        for (auto* t : n->noiseTex) t->Release();
+        n->noiseTex.clear();
+        return false;
+    };
+    const int W = n->w, H = n->h, noise = n->noise;
     DXGI_FORMAT fmt = n->bits == 10 ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
     auto dev = n->render->GetDevice();
     D3D11_TEXTURE2D_DESC td{}; td.Width = W; td.Height = H; td.MipLevels = 1; td.ArraySize = 1; td.Format = fmt; td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT;
     td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-    if (FAILED(dev->CreateTexture2D(&td, nullptr, &n->tex))) { seterr(err, errlen, "CreateTexture2D(tex) failed"); delete n; return nullptr; }
+    if (FAILED(dev->CreateTexture2D(&td, nullptr, &n->tex))) return undo("CreateTexture2D(tex) failed");
 
     // scrolling base image: gradient + checker (+ optional hash noise)
     const int BW = W + Nvh::PAD;
@@ -358,7 +345,7 @@ void* nvh_create(int W, int H, int noise, nvh_packet_cb pcb, nvh_params_cb qcb, 
     }
     td.Width = BW;
     D3D11_SUBRESOURCE_DATA sd{ img.data(), (UINT)(BW * 4), 0 };
-    if (FAILED(dev->CreateTexture2D(&td, &sd, &n->base))) { seterr(err, errlen, "CreateTexture2D(base) failed"); delete n; return nullptr; }
+    if (FAILED(dev->CreateTexture2D(&td, &sd, &n->base))) return undo("CreateTexture2D(base) failed");
     n->counter.assign(2048 * 128, 0);
     if (noise == 2) {
         // Benchmarks: frames of independent random noise, cycled. Inter prediction finds nothing to reuse, so every frame costs
@@ -389,9 +376,39 @@ void* nvh_create(int W, int H, int noise, nvh_packet_cb pcb, nvh_params_cb qcb, 
             }
             D3D11_SUBRESOURCE_DATA nd{ px.data(), (UINT)(W * 4), 0 };
             ID3D11Texture2D* t = nullptr;
-            if (FAILED(dev->CreateTexture2D(&td, &nd, &t))) { seterr(err, errlen, "CreateTexture2D(noise) failed"); delete n; return nullptr; }
+            if (FAILED(dev->CreateTexture2D(&td, &nd, &t))) return undo("CreateTexture2D(noise) failed");
             n->noiseTex.push_back(t);
         }
+    }
+    n->patternReady = true;
+    return true;
+}
+
+void* nvh_create(int W, int H, int noise, nvh_packet_cb pcb, nvh_params_cb qcb, void* user, char* err, int errlen) {
+    g_stubs.packet_cb = (decltype(g_stubs.packet_cb))nullptr;
+    g_stubs.user = user;
+    static nvh_packet_cb s_pcb; static nvh_params_cb s_qcb;
+    s_pcb = pcb; s_qcb = qcb;
+    g_stubs.packet_cb = [](void* u, const unsigned char* d, int l, unsigned long long ts, bool idr) { s_pcb(u, d, l, ts, idr ? 1 : 0); };
+    g_stubs.params_cb = [](void* u, unsigned long long* br, float* fr) -> bool { uint64_t b = 0; float f = 0; int r = s_qcb ? s_qcb(u, &b, &f) : 0; *br = b; *fr = f; return r != 0; };
+
+    auto* n = new Nvh();
+    n->w = W; n->h = H; n->noise = noise; n->bits = Settings::Instance().m_use10bitEncoder ? 10 : 8;
+
+    IDXGIFactory1* fac; CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&fac);
+    int adapter = pickNvidiaAdapter(fac, n);
+    fac->Release();
+    if (adapter < 0) { seterr(err, errlen, "no NVIDIA adapter"); delete n; return nullptr; }
+    n->render = std::make_shared<CD3DRender>();
+    if (!n->render->Initialize((uint32_t)adapter)) { seterr(err, errlen, "CD3DRender init failed"); delete n; return nullptr; }
+    if (g_gpuThreadPriority != 0) {
+        // GPU scheduling priority of the encoder device (FFR pass + NVENC input copy), so a GPU-bound game does not queue ahead of it
+        IDXGIDevice* dx = nullptr;
+        if (SUCCEEDED(n->render->GetDevice()->QueryInterface(__uuidof(IDXGIDevice), (void**)&dx))) {
+            n->gpuPriorityHr = (long)dx->SetGPUThreadPriority(g_gpuThreadPriority);
+            dx->Release();
+        }
+        n->gpuPriority = g_gpuThreadPriority;
     }
 
     nvh_build_qp_map(W, H);
@@ -403,6 +420,7 @@ void* nvh_create(int W, int H, int noise, nvh_packet_cb pcb, nvh_params_cb qcb, 
 
 double nvh_encode(void* hh, uint32_t idx, uint64_t ts_ns, int force_idr, char* err, int errlen) {
     auto* n = (Nvh*)hh;
+    if (!ensureTestPattern(n, err, errlen)) return -1;
     auto ctx = n->render->GetContext();
     if (!n->noiseTex.empty()) {
         ctx->CopyResource(n->tex, n->noiseTex[idx % n->noiseTex.size()]);

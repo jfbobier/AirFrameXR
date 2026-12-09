@@ -397,10 +397,16 @@ def analyse_fg(hs, host_fps=None):
     })
     out["gpu_share"] = round(out["gpu_ms_per_s"] / 1000.0, 4)
     nr = g1.get("neural")
-    if isinstance(nr, dict):   # the neural fields' counters (synthesis "neural"); their GPU time is CUDA's, outside flow_ms / synth_ms
+    if isinstance(nr, dict):   # the neural fields' counters (synthesis "neural"); their GPU time is CUDA's, outside flow_ms / synth_ms (gpu_ms_per_s above is D3D11's only)
+        # runs over the window, not pairs: x3 runs the network twice per pair (1/3 and 2/3), a corrected camera turn once more (until 2.0.1 this was
+        # ms_avg x pairs/s: half the work at x3, code review 2026-12-09)
+        n0 = g0.get("neural") if isinstance(g0.get("neural"), dict) else {}
+        runs_d = (nr.get("runs", 0) or 0) - (n0.get("runs", 0) or 0)
+        runs_s = runs_d / dt if dt > 0 else 0.0
         out["neural"] = {"on": nr.get("on") == 1, "size": nr.get("size"), "runs": nr.get("runs"), "outputs": nr.get("outputs"), "failures": nr.get("failures"),
                          "gpu_ms_avg": nr.get("ms_avg"), "cpu_ms": nr.get("cpu_ms"), "info": nr.get("info"), "synths_total": g1.get("synths"),
-                         "gpu_ms_per_s": round(float(nr.get("ms_avg") or 0) * pairs_s, 2)}
+                         "runs_per_s": round(runs_s, 2), "runs_per_pair": round(runs_d / d("pairs"), 3) if d("pairs") > 0 else None,
+                         "gpu_ms_per_s": round(float(nr.get("ms_avg") or 0) * runs_s, 2)}
     if frame:
         out["synth_ms_per_mpx"] = round(sm / out["frame_mpx"], 4)
     if flow:
@@ -842,7 +848,13 @@ def analyse(sc, outdir: Path):
     # host still streams its idle frames, so nothing else fails clearly
     sl = (outdir / "ovrshim.log").read_text(errors="replace") if (outdir / "ovrshim.log").exists() else ""
     a["shim_standalone"] = "host IPC not available" in sl
+    # the shim's GPU-completion counters (2.0.1 code review, the pacing line's tail; the last line holds the run's totals): completions that took over
+    # 50 ms, frames not sent because the GPU had not finished them, frames not sent because no ring slot was free. None from a shim before them
+    gm = re.findall(r"GPU completions over 50 ms (\d+), frames not sent: GPU unfinished (\d+), no free slot (\d+)", sl)
+    a["shim_gpu"] = dict(zip(("over_50ms", "unfinished", "no_slot"), (int(x) for x in gm[-1]))) if gm else None
     a["bench_steps"] = [json.loads(l)["data"] for l in hs.splitlines() if '"event":"bench_step"' in l]
+    mem = [json.loads(l)["data"] for l in hs.splitlines() if '"event":"memory"' in l]   # every 30 s while a headset is connected (watchdog.rs): the last one
+    a["host_memory"] = mem[-1] if mem else None
     a["height_calibrated"] = next((json.loads(l)["data"] for l in hs.splitlines() if '"event":"height_calibrated"' in l), None)
     a["game_runs"] = [json.loads(l)["data"] for l in hs.splitlines() if '"event":"game_run"' in l]   # the run summary the streamer shows (net block: latency medians, outliers)
     if '"event":"fg_perf"' in hs:

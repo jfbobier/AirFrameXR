@@ -25,13 +25,15 @@ METRICS = [   # (name, path in analysis.json, unit)
     ("fg_gpu_ms_s", ("fg", "gpu_ms_per_s"), "ms"),     # the generator's GPU time per second
     ("fg_stream_fps", ("fg", "stream_fps_p50"), "fps"),
     ("fg_neural", ("fg", "neural", "gpu_ms_avg"), "ms"),   # one network run
+    ("fg_neural_ms_s", ("fg", "neural", "gpu_ms_per_s"), "ms"),   # the network's GPU time per second (runs x ms: x3 runs it twice per pair)
     ("repeat_pct", ("display", "repeat_pct"), "pp"),       # display periods the mock headset repeated (steady part of the run)
     ("latency_tot", ("client", "total_pipeline_latency_ms"), "ms"),
+    ("host_vram_mb", ("host_memory", "host_vram_mb"), "MB"),   # the host process's own VRAM (DXGI CurrentUsage, the last memory event of the run)
 ]
 _GEN = ("host", "pipeline", "frame_gen", "gen")
 COUNTERS = [   # shown without a verdict: which of the generator's paths ran (the refactor's switches), the camera turn's counters
     ("turn_fields", _GEN + ("cam_turn", "from_fields")), ("turn_flow", _GEN + ("cam_turn", "from_flow")), ("flow_runs", _GEN + ("flow_runs",)),
-    ("prep_reused", _GEN + ("neural", "prep_reused")),
+    ("neural_runs_pair", ("fg", "neural", "runs_per_pair")),
     ("turn_meas", _GEN + ("cam_turn", "measured")), ("turn_doubt", _GEN + ("cam_turn", "doubtful")), ("turn_corr", _GEN + ("cam_turn", "corrections")),
     ("turn_wait", _GEN + ("cam_turn", "wait_ms_avg")),
     ("late_picks", ("host", "pipeline", "late_picks")), ("empty", ("host", "pipeline", "slots_empty")),   # the intake: late picks (AIRFRAMEXR_LATE_PICK_MS), boundaries that found nothing,

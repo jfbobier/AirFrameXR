@@ -16,7 +16,10 @@ def evaluate(sc, a):
     h, c = a.get("host"), a.get("client")
     exp = sc.get("expect", {})
     if "client_connected" in exp:
-        chk("client_connected", bool(c and c.get("connected")) == exp["client_connected"], bool(c and c.get("connected")), exp["client_connected"])
+        # evidence either way: the client's report with its "connected" field. A missing report or field is no proof of "never connected" (until 2.0.1 the
+        # negative control passed on an empty results folder, code review 2026-12-09)
+        got = c.get("connected") if isinstance(c, dict) else None
+        chk("client_connected", got is exp["client_connected"], got, exp["client_connected"])
     if exp.get("client_connected", True) is False:
         return out
     chk("client_report_present", c is not None, c is not None, True)
@@ -339,6 +342,12 @@ def evaluate(sc, a):
                 mv = f.get("mask_visible") or [1.0, 1.0]
                 chk("fg_mask", all(want["mask_visible"][e][0] - 1e-6 <= mv[e] <= want["mask_visible"][e][1] + 1e-6 for e in range(2)), {"mask_pts": f.get("mask_pts"), "mask_visible": mv},
                     f"the output pass covers {want['mask_visible']} of each eye (1 = the whole eye)")
+            if "mask_pts" in want:   # the output pass's polygon per eye (vertices; [0, 0] = no mask)
+                chk("fg_mask_pts", f.get("mask_pts") == want["mask_pts"], f.get("mask_pts"), f"{want['mask_pts']} vertices per eye")
+            if "neural_runs_per_pair" in want:   # what RIFE actually ran: x2 once per rendered pair, x3 twice (1/3 and 2/3), a corrected turn once more
+                lo, hi = want["neural_runs_per_pair"]
+                v = (f.get("neural") or {}).get("runs_per_pair")
+                chk("fg_neural_runs_per_pair", v is not None and lo <= v <= hi, v, f"[{lo}, {hi}] network runs per rendered pair over the steady windows")
             if "synth_share" in want:
                 lo, hi = want["synth_share"]
                 chk("fg_synth_share", lo <= f.get("synth_share", -1) <= hi, f.get("synth_share"), f"[{lo}, {hi}] of the outputs generated (the rest the newest real frame)")
@@ -613,6 +622,14 @@ def evaluate(sc, a):
                 part = M.get(nm)
                 if part:
                     chk("modsim_spacing_" + nm, part["stdev"] <= mk["max_spacing_stdev_ms"], part["stdev"], f"real-frame spacing stdev <= {mk['max_spacing_stdev_ms']} ms")
+    if "shim_gpu" in ck:   # the shim's GPU-completion counters (lib_analyse a["shim_gpu"]); min_over_50ms proves the run reached the case it tests
+        g, gk = a.get("shim_gpu"), ck["shim_gpu"]
+        chk("shim_gpu_counters_present", g is not None, g, "the shim's pacing line with its GPU-completion counters (a shim from 2.0.1's code review on)")
+        if g:
+            for key, name, cmp in (("min_over_50ms", "over_50ms", ">="), ("max_over_50ms", "over_50ms", "<="), ("max_unfinished", "unfinished", "<="), ("max_no_slot", "no_slot", "<=")):
+                if key in gk:
+                    v = g[name]
+                    chk(f"shim_gpu_{key}", v >= gk[key] if cmp == ">=" else v <= gk[key], v, f"{cmp} {gk[key]}")
     if ck.get("identity") and "identity" in a:
         I = a["identity"]; ik = ck["identity"]
         chk("identity_truth_present", I is not None and I["all"]["submits"] >= ik.get("min_submits", 300), I and I["all"]["submits"],

@@ -1,0 +1,103 @@
+{
+  "description": "CODE REVIEW 2026-12-09, P1: a frame is published only once the GPU has finished it, submit mode sync (OVRSHIM_SYNC_SUBMIT=1: the app thread's own wait). xr_modsim with a GPU frame over 50 ms (MODSIM_GPU_COPIES 400 of a 4096x4096 RGBA16F texture: about 70 ms on the RTX 5090, about 120 ms on the 3080 Ti; raise it if shim_gpu_min_over_50ms fails). Until 2.0.1 the shim published after 50 ms whether or not the GPU was done, so the host could encode a slot still being written: its picture is an older frame's under this frame's pose (identity_stamp_clean_before_change fails). Want: the shim waited past 50 ms (shim_gpu.over_50ms), sent nothing unfinished, every received picture under its own pose. Not part of `all`; run alone (`run.py run id_gpu_over_50ms_sync`), and on the base build for the before/after.",
+  "topology": {
+    "host": "builder",
+    "client": "builder",
+    "client_bind_ip": "127.0.0.2",
+    "host_launch": "interactive"
+  },
+  "session_overrides": {
+    "session_settings.video.foveated_encoding.enabled": false,
+    "openvr_config.enable_foveated_encoding": false,
+    "openvr_config.eye_resolution_width": 1760,
+    "openvr_config.eye_resolution_height": 1600,
+    "openvr_config.target_eye_resolution_width": 1760,
+    "openvr_config.target_eye_resolution_height": 1600,
+    "session_settings.connection.client_recv_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.connection.server_send_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.video.transcoding_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1760,
+        "height": {
+          "set": true,
+          "content": 1600
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.emulated_headset_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1760,
+        "height": {
+          "set": true,
+          "content": 1600
+        }
+      },
+      "variant": "Absolute"
+    }
+  },
+  "host": {
+    "shim": true,
+    "fps": 90,
+    "seconds": 80,
+    "connect_timeout": 45,
+    "gpu_keepalive": 90,
+    "exit_after_frames": 100000,
+    "running_start_ms": 2.0,
+    "frame_gen": "off",
+    "drop_duplicate_frames": false
+  },
+  "client": {
+    "seconds": 85,
+    "connect_timeout": 45,
+    "yaw_amp": 0.5,
+    "yaw_hz": 0.25,
+    "display_sim": true,
+    "poll_ms": 5,
+    "queue_max": 2,
+    "motion": "yaw"
+  },
+  "client_env": {
+    "RUST_LOG": "warn"
+  },
+  "app": {
+    "exe": "xr_modsim",
+    "frames": 600,
+    "timeout_s": 75,
+    "env": {
+      "MODSIM_ENGINE_MS": "9",
+      "MODSIM_GPU_COPIES": "400",
+      "MODSIM_DUP": "0",
+      "MODSIM_POOL": "1",
+      "OVRSHIM_SYNC_SUBMIT": "1"
+    }
+  },
+  "gpu_sample": true,
+  "timeout_s": 260,
+  "checks": {
+    "host_min_frames": 200,
+    "client_min_frames": 200,
+    "max_duplicate_timestamps": 100000,
+    "identity": {
+      "min_submits": 300,
+      "signal": false,
+      "stamp": {
+        "max_rad": 0.002,
+        "min_frames": 200,
+        "max_before_share": 0.005
+      }
+    },
+    "shim_gpu": {
+      "min_over_50ms": 50,
+      "max_unfinished": 0
+    }
+  }
+}

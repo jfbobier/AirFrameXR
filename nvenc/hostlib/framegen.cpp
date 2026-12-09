@@ -937,8 +937,9 @@ bool FrameGen::neuralPass(int n, float t) {
         rows(m, rot[e], rot[e] + 4, rot[e] + 8);
     }
     char e2[200] = "";
-    // the pair's contents by name (the newer frame's ingest number: its predecessor is the frame before it): the network keeps its prep between
-    // two runs of one pair with the same views (x3's second output)
+    // every call prepares both frames and runs the network (x3: twice per pair, at 1/3 and 2/3). Only the fields already computed are reused, by the
+    // caller (Render: same pair, same t within 0.01: x2's early run). A reuse of the prep for x3's second output was measured and removed
+    // (neural.cpp Run, docs/PERFORMANCE_FINDINGS.md).
     if (!I.neural->Run(I.realSrv[prev], I.realSrv[n], rot, I.fov8, t, e2, sizeof e2)) {
         stats.neuralFailures++;
         snprintf(stats.neuralInfo, sizeof stats.neuralInfo, "run failed: %s", e2);

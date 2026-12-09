@@ -1,0 +1,208 @@
+{
+  "description": "AVP SHIPPED COMBINATION (code review 2026-12-09: no scenario had frame generation and the QP map together): the stream eye of the owner's trade-off session (1920 x 2368, 275 Mbps, 100 Hz), the whole frame foveated by the encoder's QP map only (qp-map: no warp), the shipped 'AVP optimized trade-off' mask as the launcher compiles it (7 vertices per eye, harness/mask_compile_check.py), neural frame generation at x3 with the network at scale 0.5 (960 x 1184 per eye). Checked: the full 3840 x 2368 frame reaches the client with foveation off, the QP dump against the oracle at the full-frame transition 0.25 with the mask's hidden blocks, the output pass drawing the mask's polygon, and RIFE's runs per rendered pair (2: 1/3 and 2/3). The numbers to compare across builds and rigs (encode p50 / p95, fg.neural.gpu_ms_per_s, cam_turn waits and corrections, repeated periods) are in analysis.json; ab_report.py shows them.",
+  "topology": {
+    "host": "builder",
+    "client": "builder",
+    "client_bind_ip": "127.0.0.2",
+    "host_launch": "interactive"
+  },
+  "session_overrides": {
+    "openvr_config.eye_resolution_width": 1920,
+    "openvr_config.eye_resolution_height": 2368,
+    "openvr_config.target_eye_resolution_width": 1920,
+    "openvr_config.target_eye_resolution_height": 2368,
+    "session_settings.connection.client_recv_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.connection.server_send_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.video.transcoding_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1920,
+        "height": {
+          "set": true,
+          "content": 2368
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.emulated_headset_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1920,
+        "height": {
+          "set": true,
+          "content": 2368
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.bitrate.mode.ConstantMbps": 275
+  },
+  "host": {
+    "shim": true,
+    "fps": 100,
+    "seconds": 75,
+    "connect_timeout": 45,
+    "gpu_keepalive": 90,
+    "exit_after_frames": 1000000,
+    "running_start_ms": 2.0,
+    "frame_gen": "on",
+    "frame_gen_rate": "third",
+    "env": {
+      "AIRFRAMEXR_FG_SYNTH": "neural",
+      "AIRFRAMEXR_FG_NEURAL_SCALE": "0.5"
+    },
+    "encode_profile": "qp-map",
+    "dump_qpmap": true,
+    "encode_mask": {
+      "kind": "polygon_uv_v1",
+      "profile": "AVP optimized trade-off",
+      "left": [
+        [
+          0.0,
+          0.6187
+        ],
+        [
+          0.0,
+          0.4084
+        ],
+        [
+          0.4345,
+          0.0091
+        ],
+        [
+          1.0,
+          0.3348
+        ],
+        [
+          1.0,
+          0.6614
+        ],
+        [
+          0.497,
+          1.0
+        ],
+        [
+          0.3549,
+          1.0
+        ]
+      ],
+      "right": [
+        [
+          0.0,
+          0.6187
+        ],
+        [
+          0.0,
+          0.4084
+        ],
+        [
+          0.4345,
+          0.0091
+        ],
+        [
+          1.0,
+          0.3348
+        ],
+        [
+          1.0,
+          0.6614
+        ],
+        [
+          0.497,
+          1.0
+        ],
+        [
+          0.3549,
+          1.0
+        ]
+      ]
+    }
+  },
+  "client": {
+    "seconds": 80,
+    "connect_timeout": 45,
+    "yaw_amp": 0.5,
+    "yaw_hz": 0.25,
+    "display_sim": true,
+    "poll_ms": 5,
+    "queue_max": 2,
+    "motion": "yaw"
+  },
+  "client_env": {
+    "RUST_LOG": "warn"
+  },
+  "app": {
+    "frames": 2400,
+    "timeout_s": 70,
+    "env": {
+      "XR_PROBE_CPU_MS": "1",
+      "XR_PROBE_GPU_COPIES": "0",
+      "XR_PROBE_LOAD": "fps:62:66"
+    }
+  },
+  "gpu_sample": true,
+  "timeout_s": 240,
+  "checks": {
+    "host_min_frames": 600,
+    "client_min_frames": 600,
+    "max_duplicate_timestamps": 10,
+    "game_run": {
+      "max_latency_ms": 200,
+      "max_latency_outliers": 0
+    },
+    "codec": "Hevc",
+    "stream": {
+      "codec_name": "hevc",
+      "width": 3840,
+      "height": 2368
+    },
+    "negotiated": {
+      "enable_foveated_encoding": false
+    },
+    "foveation": false,
+    "qpmap": {
+      "on": true,
+      "center": -3,
+      "edge": 6,
+      "transition": 0.25,
+      "mask_min_hidden_share": 0.25,
+      "mask_min_band_share": 0.5
+    },
+    "fg": {
+      "frame": [
+        3840,
+        2368
+      ],
+      "neural": true,
+      "mask_pts": [
+        7,
+        7
+      ],
+      "mask_visible": [
+        [
+          0.6,
+          0.72
+        ],
+        [
+          0.6,
+          0.72
+        ]
+      ],
+      "synth_share": [
+        0.55,
+        0.75
+      ],
+      "min_stream_fps_frac": 0.95,
+      "neural_runs_per_pair": [
+        1.9,
+        2.3
+      ]
+    }
+  }
+}

@@ -13,6 +13,36 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **Code review fixes (2026-12-09, branch `code-review` from `2.0.1`; an outside review of 2.0 at 0bf75a2, engine changes allowed for its
+  findings by the owner):** **the shim** hands a frame to the host only once the GPU has finished it (`ovrshim/driver.cpp`): until now the
+  publisher published after 50 ms whether or not DXGI's event had come (no keyed mutex: the event is the only fence), so a game slower than
+  20 fps on the GPU could have every frame encoded while still being drawn; the publisher now waits in 50 ms steps until the event or the
+  session's end, the sync wait (`OVRSHIM_SYNC_SUBMIT=1`, or a failed `EnqueueSetEvent`) spins 50 ms then sleeps up to 1 s, and with every ring
+  slot held or in flight a frame is not sent (`PickSlot` returned the next slot anyway, one the host could be encoding). Three counters end the
+  shim's pacing line: GPU completions over 50 ms, frames not sent (GPU unfinished, no free slot). **The host:** a green frame no longer moves the
+  "last frame sent" that frame generation's sample pick compares with (`pipeline.rs` `after_send`; a green frame sent after a reconnect, before
+  the first sample, carried the host's clock and hid a restarted headset's samples); green frames are stamped as before. **The neural fields:**
+  CUDA's mapped pointers and the unmap are checked, a failed hand-back is a failed run (the edge synthesis draws the output). **The encoder:** the
+  synthetic test pattern (74 MiB of VRAM at 3840 x 2368) is made at the first synthetic encode, not by every encoder, game sessions included.
+  **The launcher:** with the whole frame (qp-map) the log line and the FOV card give the encoded size without the warp and the bits per pixel
+  over it (the trade-off session: 1920 x 2368 and 0.30 at 275 Mbps / 100 Hz, was 1632 x 1824 and 0.46), so the "below 0.15 bits" and the
+  encoder-size warnings read the real frame. **The harness:** the network's GPU ms per second from its runs (x3 counted half: one run per pair),
+  `fg.neural.runs_per_pair`; `client_no_host` needs the client's report saying never connected (it passed on an empty folder); `build.ps1`
+  no longer lists the removed `app.stub.manifest`; `shim_gpu` (the three counters) and `host_memory` (the host's own VRAM, the `memory`
+  event) in the analysis, `host_vram_mb` / `fg_neural_ms_s` / `neural_runs_pair` in `ab_report.py`; checks `shim_gpu`, `fg.mask_pts`,
+  `fg.neural_runs_per_pair`; scenarios `identity/id_gpu_over_50ms` and `_sync` (xr_modsim, a GPU frame over 50 ms, each picture under its own
+  pose) and `e2e_avp_tradeoff_qpmap_fg_x2` / `_x3` (the shipped combination: trade-off mask, qp-map, neural, owner's 1920 x 2368, 275 Mbps,
+  100 Hz); `mask_compile_check` checks the log's encoded size. Declined: skipping `harvestTurn`'s sort (a few thousand floats per pair,
+  microseconds), one function for the QP builder's and `FFR.cpp`'s geometry (no runtime effect; the oracle fixtures catch a drift).
+  **tested-pass** (the laptop, no NVIDIA GPU): `check_cpp.sh`; `check_msvc.sh` (17 objects, both links, the six QP maps equal the port); the
+  shim alone with MSVC 14.52 at `/W4` (no warning in the changed code); `test_host.sh` 73 + 2 (the new `after_send` test included);
+  `check_gui.sh`; `mask_compile_check` 6 of 6 (2.0.1's GUI fails its two full-frame cases on the new check); `build_manifest_check`; the
+  analyser and evaluator fixes on synthetic inputs (2.0.1's code fails 4 of 8, the fixed 8 of 8). **Not run:** anything on a GPU. **Owed on
+  the builder:** the build and `host_tests.py`; `run.py run id_gpu_over_50ms` and `id_gpu_over_50ms_sync` here and on 2.0.0 (raise
+  `MODSIM_GPU_COPIES` if `shim_gpu_min_over_50ms` fails; on 2.0.0 read `identity_stamp_clean_before_change`); `run.py run
+  e2e_avp_tradeoff_qpmap_fg_x2 e2e_avp_tradeoff_qpmap_fg_x3`; the VRAM A/B (2.0.0 and this branch interleaved on `_x2`, three runs each,
+  `ab_report.py`: `host_vram_mb` about 74 MB lower); the pacing and identity suites (`run.py pacing`, `run.py identity`) for the shim's
+  changed waits; a headset session with a heavy game, its shim log's pacing line read.
 - **The calibration with the mouse (2026-12-09, branch `2.0.1`; plan and decisions `docs/PLAN_CALIBRATION_UI.md`; GUI, the probe's scene and the
   harness, no engine change):** after a tester's "it just sits there": the scene opens on the left eye with no text, a Vision Pro's lines start at
   75 % of the trade-off profile, the window says which of its three waits it is in (streamer, headset, scene) and, inside `AirFrameXR.exe`, takes

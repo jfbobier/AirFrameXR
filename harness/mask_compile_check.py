@@ -155,6 +155,22 @@ def fit_profile(with_mask=True, pid="fit"):
     return p
 
 
+def encoded_matches(comp, line, warped):
+    """The log line's encoded size and bits per pixel against the compiled session (code review 2026-12-09: with the whole frame, qp-map, the log gave
+    the warped size, 1632 x 1824 and 0.46 bits per pixel for a 1920 x 2368 eye encoded whole at 0.30). Without the warp the encoder takes the stream eye
+    as it is; with it, a smaller frame. Either way the bits per pixel are the session's bitrate over that frame."""
+    import re
+    m1 = re.search(r"over (\d+) x (\d+) per eye \(encoded (\d+) x (\d+) per eye", line)
+    m2 = re.search(r"([\d.]+) bits per encoded pixel at (\d+) Mbps / (\d+) Hz", line)
+    if not m1 or not m2:
+        return False
+    ew, eh, cw, ch = (int(x) for x in m1.groups())
+    bpp, mbps, fps = float(m2.group(1)), float(m2.group(2)), float(m2.group(3))
+    sw, sh = int(getp(comp, "openvr_config.eye_resolution_width", 0)), int(getp(comp, "openvr_config.eye_resolution_height", 0))
+    size_ok = (ew, eh) == (sw, sh) and (((cw, ch) == (sw, sh)) if not warped else (cw <= sw and ch <= sh))
+    return size_ok and abs(bpp - mbps * 1e6 / (fps * 2 * cw * ch)) <= 0.006
+
+
 def same_poly(got, want, tol=2e-4):
     return got is not None and len(got) == len(want) and all(abs(a[0] - b[0]) <= tol and abs(a[1] - b[1]) <= tol for a, b in zip(got, want))
 
@@ -206,6 +222,8 @@ def main():
             want6 = [getp(comp, "session_settings.video.foveated_encoding.content." + k) for k in ("center_size_x", "center_size_y", "center_shift_x", "center_shift_y", "edge_ratio_x", "edge_ratio_y")]
             got6 = [float(x) for x in ui.get("fields", "").split(",") if x]
             checks["ui_compiled_numbers"] = len(got6) == 6 and all(w is not None and abs(g - w) <= 0.006 for g, w in zip(got6, want6))
+        if headset.startswith("Apple"):
+            checks["log_encoded_size"] = encoded_matches(comp, line, fov_on)
         ok = all(checks.values())
         ok_all &= ok
         print(f"{'PASS' if ok else 'FAIL'}  {name}: {checks}" + ("" if ok else f"\n      log: {line[-400:]}\n      mask: {json.dumps(got)[:600]}\n      ui: {ui}"))

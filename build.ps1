@@ -73,7 +73,7 @@ $verLine = Select-String -Path "$repo\tools\host\src\vision.rs" -Pattern 'pub co
 if (-not $verLine) { Write-Host 'FAILED: no VERSION in tools\host\src\vision.rs'; exit 2 }
 Set-Content -Path "$repo\_tmp\afx_version.txt" -Value $verLine.Matches[0].Groups[1].Value -NoNewline   # version information of every binary (tools\remote\version.ps1)
 Get-ChildItem "$repo\ovrshim" -File | ForEach-Object { Put $_.FullName "$repo\_tmp\ovrshim\$($_.Name)" }
-Get-ChildItem "$repo\tools\gui\*.cs", "$repo\tools\gui\app.manifest", "$repo\tools\gui\app.stub.manifest", "$repo\tools\gui\app.exe.config" | ForEach-Object { Put $_.FullName "$repo\_tmp\gui\$($_.Name)" }
+Get-ChildItem "$repo\tools\gui\*.cs", "$repo\tools\gui\app.manifest", "$repo\tools\gui\app.exe.config" | ForEach-Object { Put $_.FullName "$repo\_tmp\gui\$($_.Name)" }
 Get-ChildItem "$repo\profiles\*.json" | ForEach-Object { Put $_.FullName "$repo\_tmp\install\profiles\$($_.Name)" }
 foreach ($f in 'airframexr.ico', 'logo_640.png') { Put "$repo\tools\gui\res\$f" "$repo\_tmp\gui\res\$f" }
 foreach ($f in 'register_openxr_runtime.ps1', 'session.default.json', 'README.txt', 'fovgrid.bat') {

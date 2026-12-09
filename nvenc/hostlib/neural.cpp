@@ -128,6 +128,12 @@ struct NeuralFields::Impl {
     ID3D11ShaderResourceView* srvFlow = nullptr; ID3D11ShaderResourceView* srvMask = nullptr;
     CUgraphicsResource res[4] = {};
     ID3D11ComputeShader* cs = nullptr; ID3D11Buffer* cb = nullptr; ID3D11SamplerState* smp = nullptr;
+    // the four buffers' CUDA addresses while mapped; the first failure is returned (a null address must never reach the network)
+    CUresult mappedPointers(CUdeviceptr p[4]) {
+        size_t sz = 0;
+        for (int k = 0; k < 4; k++) if (CUresult r = cu.GraphicsResourceGetMappedPointer(&p[k], &sz, res[k])) return r;
+        return 0;
+    }
     struct CtxScope {   // the CUDA context current on this thread for the scope
         Cu& cu; bool on;
         CtxScope(Cu& c, CUcontext x) : cu(c), on(x && c.CtxPush(x) == 0) {}
@@ -220,13 +226,13 @@ bool NeuralFields::Init(int eyeW, int eyeH, float scale, const wchar_t* dir, cha
         if (!I.cs || !I.cb || !I.smp) return fail("prep pipeline objects");
     }
     {   // first run now (CUDA loads the kernels at their first launch), not on the first generated frame
-        CUdeviceptr p[4] = {}; size_t sz = 0;
+        CUdeviceptr p[4] = {};
         if ((r = I.cu.GraphicsMapResources(4, I.res, I.stream))) return fail(I.cu.err("cuGraphicsMapResources", r));
-        for (int k = 0; k < 4; k++) I.cu.GraphicsResourceGetMappedPointer(&p[k], &sz, I.res[k]);
+        if ((r = I.mappedPointers(p))) { I.cu.GraphicsUnmapResources(4, I.res, I.stream); return fail(I.cu.err("cuGraphicsResourceGetMappedPointer", r)); }
         const float tt[2] = { 0.5f, 0.5f };
         char e2[300] = "";
         const int rr = I.rife.Run(I.net, p[0], p[1], tt, p[2], p[3], I.stream, e2, sizeof e2);
-        I.cu.GraphicsUnmapResources(4, I.res, I.stream);
+        if ((r = I.cu.GraphicsUnmapResources(4, I.res, I.stream))) return fail(I.cu.err("first run: cuGraphicsUnmapResources", r));
         r = I.cu.StreamSynchronize(I.stream);
         if (rr || r) return fail(std::string("first run failed: ") + (rr ? e2 : I.cu.err("cuStreamSynchronize", r)));
     }
@@ -270,17 +276,22 @@ bool NeuralFields::Run(ID3D11ShaderResourceView* prev, ID3D11ShaderResourceView*
     Impl::CtxScope sc(I.cu, I.ctx);
     CUresult r = I.cu.GraphicsMapResources(4, I.res, I.stream);
     if (r) { stats.failures++; seterr(err, errlen, I.cu.err("cuGraphicsMapResources", r)); return false; }
-    CUdeviceptr p[4] = {}; size_t sz = 0;
-    for (int k = 0; k < 4; k++) I.cu.GraphicsResourceGetMappedPointer(&p[k], &sz, I.res[k]);
+    CUdeviceptr p[4] = {};
+    if ((r = I.mappedPointers(p))) {
+        I.cu.GraphicsUnmapResources(4, I.res, I.stream);
+        stats.failures++; seterr(err, errlen, I.cu.err("cuGraphicsResourceGetMappedPointer", r)); return false;
+    }
     const float tt[2] = { t, t };
     char e2[300] = "";
     I.cu.EventRecord(I.ev[0], I.stream);
     const int rr = I.rife.Run(I.net, p[0], p[1], tt, p[2], p[3], I.stream, e2, sizeof e2);
     I.cu.EventRecord(I.ev[1], I.stream);
-    I.cu.GraphicsUnmapResources(4, I.res, I.stream);
+    // the hand-back to D3D11: if it fails, the output pass must not read the fields (they may still be CUDA's), so the run counts as failed
+    const CUresult ru = I.cu.GraphicsUnmapResources(4, I.res, I.stream);
     QueryPerformanceCounter(&c1);
     stats.lastCpuMs = (float)((c1.QuadPart - c0.QuadPart) * 1000.0 / (double)cq.QuadPart); stats.cpuMsSum += stats.lastCpuMs;
     if (rr) { stats.failures++; seterr(err, errlen, std::string("network run failed: ") + e2); return false; }
+    if (ru) { stats.failures++; seterr(err, errlen, I.cu.err("cuGraphicsUnmapResources", ru)); return false; }
     stats.runs++;
     I.timed = true;
     return true;
