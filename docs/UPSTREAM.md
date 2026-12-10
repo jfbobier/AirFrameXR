@@ -20,6 +20,13 @@ Everything else is new code: the host (`tools/host`, Rust), the encoder library 
 **Rule (the owner, 2026-11-20): the fork takes only what the maintainer (mbucchia) has merged into upstream `main`.** An open or third-party pull
 request is not cherry-picked, however useful: it waits until upstream merges it, then comes in with the next merge.
 
+**Except features we do not want (the owner, 2026-12-10): the fork keeps in sync with upstream, all of it, but not a cosmetic feature that costs
+the frame path for little value.** It comes in with the merge (no cherry-picking) and a fork commit right after takes out its hooks, so its code is
+never called and a later merge conflicts only if upstream changes those few lines. Taken out so far:
+- **ZenOverlay** (upstream `560f4b0`, PR #56, 2026-11-30): an optional desktop quad fed by an external capture app (its own green-key shader,
+  `ZenOverlayKeyPS.hlsl`), 712 lines plus a check in every `xrEndFrame`. Its hooks: `appendZenOverlayLayer` in `frame.cpp`, `cleanupZenOverlay` in
+  `session.cpp`. (It is not PR #53's alpha cache: that change is still open upstream and still waits.)
+
 Before each release, and whenever upstream moves:
 
 1. **Look**: `tools/vdxr_upstream_check.sh` lists the commits on upstream `main` since the last merge (`upstream_hash` in `deps.lock.json`), and,
@@ -34,7 +41,12 @@ Before each release, and whenever upstream moves:
    new head, `upstream_hash` = the upstream commit merged, and the note; one commit with the scenarios' result.
    `tools/remote/build_vdxr.ps1`'s header lists our commits: add the new one.
 
-State (2026-11-20): upstream `main` has nothing after `6da20fe` (2026-08-16), merged on 2026-11-18 (`21b2ca0`). Open upstream: PR #53 (jfleezy23, 2026-10-11,
-"Reuse alpha preprocessing shader and constant buffer"): VDXR recreates a compute shader and a constant buffer on every alpha correction of a
-secondary layer (games with HUD quads: every frame); the PR creates them once. Our fork has the same code. **Not taken** (the rule above): it comes in
-with the merge after upstream merges it.
+State (2026-12-10): last merge `21b2ca0` (2026-11-18) of upstream `6da20fe` (2026-08-16). Upstream `main` has 7 commits since, not merged yet:
+ZenOverlay (`560f4b0`, 2026-11-30, to be taken out, above); the LibOVR header (`37a9973`, 2026-12-08: VDXR's private constants of `OVR_Ext.h`,
+the Quest Pro / Quest 3 headset types and the one-eye layer flags, moved into mbucchia's LibOVR header with the same values; the Index controller
+type and profile removed; nothing for the shim, which uses its own names and reports Touch controllers); Steam Frame controllers (`2b24979`,
+`6b8f6b5`, `5c7626e`: the controller profile is now chosen from `HmdModel`, `5305c43`) and the sample scene (`376fa2c`), 2026-12-09. 2.0.0 and
+2.0.1-pre.1 shipped without them. Open upstream: PR #53 (jfleezy23, 2026-10-11, "Reuse alpha preprocessing shader and constant buffer"): VDXR
+recreates a compute shader and a constant buffer on every alpha correction of a secondary layer (games with HUD quads: every frame); the PR creates
+them once. Our fork has the same code. **Not taken** (the rule above): it comes in with the merge after upstream merges it. Our experiment branch
+`airframexr-slices` (`dffe237`, texture-array slices) adds a flag to `OVR_Ext.h`, which upstream deleted: it conflicts there if revived.
