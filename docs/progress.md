@@ -16,6 +16,18 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **Logging review fixes (2026-12-10, on `2.0.1`; an outside review of the logging at 0bf75a2):** **the windows could overwrite a host line
+  in `AirFrameXR.log`**: their writer opened it with `FileMode.Append` and write access, which writes where the file ended at the open; an
+  append-only handle (`FILE_APPEND_DATA`, as the shim's fallback) now. **A run's start or end could be dropped** with a full log queue, and the
+  next game's lines went to the previous game's file: `game_start` / `game_end` wait for room, 2 s at most. **The debug CSVs lost up to 89
+  rows** at exit and on debug off: flushed there now. **The per-game export took another game's logs** when its name began the same way
+  (Foo, FooBar): the run folder is matched exactly, and the newest UI logs are in the zip. **The routing judge** (`log_hygiene_check.py`)
+  counts every occurrence. ARCHITECTURE.md's logging section: a table of what each file keeps, two stale "not built" labels removed. Open,
+  in PERFORMANCE_FINDINGS.md's lab plan: the cost of debug capture on the timed threads, the telemetry mirrors still written after debug off,
+  the shim's debug-folder poll. **tested-pass** (laptop): the append race with the windows' exact open-and-write sequence (old: the host
+  line lost; new: both kept), `export_select_check.py` 4/4 (2.0.1's GUI fails 2), `log_hygiene_check.py` self-test (the old judge passes the
+  new case), `test_host.sh` 74 + 2 with the new `a_full_queue_does_not_drop_a_run_start_or_end` (it fails with the old send), `check_gui.sh`.
+  **Not tested:** the windows and the host on one log in a real session, a real overflow.
 - **Threading review fixes (2026-12-10, on `2.0.1`; an outside review of the threads at 0bf75a2, the owner chose the two fixes):** **the host's
   exit could hang**: `Pipeline::stop` set the stop flag and woke the encoder without the mailbox lock the encoder tests it under, so a wake
   falling between that test and its wait was lost, the encoder slept for good and the join hung; the window kills the host after 6 s, before

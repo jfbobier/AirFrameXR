@@ -133,6 +133,15 @@ the 3 x spread rule). The pass saves less than the hidden share (27 % against 41
      clock must not write under their queue lock (`fate` does today, telemetry flavour only). Scenarios `e2e_avp_tradeoff_qpmap_fg_x2` and
      `_x3` (the shipped combination). Read p95 / p99 and the share over one period per output position: an average hides a first generated
      output that is always late. Then check the cost: the same scenario without the records, interleaved, `ab_report.py`.
+     **Before it, what debug capture costs today** (the logging review, Codex, 2026-12-10): some trace writes run on the threads being timed (a
+     late-vsync event's JSONL on the clock thread, the client-frame and graph CSVs on ALVR's threads, the telemetry mirrors under a shared lock
+     on the intake, clock and encoder threads, the sent-frame mirror flushed every 90 rows on the encoder). One telemetry build, capture off and
+     on alternated in one session, the same scenarios: encoder pickup latency, late display ticks, `fg_repeats`, trace drops, output bytes. Then
+     the bounded trace writer above against it, and the release baseline apart (`harness/baseline.py`). In the same change: on debug off, close
+     the files a debug session opened (the host's `host_pipeline.csv` / `_fates.csv` and the shim's `shim_frames_*.csv` keep being written
+     until the process ends; a harness path given by `AIRFRAMEXR_PIPELINE_CSV` stays open), tested on / off / on: markers, file sizes during
+     off, one header after on; and the shim's debug-folder poll (every 90 submissions on the game's thread, `SetDebugDir`) tests for an
+     unchanged folder before it takes the file lock, so a submission never waits behind a debug file's flush.
   2. **If the pose wait dominates:** A/B a pose deadline capped at the boundary + one period - the measured remaining render and encode time,
      keeping the one-sample reserve, the owed-output sequence and the tracking-blackout recovery. Passes on fewer late outputs with no more
      `fg_repeats` or `fg_no_sample` (a shorter wait can itself cost a repeat on the headset).

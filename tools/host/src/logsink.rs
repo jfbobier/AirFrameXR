@@ -2,6 +2,7 @@
 //!
 //! * Callers never touch the disk and never wait: `log` stamps the line, `try_send`s it and returns. A full queue drops the line and
 //!   counts it; the writer reports the count (`N log lines dropped`) once the queue drains. A log that stalls a frame is worse than a gap.
+//!   A run's start and end (`game_start`, `game_end`) are the exception: they wait for room (2 s at most), so no line lands in the wrong run log.
 //! * The writer thread owns the files: it formats, batches (flush every 200 ms, at once for warnings and errors, on `flush`), rolls
 //!   `AirFrameXR.log` over at midnight (`AirFrameXR.<yyyy-mm-dd>.log`) and past a size cap, keeps the last N days, and routes the lines
 //!   of the running game to `games/<exe>/<yyyymmdd-hhmmss>.log` (the last N runs per game are kept).
@@ -221,6 +222,14 @@ impl Sink {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
     }
+    /// A run's start or end is not dropped like a line: it waits (2 s at most) for room in the queue, in order with the lines before it. Dropped
+    /// (until 2.0.1, with a full queue) the next game's lines went to the previous game's run log and its advertised file never existed (logging
+    /// review, 2026-12-10). The callers are the host's main loop, never the frame path.
+    fn send_control(&self, m: Msg) {
+        if !self.tx.send_timeout_compat(m) {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
 
     pub fn log(&self, level: Level, comp: impl Into<Cow<'static, str>>, text: impl Into<String>, dest: Dest) {
         if self.enabled(level) {
@@ -239,12 +248,12 @@ impl Sink {
     pub fn game_start(&self, exe: &str) -> PathBuf {
         let at = Stamp::now();
         let path = self.games_dir.join(sanitize(exe)).join(format!("{}.log", at.compact()));
-        self.send(Msg::GameStart { at, exe: exe.to_string(), path: path.clone() });
+        self.send_control(Msg::GameStart { at, exe: exe.to_string(), path: path.clone() });
         path
     }
     /// The game ended; `summary` is the closing line of its log.
     pub fn game_end(&self, summary: &str) {
-        self.send(Msg::GameEnd { at: Stamp::now(), summary: summary.to_string() });
+        self.send_control(Msg::GameEnd { at: Stamp::now(), summary: summary.to_string() });
     }
 
     /// Waits (at most 2 s) until everything queued so far is on disk: at exit and in the panic hook.
@@ -592,6 +601,27 @@ mod tests {
         s.flush();
         let t = read(&d.join("AirFrameXR.log"));
         assert!(t.contains("log lines dropped (queue full)"));
+    }
+
+    #[test]
+    fn a_full_queue_does_not_drop_a_run_start_or_end() {
+        // the logging review's case (2026-12-10): a one-slot queue kept full; game A's end and game B's start must reach the writer anyway
+        let d = tmp("control");
+        let mut c = Config::new(&d);
+        c.queue = 1;
+        let s = Sink::start(c, Level::Info);
+        let flood = |n: usize| for i in 0..n { s.log(Level::Info, "host", format!("flood {i}"), Dest::Main); };
+        let a = s.game_start("A.exe");
+        flood(3000);
+        s.game_end("A ended");
+        flood(3000);
+        let b = s.game_start("B.exe");
+        flood(3000);
+        s.game_end("B ended");
+        s.flush();
+        assert!(read(&a).contains("A ended"), "A's run log is closed with its summary");
+        assert!(b.exists() && read(&b).contains("B ended"), "B's run log exists and holds B's end, not A's");
+        assert!(!read(&a).contains("B ended"));
     }
 
     #[test]

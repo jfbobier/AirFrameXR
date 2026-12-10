@@ -140,10 +140,22 @@ pub fn level() -> Level {
     logsink::global().map(|s| s.level()).unwrap_or(Level::Info)
 }
 
-/// Waits until the queued lines are on disk (exit, panic).
+/// Waits until the queued lines are on disk (exit, panic), and writes out the debug CSVs' buffered rows.
 pub fn flush() {
     if let Some(s) = logsink::global() {
         s.flush();
+    }
+    flush_csvs();
+}
+
+/// The debug CSVs flush every 90 rows; at exit (`process::exit` runs no destructor) and when debug is switched off their last rows were lost
+/// until 2.0.1 (logging review, 2026-12-10). `try_lock`: the panic hook can run on a thread that holds the lock.
+fn flush_csvs() {
+    use std::io::Write;
+    if let Ok(mut files) = CSVS.try_lock() {
+        for (_, w, _) in files.iter_mut() {
+            let _ = w.flush();
+        }
     }
 }
 
@@ -232,6 +244,7 @@ pub fn set_debug(on: bool) -> Option<PathBuf> {
     }
     let mut s = state().lock();
     if !on {
+        flush_csvs();
         s.events = None;
         s.alvr = if s.logs_dir.is_none() { s.alvr_default.as_ref().and_then(|p| open_append(p)) } else { None };
         return None;
