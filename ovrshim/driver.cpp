@@ -432,7 +432,7 @@ struct FrameTraceRow {
 // VDXR's own extension flags (virtualdesktop-openxr/OVR_Ext.h): layer shown to one eye only.
 static constexpr int kLayerFlagDisableLeft = 0x100000;
 static constexpr int kLayerFlagDisableRight = 0x200000;
-// The AirFrameXR fork of VDXR (OVR_Ext.h there), only when ovrshim_Capabilities reports bit 0: the layer's swapchain is a texture
+// The fork's experiment branch airframexr-slices (its OVR_Ext.h; not the shipped airframexr branch), only when ovrshim_Capabilities reports bit 0: the layer's swapchain is a texture
 // array read in place (no copy of slices above 0 into a second swapchain); eye e reads slice (Flags >> (24 + 4 e)) & 0xF, a quad
 // or cylinder the eye-0 field. Without the flag every slice is 0.
 static constexpr unsigned kLayerFlagArraySlices = 0x400000;

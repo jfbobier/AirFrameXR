@@ -11,6 +11,8 @@
 #  - no slice copy or commit when the app released nothing since the previous frame (texture arrays, MSAA): an OVR commit
 #    then always means a newly released picture;
 #  - per-frame facts to OVRShim through its ovrshim_Trace export (virtualdesktop-openxr/airframexr_trace.h).
+#  - upstream's ZenOverlay desktop quad not used: its layer is not appended and its cleanup not called (the owner's rule for cosmetic
+#    upstream features, docs/UPSTREAM.md; 2026-12-10, with the merge of upstream 5305c43).
 # Until 1.3.11 the first five were regex text patches applied here to an upstream checkout; the fork's first five commits
 # reproduce their text exactly.
 # -Unpatched builds stock upstream at upstream_hash instead (A/B against stock VDXR). -Commit <full hash> builds another commit of

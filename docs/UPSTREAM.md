@@ -41,12 +41,15 @@ Before each release, and whenever upstream moves:
    new head, `upstream_hash` = the upstream commit merged, and the note; one commit with the scenarios' result.
    `tools/remote/build_vdxr.ps1`'s header lists our commits: add the new one.
 
-State (2026-12-10): last merge `21b2ca0` (2026-11-18) of upstream `6da20fe` (2026-08-16). Upstream `main` has 7 commits since, not merged yet:
-ZenOverlay (`560f4b0`, 2026-11-30, to be taken out, above); the LibOVR header (`37a9973`, 2026-12-08: VDXR's private constants of `OVR_Ext.h`,
-the Quest Pro / Quest 3 headset types and the one-eye layer flags, moved into mbucchia's LibOVR header with the same values; the Index controller
-type and profile removed; nothing for the shim, which uses its own names and reports Touch controllers); Steam Frame controllers (`2b24979`,
-`6b8f6b5`, `5c7626e`: the controller profile is now chosen from `HmdModel`, `5305c43`) and the sample scene (`376fa2c`), 2026-12-09. 2.0.0 and
-2.0.1-pre.1 shipped without them. Open upstream: PR #53 (jfleezy23, 2026-10-11, "Reuse alpha preprocessing shader and constant buffer"): VDXR
-recreates a compute shader and a constant buffer on every alpha correction of a secondary layer (games with HUD quads: every frame); the PR creates
-them once. Our fork has the same code. **Not taken** (the rule above): it comes in with the merge after upstream merges it. Our experiment branch
+State (2026-12-10): upstream `5305c43` (2026-12-09) merged into the fork (`69e7f8e`), ZenOverlay's hooks taken out (`da4a414`), pinned in
+`deps.lock.json` the same day **without step 3** (the builder was offline; the owner's go): the lab A/B against `46deebb` is owed. What came in:
+the LibOVR header (`37a9973`: VDXR's private constants of `OVR_Ext.h`, the Quest Pro / Quest 3 headset types and the one-eye layer flags, moved
+into mbucchia's LibOVR header with the same values; the Index controller type and profile removed; nothing for the shim, which uses its own
+names and reports Touch controllers), the Steam Frame controllers (`2b24979`, `6b8f6b5`, `5c7626e`, `5305c43`: the profile is chosen from
+`ovr_GetInt("HmdModel")`, which the shim answers with the default 0, so our headsets keep the Touch profile without finger sensing), the
+sample scene (`376fa2c`) and ZenOverlay (`560f4b0`, not used, above). Submodules: LibOVR `306729e`, OpenXR-MixedReality `4c67fe0`. Checked:
+clang-cl on the changed files (`tools/wsl/check_vdxr.sh`; `action.cpp` and `hand_tracking.cpp` fail there the same way on `46deebb`: the
+check's stubs), then the MSVC build of the release package. Open upstream: PR #53 (jfleezy23, 2026-10-11, "Reuse alpha preprocessing shader
+and constant buffer"): VDXR recreates a compute shader and a constant buffer on every alpha correction of a secondary layer (games with HUD
+quads: every frame); the PR creates them once. Our fork has the same code. **Not taken** (the rule above): it comes in with the merge after upstream merges it. Our experiment branch
 `airframexr-slices` (`dffe237`, texture-array slices) adds a flag to `OVR_Ext.h`, which upstream deleted: it conflicts there if revived.

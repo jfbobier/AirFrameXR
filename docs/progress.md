@@ -16,6 +16,12 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **VDXR fork updated to upstream (2026-12-10, owner's go):** upstream `5305c43` merged into the fork (`69e7f8e`) and ZenOverlay's hooks
+  taken out (`da4a414`, the owner's new rule in docs/UPSTREAM.md); pinned with LibOVR `306729e` and OpenXR-MixedReality `4c67fe0`. Came in:
+  the LibOVR header with Virtual Desktop's definitions (same values), Steam Frame controllers (chosen from `HmdModel`, which the shim answers
+  with 0: our headsets keep the Touch profile), the Index controller profile removed. **tested-pass** (laptop): clang-cl on the changed files
+  (two files fail the same way on the old pin: the check's stubs). **Not run:** step 3 of docs/UPSTREAM.md, the lab A/B against `46deebb`
+  (`e2e_openxr_probe`, `e2e_baseline`, `e2e_layers`, `e2e_probe_array`, `e2e_probe_msaa`, `e2e_probe_array_resubmit`), owed on the builder.
 - **Logging review fixes (2026-12-10, on `2.0.1`; an outside review of the logging at 0bf75a2):** **the windows could overwrite a host line
   in `AirFrameXR.log`**: their writer opened it with `FileMode.Append` and write access, which writes where the file ended at the open; an
   append-only handle (`FILE_APPEND_DATA`, as the shim's fallback) now. **A run's start or end could be dropped** with a full log queue, and the
