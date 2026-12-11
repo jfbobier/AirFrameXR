@@ -132,13 +132,14 @@
     "display_sim": true,
     "poll_ms": 5,
     "queue_max": 2,
-    "motion": "yaw"
+    "motion": "yaw",
+    "display_hz": 100
   },
   "client_env": {
     "RUST_LOG": "warn"
   },
   "app": {
-    "frames": 2400,
+    "frames": 2000,
     "timeout_s": 70,
     "env": {
       "XR_PROBE_CPU_MS": "1",
