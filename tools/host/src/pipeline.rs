@@ -1170,8 +1170,9 @@ impl Pipeline {
                     Plan::Green | Plan::Skip => ("N", 0.0),
                 };
                 let w = OUT_TR.with(|c| c.get());
+                // a green frame is encoded without the foveation pass: no transmit time of its own (the library keeps the last frame's)
                 let (render_ms, transmit_ms) = (if matches!(plan, Plan::Fg { .. }) { (unsafe { nvh::nvh_last_split_ms(handle, 0) }) as f64 } else { 0.0 },
-                    (unsafe { nvh::nvh_last_split_ms(handle, 1) }) as f64);
+                    if matches!(plan, Plan::Fg { .. } | Plan::Slot(_)) { (unsafe { nvh::nvh_last_split_ms(handle, 1) }) as f64 } else { 0.0 });
                 format!("{},{kind},{t_pos:.4},{:.6},{:.3},{:.3},{:.3},{render_ms:.3},{transmit_ms:.3}", p.boundary_idx, logs::qpc_at(t_pickup), w[0], w[1], w[2])
             };
             let bytes = l.packet_bytes;

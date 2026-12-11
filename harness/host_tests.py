@@ -10,6 +10,9 @@ rc = subprocess.run([sys.executable, str(Path(__file__).parent / "run.py"), "bui
 print(rc.stdout.strip().splitlines()[-1] if rc.stdout.strip() else rc.stderr[-300:])
 if rc.returncode:
     sys.exit(2)
+# the tests read the settings fixture the windows' self-test shares (args.rs, include_str!): not part of the host's build manifest
+lib.b_run("if not exist harness\\fixtures mkdir harness\\fixtures")
+lib.b_put(lib.ROOT / "harness/fixtures/settings_parity.json", "harness/fixtures/settings_parity.json")
 r, out = lib.b_run('cd alvr && set PATH=%PATH%;%USERPROFILE%\\.cargo\\bin && cargo test --release -p alvr_host --bins 2>&1', timeout=900)
 lines = [l for l in out.splitlines() if l.startswith("test ") or l.startswith("test result") or l.startswith("error")]
 print("\n".join(lines))
