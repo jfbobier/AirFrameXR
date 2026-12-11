@@ -53,7 +53,7 @@ def rows(d):
             work = (ts - tp) * 1000.0
             out.append({"kind": r["kind"], "t_pos": float(r["t_pos"]), "age": age, "queue": queue, "arrival": aw, "ingest": ig, "pose": pw,
                         "render": rd, "transmit": tx, "encode": enc, "rest": work - aw - ig - pw - enc,
-                        "frame": int(r["frame"]), "bidx": int(r["bidx"])})
+                        "frame": int(r["frame"]), "bidx": int(r["bidx"]), "tb": tb})
     return out
 
 
@@ -98,11 +98,10 @@ def main(argv):
             continue
         per = period
         if per is None:
-            b = sorted({(r["bidx"], 0) for r in rs})
-            # the display period from the boundaries' indices and times would need the times per index; the scenario's fps is simpler
-            sc = Path(d) / "scenario.json"
-            fps = json.load(open(sc)).get("host", {}).get("fps") if sc.exists() else None
-            per = 1000.0 / fps if fps else 1000.0 / 90
+            # the display period from the boundaries themselves: their time over their index, the median of consecutive pairs
+            bt = sorted({(r["bidx"], r["tb"]) for r in rs})
+            gaps = [(t2 - t1) / (i2 - i1) * 1000.0 for (i1, t1), (i2, t2) in zip(bt, bt[1:]) if i2 > i1]
+            per = st.median(gaps) if gaps else 1000.0 / 90
         res = summary(rs, per)
         allres[d] = {"period_ms": per, "groups": res}
         if as_json:
