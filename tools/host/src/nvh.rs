@@ -19,6 +19,8 @@ extern "C" {
     pub fn nvh_mask_band_stats(top: *mut i32, band: *mut f64) -> i32;
     pub fn nvh_ipc_last_compose_ms(ipc: *mut c_void) -> f32;
     pub fn nvh_last_ffr_gpu_ms(h: *mut c_void) -> f32;
+    #[cfg(feature = "telemetry")]
+    pub fn nvh_last_split_ms(h: *mut c_void, which: i32) -> f32;
     pub fn nvh_ipc_open() -> *mut c_void;
     pub fn nvh_ipc_config(ipc: *mut c_void, nvh: *mut c_void, rate_hz: f64, eye_w: i32, eye_h: i32, fov8: *const f32, off6: *const f32, bits: i32, encoding_gamma: f32, fov_scale4: *const f32, render_quality: f32);
     pub fn nvh_ipc_shim_recommended(ipc: *mut c_void, w: *mut i32, h: *mut i32);

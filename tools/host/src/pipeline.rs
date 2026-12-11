@@ -57,7 +57,8 @@ pub struct Config {
 
 /// The columns of a sent frame's row (host_pipeline.csv, and host_frames.csv in a debug session): the telemetry build's per-frame files.
 #[cfg(feature = "telemetry")]
-const SENT_HEADER: &str = "frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms,t_send,bytes,idr";
+// lab trace (perf-lab-201): the columns after idr say where an output's time went on the encoder thread (see `out_tr`)
+const SENT_HEADER: &str = "frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms,t_send,bytes,idr,bidx,kind,t_pos,t_pickup,arrival_wait_ms,ingest_ms,pose_wait_ms,render_ms,transmit_ms";
 
 /// The NVENC encoder and its packet-callback context. Owned by the pipeline, used by the encoder thread (which holds the lock for a whole
 /// encode). The main thread takes the lock too: once per statistics window to read the slice counters, to turn frame generation on or off, and
@@ -154,6 +155,16 @@ fn fate(counter: u64, kind: &str, t: Instant, a: u64, b: u64) {
     use std::io::Write;
     if !mirror_open() { return; }
     if let Ok(mut g) = MIRRORS.lock() { if let Some((_, f, _)) = g.as_mut() { let _ = writeln!(f, "{counter},{kind},{:.6},{a},{b}", logs::qpc_at(t)); } }
+}
+// Lab trace (perf-lab-201, telemetry build): the encoder thread's waits and calls for the output being made, summed per output and written in
+// its sent row: 0 the arrival wait (`fg_wait_arrival`), 1 the ingest (`nvh_fg_ingest`), 2 the pose wait (`fg_pick_sample`). Only the encoder
+// thread calls the functions that add to it; it is cleared when the thread takes a job.
+#[cfg(feature = "telemetry")]
+thread_local! { static OUT_TR: std::cell::Cell<[f64; 3]> = const { std::cell::Cell::new([0.0; 3]) }; }
+#[inline(always)]
+fn out_tr(_k: usize, _since: Instant) {
+    #[cfg(feature = "telemetry")]
+    OUT_TR.with(|c| { let mut v = c.get(); v[_k] += _since.elapsed().as_secs_f64() * 1000.0; c.set(v); });
 }
 /// flushes the mirrors (end of run)
 #[cfg(not(feature = "telemetry"))]
@@ -571,6 +582,7 @@ impl Pipeline {
         self.fg_sample_waits.fetch_add(1, Ordering::Relaxed);
         let s = self.shared.sample_wake.wait_until(t0 + wait, || self.fg_pick_sample_now());
         self.fg_sample_wait_us.fetch_add(t0.elapsed().as_micros() as u64, Ordering::Relaxed);
+        out_tr(2, t0);
         s.or_else(|| self.fg_stale_sample())
     }
 
@@ -620,7 +632,9 @@ impl Pipeline {
         let mut err = [0 as std::ffi::c_char; 256];
         // the frame's content time for the generator's camera turn: the display time it was rendered for, else its release
         let frame_s = if a.display_s > 0.0 { a.display_s } else { a.release_s };
+        let t_ingest = Instant::now();
         let r = unsafe { nvh::nvh_fg_ingest(handle, ipc, a.slot, a.render_q.as_ptr(), frame_s, err.as_mut_ptr(), 256) };
+        out_tr(1, t_ingest);
         unsafe { nvh::nvh_ipc_slot_busy(ipc, a.slot, 0) };
         fate(a.counter, "I", Instant::now(), r as u64, 0);
         if r < 0 {
@@ -690,6 +704,7 @@ impl Pipeline {
             self.fg_arrival_hits.fetch_add(1, Ordering::Relaxed);
         }
         self.fg_arrival_wait_us.fetch_add(t0.elapsed().as_micros() as u64, Ordering::Relaxed);
+        out_tr(0, t0);
         a
     }
 
@@ -981,6 +996,10 @@ impl Pipeline {
                 }
                 g.take().unwrap()
             };
+            #[cfg(feature = "telemetry")]
+            let t_pickup = Instant::now();
+            #[cfg(feature = "telemetry")]
+            OUT_TR.with(|c| c.set([0.0; 3]));
             let mut enc = self.enc.lock();
             if enc.handle.is_null() {
                 if let Job::App(a) = &p.job {
@@ -1139,6 +1158,22 @@ impl Pipeline {
                 format!("{},{},{},{:.6},{:.6},{:.6},{:.3}", if is_green { -1 } else { counter as i64 }, ts.as_nanos(), slot_s,
                     logs::qpc_at(p.boundary), arrival_s, logs::qpc_at(t0), ms)
             };
+            // lab trace (perf-lab-201): the output's kind (A a game frame without generation, G generated, R the rendered frame, Q re-sent, N green),
+            // its position in the pair, when the thread took the job, and the waits and calls of `out_tr` plus the generator's render and the transmit
+            #[cfg(feature = "telemetry")]
+            let tail = {
+                let (kind, t_pos) = match &plan {
+                    Plan::Slot(_) => ("A", 1.0),
+                    Plan::Fg { kind: FgKind::Synth, t, .. } => ("G", *t),
+                    Plan::Fg { kind: FgKind::Real, .. } => ("R", 1.0),
+                    Plan::Fg { kind: FgKind::Repeat, .. } => ("Q", 1.0),
+                    Plan::Green | Plan::Skip => ("N", 0.0),
+                };
+                let w = OUT_TR.with(|c| c.get());
+                let (render_ms, transmit_ms) = (if matches!(plan, Plan::Fg { .. }) { (unsafe { nvh::nvh_last_split_ms(handle, 0) }) as f64 } else { 0.0 },
+                    (unsafe { nvh::nvh_last_split_ms(handle, 1) }) as f64);
+                format!("{},{kind},{t_pos:.4},{:.6},{:.3},{:.3},{:.3},{render_ms:.3},{transmit_ms:.3}", p.boundary_idx, logs::qpc_at(t_pickup), w[0], w[1], w[2])
+            };
             let bytes = l.packet_bytes;
             #[allow(unused_mut)]
             let mut pending: Vec<_> = l.pending.drain(..).collect();
@@ -1202,7 +1237,7 @@ impl Pipeline {
                     push_bounded(&SEND_PHASE_MS, now.saturating_duration_since(p.boundary).as_secs_f64() * 1000.0);
                     #[cfg(feature = "telemetry")]
                     {
-                        let row = format!("{row},{:.6},{bytes},{}", logs::qpc_at(now), is_idr as u8);
+                        let row = format!("{row},{:.6},{bytes},{},{tail}", logs::qpc_at(now), is_idr as u8);
                         mirror_sent(&row);
                         logs::csv("host_frames.csv", SENT_HEADER, &row);
                     }

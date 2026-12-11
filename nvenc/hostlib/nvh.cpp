@@ -455,6 +455,8 @@ void* nvh_keepalive_start(int duty) { auto* k = new KeepAlive(); k->start(duty);
 void nvh_keepalive_stop(void* k) { delete (KeepAlive*)k; }
 
 float nvh_last_ffr_gpu_ms(void* hh) { return ((Nvh*)hh)->lastFfrMs; }
+// lab trace (perf-lab-201): 0 = the last generator Render's CPU ms, 1 = the last foveation + transmit's CPU ms
+float nvh_last_split_ms(void* hh, int which) { auto* n = (Nvh*)hh; return !n ? 0.0f : which == 0 ? n->lastFgRenderMs : n->lastTransmitMs; }
 
 double nvh_encode_green(void* hh, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
     auto* n = (Nvh*)hh;
@@ -549,6 +551,7 @@ double encodeWithFfr(Nvh* n, FFR* ffr, uint32_t frame_no, uint64_t ts_ns, int fo
     }
     catch (Exception& e) { seterr(err, errlen, e.what()); return -1; }
     catch (std::exception& e) { seterr(err, errlen, e.what()); return -1; }
+    n->lastTransmitMs = (float)(nowMs() - a);
     return nowMs() - a;
 }
 
