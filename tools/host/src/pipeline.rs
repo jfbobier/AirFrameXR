@@ -400,6 +400,16 @@ pub struct Pipeline {
     pub fg_arrival_waits: AtomicU64,
     pub fg_arrival_hits: AtomicU64,
     pub fg_arrival_wait_us: AtomicU64,
+    /// LAB early hand-over (branch perf-lab-201, port of perf-early-handover of 2026-11-25; AIRFRAMEXR_FG_EARLY_INGEST=1, off by default): a
+    /// rendered frame already waiting in the intake when the encoder thread has sent the last output of the current pair is handed to the
+    /// generator at once (history copy, flow, and at x2 the network's run at 1/2) instead of at its boundary, so the pair's first output no longer
+    /// carries that GPU work behind its boundary (the trace of 2026-12-11: the 1/2 output is the late one, its time in the encode).
+    fg_early: AtomicBool,
+    /// the frame prepared early, the generator's answer (1 = a pair exists) and the generator epoch it was prepared under, until its boundary
+    /// plans its outputs; a frame prepared before the generator was switched, reset or rebuilt (the epoch moved) is forgotten
+    fg_pre: Mutex<Option<(Arrived, i32, u64)>>,
+    fg_epoch: AtomicU64,
+    pub fg_early_ingests: AtomicU64,
     pub fg_errors: AtomicU64,
     /// nvh_fg_stats JSON, refreshed by the encoder thread (the statistics window must not lock the encoder)
     fg_stats: Mutex<String>,
@@ -484,6 +494,10 @@ impl Pipeline {
             fg_arrival_waits: AtomicU64::new(0),
             fg_arrival_hits: AtomicU64::new(0),
             fg_arrival_wait_us: AtomicU64::new(0),
+            fg_early: AtomicBool::new(std::env::var("AIRFRAMEXR_FG_EARLY_INGEST").map(|v| v == "1").unwrap_or(false)),
+            fg_pre: Mutex::new(None),
+            fg_epoch: AtomicU64::new(0),
+            fg_early_ingests: AtomicU64::new(0),
             fg_errors: AtomicU64::new(0),
             fg_stats: Mutex::new(String::from("{\"on\":0}")),
             fg_sample_wait: Duration::from_secs_f64(
@@ -513,6 +527,7 @@ impl Pipeline {
         st.on = on;
         self.fg_on.store(on, Ordering::Relaxed);
         st.due.clear();
+        self.fg_forget_prepared();
         if !on {
             self.fg_have_frame.store(false, Ordering::Relaxed);
         }
@@ -619,6 +634,7 @@ impl Pipeline {
             self.fg_have_frame.store(false, Ordering::Relaxed);
             self.fg_real_due.store(false, Ordering::Relaxed);
             unsafe { nvh::nvh_fg_reset(handle) };   // the generator's pair history too: no interpolation across the menu
+            self.fg_forget_prepared();
             return Plan::Slot(a);
         }
         let mut st = self.fg.lock();
@@ -629,6 +645,13 @@ impl Pipeline {
             self.fg_dropped.fetch_add(1, Ordering::Relaxed);
             st.due.clear();
         }
+        let r = self.fg_ingest(handle, ipc, &a);
+        self.fg_plan_ingested(&mut st, a, r)
+    }
+
+    /// Hands a rendered frame to the generator (history copy; the pair's flow and, at x2, the network's early run) and frees its slot for the
+    /// shim. Returns the generator's answer: 1 = a pair exists, 0 = the first frame, < 0 = failed (logged).
+    fn fg_ingest(&self, handle: *mut std::ffi::c_void, ipc: *mut std::ffi::c_void, a: &Arrived) -> i32 {
         let mut err = [0 as std::ffi::c_char; 256];
         // the frame's content time for the generator's camera turn: the display time it was rendered for, else its release
         let frame_s = if a.display_s > 0.0 { a.display_s } else { a.release_s };
@@ -644,6 +667,13 @@ impl Pipeline {
                 logs::general("WARN", &format!("frame generation: ingest failed ({n}): {msg}"));
                 event(self.cfg.origin, "frame_gen_error", json!({ "stage": "ingest", "message": msg, "n": n }));
             }
+        }
+        r
+    }
+
+    /// The outputs of a frame the generator has taken (`fg_ingest` answered `r`): this boundary's output, the rest of the pattern owed.
+    fn fg_plan_ingested(&self, st: &mut FgState, a: Arrived, r: i32) -> Plan {
+        if r < 0 {
             return Plan::Skip;
         }
         self.fg_have_frame.store(true, Ordering::Relaxed);
@@ -674,6 +704,63 @@ impl Pipeline {
                 Plan::Skip
             }
         }
+    }
+
+    /// LAB early hand-over (`fg_early`): called by the encoder thread once an output's packets are queued. When nothing of the current pair is owed
+    /// any more, no boundary is waiting for the encoder, and a projection frame is already in the intake, the generator takes it now; its
+    /// boundary then only plans the outputs (`fg_pre`). The newest waiting frame wins, as at a boundary.
+    fn fg_early_ingest(&self, ipc: *mut std::ffi::c_void) {
+        if !self.fg_early.load(Ordering::Relaxed) || !self.fg_on.load(Ordering::Relaxed) || !self.fg_have_frame.load(Ordering::Relaxed) {
+            return;
+        }
+        // one lock at a time (`set_frame_gen` takes the state lock, then `fg_pre`)
+        let prepared = self.fg_pre.lock().is_some();
+        let owed = !self.fg.lock().due.is_empty();
+        let boundary_waiting = self.picked.lock().is_some();
+        if prepared || owed || boundary_waiting {
+            return;
+        }
+        let a = {
+            let mut q = self.intake.lock();
+            match q.back() {
+                Some(a) if a.has_projection => {}
+                _ => return,
+            }
+            let a = q.pop_back().unwrap();
+            for old in q.drain(..) {
+                fate(old.counter, "S", Instant::now(), 2, 0);
+                unsafe { nvh::nvh_ipc_slot_busy(ipc, old.slot, 0) };
+                self.superseded.fetch_add(1, Ordering::Relaxed);
+            }
+            a
+        };
+        let enc = self.enc.lock();
+        if enc.handle.is_null() {
+            unsafe { nvh::nvh_ipc_slot_busy(ipc, a.slot, 0) };
+            return;
+        }
+        // the epoch is read under the encoder lock: a switch of the generator (main thread, same lock around the generator's own call) either
+        // came before this ingest, or moves the epoch after it and this frame is forgotten
+        let epoch = self.fg_epoch.load(Ordering::Relaxed);
+        let r = self.fg_ingest(enc.handle, ipc, &a);
+        *self.fg_pre.lock() = Some((a, r, epoch));
+        drop(enc);
+        self.fg_early_ingests.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The frame prepared early, if the generator is still the one that took it.
+    fn fg_pre_take(&self) -> Option<(Arrived, i32)> {
+        let epoch = self.fg_epoch.load(Ordering::Relaxed);
+        match self.fg_pre.lock().take() {
+            Some((a, r, e)) if e == epoch => Some((a, r)),
+            _ => None,
+        }
+    }
+
+    /// The generator was switched, reset or rebuilt: a frame prepared for it no longer belongs to its history.
+    fn fg_forget_prepared(&self) {
+        self.fg_epoch.fetch_add(1, Ordering::Relaxed);
+        *self.fg_pre.lock() = None;
     }
 
     /// A boundary with nothing due (frame generation on; the next output would repeat the rendered frame): the next rendered frame is expected
@@ -1013,14 +1100,32 @@ impl Pipeline {
             let plan = match (&p.job, fg_on) {
                 (Job::Green, _) => Plan::Green,
                 (Job::App(a), false) => Plan::Slot(*a),
-                (Job::App(a), true) => self.fg_plan_app(handle, ipc, *a),
-                (Job::FgHold, true) => match self.fg_wait_arrival(p.boundary) {
-                    Some(a) => {
-                        fate(a.counter, "P", p.boundary, p.boundary_idx, 1);
-                        self.slots_filled.fetch_add(1, Ordering::Relaxed);
-                        self.fg_plan_app(handle, ipc, a)
+                (Job::App(a), true) => match self.fg_pre_take() {
+                    // lab early hand-over: a frame was prepared before this boundary and another arrived since: the prepared one's outputs come
+                    // first, the newer frame goes back to the intake and waits its turn like any frame arriving while outputs are owed
+                    Some((pa, pr)) => {
+                        self.intake.lock().push_front(*a);
+                        let mut st = self.fg.lock();
+                        self.fg_plan_ingested(&mut st, pa, pr)
                     }
-                    None => self.fg_plan_hold(),
+                    None => self.fg_plan_app(handle, ipc, *a),
+                },
+                (Job::FgHold, true) => match self.fg_pre_take() {
+                    // lab early hand-over: the frame this boundary would have taken from the intake is already in the generator
+                    Some((pa, pr)) => {
+                        fate(pa.counter, "P", p.boundary, p.boundary_idx, 2);
+                        self.slots_filled.fetch_add(1, Ordering::Relaxed);
+                        let mut st = self.fg.lock();
+                        self.fg_plan_ingested(&mut st, pa, pr)
+                    }
+                    None => match self.fg_wait_arrival(p.boundary) {
+                        Some(a) => {
+                            fate(a.counter, "P", p.boundary, p.boundary_idx, 1);
+                            self.slots_filled.fetch_add(1, Ordering::Relaxed);
+                            self.fg_plan_app(handle, ipc, a)
+                        }
+                        None => self.fg_plan_hold(),
+                    },
                 },
                 (Job::FgHold, false) => Plan::Skip,
             };
@@ -1079,6 +1184,7 @@ impl Pipeline {
                 self.ctx.report_composed(ts, Duration::ZERO);
                 if !self.green_active.swap(true, Ordering::Relaxed) {
                     unsafe { nvh::nvh_release_shared(handle) }; // the app's ring is gone: free its VRAM (and the generator's frame history)
+                    self.fg_forget_prepared();
                     self.fg_have_frame.store(false, Ordering::Relaxed);
                     self.fg.lock().due.clear();
                     self.fg_real_due.store(false, Ordering::Relaxed);
@@ -1127,6 +1233,7 @@ impl Pipeline {
                     return;
                 }
                 unsafe { nvh::nvh_release_shared(handle) };
+                self.fg_forget_prepared();
                 self.fg_have_frame.store(false, Ordering::Relaxed);
                 self.shared.restart_from_idr.store(true, Ordering::SeqCst);
                 continue;
@@ -1244,6 +1351,8 @@ impl Pipeline {
                     }
                 }
             }
+            // lab early hand-over: with this output sent and nothing of the pair owed, a waiting rendered frame goes to the generator now
+            self.fg_early_ingest(ipc);
         }
     }
 
@@ -1296,7 +1405,7 @@ impl Pipeline {
                 "sample_waits": self.fg_sample_waits.load(Ordering::Relaxed), "sample_wait_ms_sum": self.fg_sample_wait_us.load(Ordering::Relaxed) as f64 / 1000.0,
                 "sample_wait_ms": self.fg_sample_wait.as_secs_f64() * 1000.0,
                 "regime_switches": self.fg_regime_switches.load(Ordering::Relaxed),
-                "queued": self.fg_queued.load(Ordering::Relaxed), "arrival_waits": self.fg_arrival_waits.load(Ordering::Relaxed),
+                "queued": self.fg_queued.load(Ordering::Relaxed), "early_ingests": self.fg_early_ingests.load(Ordering::Relaxed), "early_on": self.fg_early.load(Ordering::Relaxed), "arrival_waits": self.fg_arrival_waits.load(Ordering::Relaxed),
                 "arrival_hits": self.fg_arrival_hits.load(Ordering::Relaxed), "arrival_wait_ms_sum": self.fg_arrival_wait_us.load(Ordering::Relaxed) as f64 / 1000.0,
                 "arrival_wait_ms": self.fg_arrival_wait.as_secs_f64() * 1000.0,
                 "gen": serde_json::from_str::<serde_json::Value>(&self.fg_stats.lock()).unwrap_or(serde_json::Value::Null),
