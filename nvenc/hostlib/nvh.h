@@ -72,6 +72,7 @@ double nvh_qpc_seconds(void);
 // Instrumentation: the shim's compose+GPU-wait time for the last frame, and the GPU time of the last foveation pass (0 if off).
 float nvh_ipc_last_compose_ms(void* ipc);
 float nvh_last_ffr_gpu_ms(void* nvh);
+float nvh_last_split_ms(void* nvh, int which);   // lab trace (perf-lab-201)
 // 1 while an OVR session exists AND its heartbeat advanced within the last 500 ms (a crashed app stops beating).
 int nvh_ipc_shim_alive(void* ipc);
 // VR guard findings of the running game (ipc shim.vrGuard; bit 0: NVIDIA Smooth Motion active).

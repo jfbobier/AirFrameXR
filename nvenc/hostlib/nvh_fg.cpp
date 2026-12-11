@@ -55,7 +55,10 @@ double nvh_fg_encode(void* hh, void* i, int mode, double t, const float* q_out4,
         for (int e = 0; e < 2; e++) n->fg->SetMask(e, off ? nullptr : g_maskUv[e].data(), off ? 0 : (int)g_maskUv[e].size() / 2, g_maskBand);
     }
     const float* fov8 = &ipc->state->host.eyeFovTan[0][0];
+    n->lastFgRenderMs = 0; n->lastTransmitMs = 0;
+    const double r0 = nowMs();
     ID3D11Texture2D* tex = n->fg->Render(mode, (float)t, q_out4, fov8, err, errlen);
+    n->lastFgRenderMs = (float)(nowMs() - r0);
     if (!tex) { n->fg->stats.renderErrors++; return -1; }
     if (!ensureFgFfr(n, tex, err, errlen)) return -1;
     n->fgLast = true;

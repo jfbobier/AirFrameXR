@@ -85,6 +85,8 @@ struct Nvh {
     ID3D11Texture2D* green = nullptr;
     ID3D11Query* qDisjoint = nullptr; ID3D11Query* qT0 = nullptr; ID3D11Query* qT1 = nullptr;
     float lastFfrMs = 0;              // GPU time of the last foveation pass (timestamp queries)
+    float lastFgRenderMs = 0;         // lab trace (perf-lab-201): CPU time of the last generator Render (turn wait, network, synthesis)
+    float lastTransmitMs = 0;         // lab trace (perf-lab-201): CPU time of the last foveation pass + NVENC transmit (submit to packets out)
     std::unique_ptr<FFR> ffr[airframexr_ipc::kSlots];   // foveated compression of the shim slot (output = encoder input)
     std::string gpuName;
     ID3D11Texture2D* shared[airframexr_ipc::kSlots] = {};   // opened shim slots (by slot index)
