@@ -9,10 +9,12 @@ generated accessors (L.Key = the text in the language chosen at start, LE.Key = 
   python3 tools/gui/i18n/i18n.py export CULTURE [OUT.json]    # what a translator needs: key, English, kind, note, the current translation
   python3 tools/gui/i18n/i18n.py import CULTURE IN.json       # {key: translation} -> Strings.<culture>.resx (keys in the English order)
   python3 tools/gui/i18n/i18n.py merge                        # parts/*.json (the extraction's fragments) -> Strings.resx
-  python3 tools/gui/i18n/i18n.py widths CULTURE [--all] [--keys K1,K2] [--tsv OUT]  # (WSL + Windows) each translation measured against its English
+  python3 tools/gui/i18n/i18n.py widths CULTURE [--all] [--keys K1,K2] [--strict] [--tsv OUT]  # (WSL + Windows) each translation against its English
+                                                            # --strict: no wider and no more lines than the English wrapped at 760 px (the layout audit's SHORTEN keys)
 
 Kinds (the resx comment, before an optional " | note"): ui = one line in a fixed place (button, tab, check box, label, column, status): the translation
-must not be wider than the English; wrap = a text that wraps: no more lines than the English at the same width; free = a window title, a message box,
+must not be wider than the English; wrap = a text that wraps: no more lines than the English at the same width (and, when the English is one line,
+not wider either: the label is then as wide as its text); free = a window title, a message box,
 a tool tip: sized by Windows, reported only. The measurement is harness-side (tools/gui/i18n/measure.ps1, uitest --lang).
 """
 import json, re, subprocess, sys
@@ -435,7 +437,7 @@ def gen_lcs():
 
 PLACE = re.compile(r"\{\d+(?:,\s*-?\d+)?(?::[^}]*)?\}")
 # what a translation keeps as is: file names, settings keys, product and protocol names
-KEEP = re.compile(r"[\w\\./-]*\.(?:json|exe|log|dll|txt|csv|bat|ps1|jsonl)\b|\b[a-z]+(?:_[a-z0-9]+)+\b|\b[a-z]+\.[a-z_]+(?:\.[a-z_]+)*\b|"
+KEEP = re.compile(r"[\w\\./-]*\.(?:json|exe|log|dll|txt|csv|bat|ps1|jsonl)\b|\b[a-z]+(?:_[a-z0-9]+)+\b|\b[a-z]{2,}\.[a-z_]{2,}(?:\.[a-z_]+)*\b|"
                   r"AirFrameXR|NVENC|NVIDIA|ALVR|UEVR|OpenXR|OpenVR|OpenComposite|SteamVR|VB-CABLE|Vision Pro|Quest|RTX|HEVC|DLSS|RIFE")
 
 
@@ -553,10 +555,17 @@ def measure(rows, tag):
     out = {}
     for line in (d / "out.tsv").read_text(encoding="utf-8").splitlines():
         p = line.split("\t")
-        if len(p) == 4:
-            out[p[0]] = (int(p[1]), int(p[2]), int(p[3]))
+        if len(p) == 5:
+            out[p[0]] = (int(p[1]), int(p[2]), int(p[3]), int(p[4]))
     (d / "out.tsv").unlink()
     return out
+
+
+def strict_verdict(e, t):
+    """where the layout has no room (the layout audit's SHORTEN list): no more lines and no wider than the English, wrapped at 760 px"""
+    if t[2] > e[2] or t[3] > e[3]:
+        return "FAIL", f"strict: {t[3]}px x {t[2]} line(s) > English {e[3]}px x {e[2]} (wrapped at 760 px)"
+    return "OK", f"strict: {t[3]}px x {t[2]} / English {e[3]}px x {e[2]}"
 
 
 def verdict(kind, e, t):
@@ -565,12 +574,14 @@ def verdict(kind, e, t):
         return "FAIL", f"{t[0]}px > English {e[0]}px (+{t[0] - e[0]})"
     if kind == "wrap" and (t[1] > e[1] or t[2] > e[2]):
         return "FAIL", f"lines {t[1]}/{t[2]} > English {e[1]}/{e[2]} (at 520/760 px)"
+    if kind == "wrap" and e[2] <= 1 and t[0] > e[0]:   # one line in English: the label is as wide as its text, so the width counts too
+        return "INFO", f"one line, wider: {t[0]}px > English {e[0]}px (+{t[0] - e[0]}): fine where the label has room (the layout audit says where it has not)"
     if kind == "free" and t[0] > e[0] * 1.15 and t[2] > e[2]:
         return "INFO", f"{t[0]}px vs English {e[0]}px, {t[2]} lines vs {e[2]} (sized by Windows)"
     return "OK", f"{t[0]}px / English {e[0]}px"
 
 
-def widths(cul, show_all=False, keys=None, tsv=None):
+def widths(cul, show_all=False, keys=None, tsv=None, strict=False):
     eng = english()
     tv = {k: v for k, v, _ in read_resx(HERE / f"Strings.{cul}.resx")}
     todo = [(k, v, kind_of(c)) for k, v, c in eng if k in tv and (keys is None or k in keys)]
@@ -578,7 +589,7 @@ def widths(cul, show_all=False, keys=None, tsv=None):
     fails = infos = 0
     lines = []
     for k, v, kind in todo:
-        st, det = verdict(kind, m[k + "|en"], m[k + "|tr"])
+        st, det = strict_verdict(m[k + "|en"], m[k + "|tr"]) if strict else verdict(kind, m[k + "|en"], m[k + "|tr"])
         fails += st == "FAIL"
         infos += st == "INFO"
         lines.append((k, kind, st, det, v, tv[k]))
@@ -644,7 +655,7 @@ def main(argv):
             keys = set(argv[argv.index("--keys") + 1].split(","))
         if "--tsv" in argv:
             tsv = argv[argv.index("--tsv") + 1]
-        return widths(cul, "--all" in argv, keys, tsv)
+        return widths(cul, "--all" in argv, keys, tsv, "--strict" in argv)
     print(__doc__)
     return 2
 

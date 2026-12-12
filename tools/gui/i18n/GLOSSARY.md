@@ -27,7 +27,7 @@ uses that part's translation: look the English label up in Strings.resx and use 
 
 | English | zh-Hans | fr | es | it | ru | pt |
 |---|---|---|---|---|---|---|
-| Streamer (the page / the program) | 串流 | Streamer | Streamer | Streamer | Стример | Streamer |
+| Streamer (the page / the program) | 串流 (page) / 串流器 (the program, in sentences) | Streamer | Streamer | Streamer | Стример | Streamer |
 | Statistics (page) | 统计 | Statistiques (Stats if tight) | Estadísticas (Stats if tight) | Statistiche (Stats if tight) | Статистика | Estatísticas (Stats if tight) |
 | Settings (page) | 设置 | Réglages | Ajustes | Opzioni | Настройки | Ajustes |
 | Advanced (page) | 高级 | Avancé | Avanzado | Avanzate | Расширенные | Avançado |
@@ -40,7 +40,7 @@ uses that part's translation: look the English label up in Strings.resx and use 
 | frame, frames | 帧 | image(s) | fotograma(s) | frame | кадр(ы) | quadro(s) |
 | foveation, foveated | 注视点编码, 注视点 | fovéation, fovéal | foveación, foveado | foveazione, foveato | фовеация, фовеальный | foveação, foveado |
 | full frame | 全帧 | image complète | imagen completa | frame intero | полный кадр | quadro inteiro |
-| split encoding | 分割编码 | encodage scindé | codificación dividida | codifica divisa | раздельное кодирование | codificação dividida |
+| split encoding | 分片编码 | encodage scindé | codificación dividida | codifica divisa | раздельное кодирование | codificação dividida |
 | encoder, encoding | 编码器, 编码 | encodeur, encodage | codificador, codificación | encoder, codifica | кодировщик, кодирование | codificador, codificação |
 | bitrate | 码率 | débit | bitrate | bitrate | битрейт | bitrate |
 | refresh rate | 刷新率 | fréquence | frecuencia | frequenza | частота | frequência |

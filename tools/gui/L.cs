@@ -523,6 +523,7 @@ namespace AirFrameXR
         public static string FovCard_ManagerHead => Lang.Text("FovCard_ManagerHead");
         public static string FovCard_ManagerIntro => Lang.Text("FovCard_ManagerIntro");
         public static string FovCard_Close => Lang.Text("FovCard_Close");
+        public static string FovCard_Name => Lang.Text("FovCard_Name");
         public static string FovPanel_NeedsStreamerRestart => Lang.Text("FovPanel_NeedsStreamerRestart");
         public static string FovPanel_StockVendorView => Lang.Text("FovPanel_StockVendorView");
         public static string FovPanel_StockVendorViewName => Lang.Text("FovPanel_StockVendorViewName");
@@ -1938,6 +1939,7 @@ namespace AirFrameXR
         public static string FovCard_ManagerHead => Lang.English("FovCard_ManagerHead");
         public static string FovCard_ManagerIntro => Lang.English("FovCard_ManagerIntro");
         public static string FovCard_Close => Lang.English("FovCard_Close");
+        public static string FovCard_Name => Lang.English("FovCard_Name");
         public static string FovPanel_NeedsStreamerRestart => Lang.English("FovPanel_NeedsStreamerRestart");
         public static string FovPanel_StockVendorView => Lang.English("FovPanel_StockVendorView");
         public static string FovPanel_StockVendorViewName => Lang.English("FovPanel_StockVendorViewName");

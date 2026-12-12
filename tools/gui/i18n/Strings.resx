@@ -557,6 +557,7 @@ Show the grid anyway?</value><comment>free</comment></data>
   <data name="FovCard_ManagerHead" xml:space="preserve"><value>Your field-of-view profiles</value><comment>wrap | big title of the profile manager</comment></data>
   <data name="FovCard_ManagerIntro" xml:space="preserve"><value>Every calibration you keep and every set of values you enter is stored here, apart from the settings, so an upgrade does not lose them. Choose which one the games get in the main window (FOV restriction). A profile applies after a streamer restart.</value><comment>wrap | FOV restriction = the main window's choice</comment></data>
   <data name="FovCard_Close" xml:space="preserve"><value>Close</value><comment>ui | button</comment></data>
+  <data name="FovCard_Name" xml:space="preserve"><value>Name</value><comment>ui | label before the new profile's name box (Enter values by hand)</comment></data>
   <data name="FovPanel_NeedsStreamerRestart" xml:space="preserve"><value>Needs streamer restart.</value><comment>wrap | ends a status or explanation line: the change applies after a streamer restart</comment></data>
   <data name="FovPanel_StockVendorView" xml:space="preserve"><value>Stock vendor view (Apple, Meta): the game renders everything the headset declares</value><comment>ui | radio button: the game gets the whole view the headset declares</comment></data>
   <data name="FovPanel_StockVendorViewName" xml:space="preserve"><value>Stock vendor view</value><comment>free | screen reader name of the Stock vendor view radio button</comment></data>

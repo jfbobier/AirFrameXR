@@ -5,12 +5,13 @@
 
 DIR is what tools/wsl/i18n_lab.sh fetched: renders_en/ and renders_<culture>/ (uitest --dump: per window or page a PNG, a .controls.json and the
 layout audit's results.json) and measure_<culture>.tsv (uitest --measure). Three checks per language:
-  1. layout: the same window or page in English and in the language, control by control: a control that is larger (its text is wider or takes
-     more lines than the English) or a larger window;
+  1. layout: the same window or page in English and in the language, control by control: a larger window, or a control pushed right or
+     down (something before it grew); a control that only grows into room it had moves nothing and is fine;
   2. the layout audit (clipped, cut off, overlapping, too wide for the screen): findings the English renders do not have;
   3. every text, including the status lines and messages no render shows: kind ui wider than the English, kind wrap with more lines (520 / 760 px).
 Writes DIR/i18n_audit_<culture>.txt (each finding with the key, the English and the translation) and prints a summary. Exit 1 when a language has
-a finding in 1, 2 or 3 (free texts are listed, not counted).
+a finding in 2 (overflow: the owner's goal); 1 and 3 are listed to review (a page a few pixels different, a short word wider than its English:
+Chinese characters are twice as wide as Latin letters, so a two-character word is wider than "ok").
 """
 import json, re, sys
 from pathlib import Path
@@ -67,6 +68,9 @@ class Keys:
 
 
 def layout(dest, cul, keys, out):
+    """what the language moves: a window larger than in English, or a control pushed right or down (something before it grew). A control that only
+    grows into room it already had (a wrapped paragraph using more of its maximum width, a button text inside the button's minimum size) moves
+    nothing: not a finding (clipping or overlap from it is the layout audit's, check 2)."""
     en_dir, tr_dir = dest / "renders_en", dest / f"renders_{cul}"
     findings = 0
     for ef in sorted(en_dir.glob("*.controls.json")):
@@ -81,20 +85,43 @@ def layout(dest, cul, keys, out):
         xw, xh = size(X["window"])
         ec = {c["path"]: c for c in E["controls"]}
         xc = {c["path"]: c for c in X["controls"]}
+        pushed = [p for p in ec if p in xc and (xc[p]["x"] > ec[p]["x"] or xc[p]["y"] > ec[p]["y"])]
         grown = [p for p in ec if p in xc and (xc[p]["w"] > ec[p]["w"] or xc[p]["h"] > ec[p]["h"])]
-        gs = set(grown)
-        leaves = [p for p in grown if not any(q.startswith(p + "/") for q in gs)]
         lines = []
-        for p in leaves:
-            a, b = ec[p], xc[p]
-            k = keys.of(b["text"])
-            lines.append(f"  {p.split('/')[-1]} +{b['w'] - a['w']}w +{b['h'] - a['h']}h  key {k or '?'} [{keys.kind.get(k, '?')}]\n"
-                         f"      en: {a['text'][:200]!r}\n      {cul}: {b['text'][:200]!r}")
-        if xw > ew or xh > eh or lines:
-            out.append(f"LAYOUT {case}: window {E['window']} -> {X['window']}, {len(lines)} control(s) larger")
-            out.extend(lines)
-            findings += max(1, len(lines))
+        if pushed or xw > ew or xh > eh:
+            # the cause: the larger controls with text, before the first pushed one or anywhere when only the window grew
+            gs = set(grown)
+            for p in [q for q in grown if not any(r.startswith(q + "/") for r in gs)]:
+                a, b = ec[p], xc[p]
+                if not b["text"]:
+                    continue
+                k = keys.of(b["text"])
+                lines.append(f"  {p.split('/')[-1]} +{b['w'] - a['w']}w +{b['h'] - a['h']}h  key {k or '?'} [{keys.kind.get(k, '?')}]\n"
+                             f"      en: {a['text'][:200]!r}\n      {cul}: {b['text'][:200]!r}")
+            out.append(f"LAYOUT {case}: window {E['window']} -> {X['window']}, {len(pushed)} control(s) pushed right/down; larger with text:")
+            out.extend(lines or ["  (none with text: see the PNGs)"])
+            findings += 1
     return findings
+
+
+def to_shorten(dest, cul, keys, cases):
+    """on the pages with an overflow finding: the texts whose control now ends further right than in English (the ones to shorten), by key"""
+    found = {}
+    for case in cases:
+        ef, tf = dest / "renders_en" / f"{case}.controls.json", dest / f"renders_{cul}" / f"{case}.controls.json"
+        if not ef.exists() or not tf.exists():
+            continue
+        ec = {c["path"]: c for c in load(ef)["controls"]}
+        for c in load(tf)["controls"]:
+            e = ec.get(c["path"])
+            if not e or not c["text"] or c["text"] == e["text"]:
+                continue
+            grow = (c["x"] + c["w"]) - (e["x"] + e["w"])
+            if grow > 0:
+                k = keys.of(c["text"])
+                if k:
+                    found[k] = max(found.get(k, 0), grow)
+    return found
 
 
 def audit(dest, cul, out):
@@ -105,6 +132,7 @@ def audit(dest, cul, out):
         out.append("AUDIT: no results.json")
         return 1
     findings = 0
+    audit.cases = set()
     for x in X:
         e = next((r for r in E if r["form"] == x["form"] and r["screen"] == x["screen"] and r["scale"] == x["scale"]), None)
         known = {norm_issue(i) for i in (e["issues"] if e else [])}
@@ -112,6 +140,7 @@ def audit(dest, cul, out):
             if norm_issue(i) not in known:
                 out.append(f"AUDIT {x['form']}: {i[:300]}")
                 findings += 1
+                audit.cases.add(f"{x['form']}_{x['screen']}@{x['scale']}")
     return findings
 
 
@@ -148,11 +177,16 @@ def main(argv):
         lay = layout(dest, cul, keys, out)
         aud = audit(dest, cul, out)
         tf, ti, tu = texts(dest, cul, keys, out)
+        fix = to_shorten(dest, cul, keys, getattr(audit, "cases", set()))
+        for k, g in sorted(fix.items(), key=lambda kv: -kv[1]):
+            out.append(f"SHORTEN {k} [{keys.kind.get(k, '?')}] ends {g}px further right than the English\n      en: {keys.en.get(k, '')[:200]!r}\n      {cul}: {keys.tr.get(k, '')[:200]!r}")
+        if fix:
+            print(f"{cul:8} to shorten (pages with an overflow): {', '.join(sorted(fix))}")
         (dest / f"i18n_audit_{cul}.txt").write_text("\n".join(out) + "\n", encoding="utf-8")
-        verdict = "PASS" if lay == aud == tf == 0 else "FAIL"
+        verdict = "PASS" if aud == 0 else "FAIL"   # the gate is overflow (the owner's goal: nothing cut off or overlapping); the rest is to review
         bad += verdict == "FAIL"
-        print(f"{cul:8} {verdict}: layout {lay} larger control(s)/window(s), audit {aud} new finding(s), texts {tf} too wide/long, "
-              f"{ti} longer free text(s), {tu} untranslated  -> {dest.name}/i18n_audit_{cul}.txt")
+        print(f"{cul:8} {verdict}: {aud} new layout finding(s) (clipped, cut off, overlapping); to review: {lay} page(s) shifted, "
+              f"{tf} text(s) wider/longer than the English, {ti} other text(s) longer (free texts, one-line labels with room), {tu} untranslated  -> {dest.name}/i18n_audit_{cul}.txt")
     return 1 if bad else 0
 
 

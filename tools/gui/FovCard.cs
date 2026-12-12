@@ -163,7 +163,7 @@ namespace AirFrameXR
             }
             inner.Controls.Add(row1);
             var row2 = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 4, 0, 0) };
-            row2.Controls.Add(new Label { Text = "Name", AutoSize = true, Margin = new Padding(3, 6, 3, 0) }); row2.Controls.Add(name); row2.Controls.Add(add);
+            row2.Controls.Add(new Label { Text = L.FovCard_Name, AutoSize = true, Margin = new Padding(3, 6, 3, 0) }); row2.Controls.Add(name); row2.Controls.Add(add);
             add.Click += (s, e) => AddTyped();
             inner.Controls.Add(row2);
             typed.Controls.Add(inner);
