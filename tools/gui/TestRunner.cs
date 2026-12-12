@@ -12,8 +12,9 @@ namespace AirFrameXR
 {
     public enum TestState { Pending, Running, Passed, Warning, Failed, Skipped }
 
-    public class TestFailed : Exception { public TestFailed(string m) : base(m) { } }
-    public class TestSkipped : Exception { public TestSkipped(string m) : base(m) { } }
+    /// a test's failure; `En` = its text in English for the log and the report (2.0.2: built twice from the lambda; null = the message is already English: the host's)
+    public class TestFailed : Exception { public readonly string En; public TestFailed(string m, string en = null) : base(m) { En = en; } public TestFailed(Func<string> m) : base(m()) { En = Lang.Current == "en" ? null : Lang.InEnglish(m); } }
+    public class TestSkipped : Exception { public readonly string En; public TestSkipped(string m) : base(m) { } public TestSkipped(Func<string> m) : base(m()) { En = Lang.Current == "en" ? null : Lang.InEnglish(m); } }
 
     public class TestStep
     {
@@ -21,6 +22,7 @@ namespace AirFrameXR
         public string NameEn;   // the English name, for the log and the wizard's report (Name is shown in the window's language)
         public TestState State = TestState.Pending;
         public string Note = "";
+        public string NoteEn;   // Note in English (2.0.2: Note is in the window's language); null = Note is English
         public Func<TestContext, TestStep, Task<string>> Run;   // returns the note; may call Warn(); throws TestFailed / TestSkipped
         public bool Warned;
         public void Warn() { Warned = true; }
@@ -107,11 +109,18 @@ namespace AirFrameXR
             h.OnEvent += (n, d) => { try { on(n, d); } catch (Exception e) { Log.Write("ERROR", "test event handler: " + e.Message); } };
             h.OnExit += code => tcs.TrySetResult(code);
             var err = h.Start(args);
-            if (err != null) { tcs.TrySetException(new TestFailed(err)); return tcs.Task; }
+            if (err != null) { tcs.TrySetException(new TestFailed(err, h.StartErrorEn)); return tcs.Task; }
             var reg = c.Ct.Register(() => { h.Stop(2000); tcs.TrySetCanceled(); });
             Task.Delay(timeoutMs).ContinueWith(_ => { if (!tcs.Task.IsCompleted) { h.Stop(2000); tcs.TrySetResult(-1); } });
             return tcs.Task.ContinueWith(t => { reg.Dispose(); return t.Result; });
         }
+
+        /// a test's note in the window's language, its English copy kept for the log and the report (2.0.2): `make` runs twice and only formats
+        static string Note(TestStep st, Func<string> make) { st.NoteEn = Lang.Current == "en" ? null : Lang.InEnglish(make); return make(); }
+        /// the audio note the same way (Results.AudioNoteEn)
+        static string AudioNote(Results r, Func<string> make) { r.AudioNoteEn = Lang.Current == "en" ? null : Lang.InEnglish(make); return make(); }
+        /// the audio note inside a note: the English one while the English copy is built
+        static string AN(Results r) => Lang.ForcedEnglish && r.AudioNoteEn != null ? r.AudioNoteEn : r.AudioNote;
 
         public static List<TestStep> Build(TestContext c)
         {
@@ -130,9 +139,9 @@ namespace AirFrameXR
                     ctx.R.Driver = gpu != null && gpu.TryGetValue("driver", out var d) ? d as string ?? "" : "";
                     ctx.R.VramMb = (int)Json.Val(gpu, "vram_mb", 0);
                     var ok = chk != null && chk.TryGetValue("ok", out var o) && o is bool ob && ob;
-                    if (!ok) throw new TestFailed(chk != null && chk.TryGetValue("reason", out var r) ? r as string : L.Tests_SystemCheckDidNotRun);
+                    if (!ok) throw new TestFailed(() => chk != null && chk.TryGetValue("reason", out var r) ? r as string : L.Tests_SystemCheckDidNotRun);
                     var nvenc = chk.TryGetValue("nvenc_api", out var nv) ? nv as string ?? "" : "";
-                    return string.Format(L.Tests_GpuSummary, ctx.R.GpuName, ctx.R.GpuArch, ctx.R.Driver, ctx.R.VramMb / 1024.0, nvenc);
+                    return Note(st, () => string.Format(L.Tests_GpuSummary, ctx.R.GpuName, ctx.R.GpuArch, ctx.R.Driver, ctx.R.VramMb / 1024.0, nvenc));
                 },
             });
 
@@ -155,7 +164,7 @@ namespace AirFrameXR
                         result = string.Format(L.Tests_EncodedP50P95, r.EncW, r.EncH, r.EncodeP50, r.EncodeP95, r.BudgetMs, r.Engines);
                     }, 120000);
                     if (error != null) throw new TestFailed(error);
-                    if (result == null) throw new TestFailed(L.Tests_EncoderNoResult);
+                    if (result == null) throw new TestFailed(() => L.Tests_EncoderNoResult);
                     if (!ctx.R.EncodeFits)
                     {
                         st.Warn();
@@ -174,7 +183,7 @@ namespace AirFrameXR
                 Name = L.Tests_QualityBenchmark, NameEn = LE.Tests_QualityBenchmark,
                 Run = async (ctx, st) =>
                 {
-                    if (ctx.Fixed) throw new TestSkipped(ctx.Existing ? L.Tests_NotNeededYourConfig : L.Tests_NotNeededProfile);
+                    if (ctx.Fixed) throw new TestSkipped(() => ctx.Existing ? L.Tests_NotNeededYourConfig : L.Tests_NotNeededProfile);
                     string error = null; int n = 0; string line = null;
                     ctx.Status(L.Tests_QualityStarting);
                     await Host(ctx, HostTests.QualityArgs, (ev, d) =>
@@ -199,7 +208,8 @@ namespace AirFrameXR
                         }
                     }, 360000);
                     if (error != null) throw new TestFailed(error);
-                    return line ?? throw new TestFailed(L.Tests_QualityNoSummary);
+                    if (line == null) throw new TestFailed(() => L.Tests_QualityNoSummary);
+                    return line;
                 },
             });
 
@@ -208,7 +218,7 @@ namespace AirFrameXR
                 Name = L.Tests_NetworkTest, NameEn = LE.Tests_NetworkTest,
                 Run = async (ctx, st) =>
                 {
-                    if (!ctx.HeadsetAvailable) throw new TestSkipped(L.Tests_NeedsHeadset);
+                    if (!ctx.HeadsetAvailable) throw new TestSkipped(() => L.Tests_NeedsHeadset);
                     if (ctx.Fixed)
                     {
                         // one step at the configured bitrate: pass or fail with the reasons, no search for another bitrate
@@ -231,11 +241,11 @@ namespace AirFrameXR
                             }
                         }, 600000);
                         if (perr != null) throw new TestFailed(perr);
-                        if (verdict == null) throw new TestFailed(L.Tests_DidNotConnectOrFinish);
+                        if (verdict == null) throw new TestFailed(() => L.Tests_DidNotConnectOrFinish);
                         ctx.R.CleanMbps = ok ? mbps : 0;
                         ctx.R.LossPerS = plost.Count > 0 ? plost.Average() : -1;
-                        if (!ok) { st.Warn(); return string.Format(L.Tests_NotCleanOnLink, mbps, string.Join(", ", why)); }
-                        return string.Format(L.Tests_RanClean, mbps);
+                        if (!ok) { st.Warn(); return Note(st, () => string.Format(L.Tests_NotCleanOnLink, mbps, string.Join(", ", why))); }
+                        return Note(st, () => string.Format(L.Tests_RanClean, mbps));
                     }
                     string error = null; int rec = 0; var lost = new List<double>(); string note = null;
                     double lastTarget = 0; bool lastOk = false;
@@ -262,7 +272,7 @@ namespace AirFrameXR
                         }
                     }, 600000);
                     if (error != null) throw new TestFailed(error);
-                    if (note == null) throw new TestFailed(L.Tests_DidNotConnectOrFinish);
+                    if (note == null) throw new TestFailed(() => L.Tests_DidNotConnectOrFinish);
                     var allClean = lastOk && lastTarget >= top;
                     note = rec <= 0 ? L.Tests_NoStepPassed
                          : allClean ? string.Format(L.Tests_CleanEveryStep, top, rec)
@@ -279,11 +289,11 @@ namespace AirFrameXR
                 Name = L.Tests_SceneTest, NameEn = LE.Tests_SceneTest,
                 Run = async (ctx, st) =>
                 {
-                    if (!ctx.HeadsetAvailable) throw new TestSkipped(L.Tests_NeedsHeadset);
+                    if (!ctx.HeadsetAvailable) throw new TestSkipped(() => L.Tests_NeedsHeadset);
                     var probe = System.IO.Path.Combine(Paths.Dir, "bench", "xr_probe.exe");
                     var scene = System.IO.Path.Combine(Paths.Dir, "bench", "littlest_tokyo.vab");
                     var runtime = Paths.Manifest;
-                    if (!System.IO.File.Exists(probe) || !System.IO.File.Exists(scene) || !System.IO.File.Exists(runtime)) throw new TestSkipped(L.Tests_SceneFilesMissing);
+                    if (!System.IO.File.Exists(probe) || !System.IO.File.Exists(scene) || !System.IO.File.Exists(runtime)) throw new TestSkipped(() => L.Tests_SceneFilesMissing);
                     var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "airframexr_scene_test");
                     System.IO.Directory.CreateDirectory(tmp);
                     var poseCsv = System.IO.Path.Combine(tmp, "pose.csv");
@@ -346,13 +356,13 @@ namespace AirFrameXR
                         var t0 = DateTime.UtcNow;
                         while (!connected && error == null && !exited.Task.IsCompleted && (DateTime.UtcNow - t0).TotalSeconds < 120) await Task.Delay(300, ctx.Ct);
                         if (error != null) throw new TestFailed(error);
-                        if (!connected) throw new TestFailed(L.Tests_DidNotConnect);
+                        if (!connected) throw new TestFailed(() => L.Tests_DidNotConnect);
                         var nFrames = (int)(ctx.Fps * 32 + ctx.Fps / 2 * 30);   // 32 s at the headset's rate, then 30 s at half of it (frame generation x2 paces the game)
                         var psi = new System.Diagnostics.ProcessStartInfo(probe, $"\"{System.IO.Path.Combine(tmp, "scene.log")}\" {nFrames} 110 \"{poseCsv}\"")
                         { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = tmp };
                         psi.EnvironmentVariables["XR_RUNTIME_JSON"] = runtime;
                         psi.EnvironmentVariables["XR_PROBE_SCENE"] = scene;
-                        try { app = System.Diagnostics.Process.Start(psi); } catch (Exception e) { throw new TestFailed(L.Tests_CannotStartSceneApp + e.Message); }
+                        try { app = System.Diagnostics.Process.Start(psi); } catch (Exception e) { throw new TestFailed(() => L.Tests_CannotStartSceneApp + e.Message); }
                         ctx.Status(L.Tests_SceneInside);
                         // the scene plays its music: Windows' process loopback (the API the host captures the game audio with) listens for 4 s once the scene has loaded
                         var audioTask = Task.Run(() =>
@@ -385,7 +395,7 @@ namespace AirFrameXR
                         reg.Dispose();
                     }
                     ctx.Ct.ThrowIfCancellationRequested();
-                    if (frames <= 0) throw new TestFailed(L.Tests_SceneNoFrames);
+                    if (frames <= 0) throw new TestFailed(() => L.Tests_SceneNoFrames);
                     var r = ctx.R;
                     r.SceneRan = true;
                     r.HeardMusic = ctx.AskHeard?.Invoke();   // the music has just stopped: the question is about the last 30 seconds
@@ -407,7 +417,7 @@ namespace AirFrameXR
                         }
                     }
                     catch { }
-                    if (yaw.Count == 0) throw new TestFailed(L.Tests_SceneNoHeadPose);
+                    if (yaw.Count == 0) throw new TestFailed(() => L.Tests_SceneNoHeadPose);
                     // unwrap the yaw so a turn through +-180 is not counted as a jump
                     double acc = yaw[0], mn = acc, mx = acc;
                     for (int i = 1; i < yaw.Count; i++) { var dlt = yaw[i] - yaw[i - 1]; while (dlt > Math.PI) dlt -= 2 * Math.PI; while (dlt < -Math.PI) dlt += 2 * Math.PI; acc += dlt; mn = Math.Min(mn, acc); mx = Math.Max(mx, acc); }
@@ -437,18 +447,22 @@ namespace AirFrameXR
                         r.FgHolds = r.FgStreamFps >= WizardTargets.FrameGenHoldsShare * ctx.Fps && r.FgNeuralFailures == 0;
                     }
                     var moved = r.HeadYawRangeDeg >= WizardTargets.HeadTurnDeg || r.HeadMoveCm >= WizardTargets.HeadMoveCm;
+                    List<string> Problems()   // built inside the note: its English copy gets them in English (2.0.2)
+                    {
                     var problems = new List<string>();
                     if (r.HeadSamplesPerS < WizardTargets.HeadSampleShare * ctx.Fps) problems.Add(string.Format(L.Tests_HeadTrackingOnly, r.HeadSamplesPerS, ctx.Fps));
                     if (!moved) problems.Add(L.Tests_NoHeadMovement);
                     if (w > 0 && Reference.Latency(r.TotalMs) == Rating.Poor) problems.Add(L.Tests_HighLatency);
                     if (r.FgRan && !r.FgHolds) problems.Add(r.FgSynthesis == "neural" ? L.Tests_NeuralDoesNotHold
                                                                                          : L.Tests_FrameGenDoesNotHold);
-                    if (problems.Count > 0) st.Warn();
-                    return string.Format(L.Tests_HeadPoseReaches, r.HeadSamplesPerS, r.HeadGapP95Ms, r.HeadYawRangeDeg, r.HeadMoveCm, r.SceneAppFps, r.SameTsPct) +
+                    return problems;
+                    }
+                    if (Problems().Count > 0) st.Warn();
+                    return Note(st, () => string.Format(L.Tests_HeadPoseReaches, r.HeadSamplesPerS, r.HeadGapP95Ms, r.HeadYawRangeDeg, r.HeadMoveCm, r.SceneAppFps, r.SameTsPct) +
                            (w > 0 ? string.Format(L.Tests_LatencyBreakdown, r.TotalMs, r.EncoderMs, r.NetworkMs, r.DecodeMs, r.DecoderQueueMs + r.VsyncQueueMs, r.DisplayedFps) : L.Tests_NoStatistics) +
                            (r.FgRan ? string.Format(L.Tests_FrameGenX2, (r.FgSynthesis == "" ? "?" : r.FgSynthesis), (r.FgSynthesis == "neural" ? string.Format(L.Tests_MsARun, r.FgNeuralMs) : "")) +
                                       string.Format(L.Tests_FgStreamedGame, r.FgStreamFps, ctx.Fps, r.FgAppFps) + (r.FgTotalMs > 0 && w > 0 ? string.Format(L.Tests_FgLatency, r.FgTotalMs, r.FgTotalMs - r.TotalMs) : "") : "") +
-                           (problems.Count > 0 ? " - " + string.Join("; ", problems) : "");
+                           (Problems().Count > 0 ? " - " + string.Join("; ", Problems()) : ""));
                 },
             });
 
@@ -460,13 +474,13 @@ namespace AirFrameXR
                     await Task.Yield();
                     var r = ctx.R;
                     // split encoding matters for the foveated frame too (forced 3 strips: 6.9 -> 2.5 ms at 4224x1664 on an RTX 5090), so every configuration is judged
-                    if (r.SplitMode == 15 && r.Engines >= 2) { st.Warn(); return string.Format(L.Tests_SplitOff, r.Engines); }
+                    if (r.SplitMode == 15 && r.Engines >= 2) { st.Warn(); return Note(st, () => string.Format(L.Tests_SplitOff, r.Engines)); }
                     var benchOn = r.Engines >= 2 && r.Slices >= 1.5;
-                    var live = r.SceneRan ? string.Format(L.Tests_LiveStreamStrips, r.SliceLive) : "";
-                    if (benchOn && (!r.SceneRan || r.SliceLive >= 1.5)) return string.Format(L.Tests_SplitEngaged, r.Slices, r.Engines, live);
+                    string Live() => r.SceneRan ? string.Format(L.Tests_LiveStreamStrips, r.SliceLive) : "";   // inside the note (its English copy)
+                    if (benchOn && (!r.SceneRan || r.SliceLive >= 1.5)) return Note(st, () => string.Format(L.Tests_SplitEngaged, r.Slices, r.Engines, Live()));
                     st.Warn();
-                    if (r.Engines < 2) return string.Format(L.Tests_SplitNotAvailable, r.Engines);
-                    return string.Format(L.Tests_SplitNotEngaged, r.Engines, r.Slices, live);
+                    if (r.Engines < 2) return Note(st, () => string.Format(L.Tests_SplitNotAvailable, r.Engines));
+                    return Note(st, () => string.Format(L.Tests_SplitNotEngaged, r.Engines, r.Slices, Live()));
                 },
             });
 
@@ -479,32 +493,32 @@ namespace AirFrameXR
                     if (mode == "process")
                     {
                         // no virtual cable: the scene test played its music and Windows' process loopback listened to it
-                        if (!ctx.R.SceneRan) throw new TestSkipped(L.Tests_AudioSceneDidNotRun);
+                        if (!ctx.R.SceneRan) throw new TestSkipped(() => L.Tests_AudioSceneDidNotRun);
                         if (ctx.R.AudioError != null)
                         {
-                            ctx.R.AudioNote = L.Tests_LoopbackCouldNotStart + ctx.R.AudioError;
+                            ctx.R.AudioNote = AudioNote(ctx.R, () => L.Tests_LoopbackCouldNotStart + ctx.R.AudioError);
                             st.Warn();
-                            return ctx.R.AudioNote + L.Tests_LoopbackNeedsWindows;
+                            return Note(st, () => AN(ctx.R) + L.Tests_LoopbackNeedsWindows);
                         }
                         if (ctx.R.AudioPeak < 0)
                         {
-                            ctx.R.AudioNote = L.Tests_AudioNotMeasured;
-                            throw new TestSkipped(L.Tests_AudioSceneEndedEarly);
+                            ctx.R.AudioNote = AudioNote(ctx.R, () => L.Tests_AudioNotMeasured);
+                            throw new TestSkipped(() => L.Tests_AudioSceneEndedEarly);
                         }
                         if (ctx.R.AudioPeak < 0.02)
                         {
-                            ctx.R.AudioNote = string.Format(L.Tests_AudioSilence, ctx.R.AudioPeak);
+                            ctx.R.AudioNote = AudioNote(ctx.R, () => string.Format(L.Tests_AudioSilence, ctx.R.AudioPeak));
                             st.Warn();
-                            return ctx.R.AudioNote + L.Tests_AudioSilenceCheck;
+                            return Note(st, () => AN(ctx.R) + L.Tests_AudioSilenceCheck);
                         }
-                        ctx.R.AudioNote = string.Format(L.Tests_AudioCaptured, ctx.R.AudioPeak * 100);
+                        ctx.R.AudioNote = AudioNote(ctx.R, () => string.Format(L.Tests_AudioCaptured, ctx.R.AudioPeak * 100));
                         if (ctx.R.HeardMusic == false)
                         {
                             ctx.R.AudioNote += L.Tests_YouDidNotHear;
                             st.Warn();
-                            return ctx.R.AudioNote + L.Tests_PcSideWorks;
+                            return Note(st, () => AN(ctx.R) + L.Tests_PcSideWorks);
                         }
-                        return ctx.R.AudioNote + (ctx.R.HeardMusic == true ? L.Tests_YouHeardIt : "") + L.Tests_HeadsetGetsPcSound;
+                        return Note(st, () => AN(ctx.R) + (ctx.R.HeardMusic == true ? L.Tests_YouHeardIt : "") + L.Tests_HeadsetGetsPcSound);
                     }
                     var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -Command \"Get-CimInstance Win32_SoundDevice | ForEach-Object { $_.Name }\"")
                     { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
@@ -512,11 +526,11 @@ namespace AirFrameXR
                     using (var p = System.Diagnostics.Process.Start(psi)) { text = await Task.Run(() => { var o = p.StandardOutput.ReadToEnd(); p.WaitForExit(15000); return o; }); }
                     var names = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
                     var cable = AudioRoute.FindCable();
-                    ctx.R.AudioNote = names.Count == 0 ? L.Tests_NoAudioDevice : (cable != null ? string.Format(L.Tests_AudioDevicesCable, names.Count, cable) : string.Format(L.Tests_AudioDevicesNoCable, names.Count));
+                    ctx.R.AudioNote = AudioNote(ctx.R, () => names.Count == 0 ? L.Tests_NoAudioDevice : (cable != null ? string.Format(L.Tests_AudioDevicesCable, names.Count, cable) : string.Format(L.Tests_AudioDevicesNoCable, names.Count)));
                     if (names.Count == 0 || cable == null) st.Warn();
                     if (cable == null && ctx.AskCable != null) ctx.AskCable();
-                    return cable != null ? ctx.R.AudioNote + L.Tests_StreamerMakesItOutput
-                                         : ctx.R.AudioNote + L.Tests_NoGameSoundUntilCable;
+                    return Note(st, () => cable != null ? AN(ctx.R) + L.Tests_StreamerMakesItOutput
+                                         : AN(ctx.R) + L.Tests_NoGameSoundUntilCable);
                 },
             });
             return steps;
@@ -528,19 +542,19 @@ namespace AirFrameXR
             foreach (var st in steps)
             {
                 if (c.Ct.IsCancellationRequested) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; changed(st); continue; }
-                st.State = TestState.Running; st.Note = ""; changed(st);
+                st.State = TestState.Running; st.Note = ""; st.NoteEn = null; changed(st);
                 try
                 {
                     st.Note = await st.Run(c, st);
                     st.State = st.Warned ? TestState.Warning : TestState.Passed;
                 }
-                catch (TestSkipped s) { st.State = TestState.Skipped; st.Note = s.Message; }
-                catch (TaskCanceledException) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; }
-                catch (AggregateException a) when (a.Flatten().InnerExceptions.All(x => x is OperationCanceledException)) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; }   // a wait cancelled inside a task (1.5.2: was logged as a failure with its stack)
-                catch (OperationCanceledException) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; }
-                catch (TestFailed f) { st.State = TestState.Failed; st.Note = f.Message; }
+                catch (TestSkipped s) { st.State = TestState.Skipped; st.Note = s.Message; st.NoteEn = s.En; }
+                catch (TaskCanceledException) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; st.NoteEn = LE.Tests_Cancelled; }
+                catch (AggregateException a) when (a.Flatten().InnerExceptions.All(x => x is OperationCanceledException)) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; st.NoteEn = LE.Tests_Cancelled; }   // a wait cancelled inside a task (1.5.2: was logged as a failure with its stack)
+                catch (OperationCanceledException) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; st.NoteEn = LE.Tests_Cancelled; }
+                catch (TestFailed f) { st.State = TestState.Failed; st.Note = f.Message; st.NoteEn = f.En; }
                 catch (Exception e) { st.State = TestState.Failed; st.Note = e.Message; Log.Write("ERROR", $"test '{st.NameEn}': {e}"); }
-                Log.Write(st.State == TestState.Failed ? "ERROR" : "INFO", $"wizard test '{st.NameEn}': {st.State} - {st.Note}");
+                Log.Write(st.State == TestState.Failed ? "ERROR" : "INFO", $"wizard test '{st.NameEn}': {st.State} - {st.NoteEn ?? st.Note}");
                 changed(st);
             }
         }

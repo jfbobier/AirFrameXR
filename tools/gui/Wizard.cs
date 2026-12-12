@@ -990,11 +990,11 @@ namespace AirFrameXR
                 ["results"] = new Dictionary<string, object>
                 {
                     ["gpu"] = r.GpuName, ["encode_p50"] = r.EncodeP50, ["encode_p95"] = r.EncodeP95, ["budget_ms"] = r.BudgetMs, ["encode_fits"] = r.EncodeFits, ["enc_size"] = new object[] { r.EncW, r.EncH },
-                    ["quality"] = r.QualityLabel, ["clean_mbps"] = r.CleanMbps, ["loss_per_s"] = r.LossPerS, ["total_ms"] = r.TotalMs, ["network_ms"] = r.NetworkMs, ["decode_ms"] = r.DecodeMs, ["displayed_fps"] = r.DisplayedFps, ["audio"] = r.AudioNote,
+                    ["quality"] = r.QualityLabel, ["clean_mbps"] = r.CleanMbps, ["loss_per_s"] = r.LossPerS, ["total_ms"] = r.TotalMs, ["network_ms"] = r.NetworkMs, ["decode_ms"] = r.DecodeMs, ["displayed_fps"] = r.DisplayedFps, ["audio"] = r.AudioNoteEn ?? r.AudioNote,
                     ["fg"] = !r.FgRan ? null : new Dictionary<string, object> { ["synthesis"] = r.FgSynthesis, ["holds"] = r.FgHolds, ["stream_fps"] = r.FgStreamFps, ["app_fps"] = r.FgAppFps,
                         ["displayed_fps"] = r.FgDisplayedFps, ["total_ms"] = r.FgTotalMs, ["neural_ms"] = r.FgNeuralMs, ["neural_failures"] = r.FgNeuralFailures, ["written"] = settings.FrameGenSynthesis },
                 },
-                ["tests"] = (steps ?? new List<TestStep>()).Select(x => (object)new Dictionary<string, object> { ["name"] = x.NameEn ?? x.Name, ["state"] = x.State.ToString(), ["note"] = x.Note }).ToArray(),
+                ["tests"] = (steps ?? new List<TestStep>()).Select(x => (object)new Dictionary<string, object> { ["name"] = x.NameEn ?? x.Name, ["state"] = x.State.ToString(), ["note"] = x.NoteEn ?? x.Note }).ToArray(),
                 ["proposal"] = proposal == null ? null : new Dictionary<string, object>
                 {
                     ["eye"] = new object[] { proposal.EyeW, proposal.EyeH }, ["fps"] = proposal.Fps, ["bitrate_mbps"] = proposal.BitrateMbps, ["foveated"] = proposal.Foveated,

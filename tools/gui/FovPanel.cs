@@ -370,7 +370,7 @@ namespace AirFrameXR
             if (StreamerProc.Running && testEye == null && testClient == null)
             {
                 status.Text = L.FovPanel_SavedAtRestart; status.ForeColor = Color.SeaGreen;
-                StreamerProc.NeedsRestart("the field of view");
+                StreamerProc.NeedsRestart(L.FovPanel_TheFieldOfView, LE.FovPanel_TheFieldOfView);
             }
             else { status.Text = L.FovPanel_Saved + RestartSentence; status.ForeColor = Color.SeaGreen; }
         }

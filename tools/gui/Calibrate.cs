@@ -31,7 +31,7 @@ namespace AirFrameXR
         {
             demoDir = demoFolder;
             System.Threading.Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;   // numbers as in the docs and the other tools
-            Text = "AirFrameXR – Calibrate the field of view";
+            Text = L.Calib_Title;
             Icon = Ui.AppIcon();
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -71,7 +71,7 @@ namespace AirFrameXR
 
         // the UI harness: the page while the scene runs (the left eye, the outer edge held) and the page after a fit, from a made-up scene line
         const string DemoLine = "{\"tool\":\"fit\",\"event\":\"box\",\"frame\":900,\"eye\":0,\"box\":[[0.7600,0.5400,0.7300,0.6200],[0.6460,0.4590,0.6205,0.5270]],\"panel\":[[1.0500,0.8000,0.7600,0.8700],[1.0500,0.8000,0.7600,0.8700]],\"pct\":56.0,\"corners\":[[0.620,0.560,0.530,0.660],[0.620,0.560,0.530,0.660]],\"lit\":0,\"held\":0,\"line\":\"outer edge\",\"line_pct\":72.4}";
-        public void ApplyDemoRunning() { ShowRunning(); Status("Step 3 of 3: the scene is running."); HandleLine(DemoLine.Replace("\"event\":\"box\"", "\"event\":\"start\"")); HandleLine(DemoLine); }
+        public void ApplyDemoRunning() { ShowRunning(); Status(L.Calib_Step3Running); HandleLine(DemoLine.Replace("\"event\":\"box\"", "\"event\":\"start\"")); HandleLine(DemoLine); }
         public void ApplyDemoSaved()
         {
             HandleLine(DemoLine);
@@ -89,35 +89,35 @@ namespace AirFrameXR
         FlowLayoutPanel Buttons(params Button[] bs) { var f = new FlowLayoutPanel { AutoSize = true, WrapContents = false }; f.Controls.AddRange(bs); page.Controls.Add(f); return f; }
 
         // the three gestures and the keys, as the intro and the running page say them (the headset shows no text)
-        const string Gesture1 = "Move the mouse: a white ring moves in the headset. Point it towards a line: that line turns white.";
-        const string Gesture2 = "Hold the left button (or click once): the line and the ring turn green and the line follows the ring. Push it out until it just disappears behind the lens edge, then bring it back until you just see it. Release the button (or click again).";
-        const string Gesture3 = "A line got lost behind the lens? Point towards it and click the right button: it comes back where you can see it.";
-        const string Gesture4 = "All eight lines of the eye done: press SPACE or ENTER. The left eye comes first, then the right eye, which saves.";
+        static string Gesture1 => L.Calib_Gesture1;
+        static string Gesture2 => L.Calib_Gesture2;
+        static string Gesture3 => L.Calib_Gesture3;
+        static string Gesture4 => L.Calib_Gesture4;
 
         /// The page this window opens on: what the test is, the gestures, the light seal, Start.
         void ShowIntro()
         {
-            Reset("Fit the picture to your eyes");
-            Text_("About two minutes with the headset on, one eye at a time. The test shows four yellow lines at the edges of the picture and four dotted blue lines across its corners, all well inside what you see. With the mouse you move each line out to the edge of what you see. Nothing is written in the headset: the instructions are here.");
-            var how = Text_("In the headset, with the mouse:"); how.Font = new Font(Ui.Body, FontStyle.Bold); how.Margin = new Padding(3, 10, 3, 3);
+            Reset(L.Calib_FitPictureToEyes);
+            Text_(L.Calib_IntroAbout);
+            var how = Text_(L.Calib_InHeadsetWithMouse); how.Font = new Font(Ui.Body, FontStyle.Bold); how.Margin = new Padding(3, 10, 3, 3);
             Text_("1.  " + Gesture1);
             Text_("2.  " + Gesture2);
             Text_("3.  " + Gesture3);
             Text_("4.  " + Gesture4);
-            Text_("While the test runs, this PC's screen turns black and the mouse moves only the ring: nothing on the PC can be clicked. Esc stops the test.", true);
-            var sealLabel = Text_("Light seal you wear (optional, it explains why two people fit differently):"); sealLabel.Margin = new Padding(3, 10, 3, 3);
-            sealBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = Ui.Px(this, 160), AccessibleName = "Light seal", Margin = new Padding(3, 0, 3, 6) };
-            sealBox.Items.AddRange(new object[] { "I don't know", "21W", "25W", "29W", "31W", "Other" });
-            sealBox.Text = seal.Length > 0 ? seal : LastSeal() ?? "I don't know";
+            Text_(L.Calib_IntroScreenBlack, true);
+            var sealLabel = Text_(L.Calib_LightSealLabel); sealLabel.Margin = new Padding(3, 10, 3, 3);
+            sealBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = Ui.Px(this, 160), AccessibleName = L.Calib_LightSealName, Margin = new Padding(3, 0, 3, 6) };
+            sealBox.Items.AddRange(new object[] { L.Calib_IDontKnow, "21W", "25W", "29W", "31W", L.Calib_Other });
+            sealBox.Text = SealShown(seal.Length > 0 ? seal : LastSeal()) ?? L.Calib_IDontKnow;
             page.Controls.Add(sealBox);
             var problems = new List<string>();
-            if (headset.Length == 0) problems.Add("No headset is known yet: connect it once with the streamer.");
+            if (headset.Length == 0) problems.Add(L.Calib_NoHeadsetKnown);
             if (demoDir == null && !StreamerProc.Running && File.Exists(Paths.Runtime)) { StartStreamer(); return; }
-            if (demoDir == null && !File.Exists(Probe)) problems.Add("bench\\xr_probe.exe is missing from this package.");
+            if (demoDir == null && !File.Exists(Probe)) problems.Add(L.Calib_ProbeMissing);
             foreach (var p in problems) { var l = Text_(p); l.ForeColor = Color.Firebrick; }
-            Text_($"Headset: {(headset.Length > 0 ? headset : "none seen yet")}.", true);
-            var start = Btn("Start", Retry);
-            Buttons(start, Btn("Close", Close));
+            Text_(string.Format(L.Calib_HeadsetIs, (headset.Length > 0 ? headset : L.Calib_NoneSeenYet)), true);
+            var start = Btn(L.Calib_Start, Retry);
+            Buttons(start, Btn(L.Calib_Close, Close));
             ActiveControl = start;   // not the light seal's box: Enter starts
             note = Text_("", true);
         }
@@ -126,6 +126,9 @@ namespace AirFrameXR
         string seal = "";
 
         /// the light seal of this headset's last fit, to propose it again
+        /// a saved light seal as the box shows it ("Other" is saved in English, shown in the window's language)
+        static string SealShown(string s) => s == "Other" ? L.Calib_Other : s;
+
         string LastSeal()
         {
             try { return UserFovStore.Load().FirstOrDefault(u => u.Method == "quickfit" && u.Headset == headset && u.LightSeal.Length > 0)?.LightSeal; }
@@ -134,7 +137,7 @@ namespace AirFrameXR
 
         void Retry()
         {
-            if (sealBox != null) { var t = sealBox.Text.Trim(); seal = t == "I don't know" ? "" : t; }
+            if (sealBox != null) { var t = sealBox.Text.Trim(); seal = t == L.Calib_IDontKnow ? "" : t == L.Calib_Other ? "Other" : t; }   // the profile file keeps "Other" in English (2.0.2)
             StartTool();
         }
 
@@ -215,7 +218,7 @@ namespace AirFrameXR
         {
             if (!StartStreamerProcess())
             {
-                if (then != null) { EndTool(); Reset("The streamer did not start"); Text_("See the log. Start it from the Streamer page, then try again."); Buttons(Btn("Retry", Retry), Btn("Close", Close)); }
+                if (then != null) { EndTool(); Reset(L.Calib_StreamerDidNotStart); Text_(L.Calib_SeeLogStartFromStreamer); Buttons(Btn(L.Calib_Retry, Retry), Btn(L.Calib_Close, Close)); }
                 return;
             }
             if (then == null) return;
@@ -226,9 +229,9 @@ namespace AirFrameXR
                 if (!hostPrepared) { t.Stop(); t.Dispose(); return; }   // stopped meanwhile
                 waited++;
                 bool viewsNow = !waitViews || ViewsDeclaredSince(since);
-                if (StreamerProc.Running && waited >= 4 && viewsNow) { t.Stop(); t.Dispose(); Status("Step 3 of 3: starting the scene..."); Log.Write("INFO", $"calibrate: the streamer is back and the headset declared its view ({waited} s)"); then(); }
-                else if (waited <= 120) Status($"Step 2 of 3: waiting for the headset to connect ({waited} s). Keep the AirFrameXR app open on the headset: it connects to the restarted streamer by itself.");
-                else { t.Stop(); t.Dispose(); EndTool(); Reset("The headset did not connect"); Text_("The streamer restarted, but the headset app did not connect within two minutes. Open the AirFrameXR app on the headset, then try again."); Buttons(Btn("Start", Retry), Btn("Close", Close)); }
+                if (StreamerProc.Running && waited >= 4 && viewsNow) { t.Stop(); t.Dispose(); Status(L.Calib_Step3StartingScene); Log.Write("INFO", $"calibrate: the streamer is back and the headset declared its view ({waited} s)"); then(); }
+                else if (waited <= 120) Status(string.Format(L.Calib_Step2WaitingRestarted, waited));
+                else { t.Stop(); t.Dispose(); EndTool(); Reset(L.Calib_HeadsetDidNotConnect); Text_(L.Calib_HeadsetDidNotConnectBody); Buttons(Btn(L.Calib_Start, Retry), Btn(L.Calib_Close, Close)); }
             };
             t.Start();
         }
@@ -282,7 +285,7 @@ namespace AirFrameXR
             bool c = HeadsetConnected();
             if (c == lastConnected) return;
             lastConnected = c;
-            if (!c) { Log.Write("INFO", "calibrate: the headset disconnected during the test"); Status("The headset is not connected. Waiting for it: your lines are kept.", "If it does not come back by itself, open the AirFrameXR app on the headset. Esc stops the test."); }
+            if (!c) { Log.Write("INFO", "calibrate: the headset disconnected during the test"); Status(L.Calib_HeadsetNotConnectedWaiting, L.Calib_HeadsetComeBackHint); }
             else { Log.Write("INFO", "calibrate: the headset is back"); Status(eyeStatus, eyeDetail); }
         }
 
@@ -299,22 +302,22 @@ namespace AirFrameXR
         /// the page while the test runs: the step, the eye, the line the ring is on, the gestures as a reminder
         void ShowRunning()
         {
-            Reset("Fit the picture to your eyes");
-            Text_("Put the headset on once the scene runs (the status below says when). This PC's screen turns black while the test runs: the mouse belongs to the headset.");
-            liveState = Text_("Step 1 of 3: preparing...");
+            Reset(L.Calib_FitPictureToEyes);
+            Text_(L.Calib_RunningIntro);
+            liveState = Text_(L.Calib_Step1Preparing);
             liveState.Font = Ui.Big;
             liveLine = Text_("", false);
             liveLabel = Text_("", true);
-            Text_(Gesture1 + " " + Gesture2 + " " + Gesture3 + " " + Gesture4 + " Esc: stop.", true);
-            Buttons(Btn("Stop", () => { EndTool(); ShowIntro(); }));
+            Text_(Gesture1 + " " + Gesture2 + " " + Gesture3 + " " + Gesture4 + L.Calib_EscStop, true);
+            Buttons(Btn(L.Calib_Stop, () => { EndTool(); ShowIntro(); }));
         }
 
         void StartTool()
         {
-            if (demoDir != null) { if (note != null) note.Text = "Demo window: nothing is started."; return; }
+            if (demoDir != null) { if (note != null) note.Text = L.Calib_DemoNothingStarted; return; }
             if (probe != null && !probe.HasExited || starting) return;   // starting: the 6 s before the scene launches, when probe is still null (a second click started a second scene and saved two profiles, 2026-11-08)
             foreach (var stray in Process.GetProcessesByName("xr_probe")) { try { stray.Kill(); Log.Write("WARN", "calibrate: a stray xr_probe.exe was stopped"); } catch { } stray.Dispose(); }   // a scene left over from an earlier run would attach to the new host
-            if (!File.Exists(Probe)) { if (note != null) { note.Text = "bench\\xr_probe.exe is missing from this package."; note.ForeColor = Color.Firebrick; } return; }
+            if (!File.Exists(Probe)) { if (note != null) { note.Text = L.Calib_ProbeMissing; note.ForeColor = Color.Firebrick; } return; }
             starting = true; finished = false; sceneStarted = false; lastConnected = null; liveEye = -1;
             PrepareHost();
             StartGuard();
@@ -324,7 +327,7 @@ namespace AirFrameXR
             if (priorOverride == true || !StreamerProc.Running)
             {
                 restartedForTool = priorOverride == true;
-                Status(restartedForTool ? "Step 1 of 3: restarting the streamer without your current field of view (a few seconds)..." : "Step 1 of 3: starting the streamer (a few seconds)...");
+                Status(restartedForTool ? L.Calib_Step1RestartingNoFov : L.Calib_Step1StartingStreamer);
                 RestartStreamer(false, true, () => { starting = false; if (hostPrepared) LaunchProbe(); });
             }
             else
@@ -336,11 +339,11 @@ namespace AirFrameXR
                 {
                     if (!hostPrepared) { t.Stop(); t.Dispose(); starting = false; return; }   // stopped meanwhile
                     waited++;
-                    if (HeadsetConnected()) { t.Stop(); t.Dispose(); starting = false; Status("Step 3 of 3: starting the scene..."); LaunchProbe(); }
-                    else if (waited > 120) { t.Stop(); t.Dispose(); starting = false; EndTool(); Reset("The headset is not connected"); Text_("The streamer is running, but the headset did not connect within two minutes. Open the AirFrameXR app on the headset (it connects by itself), then click Start again."); Buttons(Btn("Start", Retry), Btn("Close", Close)); }
-                    else Status($"Step 2 of 3: waiting for the headset to connect ({waited} s). Open the AirFrameXR app on the headset.");
+                    if (HeadsetConnected()) { t.Stop(); t.Dispose(); starting = false; Status(L.Calib_Step3StartingScene); LaunchProbe(); }
+                    else if (waited > 120) { t.Stop(); t.Dispose(); starting = false; EndTool(); Reset(L.Calib_HeadsetNotConnectedTitle); Text_(L.Calib_HeadsetNotConnectedBody); Buttons(Btn(L.Calib_Start, Retry), Btn(L.Calib_Close, Close)); }
+                    else Status(string.Format(L.Calib_Step2WaitingSeconds, waited));
                 };
-                Status("Step 2 of 3: waiting for the headset to connect. Open the AirFrameXR app on the headset.");
+                Status(L.Calib_Step2Waiting);
                 t.Start();
             }
         }
@@ -402,9 +405,9 @@ namespace AirFrameXR
                 probe.BeginOutputReadLine();
                 Log.Write("INFO", "calibrate: started the fit scene");
                 ShowCapture();
-                Status("Step 3 of 3: the scene is starting. Put the headset on.");
+                Status(L.Calib_Step3SceneStarting);
             }
-            catch (Exception e) { EndTool(); Reset("The scene did not start"); Text_(e.Message); Buttons(Btn("Retry", Retry), Btn("Close", Close)); }
+            catch (Exception e) { EndTool(); Reset(L.Calib_SceneDidNotStart); Text_(e.Message); Buttons(Btn(L.Calib_Retry, Retry), Btn(L.Calib_Close, Close)); }
         }
 
         /// the black screen that holds the mouse while the scene runs (on the screen this window is on)
@@ -415,7 +418,7 @@ namespace AirFrameXR
             {
                 Log.Write("INFO", "calibrate: stopped with Esc on the capture screen");
                 finished = true; EndTool(); ShowIntro();
-                if (note != null) note.Text = "You left without saving.";
+                if (note != null) note.Text = L.Calib_LeftWithoutSaving;
             });
             capture.SetStatus(liveState?.Text ?? "", "");
             capture.Show(this);
@@ -441,7 +444,7 @@ namespace AirFrameXR
             if (liveLabel == null) return;
             probe = null; RestoreHost();
             ShowIntro();
-            if (note != null) { note.Text = "The scene ended without saving (is the headset connected and the game runtime AirFrameXR? See the log)."; note.ForeColor = Color.DarkGoldenrod; }
+            if (note != null) { note.Text = L.Calib_SceneEndedWithoutSaving; note.ForeColor = Color.DarkGoldenrod; }
         }
 
         static double[][] Boxes(object o)
@@ -462,7 +465,7 @@ namespace AirFrameXR
             if (box != null) { liveBox = box; livePanel = panel; }
             var corners = Boxes(Json.Get(d, "corners")); if (corners != null) liveCorners = corners;
             int eye = (int)Json.Num(d, "eye", 0);
-            if (ev == "esc") { finished = true; EndTool(); ShowIntro(); if (note != null) note.Text = "You left without saving."; return; }
+            if (ev == "esc") { finished = true; EndTool(); ShowIntro(); if (note != null) note.Text = L.Calib_LeftWithoutSaving; return; }
             if (ev == "enter" && liveBox != null) { finished = true; Finish(); return; }
             if (ev == "start") { sceneStarted = true; lastConnected = true; Log.Write("INFO", "calibrate: the scene runs"); }
             if (!sceneStarted) return;
@@ -470,13 +473,13 @@ namespace AirFrameXR
             if (eye != liveEye)
             {
                 liveEye = eye;
-                eyeStatus = eye == 0 ? "LEFT EYE: close your right eye." : "RIGHT EYE: close your left eye.";
-                eyeDetail = "Point the ring at a line (white), hold the left button or click (green), move it out until it just disappears, back until you just see it. Lost a line: point at it and right-click. All eight lines done: SPACE or ENTER" + (eye == 0 ? "." : " saves.");
+                eyeStatus = eye == 0 ? L.Calib_LeftEyeCloseRight : L.Calib_RightEyeCloseLeft;
+                eyeDetail = L.Calib_EyeDetail + (eye == 0 ? L.Calib_FullStop : L.Calib_EyeDetailSaves);
                 if (lastConnected != false) Status(eyeStatus, eyeDetail);
             }
             // the line the ring is on, and every line of this eye, in percent
             var name = Json.Str(d, "line", ""); var held = (int)Json.Num(d, "held", -1); var pct = Json.Num(d, "line_pct", 0);
-            var lineText = name.Length == 0 ? "The ring is in the middle: point it towards a line." : (held >= 0 ? "Holding the " : "Pointing at the ") + name + ": " + P(pct) + (name.EndsWith("corner") ? " of the corner" : " of what the headset can show");
+            var lineText = name.Length == 0 ? L.Calib_RingInMiddle : held >= 0 ? (name.EndsWith("corner") ? string.Format(L.Calib_HoldingCorner, name, P(pct)) : string.Format(L.Calib_HoldingEdge, name, P(pct))) : (name.EndsWith("corner") ? string.Format(L.Calib_PointingCorner, name, P(pct)) : string.Format(L.Calib_PointingEdge, name, P(pct)));
             if (liveLine != null) { liveLine.Text = lineText; liveLine.ForeColor = held >= 0 ? Color.ForestGreen : SystemColors.ControlText; }   // green while held, as in the headset
             if (lastConnected != false && capture != null) capture.SetStatus(eyeStatus, lineText + "\n\n" + eyeDetail);
             if (liveLabel != null && liveBox != null && livePanel != null)
@@ -484,8 +487,8 @@ namespace AirFrameXR
                 var b = liveBox[eye]; var pn = livePanel[eye];
                 string Edge(int k) => P(100 * b[k] / Math.Max(1e-6, pn[k]));
                 var c = liveCorners != null ? liveCorners[eye] : null;
-                liveLabel.Text = (eye == 0 ? "Left eye: " : "Right eye: ") + $"outer {Edge(0)}, inner {Edge(1)}, up {Edge(2)}, down {Edge(3)} of what the headset can show"
-                    + (c != null ? "; corner lines " + string.Join(" / ", c.Take(4).Select(v => P(100 * v))) + " of their corners" : "");
+                liveLabel.Text = (eye == 0 ? L.Calib_LeftEyePrefix : L.Calib_RightEyePrefix) + string.Format(L.Calib_EdgesOfPanel, Edge(0), Edge(1), Edge(2), Edge(3))
+                    + (c != null ? string.Format(L.Calib_CornerLinesOfCorners, string.Join(" / ", c.Take(4).Select(v => P(100 * v)))) : "");
             }
         }
 
@@ -501,39 +504,39 @@ namespace AirFrameXR
                 Log.Write("INFO", $"calibrate: '{u.Name}' ({u.Method}) kept and applied");
                 ShowSaved(u);
             }
-            catch (Exception e) { Reset("Could not save"); Text_(e.Message); Buttons(Btn("Retry", Retry), Btn("Close", Close)); Log.Write("WARN", "calibrate: could not save the tool's result: " + e.Message); }
+            catch (Exception e) { Reset(L.Calib_CouldNotSave); Text_(e.Message); Buttons(Btn(L.Calib_Retry, Retry), Btn(L.Calib_Close, Close)); Log.Write("WARN", "calibrate: could not save the tool's result: " + e.Message); }
         }
 
         /// the page after a fit: the map, the edges in percent of what the headset can show, what the corner lines do
         void ShowSaved(UserFov u)
         {
-            Reset("Your fit is saved");
-            Text_($"Kept as \"{u.Name}\" in your profiles and chosen: the games get this field of view.");
+            Reset(L.Calib_FitSaved);
+            Text_(string.Format(L.Calib_KeptAs, u.Name));
             if (livePanel != null)
             {
                 double Share(int k) => 100 * u.Tan[k] / Math.Max(1e-6, Math.Max(livePanel[0][k], livePanel[1][k]));
-                Text_($"Of what the headset can show: outer {P(Share(0))}, inner {P(Share(1))}, up {P(Share(2))}, down {P(Share(3))} (each edge the larger of your two eyes).");
+                Text_(string.Format(L.Calib_ShareOfPanel, P(Share(0)), P(Share(1)), P(Share(2)), P(Share(3))));
             }
             var map = new FovMap { Rectangle = u.TanLeft ?? u.Tan, Mask = u.MaskLeft, Declared = AppSettings.ReadClientFov(), Margin = new Padding(3, 6, 3, 2) }; page.Controls.Add(map);
-            if (u.HasMask) Text_($"The corner lines leave out {100 * FovMask.HiddenShare(u.TanLeft ?? u.Tan, u.MaskLeft):0} % of the left eye's picture and {100 * FovMask.HiddenShare(u.TanRight ?? u.Tan, u.MaskRight):0} % of the right eye's: the streamer spends almost no bits there.", true);
-            Text_("The streamer restarts by itself when the scene closes, so the next game gets it (a game already running keeps its view until it restarts). If a game shows black at an edge, calibrate again and push that line a little further.", true);
-            Text_($"Tangents: outer {u.Tan[0]:0.00}, inner {u.Tan[1]:0.00}, upper {u.Tan[2]:0.00}, lower {u.Tan[3]:0.00}" + (u.LightSeal.Length > 0 ? $"; light seal {u.LightSeal}." : "."), true);
-            Buttons(Btn("Close", Close), Btn("Calibrate again", ShowIntro));
+            if (u.HasMask) Text_(string.Format(L.Calib_CornerLinesLeaveOut, 100 * FovMask.HiddenShare(u.TanLeft ?? u.Tan, u.MaskLeft), 100 * FovMask.HiddenShare(u.TanRight ?? u.Tan, u.MaskRight)), true);
+            Text_(L.Calib_RestartsBySelf, true);
+            Text_(string.Format(L.Calib_Tangents, u.Tan[0], u.Tan[1], u.Tan[2], u.Tan[3]) + (u.LightSeal.Length > 0 ? string.Format(L.Calib_LightSealIs, u.LightSeal) : L.Calib_FullStop), true);
+            Buttons(Btn(L.Calib_Close, Close), Btn(L.Calib_CalibrateAgain, ShowIntro));
         }
 
         /// The fit needs the streamer (it is the OpenXR runtime's other half): start it, minimized so this window stays in front, and continue when it is up.
         void StartStreamer()
         {
-            Reset("Starting the streamer...");
-            Text_("Open the headset app. This page continues by itself once the streamer is up.");
+            Reset(L.Calib_StartingStreamer);
+            Text_(L.Calib_OpenHeadsetApp);
             if (StreamerProc.Start()) Log.Write("INFO", "calibrate: started the streamer");
-            else { Reset("The streamer did not start"); Text_("See logs\\AirFrameXR.log."); Buttons(Btn("Try again", ShowIntro), Btn("Close", Close)); return; }
+            else { Reset(L.Calib_StreamerDidNotStart); Text_(L.Calib_SeeLogFile); Buttons(Btn(L.Calib_TryAgain, ShowIntro), Btn(L.Calib_Close, Close)); return; }
             int waited = 0;
             var t = new Timer { Interval = 1000 };
             t.Tick += (s, e) =>
             {
                 if (StreamerProc.Running && ++waited >= 4) { t.Stop(); t.Dispose(); ShowIntro(); }   // up for a few seconds: its host has started
-                else if (waited == 0 && ++startWait > 30) { t.Stop(); t.Dispose(); Reset("The streamer did not start"); Text_("It did not appear within 30 seconds. Start it from the main menu, then come back."); Buttons(Btn("Check again", ShowIntro), Btn("Close", Close)); }
+                else if (waited == 0 && ++startWait > 30) { t.Stop(); t.Dispose(); Reset(L.Calib_StreamerDidNotStart); Text_(L.Calib_NotWithin30s); Buttons(Btn(L.Calib_CheckAgain, ShowIntro), Btn(L.Calib_Close, Close)); }
             };
             startWait = 0; t.Start();
         }
@@ -546,26 +549,26 @@ namespace AirFrameXR
             var files = EarlierRuns();
             if (files.Count == 0) { ShowIntro(); return; }
             result = FovFit.Fit(files, coverage, headset, Wearer, out var problem);
-            Reset(result == null ? "The measurement is not usable" : "Your field of view");
+            Reset(result == null ? L.Calib_NotUsable : L.Calib_YourFov);
             if (result == null)
             {
                 Text_(problem);
-                Buttons(Btn("Back", ShowIntro));
+                Buttons(Btn(L.Calib_Back, ShowIntro));
                 return;
             }
             var t = result.Rectangle;
             { var map = FovMap.FromResult(result); map.Margin = new Padding(3, 6, 3, 2); page.Controls.Add(map); }
-            Text_("Blue is the field of view the games are told; the dark outline is what your headset shows.", true);
-            Text_($"Outer {t.Outer:0.00}   Inner {t.Inner:0.00}   Upper {t.Upper:0.00}   Lower {t.Lower:0.00}   (tangents; the angles are {Math.Atan(t.Outer) * 180 / Math.PI:0.#} / {Math.Atan(t.Inner) * 180 / Math.PI:0.#} / {Math.Atan(t.Upper) * 180 / Math.PI:0.#} / {Math.Atan(t.Lower) * 180 / Math.PI:0.#} degrees)");
-            Text_($"This rectangle covers {100 * result.Coverage:0.0} % of what you saw, from {result.Runs} run(s). It is {100 * result.SavedVsBox:0.0} % smaller than the box around your whole window, so the game renders that much less.");
-            foreach (var w in result.Warnings) { var l = Text_("Note: " + w); l.ForeColor = Color.DarkGoldenrod; }
-            var cov = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 470, Margin = new Padding(3, 8, 3, 3), AccessibleName = "Coverage" };
-            cov.Items.AddRange(new object[] { "99 % of my window (recommended: black only in the far corners)", "100 % of my window (no black, a little more to render)", "97 % of my window (fewer pixels, more black in corners)" });
+            Text_(L.Calib_BlueIsFov, true);
+            Text_(string.Format(L.Calib_TangentsAndAngles, t.Outer, t.Inner, t.Upper, t.Lower, Math.Atan(t.Outer) * 180 / Math.PI, Math.Atan(t.Inner) * 180 / Math.PI, Math.Atan(t.Upper) * 180 / Math.PI, Math.Atan(t.Lower) * 180 / Math.PI));
+            Text_(string.Format(L.Calib_CoversPercent, 100 * result.Coverage, result.Runs, 100 * result.SavedVsBox));
+            foreach (var w in result.Warnings) { var l = Text_(L.Calib_Note + w); l.ForeColor = Color.DarkGoldenrod; }
+            var cov = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 470, Margin = new Padding(3, 8, 3, 3), AccessibleName = L.Calib_CoverageName };
+            cov.Items.AddRange(new object[] { L.Calib_Cov99, L.Calib_Cov100, L.Calib_Cov97 });
             cov.SelectedIndex = coverage >= 99.5 ? 1 : coverage >= 98.5 ? 0 : 2;
             cov.SelectedIndexChanged += (s, e) => ShowResult(new[] { 99.0, 100.0, 97.0 }[cov.SelectedIndex]);
             page.Controls.Add(cov);
-            Text_("Needs streamer restart. If a game shows black at an edge, choose 100 % or run the test again; Advanced settings > Field of view shows and changes the profile.", true);
-            Buttons(Btn("Use this field of view", Apply), Btn("Save a copy...", SaveCopy), Btn("Retry", ShowIntro), Btn("Close", Close));
+            Text_(L.Calib_NeedsRestartHint, true);
+            Buttons(Btn(L.Calib_UseThisFov, Apply), Btn(L.Calib_SaveCopy, SaveCopy), Btn(L.Calib_Retry, ShowIntro), Btn(L.Calib_Close, Close));
         }
 
         void Apply()
@@ -579,9 +582,9 @@ namespace AirFrameXR
                 bool ok = HmdProfiles.ApplyFovDefault(p, headset);
                 Log.Write("INFO", $"calibrate: '{p.Id}' installed, applied {ok}");
                 KeepInStore();
-                MessageBox.Show(this, ok ? "Saved. It needs a streamer restart: the games get your measured field of view after it." : "The profile is installed but the settings could not be saved: see the log.", "Calibrate", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                MessageBox.Show(this, ok ? L.Calib_SavedNeedsRestart : L.Calib_InstalledNotSaved, L.Calib_Caption, MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
             }
-            catch (Exception e) { MessageBox.Show(this, "Could not apply the calibration: " + e.Message, "Calibrate", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception e) { MessageBox.Show(this, L.Calib_CouldNotApply + e.Message, L.Calib_Caption, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         /// Every calibration the user keeps goes into config\user_fov_profiles.json (once per result), so a bad one can be deleted later and none is lost to an upgrade.
@@ -596,10 +599,10 @@ namespace AirFrameXR
         void SaveCopy()
         {
             KeepInStore();
-            using (var dlg = new SaveFileDialog { Title = "Save the calibration profile", FileName = result.FileName, Filter = "AirFrameXR profile (*.json)|*.json" })
+            using (var dlg = new SaveFileDialog { Title = L.Calib_SaveProfileTitle, FileName = result.FileName, Filter = L.Calib_FilterProfile })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                try { File.WriteAllText(dlg.FileName, result.Json); } catch (Exception e) { MessageBox.Show(this, "Cannot save: " + e.Message, "Calibrate", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                try { File.WriteAllText(dlg.FileName, result.Json); } catch (Exception e) { MessageBox.Show(this, L.Calib_CannotSave + e.Message, L.Calib_Caption, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             }
         }
     }
@@ -619,7 +622,7 @@ namespace AirFrameXR
             this.send = send; this.stop = stop; this.demo = demo;
             FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; Bounds = screen;
             TopMost = !demo; ShowInTaskbar = false; BackColor = Color.Black; ForeColor = Color.Gainsboro; DoubleBuffered = true; KeyPreview = true;
-            Text = "AirFrameXR – calibration in progress"; AccessibleName = "Calibration in progress";
+            Text = L.Calib_CaptureTitle; AccessibleName = L.Calib_CaptureName;
             Icon = Ui.AppIcon();
         }
 
@@ -680,7 +683,7 @@ namespace AirFrameXR
             using (var small = new Font(Ui.Body.FontFamily, 13f))
             {
                 TextRenderer.DrawText(e.Graphics, status, big, new Rectangle(r.Left, r.Top, r.Width, r.Height / 2 - 10), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.WordBreak);
-                TextRenderer.DrawText(e.Graphics, (detail.Length > 0 ? detail + "\n\n" : "") + "The mouse moves the ring in the headset; nothing on this PC can be clicked. Esc stops the test.", small,
+                TextRenderer.DrawText(e.Graphics, (detail.Length > 0 ? detail + "\n\n" : "") + L.Calib_CaptureFooter, small,
                     new Rectangle(r.Left, r.Top + r.Height / 2 + 10, r.Width, r.Height / 2), Color.Silver, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak);
             }
         }

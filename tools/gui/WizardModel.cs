@@ -155,6 +155,7 @@ namespace AirFrameXR
         public double CleanMbps, LossPerS;
         public double TotalMs, EncoderMs, NetworkMs, DecodeMs, DecoderQueueMs, VsyncQueueMs, DisplayedFps;
         public string AudioNote = "";
+        public string AudioNoteEn;   // AudioNote in English (2.0.2: the report and the log); null = AudioNote is English
         /// what Windows' process loopback heard of the scene's music during the scene test (peak 0..1; negative = not measured), and why it could not be measured
         public double AudioPeak = -1;
         public string AudioError;

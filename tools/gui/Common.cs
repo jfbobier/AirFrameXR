@@ -90,8 +90,9 @@ namespace AirFrameXR
         void StopHost();
         /// starts the host again (the session is compiled from the settings first), when it is not running
         void StartHost();
-        /// a saved change takes effect at the next streamer start: the window says so and offers the restart
-        void NeedsRestart(string what);
+        /// a saved change takes effect at the next streamer start: the window says so and offers the restart; `whatEn` = `what` in English for the log
+        /// (2.0.2: `what` is shown in the window's language), null = `what`
+        void NeedsRestart(string what, string whatEn = null);
     }
 
     /// The streamer, for the pages and the dialogs. Inside AirFrameXR.exe (InProcess set by the main window) it is that window's host; in another process (uitest.exe, a
@@ -131,7 +132,7 @@ namespace AirFrameXR
             catch (Exception e) { Log.Write("ERROR", "cannot start AirFrameXR.exe: " + e.Message); return false; }
         }
         /// A change that takes effect at the next streamer start was saved: the main window offers the restart (nothing to do outside it: the next start reads it).
-        public static void NeedsRestart(string what) { InProcess?.NeedsRestart(what); }
+        public static void NeedsRestart(string what, string whatEn = null) { InProcess?.NeedsRestart(what, whatEn); }
     }
 
     /// JSON as Dictionary / object[] trees (JavaScriptSerializer), written back indented so session.json stays hand-editable.

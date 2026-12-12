@@ -93,7 +93,7 @@ namespace AirFrameXR
         readonly Button noticeRestart = new Button { Text = L.Main_RestartTheStreamer, AutoSize = true, Margin = new Padding(0, 0, 8, 0) };
         readonly Button noticeLater = new Button { Text = L.Main_Later, AutoSize = true, Margin = new Padding(0) };
         readonly Timer noticeTimer = new Timer { Interval = 1000 };
-        readonly List<string> pending = new List<string>();
+        readonly List<string[]> pending = new List<string[]>();   // { as shown, in English (the log, the duplicate test) }
         readonly bool firstRun;
         Tab current = (Tab)(-1);
         public StreamerPage Streamer { get; }
@@ -224,11 +224,12 @@ namespace AirFrameXR
         public void StopHost() { if (InvokeRequired) { Invoke((Action)StopHost); return; } Streamer.StopHost(); ShowNotice(); }
         public void StartHost() { if (InvokeRequired) { Invoke((Action)StartHost); return; } pending.Clear(); ShowNotice(); Streamer.StartHost(); }
 
-        public void NeedsRestart(string what)
+        public void NeedsRestart(string what, string whatEn = null)
         {
-            if (InvokeRequired) { BeginInvoke((Action)(() => NeedsRestart(what))); return; }
+            if (InvokeRequired) { BeginInvoke((Action)(() => NeedsRestart(what, whatEn))); return; }
             if (!Streamer.HostRunning) return;   // nothing runs: the next start reads it
-            pending.Remove(what); pending.Add(what);
+            var en = whatEn ?? what;
+            pending.RemoveAll(x => x[1] == en); pending.Add(new[] { what, en });
             ShowNotice();
         }
 
@@ -237,7 +238,7 @@ namespace AirFrameXR
             bool show = pending.Count > 0 && Streamer.HostRunning;
             if (show)
             {
-                var what = pending[pending.Count - 1] + (pending.Count > 1 ? string.Format(L.Main_AndMore, pending.Count - 1) : "");
+                var what = pending[pending.Count - 1][0] + (pending.Count > 1 ? string.Format(L.Main_AndMore, pending.Count - 1) : "");
                 noticeText.Text = Streamer.GameRunning ? string.Format(L.Main_SavedAfterGame, what)
                                                        : string.Format(L.Main_SavedRestart, what);
                 noticeRestart.Enabled = !Streamer.GameRunning;
@@ -249,7 +250,7 @@ namespace AirFrameXR
         void RestartNow()
         {
             if (Streamer.GameRunning) return;
-            Log.Write("INFO", "restart for: " + string.Join("; ", pending));
+            Log.Write("INFO", "restart for: " + string.Join("; ", pending.Select(x => x[1])));
             pending.Clear(); ShowNotice();
             UseWaitCursor = true;
             try { Streamer.RestartHost(); }

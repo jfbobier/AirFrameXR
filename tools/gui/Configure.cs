@@ -270,7 +270,7 @@ namespace AirFrameXR
             {
                 saveStatus.Text = StreamerProc.Running ? L.Configure_SavedRestart : L.Configure_SavedStart;
                 saveStatus.ForeColor = Color.SeaGreen;
-                StreamerProc.NeedsRestart(L.Configure_TheSettings);
+                StreamerProc.NeedsRestart(L.Configure_TheSettings, LE.Configure_TheSettings);
             }
             return true;
         }

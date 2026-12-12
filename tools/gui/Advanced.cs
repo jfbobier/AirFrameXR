@@ -341,7 +341,7 @@ namespace AirFrameXR
             status.Text = string.Format(L.Advanced_SavedWhat, what) + (when == Live ? (running ? L.Advanced_RunningTakesIt : L.Advanced_EffectAtStart)
                                                                   : running ? L.Advanced_EffectAtRestart : L.Advanced_EffectAtStart);
             status.ForeColor = Color.SeaGreen;
-            if (when == Restart) StreamerProc.NeedsRestart(what);   // the window's notice bar offers the restart (2.0: the window no longer closes the streamer by itself)
+            if (when == Restart) StreamerProc.NeedsRestart(what, whatEn);   // the window's notice bar offers the restart (2.0: the window no longer closes the streamer by itself)
         }
 
         void ResetAll()

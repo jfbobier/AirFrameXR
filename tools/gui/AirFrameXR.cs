@@ -698,7 +698,7 @@ namespace AirFrameXR
             if (err != null)
             {
                 MessageBox.Show(this, err, "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                Log.Write("ERROR", err);
+                Log.Write("ERROR", host.StartErrorEn ?? err);
                 return;
             }
             footer.Text = L.Streamer_RunningOpenApp;
@@ -1041,10 +1041,10 @@ namespace AirFrameXR
                 if (Json.Str(s, "session_settings.video.bitrate.mode.variant", "ConstantMbps") == "ConstantMbps") ctx.BitrateMbps = Json.Num(s, "session_settings.video.bitrate.mode.ConstantMbps", double.NaN);
             }
             catch (Exception e) { Log.Write("WARN", "VR guard: the bitrate setting: " + e.Message); }
-            List<VrGuardRules.Finding> found;
-            try { found = VrGuardRules.Diagnose(d, ctx); }
+            List<VrGuardRules.Finding> found, english;
+            try { found = VrGuardRules.Diagnose(d, ctx); english = Lang.Current == "en" ? found : Lang.InEnglish(() => VrGuardRules.Diagnose(d, ctx)); }   // 2.0.2: the log keeps the English (the diagnosis is a pure function: built again with English texts)
             catch (Exception e) { Log.Write("WARN", "VR guard: " + e.Message); return; }
-            foreach (var f in found)
+            foreach (var f in english)
                 Log.Write("WARN", $"VR guard ({f.Id}{(f.Consequence ? ", a consequence" : "")}): {f.Text}" + (f.Streamer != null ? " Streamer: " + f.Streamer : "") + (f.Outside != null ? $" {f.OutsideTitle}: " + f.Outside : "") + (f.Note != null ? " Note: " + f.Note : ""));
             found = VrGuardRules.Shown(found);   // a finding without a lever stays in the log
             GuardKeep(found, Json.Text(d, "exe"), Json.Val(d, "seconds"));
@@ -1085,7 +1085,7 @@ namespace AirFrameXR
         {
             Log.Write("INFO", $"VR guard: apply {key} = {Convert.ToString(value, CultureInfo.InvariantCulture)}");
             // a change for the next streamer start: the window's notice bar offers the restart (2.0)
-            string Later(string said, string what) { StreamerProc.NeedsRestart(what); return said; }
+            string Later(string said, string what, string whatEn) { StreamerProc.NeedsRestart(what, whatEn); return said; }
             if (key == "video.frame_gen" && value is bool on) { frameGen.Checked = on; return on ? L.Streamer_AppliedFgOn : L.Streamer_AppliedFgOff; }
             if (key == "video.frame_gen_rate" && value is string r && Array.IndexOf(FgRates, r) >= 0 && fgRate.Enabled) { fgRate.Value = Array.IndexOf(FgRates, r); return string.Format(L.Streamer_AppliedFgRate, Ui.FgName(r)); }
             if (key == VrGuardRules.BitrateKey && value is int mbps)
@@ -1096,14 +1096,14 @@ namespace AirFrameXR
                 Json.Set(s, "session_settings.video.bitrate.mode.ConstantMbps", mbps);
                 Session.Save(s);
                 PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);
-                return Later(string.Format(L.Streamer_SavedMbps, mbps), string.Format(L.Streamer_MbpsVrGuard, mbps));
+                return Later(string.Format(L.Streamer_SavedMbps, mbps), string.Format(L.Streamer_MbpsVrGuard, mbps), string.Format(LE.Streamer_MbpsVrGuard, mbps));
             }
             if (key == VrGuardRules.FpsKey && value is int fps)
             {
                 var s = Session.Load();   // the golden master's refresh rate, as the Settings panel saves it
                 Json.Set(s, "session_settings.video.preferred_fps", fps);
                 Session.Save(s);
-                return Later(string.Format(L.Streamer_SavedHz, fps), string.Format(L.Streamer_HzVrGuard, fps));
+                return Later(string.Format(L.Streamer_SavedHz, fps), string.Format(L.Streamer_HzVrGuard, fps), string.Format(LE.Streamer_HzVrGuard, fps));
             }
             if (key == VrGuardRules.StreamEyeKey && value is string wh && wh.Split('x') is string[] p && p.Length == 2 && int.TryParse(p[0], out int w) && int.TryParse(p[1], out int h))
             {
@@ -1111,10 +1111,10 @@ namespace AirFrameXR
                 settings.Root = AppSettings.Update(st => PipelineModel.SaveTypedEye(s, st, w, h)).Root;   // the keys of a typed size into the file as it is now (not a Change: the size is typed into `s` once)
                 Session.Save(s);
                 PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);
-                return Later(string.Format(L.Streamer_SavedEye, w, h), string.Format(L.Streamer_EyeVrGuard, w, h));
+                return Later(string.Format(L.Streamer_SavedEye, w, h), string.Format(L.Streamer_EyeVrGuard, w, h), string.Format(LE.Streamer_EyeVrGuard, w, h));
             }
             settings.Change(st => Json.Set(st.Root, key, value));
-            return Later(L.Streamer_SavedNextStart, key + L.Streamer_VrGuardSuffix);
+            return Later(L.Streamer_SavedNextStart, key + L.Streamer_VrGuardSuffix, key + LE.Streamer_VrGuardSuffix);
         }
 
         void GuardNotify(string text)

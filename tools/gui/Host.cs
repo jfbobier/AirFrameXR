@@ -66,9 +66,13 @@ namespace AirFrameXR
         /// the last line the host wrote to its error output since its last start (HostErrors.LastLine); null = none
         public string LastError => errors?.LastLine;
 
+        /// the last Start's refusal in English (2.0.2: Start returns it in the window's language; a log takes this one)
+        public string StartErrorEn { get; private set; }
+
         public string Start(string args)
         {
-            if (!File.Exists(Paths.Host)) return L.Host_MissingFrom + Paths.Dir;
+            StartErrorEn = null;
+            if (!File.Exists(Paths.Host)) { StartErrorEn = LE.Host_MissingFrom + Paths.Dir; return L.Host_MissingFrom + Paths.Dir; }
             var psi = new ProcessStartInfo(Paths.Host, args)
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -94,7 +98,7 @@ namespace AirFrameXR
                 try { OnExit?.Invoke(SafeExitCode()); }
                 catch (InvalidOperationException) { }   // the window that listened closed during the wait above (its BeginInvoke has no handle any more)
             };
-            try { p.Start(); } catch (Exception e) { return L.Host_CannotStart + e.Message; }
+            try { p.Start(); } catch (Exception e) { StartErrorEn = LE.Host_CannotStart + e.Message; return L.Host_CannotStart + e.Message; }
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             return null;

@@ -45,6 +45,9 @@ namespace AirFrameXR
         /// a text in the language in use (L.Key); a key the resources lack shows as itself rather than failing
         public static string Text(string key) => Rm.GetString(key, forced ?? ui) ?? key;
 
+        /// InEnglish is building its English copy on this thread
+        public static bool ForcedEnglish => forced != null;
+
         /// `make` with every L.Key in English, on this thread only: what is shown and also logged is built twice, the English copy goes to the log
         public static T InEnglish<T>(Func<T> make)
         {

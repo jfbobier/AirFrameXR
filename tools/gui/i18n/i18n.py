@@ -484,6 +484,11 @@ def check(only=None):
             if PLACE.search(e) and format_parts(v, [[]] * 20, 0) is None:
                 print(f"FAIL {cul} {k}: not a valid format string (a lone {{ or }}): {v!r}")
                 problems += 1
+            if "|" in e and "*." in e:   # a file dialog filter ("Name (*.json)|*.json|..."): the same pipes and patterns, or the dialog throws
+                ep, vp = e.split("|"), v.split("|")
+                if len(ep) != len(vp) or ep[1::2] != vp[1::2]:
+                    print(f"FAIL {cul} {k}: a file filter must keep its | and patterns {ep[1::2]}: {v!r}")
+                    problems += 1
             for tok in set(KEEP.findall(e)):
                 if tok not in v:
                     print(f"WARN {cul} {k}: '{tok}' is not kept as is")
