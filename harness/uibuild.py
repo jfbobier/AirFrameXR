@@ -10,12 +10,15 @@ SOURCES = "Common.cs Ui.cs Settings.cs Host.cs OpenXr.cs Firewall.cs GameRecords
 
 
 def build(rid):
-    for d in ("_tmp\\uitest\\src\\res", f"runs\\{rid}", "_tmp\\uitest\\run"):
+    for d in ("_tmp\\uitest\\src\\res", "_tmp\\uitest\\src\\i18n", f"runs\\{rid}", "_tmp\\uitest\\run"):
         lib.b_run(f"if not exist {d} mkdir {d}")
     for f in sorted((ROOT / "tools/gui").glob("*.cs")) + [ROOT / "tools/gui/app.manifest"]:
         lib.b_put(f, f"_tmp/uitest/src/{f.name}")
     for f in ("airframexr.ico", "logo_640.png"):
         lib.b_put(ROOT / "tools/gui/res" / f, f"_tmp/uitest/src/res/{f}")
+    for f in sorted((ROOT / "tools/gui/i18n").glob("Strings*.resx")):   # the window's texts (2.0.2): English embedded, each translation a satellite beside the exe
+        lib.b_put(f, f"_tmp/uitest/src/i18n/{f.name}")
+    lib.b_put(ROOT / "tools/remote/i18n_resources.ps1", "_tmp/uitest/i18n_resources.ps1")
     lib.b_put(ROOT / "harness/fixtures/ui_matrix/config", "_tmp/uitest/run/")
     lib.b_put(ROOT / "harness/fixtures/ui_matrix/logs", "_tmp/uitest/run/")
     lib.b_put(ROOT / "profiles", "_tmp/uitest/")   # the shipped profiles beside the run folder, not in it: only `uitest --profiles` reads them (the README pictures)   # a debug session of a noisy laptop: the results page then shows a full list of suggestions
@@ -27,11 +30,23 @@ def build(rid):
     fw = "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319"
     refs = " ".join(f"/r:{fw}\\{r}.dll" for r in ("System", "System.Core", "System.Drawing", "System.Windows.Forms", "System.Web.Extensions", "System.IO.Compression", "System.IO.Compression.FileSystem"))
     csc = lib.vs_install() + "\\MSBuild\\Current\\Bin\\Roslyn\\csc.exe"
+    res = f"{base}\\_tmp\\uitest\\i18n"
+    sats = ""
+    for f in sorted((ROOT / "tools/gui/i18n").glob("Strings.*.resx")):
+        cul = f.stem[len("Strings."):]
+        (lib.CACHE / f"satellite_{cul}.cs").parent.mkdir(parents=True, exist_ok=True)
+        (lib.CACHE / f"satellite_{cul}.cs").write_text(f'[assembly: System.Reflection.AssemblyCulture("{cul}")]\r\n[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]\r\n')
+        lib.b_put(lib.CACHE / f"satellite_{cul}.cs", f"_tmp/uitest/satellite_{cul}.cs")
+        sats += (f"if not exist \"{base}\\_tmp\\uitest\\run\\{cul}\" mkdir \"{base}\\_tmp\\uitest\\run\\{cul}\"\r\n"
+                 f"\"{csc}\" /nologo /noconfig /target:library \"/out:{base}\\_tmp\\uitest\\run\\{cul}\\uitest.resources.dll\" "
+                 f"\"/resource:{res}\\Strings.{cul}.resources,AirFrameXR.i18n.Strings.{cul}.resources\" \"{base}\\_tmp\\uitest\\satellite_{cul}.cs\" >> \"{base}\\_tmp\\uitest\\build_out.txt\" 2>&1\r\n"
+                 "if errorlevel 1 (echo UITEST_BUILD_FAILED & exit /b 1)\r\n")
     bat = ("@echo off\r\n"
+           f"powershell -NoProfile -ExecutionPolicy Bypass -File \"{base}\\_tmp\\uitest\\i18n_resources.ps1\" -Src \"{src}\\i18n\" -Out \"{res}\" > \"{base}\\_tmp\\uitest\\i18n_out.txt\" 2>&1\r\n"
            f"\"{csc}\" /nologo /noconfig /target:winexe /platform:x64 /langversion:latest /nowarn:1701,1702 /main:AirFrameXR.UiTest {refs} "
-           f"\"/win32manifest:{src}\\app.manifest\" \"/resource:{src}\\res\\logo_640.png,logo_640.png\" "
+           f"\"/win32manifest:{src}\\app.manifest\" \"/resource:{src}\\res\\logo_640.png,logo_640.png\" \"/resource:{res}\\Strings.resources,AirFrameXR.i18n.Strings.resources\" "
            f"\"/out:{base}\\_tmp\\uitest\\run\\uitest.exe\" {files} > \"{base}\\_tmp\\uitest\\build_out.txt\" 2>&1\r\n"
-           "if errorlevel 1 (echo UITEST_BUILD_FAILED) else (echo UITEST_BUILD_OK)\r\n")
+           "if errorlevel 1 (echo UITEST_BUILD_FAILED & exit /b 1)\r\n" + sats + "echo UITEST_BUILD_OK\r\n")
     lib.CACHE.mkdir(parents=True, exist_ok=True)
     (lib.CACHE / "uitest_build.bat").write_text(bat)
     lib.b_put(lib.CACHE / "uitest_build.bat", "_tmp/uitest/build.bat")
