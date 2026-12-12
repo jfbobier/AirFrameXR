@@ -231,7 +231,7 @@
   <data name="Streamer_NotFoundSearchingIp" xml:space="preserve"><value>Ausente, buscando ({0})...</value></data>
   <data name="Streamer_RunningOpenApp" xml:space="preserve"><value>Streamer rodando. Abra o app do headset.</value></data>
   <data name="Streamer_FovMatches" xml:space="preserve"><value>O headset declara o campo de visão para o qual a transmissão foi dimensionada.</value></data>
-  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>O app do headset não aceitou o FOV do streamer: atualize para a 1.4 (ou ajuste os sliders de FoV como diz o cartão FOV).</value></data>
+  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>O app do headset não aceitou o FOV do streamer: atualize para a 1.4 (ou ajuste os sliders de FoV como indica Avançado, FOV).</value></data>
   <data name="Streamer_FovDiffers" xml:space="preserve"><value>O campo de visão do headset difere daquele para o qual a transmissão foi dimensionada: reinicie o streamer para aplicá-lo.</value></data>
   <data name="Streamer_StreamFit" xml:space="preserve"><value>Ajuste: {0} × {1} por olho na janela do headset. Reinicie o streamer para aplicar.</value></data>
   <data name="Streamer_GameRunningSearch" xml:space="preserve"><value>Um jogo está rodando. A busca reinicia o streamer: o jogo perde o headset por alguns segundos. Continuar?</value></data>
@@ -522,7 +522,7 @@ Seu config\session.json atual fica guardado como backup ao lado.</value></data>
   <data name="FovCard_SideAwayFromNose" xml:space="preserve"><value>o lado oposto ao nariz</value></data>
   <data name="FovCard_SideTowardsNose" xml:space="preserve"><value>o lado do nariz</value></data>
   <data name="FovCard_EdgeTipRest" xml:space="preserve"><value>. Tangentes (o que a janela Avançado e os perfis usam) ou graus a partir do eixo da visão, conforme a Unid. escolhida. Nunca mais do que o headset mostra.</value></data>
-  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>Quatro linhas claras no headset: empurre cada borda para fora até a lente cortá-la, um olho por vez (cerca de um minuto). O resultado fica guardado aqui como um novo perfil. Qualquer headset.</value></data>
+  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>Oito linhas no headset (quatro bordas, quatro cantos): com o mouse, empurre cada uma até a borda do que você vê, um olho por vez (cerca de dois minutos). O resultado fica guardado aqui como um novo perfil. Qualquer headset.</value></data>
   <data name="FovCard_GridTip" xml:space="preserve"><value>Inicia o streamer se preciso e desenha o retângulo escolhido numa grade de graus no headset (bench\fovgrid.exe): o contorno deve ficar logo fora da imagem que você vê.</value></data>
   <data name="FovCard_ImportTip" xml:space="preserve"><value>Um arquivo de calibração que alguém compartilhou, ou o que o fov_profile.exe gravou (um .profile.json com um campo de visão medido): ele é adicionado aos seus perfis.</value></data>
   <data name="FovCard_NoProfileYet" xml:space="preserve"><value>Nenhum perfil ainda: calibre ou digite valores abaixo.</value></data>
@@ -1292,7 +1292,7 @@ Possível incompatibilidade:
  - </value></data>
   <data name="Wizard_AddToFovProfiles" xml:space="preserve"><value>
 
-Adicionar aos seus perfis de campo de visão? Os ajustes do stream não são tocados; você o escolhe na etapa FOV ou na janela principal.</value></data>
+Adicionar aos seus perfis de campo de visão? Os ajustes do stream não são tocados; você o escolhe na etapa FOV ou em Avançado.</value></data>
   <data name="Wizard_ImportCalibrationCaption" xml:space="preserve"><value>Importar calibração</value></data>
   <data name="Wizard_AddedToFovProfiles" xml:space="preserve"><value>Adicionado aos seus perfis de campo de visão. Você o escolhe na etapa FOV, depois da configuração.</value></data>
   <data name="Wizard_CannotImportCalibration" xml:space="preserve"><value>Não foi possível importar a calibração: </value></data>
@@ -1329,7 +1329,7 @@ Você a ouviu no headset?</value></data>
   <data name="Wizard_HowSetupPerforms" xml:space="preserve"><value>Como seu setup se sai</value></data>
   <data name="Wizard_YourConfiguration" xml:space="preserve"><value>Sua configuração</value></data>
   <data name="Wizard_ProposedFromHeadset" xml:space="preserve"><value>Proposto a partir do seu headset e dos testes, com o motivo ao lado de cada valor. Mude o que quiser.</value></data>
-  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>Seus ajustes atuais (de config\session.json e airframexr.json). Mude o que quiser.</value></data>
+  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>Seus ajustes atuais (de config\session.base.json e airframexr.json). Mude o que quiser.</value></data>
   <data name="Wizard_ExportProfileButton" xml:space="preserve"><value>Salvar perfil...</value></data>
   <data name="Wizard_YourName" xml:space="preserve"><value>seu nome:</value></data>
   <data name="Wizard_YourNetworkExample" xml:space="preserve"><value>sua rede (ex.: Wi-Fi 6E 6 GHz, mesmo cômodo):</value></data>
@@ -1344,7 +1344,7 @@ Compartilhe este arquivo (por exemplo no Discord do AirFrameXR). Quem o importar
   <data name="Wizard_QuestOwnFov" xml:space="preserve"><value>Seu Quest usa o próprio campo de visão: a Meta o calibra, e os jogos renderizam tudo o que ele declara.</value></data>
   <data name="Wizard_HeadsetOwnFov" xml:space="preserve"><value>Seu headset usa o próprio FOV: os jogos renderizam tudo o que ele declara.</value></data>
   <data name="Wizard_FovRestrictionForAvp" xml:space="preserve"><value> A restrição do campo de visão e seus perfis são para o Apple Vision Pro.</value></data>
-  <data name="Wizard_FovIntro" xml:space="preserve"><value>Seu headset pode não mostrar tudo o que um jogo renderiza, e um jogo pode pular o que você não vê: menos pixels, um jogo mais rápido. Escolha o que os jogos recebem. A visão de fábrica é o padrão. Para um Vision Pro, AVP optimized é uma janela medida num headset real; você também pode calibrar a sua em um minuto (com o headset) ou digitar valores à mão. O que você escolher aqui é o que vale: dá para mudar a qualquer hora na janela principal (Restringir FOV).</value></data>
+  <data name="Wizard_FovIntro" xml:space="preserve"><value>Seu headset pode não mostrar tudo o que um jogo renderiza, e um jogo pode pular o que você não vê: menos pixels, um jogo mais rápido. Escolha o que os jogos recebem. A visão de fábrica é o padrão. Para um Vision Pro, AVP optimized é uma janela medida num headset real; você também pode calibrar a sua em um minuto (com o headset) ou digitar valores à mão. O que você escolher aqui é o que vale: dá para mudar a qualquer hora em Avançado (FOV).</value></data>
   <data name="Wizard_StockVendorView" xml:space="preserve"><value>Visão de fábrica (Apple, Meta): os jogos renderizam tudo o que o headset declara</value></data>
   <data name="Wizard_NoRestriction" xml:space="preserve"><value>Sem restrição</value></data>
   <data name="Wizard_FovRestrictionProfile" xml:space="preserve"><value>Restringir FOV: os jogos recebem o perfil escolhido abaixo (AVP optimized, ou o seu)</value></data>

@@ -231,7 +231,7 @@
   <data name="Streamer_NotFoundSearchingIp" xml:space="preserve"><value>Sin visor, buscando ({0})...</value></data>
   <data name="Streamer_RunningOpenApp" xml:space="preserve"><value>Streamer en marcha. Abre la app del visor.</value></data>
   <data name="Streamer_FovMatches" xml:space="preserve"><value>El visor declara el campo de visión para el que se dimensionó la transmisión.</value></data>
-  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>La app del visor no aceptó el FOV del streamer: actualízala a 1.4 (o ajusta sus controles de FoV como dice la tarjeta FOV).</value></data>
+  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>La app del visor no aceptó el FOV del streamer: actualízala a 1.4 (o ajusta sus controles de FoV como indica Avanzado, FOV).</value></data>
   <data name="Streamer_FovDiffers" xml:space="preserve"><value>El campo de visión del visor difiere del usado para dimensionar la transmisión: reinicia el streamer para aplicarlo.</value></data>
   <data name="Streamer_StreamFit" xml:space="preserve"><value>Ajuste: {0} × {1} por ojo sobre la ventana del visor. Reinicia el streamer para aplicarlo.</value></data>
   <data name="Streamer_GameRunningSearch" xml:space="preserve"><value>Hay un juego en marcha. Buscar reinicia el streamer: el juego pierde el visor unos segundos. ¿Continuar?</value></data>
@@ -522,7 +522,7 @@ Tu config\session.json actual se conserva como copia de seguridad junto a él.</
   <data name="FovCard_SideAwayFromNose" xml:space="preserve"><value>el lado alejado de la nariz</value></data>
   <data name="FovCard_SideTowardsNose" xml:space="preserve"><value>el lado hacia la nariz</value></data>
   <data name="FovCard_EdgeTipRest" xml:space="preserve"><value>. Tangentes (lo que usan la ventana Avanzado y los perfiles) o grados desde el eje de visión, según lo elegido en Unidad. Nunca más de lo que muestra el visor.</value></data>
-  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>Cuatro líneas brillantes en el visor: empuja cada borde hacia fuera hasta que la lente lo corte, un ojo cada vez (alrededor de un minuto). El resultado se guarda aquí como un perfil nuevo. Cualquier visor.</value></data>
+  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>Ocho líneas en el visor (cuatro bordes, cuatro esquinas): con el ratón, empuja cada una hasta el borde de lo que ves, un ojo cada vez (unos dos minutos). El resultado se guarda aquí como un perfil nuevo. Cualquier visor.</value></data>
   <data name="FovCard_GridTip" xml:space="preserve"><value>Inicia el streamer si hace falta y dibuja el rectángulo elegido sobre una cuadrícula de grados en el visor (bench\fovgrid.exe): el contorno debe quedar justo fuera de la imagen que ves.</value></data>
   <data name="FovCard_ImportTip" xml:space="preserve"><value>Un archivo de calibración que alguien compartió, o el que escribió fov_profile.exe (un .profile.json con un campo de visión medido): se añade a tus perfiles.</value></data>
   <data name="FovCard_NoProfileYet" xml:space="preserve"><value>Aún no hay perfil: calibra o introduce valores abajo.</value></data>
@@ -1292,7 +1292,7 @@ Posible discrepancia:
  - </value></data>
   <data name="Wizard_AddToFovProfiles" xml:space="preserve"><value>
 
-¿Añadirlo a tus perfiles de campo de visión? Los ajustes de transmisión no se tocan; lo eliges en el paso FOV o en el lanzador.</value></data>
+¿Añadirlo a tus perfiles de campo de visión? Los ajustes de transmisión no se tocan; lo eliges en el paso FOV o en Avanzado.</value></data>
   <data name="Wizard_ImportCalibrationCaption" xml:space="preserve"><value>Importar calibración</value></data>
   <data name="Wizard_AddedToFovProfiles" xml:space="preserve"><value>Añadido a tus perfiles de campo de visión. Lo eliges en el paso FOV, después de la configuración.</value></data>
   <data name="Wizard_CannotImportCalibration" xml:space="preserve"><value>No se puede importar la calibración: </value></data>
@@ -1329,7 +1329,7 @@ Posible discrepancia:
   <data name="Wizard_HowSetupPerforms" xml:space="preserve"><value>Cómo rinde tu configuración</value></data>
   <data name="Wizard_YourConfiguration" xml:space="preserve"><value>Tu configuración</value></data>
   <data name="Wizard_ProposedFromHeadset" xml:space="preserve"><value>Propuesta a partir de tu visor y las pruebas, con el motivo junto a cada valor. Cambia lo que quieras.</value></data>
-  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>Tus ajustes actuales (de config\session.json y airframexr.json). Cambia lo que quieras.</value></data>
+  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>Tus ajustes actuales (de config\session.base.json y airframexr.json). Cambia lo que quieras.</value></data>
   <data name="Wizard_ExportProfileButton" xml:space="preserve"><value>Exportar...</value></data>
   <data name="Wizard_YourName" xml:space="preserve"><value>tu nombre:</value></data>
   <data name="Wizard_YourNetworkExample" xml:space="preserve"><value>tu red (p. ej. Wi-Fi 6E 6 GHz, misma habitación):</value></data>
@@ -1344,7 +1344,7 @@ Comparte este archivo (por ejemplo en el Discord de AirFrameXR). Quien lo import
   <data name="Wizard_QuestOwnFov" xml:space="preserve"><value>Tu Quest usa su propio campo de visión: Meta lo calibra y los juegos renderizan todo lo que declara.</value></data>
   <data name="Wizard_HeadsetOwnFov" xml:space="preserve"><value>Tu visor usa su propio campo de visión: los juegos renderizan todo lo que declara.</value></data>
   <data name="Wizard_FovRestrictionForAvp" xml:space="preserve"><value> La restricción del campo de visión y sus perfiles son para el Apple Vision Pro.</value></data>
-  <data name="Wizard_FovIntro" xml:space="preserve"><value>Puede que tu visor no muestre todo lo que renderiza un juego, y un juego puede no renderizar lo que no ves: menos píxeles, un juego más rápido. Elige qué se indica a los juegos. La vista del fabricante es la predeterminada. Para un Vision Pro, AVP optimized es una ventana medida en un visor real; también puedes calibrar la tuya en un minuto (con el visor puesto) o introducir valores a mano. Lo que elijas aquí es lo que se usa: puedes cambiarlo cuando quieras en el lanzador (Restringir FOV).</value></data>
+  <data name="Wizard_FovIntro" xml:space="preserve"><value>Puede que tu visor no muestre todo lo que renderiza un juego, y un juego puede no renderizar lo que no ves: menos píxeles, un juego más rápido. Elige qué se indica a los juegos. La vista del fabricante es la predeterminada. Para un Vision Pro, AVP optimized es una ventana medida en un visor real; también puedes calibrar la tuya en un minuto (con el visor puesto) o introducir valores a mano. Lo que elijas aquí es lo que se usa: puedes cambiarlo cuando quieras en Avanzado (FOV).</value></data>
   <data name="Wizard_StockVendorView" xml:space="preserve"><value>Vista del fabricante (Apple, Meta): el juego renderiza todo lo que declara el visor</value></data>
   <data name="Wizard_NoRestriction" xml:space="preserve"><value>Sin restricción</value></data>
   <data name="Wizard_FovRestrictionProfile" xml:space="preserve"><value>Restringir FOV: los juegos reciben el perfil elegido abajo (AVP optimized o el tuyo)</value></data>

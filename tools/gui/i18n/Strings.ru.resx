@@ -231,7 +231,7 @@
   <data name="Streamer_NotFoundSearchingIp" xml:space="preserve"><value>Не найден, поиск ({0})...</value></data>
   <data name="Streamer_RunningOpenApp" xml:space="preserve"><value>Стример запущен. Откройте приложение на шлеме.</value></data>
   <data name="Streamer_FovMatches" xml:space="preserve"><value>Шлем заявляет то поле зрения, под которое рассчитан поток.</value></data>
-  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>Приложение на шлеме не приняло FOV стримера: обновите его до 1.4 (или выставьте ползунки FoV по карточке FOV).</value></data>
+  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>Приложение на шлеме не приняло FOV: обновите его до 1.4 (или ползунки FoV по «Эксперт», «Поле зрения»).</value></data>
   <data name="Streamer_FovDiffers" xml:space="preserve"><value>Поле зрения шлема отличается от того, под которое рассчитан поток: перезапустите стример, чтобы применить его.</value></data>
   <data name="Streamer_StreamFit" xml:space="preserve"><value>Поток под окно шлема: {0} × {1} на глаз. Перезапустите стример, чтобы применить.</value></data>
   <data name="Streamer_GameRunningSearch" xml:space="preserve"><value>Запущена игра. Поиск перезапускает стример: игра потеряет шлем на несколько секунд. Продолжить?</value></data>
@@ -522,7 +522,7 @@
   <data name="FovCard_SideAwayFromNose" xml:space="preserve"><value>сторона от носа</value></data>
   <data name="FovCard_SideTowardsNose" xml:space="preserve"><value>сторона к носу</value></data>
   <data name="FovCard_EdgeTipRest" xml:space="preserve"><value>. Тангенсы (их используют страница «Эксперт» и профили) или градусы от оси взгляда, как выбрано в «Ед.». Никогда не больше, чем показывает шлем.</value></data>
-  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>Четыре яркие линии в шлеме: отодвигайте каждый край, пока его не обрежет линза, по одному глазу (около минуты). Результат сохраняется здесь как новый профиль. Любой шлем.</value></data>
+  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>Восемь линий в шлеме (четыре края, четыре угла): мышью отодвигайте каждую до края видимого, по одному глазу (около двух минут). Результат сохраняется здесь как новый профиль. Любой шлем.</value></data>
   <data name="FovCard_GridTip" xml:space="preserve"><value>При необходимости запускает стример и рисует выбранный прямоугольник на градусной сетке в шлеме (bench\fovgrid.exe): контур должен лежать сразу за видимой картинкой.</value></data>
   <data name="FovCard_ImportTip" xml:space="preserve"><value>Файл калибровки, которым кто-то поделился, или записанный fov_profile.exe (.profile.json с измеренным полем зрения): он добавляется в ваши профили.</value></data>
   <data name="FovCard_NoProfileYet" xml:space="preserve"><value>Профилей ещё нет: откалибруйте или введите значения ниже.</value></data>
@@ -1292,7 +1292,7 @@ AirFrameXR транслирует с помощью аппаратного ви�
  - </value></data>
   <data name="Wizard_AddToFovProfiles" xml:space="preserve"><value>
 
-Добавить в ваши профили поля зрения? Настройки потока не меняются; вы выберете его на шаге «Поле зрения» или в лаунчере.</value></data>
+Добавить в ваши профили поля зрения? Настройки потока не меняются; вы выберете его на шаге «Поле зрения» или на странице «Эксперт».</value></data>
   <data name="Wizard_ImportCalibrationCaption" xml:space="preserve"><value>Импорт калибровки</value></data>
   <data name="Wizard_AddedToFovProfiles" xml:space="preserve"><value>Добавлено в ваши профили поля зрения. Вы выберете его на шаге «Поле зрения», после конфигурации.</value></data>
   <data name="Wizard_CannotImportCalibration" xml:space="preserve"><value>Не удалось импортировать калибровку: </value></data>
@@ -1329,7 +1329,7 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="Wizard_HowSetupPerforms" xml:space="preserve"><value>Как работает ваша система</value></data>
   <data name="Wizard_YourConfiguration" xml:space="preserve"><value>Ваша конфигурация</value></data>
   <data name="Wizard_ProposedFromHeadset" xml:space="preserve"><value>Предложено по вашему шлему и тестам, причина — рядом с каждым значением. Меняйте что хотите.</value></data>
-  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>Ваши текущие настройки (из config\session.json и airframexr.json). Меняйте что хотите.</value></data>
+  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>Ваши текущие настройки (из config\session.base.json и airframexr.json). Меняйте что хотите.</value></data>
   <data name="Wizard_ExportProfileButton" xml:space="preserve"><value>Экспорт профиля...</value></data>
   <data name="Wizard_YourName" xml:space="preserve"><value>ваше имя:</value></data>
   <data name="Wizard_YourNetworkExample" xml:space="preserve"><value>ваша сеть (например, Wi-Fi 6E 6 GHz, та же комната):</value></data>
@@ -1344,7 +1344,7 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="Wizard_QuestOwnFov" xml:space="preserve"><value>Ваш Quest использует своё поле зрения: его калибрует Meta, и игры рендерят всё, что он заявляет.</value></data>
   <data name="Wizard_HeadsetOwnFov" xml:space="preserve"><value>Ваш шлем использует своё поле зрения: игры рендерят всё, что он заявляет.</value></data>
   <data name="Wizard_FovRestrictionForAvp" xml:space="preserve"><value> Ограничение поля зрения и его профили — для Apple Vision Pro.</value></data>
-  <data name="Wizard_FovIntro" xml:space="preserve"><value>Шлем может показывать не всё, что рендерит игра, а игра может не рендерить то, чего вы не видите: меньше пикселей, быстрее игра. Выберите, что сообщать играм. По умолчанию — обзор производителя. Для Vision Pro AVP optimized — окно, измеренное на реальном шлеме; можно и откалибровать своё за минуту (в шлеме) или ввести значения вручную. Что выберете здесь, то и используется: изменить можно в любой момент в лаунчере («Огранич. FOV»).</value></data>
+  <data name="Wizard_FovIntro" xml:space="preserve"><value>Шлем может показывать не всё, что рендерит игра, а игра может не рендерить то, чего вы не видите: меньше пикселей, быстрее игра. Выберите, что сообщать играм. По умолчанию — обзор производителя. Для Vision Pro AVP optimized — окно, измеренное на реальном шлеме; можно и откалибровать своё за минуту (в шлеме) или ввести значения вручную. Что выберете здесь, то и используется: изменить можно в любой момент на странице «Эксперт» («Поле зрения»).</value></data>
   <data name="Wizard_StockVendorView" xml:space="preserve"><value>Обзор производителя (Apple, Meta): игры рендерят всё, что заявляет шлем</value></data>
   <data name="Wizard_NoRestriction" xml:space="preserve"><value>Без ограничения</value></data>
   <data name="Wizard_FovRestrictionProfile" xml:space="preserve"><value>Огранич. FOV: играм сообщается профиль ниже (AVP optimized или ваш)</value></data>

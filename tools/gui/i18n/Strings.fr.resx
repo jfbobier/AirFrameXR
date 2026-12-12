@@ -231,7 +231,7 @@
   <data name="Streamer_NotFoundSearchingIp" xml:space="preserve"><value>Introuvable, recherche ({0})...</value></data>
   <data name="Streamer_RunningOpenApp" xml:space="preserve"><value>Streamer lancé. Ouvrez l'appli du casque.</value></data>
   <data name="Streamer_FovMatches" xml:space="preserve"><value>Le casque déclare le champ de vision pour lequel le flux a été dimensionné.</value></data>
-  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>L'appli du casque n'a pas pris le champ de vision du streamer : passez-la en 1.4 (ou réglez ses curseurs FoV selon la carte FOV).</value></data>
+  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>L'appli du casque ignore le FOV du streamer : passez-la en 1.4 (ou curseurs FoV selon Avancé, Champ de vision).</value></data>
   <data name="Streamer_FovDiffers" xml:space="preserve"><value>Le champ de vision du casque diffère de celui pour lequel le flux a été dimensionné : redémarrez le streamer pour l'appliquer.</value></data>
   <data name="Streamer_StreamFit" xml:space="preserve"><value>Flux ajusté : {0} × {1} par œil sur la fenêtre du casque. Redémarrez le streamer.</value></data>
   <data name="Streamer_GameRunningSearch" xml:space="preserve"><value>Un jeu est en cours. La recherche redémarre le streamer : le jeu perd le casque quelques secondes. Continuer ?</value></data>
@@ -522,7 +522,7 @@ Votre config\session.json actuel est gardé en sauvegarde à côté.</value></da
   <data name="FovCard_SideAwayFromNose" xml:space="preserve"><value>le côté opposé au nez</value></data>
   <data name="FovCard_SideTowardsNose" xml:space="preserve"><value>le côté du nez</value></data>
   <data name="FovCard_EdgeTipRest" xml:space="preserve"><value>. Tangentes (ce qu'utilisent la fenêtre Avancé et les profils) ou degrés depuis l'axe de vue, selon le choix dans Unité. Jamais plus que ce que montre le casque.</value></data>
-  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>Quatre lignes lumineuses dans le casque : repoussez chaque bord jusqu'à ce que la lentille le coupe, un œil à la fois (environ une minute). Le résultat est gardé ici comme nouveau profil. Tout casque.</value></data>
+  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>Huit lignes dans le casque (quatre bords, quatre coins) : à la souris, repoussez chacune jusqu'au bord de ce que vous voyez, un œil à la fois (environ deux minutes). Le résultat est gardé ici comme nouveau profil. Tout casque.</value></data>
   <data name="FovCard_GridTip" xml:space="preserve"><value>Lance le streamer si besoin et dessine le rectangle choisi sur une grille en degrés dans le casque (bench\fovgrid.exe) : le contour doit se trouver juste à l'extérieur de l'image que vous voyez.</value></data>
   <data name="FovCard_ImportTip" xml:space="preserve"><value>Un fichier de calibrage partagé par quelqu'un, ou celui qu'a écrit fov_profile.exe (un .profile.json avec un champ de vision mesuré) : il est ajouté à vos profils.</value></data>
   <data name="FovCard_NoProfileYet" xml:space="preserve"><value>Pas encore de profil : calibrez, ou saisissez des valeurs ci-dessous.</value></data>
@@ -1292,7 +1292,7 @@ Incohérence possible :
  - </value></data>
   <data name="Wizard_AddToFovProfiles" xml:space="preserve"><value>
 
-L'ajouter à vos profils de champ de vision ? Les réglages du flux ne sont pas touchés ; vous le choisissez à l'étape FOV ou dans le lanceur.</value></data>
+L'ajouter à vos profils de champ de vision ? Les réglages du flux ne sont pas touchés ; vous le choisissez à l'étape FOV ou dans Avancé.</value></data>
   <data name="Wizard_ImportCalibrationCaption" xml:space="preserve"><value>Importer un calibrage</value></data>
   <data name="Wizard_AddedToFovProfiles" xml:space="preserve"><value>Ajouté à vos profils de champ de vision. Vous le choisissez à l'étape FOV, après la configuration.</value></data>
   <data name="Wizard_CannotImportCalibration" xml:space="preserve"><value>Impossible d'importer le calibrage : </value></data>
@@ -1329,7 +1329,7 @@ L'avez-vous entendue dans le casque ?</value></data>
   <data name="Wizard_HowSetupPerforms" xml:space="preserve"><value>Les performances de votre configuration</value></data>
   <data name="Wizard_YourConfiguration" xml:space="preserve"><value>Votre config</value></data>
   <data name="Wizard_ProposedFromHeadset" xml:space="preserve"><value>Proposée d'après votre casque et les tests, avec la raison à côté de chaque valeur. Changez ce que vous voulez.</value></data>
-  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>Vos réglages actuels (de config\session.json et airframexr.json). Changez ce que vous voulez.</value></data>
+  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>Vos réglages actuels (de config\session.base.json et airframexr.json). Changez ce que vous voulez.</value></data>
   <data name="Wizard_ExportProfileButton" xml:space="preserve"><value>Exporter...</value></data>
   <data name="Wizard_YourName" xml:space="preserve"><value>votre nom :</value></data>
   <data name="Wizard_YourNetworkExample" xml:space="preserve"><value>votre réseau (ex. Wi-Fi 6E 6 GHz, même pièce) :</value></data>
@@ -1344,7 +1344,7 @@ Partagez ce fichier (par exemple sur le Discord AirFrameXR). Qui l'importe voit 
   <data name="Wizard_QuestOwnFov" xml:space="preserve"><value>Votre Quest utilise son propre champ de vision : Meta le calibre, et les jeux rendent tout ce qu'il déclare.</value></data>
   <data name="Wizard_HeadsetOwnFov" xml:space="preserve"><value>Votre casque utilise son propre champ de vision : les jeux rendent tout ce qu'il déclare.</value></data>
   <data name="Wizard_FovRestrictionForAvp" xml:space="preserve"><value> La restriction du champ de vision et ses profils sont pour l'Apple Vision Pro.</value></data>
-  <data name="Wizard_FovIntro" xml:space="preserve"><value>Votre casque ne montre peut-être pas tout ce qu'un jeu rend, et un jeu peut sauter ce que vous ne voyez pas : moins de pixels, un jeu plus rapide. Choisissez ce qui est annoncé aux jeux. Par défaut : la vue d'origine. Pour un Vision Pro, AVP optimized est une fenêtre mesurée sur un vrai casque ; vous pouvez aussi calibrer la vôtre en une minute (casque sur la tête) ou saisir des valeurs. Ce que vous choisissez ici est utilisé : changeable à tout moment dans le lanceur (FOV restreint).</value></data>
+  <data name="Wizard_FovIntro" xml:space="preserve"><value>Votre casque ne montre peut-être pas tout ce qu'un jeu rend, et un jeu peut sauter ce que vous ne voyez pas : moins de pixels, un jeu plus rapide. Choisissez ce qui est annoncé aux jeux. Par défaut : la vue d'origine. Pour un Vision Pro, AVP optimized est une fenêtre mesurée sur un vrai casque ; vous pouvez aussi calibrer la vôtre en une minute (casque sur la tête) ou saisir des valeurs. Ce que vous choisissez ici est utilisé : changeable à tout moment dans Avancé (Champ de vision).</value></data>
   <data name="Wizard_StockVendorView" xml:space="preserve"><value>Vue d'origine (Apple, Meta) : les jeux rendent tout ce que déclare le casque</value></data>
   <data name="Wizard_NoRestriction" xml:space="preserve"><value>Aucune restriction</value></data>
   <data name="Wizard_FovRestrictionProfile" xml:space="preserve"><value>FOV restreint : les jeux reçoivent le profil choisi ci-dessous (AVP optimized, ou le vôtre)</value></data>

@@ -231,7 +231,7 @@
   <data name="Streamer_NotFoundSearchingIp" xml:space="preserve"><value>未找到，正在搜索（{0}）...</value></data>
   <data name="Streamer_RunningOpenApp" xml:space="preserve"><value>串流器正在运行。请打开头显应用。</value></data>
   <data name="Streamer_FovMatches" xml:space="preserve"><value>头显声明的视场角与串流尺寸所依据的视场角一致。</value></data>
-  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>头显应用未采用串流器的视场角：请将其更新到 1.4（或按 FOV 卡片的说明设置其 FoV 滑块）。</value></data>
+  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>头显应用未采用串流器的视场角：请将其更新到 1.4（或按“高级 &gt; 视场角”的说明设置其 FoV 滑块）。</value></data>
   <data name="Streamer_FovDiffers" xml:space="preserve"><value>头显的视场角与串流尺寸所依据的视场角不同：请重启串流器以应用。</value></data>
   <data name="Streamer_StreamFit" xml:space="preserve"><value>串流适配：在头显窗口上为单眼 {0} × {1}。请重启串流器以应用。</value></data>
   <data name="Streamer_GameRunningSearch" xml:space="preserve"><value>游戏正在运行。搜索会重启串流器：游戏会与头显断开几秒钟。是否继续？</value></data>
@@ -522,7 +522,7 @@
   <data name="FovCard_SideAwayFromNose" xml:space="preserve"><value>远离鼻子的一侧</value></data>
   <data name="FovCard_SideTowardsNose" xml:space="preserve"><value>靠近鼻子的一侧</value></data>
   <data name="FovCard_EdgeTipRest" xml:space="preserve"><value>。正切值（“高级”窗口和配置文件使用）或与视轴的夹角度数，按“单位”中的选择。不会超过头显显示的范围。</value></data>
-  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>头显中会出现四条亮线：每次校准一只眼睛，将每条边向外移动，直到镜片边缘切到亮线（约需 1 分钟）。结果会作为新配置文件保存在这里。适用于所有头显。</value></data>
+  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>头显中会出现八条线（四条边、四个角）：每次一只眼睛，用鼠标将每条线向外推到所见范围的边缘（约 2 分钟）。结果会作为新配置文件保存在这里。适用于所有头显。</value></data>
   <data name="FovCard_GridTip" xml:space="preserve"><value>如有需要会启动串流器，并在头显中用角度网格绘制所选矩形（bench\fovgrid.exe）：轮廓应刚好位于可见画面之外。</value></data>
   <data name="FovCard_ImportTip" xml:space="preserve"><value>导入他人分享的校准文件，或由 fov_profile.exe 生成的校准文件（包含测量视场角数据的 .profile.json），并将其添加到配置文件列表。</value></data>
   <data name="FovCard_NoProfileYet" xml:space="preserve"><value>暂无配置文件：请进行校准，或在下方输入数值。</value></data>
@@ -601,7 +601,7 @@
   <data name="FovPanel_NextStartDensity" xml:space="preserve"><value>下次启动时，视野中心处：串流单眼 {0} = {1} px/deg{2}；头显最高显示 {3}。编码尺寸 {4}（{5} Mpx），{7} Mbps / {8} Hz 下每像素 {6} bit。</value></data>
   <data name="FovPanel_TheGameDensity" xml:space="preserve"><value>，游戏 {0} = {1} px/deg</value></data>
   <data name="FovPanel_BoxNotSavedYet" xml:space="preserve"><value> 头显的视野范围尚未保存：请先连接一次，然后重启串流器。</value></data>
-  <data name="FovPanel_BelowBpp" xml:space="preserve"><value> 低于每像素 0.15 bit：可能出现压缩痕迹（请提高码率或选择“更快”）。</value></data>
+  <data name="FovPanel_BelowBpp" xml:space="preserve"><value> 低于每像素 0.15 bit：可能出现压缩痕迹（请提高码率或选择“性能”）。</value></data>
   <data name="FovPanel_MorePixelsThanMeasured" xml:space="preserve"><value> 编码像素多于此链路测量过的最大值（22.7 Mpx）。</value></data>
   <data name="FovPanel_OneEncoderEngine" xml:space="preserve"><value> 此 GPU 只有一个编码引擎：预计每帧编码约需 {0} ms。</value></data>
   <data name="FovPanel_SharpAsksMost" xml:space="preserve"><value> “清晰”会让游戏渲染最多的像素：在 GPU 负载重的游戏中请开启帧生成（串流窗口）以保持运动流畅。</value></data>
@@ -1292,7 +1292,7 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
  - </value></data>
   <data name="Wizard_AddToFovProfiles" xml:space="preserve"><value>
 
-是否添加到视场角配置文件？串流设置不受影响；可在“视场角”步骤或启动器中选择它。</value></data>
+是否添加到视场角配置文件？串流设置不受影响；可在“视场角”步骤或“高级”页面中选择它。</value></data>
   <data name="Wizard_ImportCalibrationCaption" xml:space="preserve"><value>导入校准数据</value></data>
   <data name="Wizard_AddedToFovProfiles" xml:space="preserve"><value>已添加到视场角配置文件。可在配置之后的“视场角”步骤中选择。</value></data>
   <data name="Wizard_CannotImportCalibration" xml:space="preserve"><value>无法导入校准： </value></data>
@@ -1329,7 +1329,7 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="Wizard_HowSetupPerforms" xml:space="preserve"><value>配置表现</value></data>
   <data name="Wizard_YourConfiguration" xml:space="preserve"><value>配置</value></data>
   <data name="Wizard_ProposedFromHeadset" xml:space="preserve"><value>根据头显信息和测试结果生成，每个数值旁附有原因。可自行修改任何项。</value></data>
-  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>当前设置（来自 config\session.json 和 airframexr.json）。可自行修改任何项。</value></data>
+  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>当前设置（来自 config\session.base.json 和 airframexr.json）。可自行修改任何项。</value></data>
   <data name="Wizard_ExportProfileButton" xml:space="preserve"><value>导出配置...</value></data>
   <data name="Wizard_YourName" xml:space="preserve"><value>作者名称：</value></data>
   <data name="Wizard_YourNetworkExample" xml:space="preserve"><value>网络环境（例如 Wi-Fi 6E 6 GHz，同一房间）：</value></data>
@@ -1344,7 +1344,7 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="Wizard_QuestOwnFov" xml:space="preserve"><value>Quest 使用自身的视场角：由 Meta 校准，游戏会渲染其声明的全部范围。</value></data>
   <data name="Wizard_HeadsetOwnFov" xml:space="preserve"><value>此头显使用自身的视场角：游戏会渲染其声明的全部范围。</value></data>
   <data name="Wizard_FovRestrictionForAvp" xml:space="preserve"><value> 视场角限制及其配置文件仅适用于 Apple Vision Pro。</value></data>
-  <data name="Wizard_FovIntro" xml:space="preserve"><value>头显可能无法显示游戏渲染的所有内容，而游戏可以跳过渲染看不到的部分：像素更少，游戏更快。请选择告知游戏的视场角。默认为厂商默认视场角。对于 Vision Pro，AVP optimized 是在真实头显上测得的窗口；也可以在一分钟内自行校准（需佩戴头显），或手动输入数值。此处的选择即实际使用的设置：可随时在启动器中更改（视场角限制）。</value></data>
+  <data name="Wizard_FovIntro" xml:space="preserve"><value>头显可能无法显示游戏渲染的所有内容，而游戏可以跳过渲染看不到的部分：像素更少，游戏更快。请选择告知游戏的视场角。默认为厂商默认视场角。对于 Vision Pro，AVP optimized 是在真实头显上测得的窗口；也可以在一分钟内自行校准（需佩戴头显），或手动输入数值。此处的选择即实际使用的设置：可随时在“高级”页面（视场角）中更改。</value></data>
   <data name="Wizard_StockVendorView" xml:space="preserve"><value>厂商默认视场角（Apple、Meta）：游戏渲染头显声明的全部范围</value></data>
   <data name="Wizard_NoRestriction" xml:space="preserve"><value>不限制</value></data>
   <data name="Wizard_FovRestrictionProfile" xml:space="preserve"><value>视场角限制：告知游戏下方所选的配置文件（AVP optimized 或自定义）</value></data>

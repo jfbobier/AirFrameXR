@@ -7,8 +7,9 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## State at 2.0 (2026-12-09)
 
-- Released: **2.0.0** (2026-12-05, the recommended version, `docs/releases/v2.0.0.md`); 2.0.1 pre-release 1 (2026-12-09: the calibration with the
-  mouse, the streamer is 2.0.0's, `docs/releases/v2.0.1-pre.1.md`). Earlier releases: `docs/releases/`. IPC version 41 (`ovrshim/ipc.h`): host,
+- Released: **2.0.2** (2026-12-12, the recommended version: the window in seven languages on 2.0.1's streamer, `docs/releases/v2.0.2.md`);
+  2.0.1 pre-release 1 (2026-12-09/10: the calibration with the mouse, the review fixes, `docs/releases/v2.0.1-pre.1.md`); 2.0.0 (2026-12-05,
+  `docs/releases/v2.0.0.md`). Earlier releases: `docs/releases/`. IPC version 41 (`ovrshim/ipc.h`): host,
   shim and package come from the same build.
 - Chain: game (OpenXR/UEVR via VDXR + our shim) -> host (frame generation, foveation, NVENC) -> ALVR streaming -> visionOS client (Apple Vision Pro), Quest 3 also works. See `docs/ARCHITECTURE.md`, `docs/FRAME_GENERATION.md`, `docs/PERFORMANCE_FINDINGS.md`.
 - Lab: `harness/` (see `harness/README.md`).
@@ -30,6 +31,9 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   the release zip (app half on the 2.0.1 pre-release engine, engine files byte-identical, layout 6/6). **Not tested:** the window really
   started (laptop: no NVIDIA, `alvr_host.exe` refused), `ui_matrix.py` itself (builders offline), other scales per language, a Chinese or
   Russian Windows, native review. To review: 32 (zh) to 114 (ru) short labels a few px wider than their English where they have room.
+  English texts corrected after the pixel check (owner's go): FovPanel_BelowBpp (Performance, not Faster), FovCard_CalibrateTip (eight lines),
+  Wizard_FovIntro / Wizard_AddToFovProfiles / Streamer_FovNotTaken (Advanced, Field of view; not the launcher / FOV card),
+  Wizard_YourCurrentSettings (session.base.json), Wizard_ChromaExplain2, Profiles_NotAProfile; the six translations of each updated.
 
 - **VDXR fork updated to upstream (2026-12-10, owner's go):** upstream `5305c43` merged into the fork (`69e7f8e`) and ZenOverlay's hooks
   taken out (`da4a414`, the owner's new rule in docs/UPSTREAM.md); pinned with LibOVR `306729e` and OpenXR-MixedReality `4c67fe0`. Came in:
