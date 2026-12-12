@@ -5,8 +5,9 @@ in the interactive session and audits every window, dialog and wizard page at ea
   - no control is clipped by its parent, no siblings overlap, no button / label / list header is cut off, lists do not need sideways scrolling
 Each case is saved as a PNG next to the results (harness/results/ui_matrix/<time>/).
 Languages (2.0.2, docs/TRANSLATING.md): the full matrix runs in English; each translation then runs once, at 1920x1080 100 %. A translated text
-is never wider than its English (the length rule, measured by tools/gui/i18n/i18n.py widths), so the English matrix covers every scale and
-one case per language is enough: a layout finding that the same page in English does not have fails that language.
+is no wider than its English, or only where its control has room (the length rule, tools/gui/i18n/i18n.py widths), so the English matrix
+covers every scale and one case per language is enough: a layout finding that the same page in English does not have, or controls that overlap there and not in
+English (harness/i18n_audit.py's overlap check on the --dump of both), fails that language.
 
     python3 harness/ui_matrix.py                        # the full matrix (9 screen/scale cases x ~19 windows and pages)
     python3 harness/ui_matrix.py --matrix 1920x1080@150 # one case
@@ -18,7 +19,7 @@ The scale is emulated (see the header of tools/gui/UiTest.cs): the real laptop's
 import json, re, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-import lib, uicheck
+import lib, uicheck, i18n_audit
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools/gui/i18n"))
 import i18n
 
@@ -31,12 +32,12 @@ rid = uicheck.build("uimatrix_" + time.strftime("%Y%m%d_%H%M%S"))   # a folder p
 
 extra = (f" --matrix {opt('--matrix')}" if opt("--matrix") else "") + (f" --only {opt('--only')}" if opt("--only") else "") \
     + (" --profiles _tmp\\uitest\\profiles" if "--profiles" in args else "")   # the windows with the shipped profiles, as installed (harness/readme_screens.py)
-body = f"_tmp\\uitest\\run\\uitest.exe --out runs\\{rid}\\out{extra} > runs\\{rid}\\uitest.txt 2>&1\r\n"
+body = f"_tmp\\uitest\\run\\uitest.exe --out runs\\{rid}\\out{extra} --dump > runs\\{rid}\\uitest.txt 2>&1\r\n"   # --dump: each render's controls (the languages' overlap check)
 langs = [] if opt("--langs") == "none" else (opt("--langs").split(",") if opt("--langs") else i18n.CULTURES)
 ONE = "1920x1080@100"   # the one case a translation runs at (the length rule: no text wider than its English)
 only_arg = f" --only {opt('--only')}" if opt("--only") else ""
 for c in langs:
-    body += f"_tmp\\uitest\\run\\uitest.exe --lang {c} --matrix {ONE} --out runs\\{rid}\\out_{c}{only_arg} > runs\\{rid}\\uitest_{c}.txt 2>&1\r\n"
+    body += f"_tmp\\uitest\\run\\uitest.exe --lang {c} --matrix {ONE} --out runs\\{rid}\\out_{c}{only_arg} --dump > runs\\{rid}\\uitest_{c}.txt 2>&1\r\n"
 proc = lib.start_limited(rid, "va_uimatrix", "uimatrix.bat", body, "rc.txt")
 try:
     proc.wait(900 + 120 * len(langs))
@@ -102,6 +103,9 @@ for c in langs:
         e = next((x for x in res if x["form"] == r["form"] and x["screen"] == r["screen"] and x["scale"] == r["scale"]), None)
         known = {norm(i) for i in (e["issues"] if e else [])}
         new += [(r["form"], i) for i in r["issues"] if norm(i) not in known]
+    ov = []
+    i18n_audit.overlaps(dest, f.parent, ov)   # controls that overlap here and not in English (across a table's cells, which the audit above does not see)
+    new += [(o.split(":")[0][8:], o.split(":", 1)[1].strip()) for o in ov]
     print(f"{c:8} {'ok' if not new else 'FAIL'}: {len(new)} finding(s) the English pages do not have ({ONE}; PNGs in {f.parent})")
     for form, i in new:
         print(f"         {form}: {i[:200]}")

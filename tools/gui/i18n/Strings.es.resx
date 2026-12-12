@@ -9,4 +9,1502 @@
   <data name="Lang_AskNote" xml:space="preserve"><value>Windows está en español. Puedes cambiar el idioma más tarde en Ajustes.</value></data>
   <data name="Lang_Row" xml:space="preserve"><value>Idioma</value></data>
   <data name="Lang_Note" xml:space="preserve"><value>Se aplica al reiniciar AirFrameXR.</value></data>
+  <data name="Advanced_SetOutsideThisWindow" xml:space="preserve"><value>Definido fuera de esta ventana</value></data>
+  <data name="Advanced_OpenXrAndOpenVr" xml:space="preserve"><value>OpenXR y OpenVR</value></data>
+  <data name="Advanced_Title" xml:space="preserve"><value>AirFrameXR – Ajustes avanzados</value></data>
+  <data name="Advanced_FrameRateAndFrameGen" xml:space="preserve"><value>FPS y generación de fotogramas</value></data>
+  <data name="Advanced_GameCompatibility" xml:space="preserve"><value>Compatibilidad</value></data>
+  <data name="Advanced_GameFpsLock" xml:space="preserve"><value>Límite de fps (fps)</value></data>
+  <data name="Advanced_GameFpsLockDesc" xml:space="preserve"><value>0 = sin límite. Limita el juego a ese máximo de fps, con o sin generación de fotogramas. Para un juego de tasa irregular (cinemáticas a 30, un juego que renderiza a ráfagas) o limitado por la GPU que acumula una cola de fotogramas: un límite algo por debajo de lo que alcanza lo estabiliza y baja la latencia. Elige una tasa que divida la frecuencia del visor (45 o 30 a 90 Hz, 50 o 25 a 100 Hz); otra da repeticiones irregulares. Pasa el ratón para ver las cifras.</value></data>
+  <data name="Advanced_Synthesis" xml:space="preserve"><value>Síntesis de fotogramas</value></data>
+  <data name="Advanced_SynthesisDesc" xml:space="preserve"><value>Cómo dibuja la generación los fotogramas intermedios. neural (predeterminado): una red neuronal (RIFE 4.4) detecta adónde se movió cada parte de la imagen entre los dos fotogramas del juego: menos imágenes dobles y contornos rotos en objetos en movimiento; unos 1.8 ms de GPU por par en una RTX 5090 al tamaño de stream del Vision Pro; RTX 30 o posterior (las GPU anteriores usan edge). edge: con el flujo óptico de la GPU, más ligero; donde el movimiento es incierto muestra el fotograma real (un leve tirón local) en vez de una imagen doble. El asistente elige edge si neural no mantiene la frecuencia en este PC. Pasa el ratón para ver las cifras.</value></data>
+  <data name="Advanced_CompatMode" xml:space="preserve"><value>Máxima compatibilidad OpenXR (juegos que envían cada imagen más de una vez)</value></data>
+  <data name="Advanced_CompatModeDesc" xml:space="preserve"><value>Para un juego o mod VR que envía la misma imagen dos o más veces por fotograma (algunos mods también envían desde el Present plano del juego), por lo que va a la mitad de sus fps. Activado: en cuanto AirFrameXR detecta ese patrón, las esperas tras una imagen real vuelven al instante, así el juego se sincroniza una vez por imagen; cada envío se sigue componiendo y enviando. Un juego sin ese patrón no se ve afectado. El guardián VR lo propone tras una partida en la que vio el patrón. Si un mod sigue a la mitad de fps, comprueba que NVIDIA Smooth Motion esté desactivado para el juego.</value></data>
+  <data name="Advanced_TipFpsLockTitle" xml:space="preserve"><value>Límite de fps del juego&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockEveryMode" xml:space="preserve"><value>En todos los modos (generación de fotogramas desactivada, x2, x3) el shim nunca libera el juego antes de 1/límite tras su última liberación.&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockDivide" xml:space="preserve"><value>Elige una tasa que divida la frecuencia: a 100 Hz, 45 da repeticiones irregulares 2-2-2-2-3; a 90 Hz, un 2 regular.&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockMeasured" xml:space="preserve"><value>Medido (RTX 5090, Vision Pro a 100 Hz, 2026-10-15/16, la generación de fotogramas de entonces), sin límite frente a un límite de 70 fps:&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockDeadSpace" xml:space="preserve"><value>   Dead Space:  80 fps, lag 62 ms  -&gt;  67 fps, lag 31-41 ms&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockCyberpunk" xml:space="preserve"><value>   Cyberpunk:   89 fps, lag 61 ms  -&gt;  67 fps, lag 33 ms&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockAvatar" xml:space="preserve"><value>   Avatar:      98 fps, lag 22-61 ms  -&gt;  67 fps, lag 30 ms&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockGames40" xml:space="preserve"><value>   Juegos a unos 40 fps: un límite de 70 no cambió nada; necesitaban uno cerca de 37.&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockSinceThen" xml:space="preserve"><value>Desde entonces el runtime retiene el juego al inicio de su fotograma, así que su cola ya es más corta: hoy la ganancia puede ser menor.&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockPickNumber" xml:space="preserve"><value>Toma el número de la línea 'frame generation perf' en logs\AirFrameXR.log (los fps del juego).</value></data>
+  <data name="Advanced_TipSynthTitle" xml:space="preserve"><value>Síntesis de fotogramas: qué confirma qué&#xD;
+</value></data>
+  <data name="Advanced_TipSynthNeural" xml:space="preserve"><value>neural (2026-11-22, RTX 5090): el juez del laboratorio (la escena de benchmark renderizada en dos instantes y en el momento intermedio, comparando el fotograma generado con el real), 60 casos: neural frente a edge +0.91 dB en los bordes de movimiento, de +2.3 a +3.9 dB al caminar, +1.04 dB al tamaño de transmisión del Vision Pro (1920 x 2368 por ojo); en x3, a 1/3 y 2/3, +0.89 y +0.71 dB. Menos imágenes dobles, algo más suave. En juegos (Hellraiser, Gears of War E-Day): 'claramente mejor', 'más nítido'.&#xD;
+</value></data>
+  <data name="Advanced_TipSynthCost" xml:space="preserve"><value>Coste: unos 1.8 ms de GPU por pasada de la red a 1920 x 2368 por ojo (una por fotograma del juego en x2, dos en x3). Desde 2.0 el flujo óptico no se ejecuta con neural: el giro de cámara se mide con los campos de la propia red.&#xD;
+</value></data>
+  <data name="Advanced_TipSynthEdge" xml:space="preserve"><value>edge (predeterminado de 0.6.1 a 1.4.1): frente al antiguo fundido cruzado, PSNR de imagen completa +2.0 dB (52 de 63 casos), más nítido en los bordes de movimiento en 63 de 63, y visiblemente mejor en comparación directa en el visor.&#xD;
+</value></data>
+  <data name="Advanced_TipSynthLimits" xml:space="preserve"><value>Límites: una escena, una GPU; el PSNR no es lo que ve el ojo, y el juez no puede ver tirones a lo largo del tiempo.</value></data>
+  <data name="Advanced_IntroSwitches" xml:space="preserve"><value>Los pocos interruptores además de la página Ajustes. Los predeterminados sirven para casi todo. Cada uno indica cuándo se aplica: en vivo = el streamer lo aplica en segundos; al reiniciar streamer = la barra superior ofrece reiniciar. </value></data>
+  <data name="Advanced_IntroDefaultRemoved" xml:space="preserve"><value>Un interruptor en su valor predeterminado se quita de config\airframexr.json. Para valorar un cambio: el informe del guardián VR tras cada partida y, en logs\AirFrameXR.log, la línea 'frame generation perf' cada 10 s.</value></data>
+  <data name="Advanced_FieldOfViewSection" xml:space="preserve"><value>FOV (lo que renderiza el juego)</value></data>
+  <data name="Advanced_FieldOfView" xml:space="preserve"><value>Campo de visión</value></data>
+  <data name="Advanced_QuestOwnFov" xml:space="preserve"><value>El Quest usa su propio campo de visión: Meta lo calibra y los juegos renderizan todo lo que declara.</value></data>
+  <data name="Advanced_HeadsetOwnFov" xml:space="preserve"><value>Este visor usa su propio campo de visión: los juegos renderizan todo lo que declara.</value></data>
+  <data name="Advanced_RestrictionForVisionPro" xml:space="preserve"><value> La restricción, sus perfiles y la calibración son para el Apple Vision Pro (lo creado para él se conserva para él).</value></data>
+  <data name="Advanced_HintFrameRate" xml:space="preserve"><value>Para un juego que va a una tasa fija o irregular, o para elegir cómo se dibujan los fotogramas intermedios.</value></data>
+  <data name="Advanced_HintCompat" xml:space="preserve"><value>Solo si un juego o mod VR va a la mitad de sus fps.</value></data>
+  <data name="Advanced_PictureLive" xml:space="preserve"><value>Imagen</value></data>
+  <data name="Advanced_HintPicture" xml:space="preserve"><value>Se aplica al instante. Gamma y nitidez están en la página Streamer; allí, su botón Restablecer también restablece estos.</value></data>
+  <data name="Advanced_HintRuntimes" xml:space="preserve"><value>Qué runtime usan tus juegos VR. Los juegos OpenXR necesitan AirFrameXR como runtime OpenXR de Windows; los OpenVR (SteamVR) van en él con OpenComposite.</value></data>
+  <data name="Advanced_PutThemBack" xml:space="preserve"><value>Volver a predeterminados</value></data>
+  <data name="Advanced_BackToDefaults" xml:space="preserve"><value>Restablecer</value></data>
+  <data name="Advanced_EverythingElse" xml:space="preserve"><value>El resto de ALVR sigue en config\session.base.json. Los interruptores de latencia y ritmo y el mapa QP salieron de esta ventana en 2.0: sus valores predeterminados se midieron y sirven en todos los juegos probados (docs/EXPERIMENTAL_SWITCHES.md del proyecto los lista para comparar en laboratorio).</value></data>
+  <data name="Advanced_RuntimeAirFrameXr" xml:space="preserve"><value>Runtime de OpenXR: AirFrameXR</value></data>
+  <data name="Advanced_OffGamesUseAgain" xml:space="preserve"><value>Desactivado: tus juegos VR vuelven a usar {0}.</value></data>
+  <data name="Advanced_OnlyRuntime" xml:space="preserve"><value>AirFrameXR es el único runtime de OpenXR instalado: no hay otro al que volver.</value></data>
+  <data name="Advanced_RuntimeOther" xml:space="preserve"><value>Runtime de OpenXR: {0} (tus juegos OpenXR no usan AirFrameXR)</value></data>
+  <data name="Advanced_OnGamesUseAirFrameXr" xml:space="preserve"><value>Activado: tus juegos VR usan AirFrameXR (permiso de administrador).</value></data>
+  <data name="Advanced_LayerMayTakeControllers" xml:space="preserve"><value>Una capa OpenXR puede quedarse con tus mandos antes de que el juego los vea.</value></data>
+  <data name="Advanced_LayersMayTakeControllers" xml:space="preserve"><value> capas OpenXR pueden quedarse con tus mandos antes de que el juego los vea.</value></data>
+  <data name="Advanced_Review" xml:space="preserve"><value>Ver...</value></data>
+  <data name="Advanced_OpenVrOpenComposite" xml:space="preserve"><value>Juegos OpenVR: OpenComposite (traducidos a OpenXR, en AirFrameXR)</value></data>
+  <data name="Advanced_OpenVrSteamVr" xml:space="preserve"><value>Juegos OpenVR: SteamVR</value></data>
+  <data name="Advanced_OpenVrTip" xml:space="preserve"><value>Activado: los juegos OpenVR cargan OpenComposite, que los traduce a OpenXR para que funcionen en AirFrameXR sin SteamVR. Desactivado: vuelven a usar SteamVR. Se aplica al iniciar el siguiente juego.</value></data>
+  <data name="Advanced_SwitchNotTaken" xml:space="preserve"><value>El cambio no se aplicó (¿permiso de administrador denegado?).</value></data>
+  <data name="Advanced_AlsoSwitchBackLayers" xml:space="preserve"><value>¿Reactivar también las capas OpenXR que AirFrameXR desactivó ({0})?</value></data>
+  <data name="Advanced_Live" xml:space="preserve"><value>en vivo</value></data>
+  <data name="Advanced_NeedsRestart" xml:space="preserve"><value>al reiniciar streamer</value></data>
+  <data name="Advanced_DefaultValue" xml:space="preserve"><value>  Predeterminado: {0}.</value></data>
+  <data name="Advanced_On" xml:space="preserve"><value>activado</value></data>
+  <data name="Advanced_Off" xml:space="preserve"><value>desactivado</value></data>
+  <data name="Advanced_NoneSuffix" xml:space="preserve"><value> (ninguno)</value></data>
+  <data name="Advanced_CannotWriteSettings" xml:space="preserve"><value>No se puede escribir config\airframexr.json: </value></data>
+  <data name="Advanced_SavedWhat" xml:space="preserve"><value>Guardado: {0}. </value></data>
+  <data name="Advanced_RunningTakesIt" xml:space="preserve"><value>El streamer en marcha lo aplica en un par de segundos.</value></data>
+  <data name="Advanced_EffectAtStart" xml:space="preserve"><value>Se aplica cuando se inicia el streamer.</value></data>
+  <data name="Advanced_EffectAtRestart" xml:space="preserve"><value>Se aplica cuando se reinicia el streamer (la barra superior).</value></data>
+  <data name="Advanced_AllSwitchesBack" xml:space="preserve"><value>todos los interruptores a sus valores predeterminados</value></data>
+  <data name="Advanced_GateOffRegistry" xml:space="preserve"><value>la compuerta de inicio de fotograma desactivada (valor de registro {0} = 1)</value></data>
+  <data name="Advanced_SetOutsideList" xml:space="preserve"><value>Definidos fuera de esta ventana (por una versión anterior o a mano): {0}. 2.0 los usa con sus valores medidos; restablécelos salvo que compares a propósito.</value></data>
+  <data name="Advanced_OutsideSwitchesBack" xml:space="preserve"><value>los interruptores definidos fuera de esta ventana a sus valores predeterminados</value></data>
+  <data name="Advanced_GateOn" xml:space="preserve"><value>Compuerta de inicio de fotograma activada: se aplica al iniciar el siguiente juego.</value></data>
+  <data name="Advanced_RegistryNotChanged" xml:space="preserve"><value>El registro de Windows no se modificó (se rechazó la solicitud de administrador).</value></data>
+  <data name="Advice_FromYourLogs" xml:space="preserve"><value>de tus registros (sesión de depuración {0}, {1} ventanas de streaming)</value></data>
+  <data name="Advice_FromEncoderTest" xml:space="preserve"><value>de la prueba del codificador del asistente</value></data>
+  <data name="Advice_KnobNvencPreset" xml:space="preserve"><value>preset de NVENC / resolución</value></data>
+  <data name="Advice_EncoderLittleRoom" xml:space="preserve"><value>El codificador deja poco margen para la generación de fotogramas</value></data>
+  <data name="Advice_EncoderMeasured" xml:space="preserve"><value>codificación p95 {0} ms de un periodo de {1} ms ({2} %); el generador añade unos 1-3 ms por salida</value></data>
+  <data name="Advice_EncoderDo" xml:space="preserve"><value>mantén el preset de baja latencia P2/P3 y la codificación foveada; si usas generación de fotogramas, una resolución por ojo menor da el margen</value></data>
+  <data name="Advice_FromSceneTest" xml:space="preserve"><value>de la prueba de escena del asistente</value></data>
+  <data name="Advice_KnobWirelessLink" xml:space="preserve"><value>el enlace inalámbrico</value></data>
+  <data name="Advice_TrackingBursts" xml:space="preserve"><value>El seguimiento del visor llega a ráfagas</value></data>
+  <data name="Advice_TrackingGapsP95" xml:space="preserve"><value>pausas de seguimiento p95 {0} ms (un flujo regular queda por debajo de 12) </value></data>
+  <data name="Advice_GapsOver15Ms" xml:space="preserve"><value>{0} % de pausas de más de 15 ms </value></data>
+  <data name="Advice_SamplesAgainstHz" xml:space="preserve"><value>{0} muestras/s frente a {1} Hz</value></data>
+  <data name="Advice_WifiDo" xml:space="preserve"><value>es la Wi-Fi: un canal de 5 GHz o 6 GHz sin vecinos (la red de un vecino costó una noche su fluidez; el canal 149 lo resolvió), el PC por Ethernet, el router en la habitación</value></data>
+  <data name="Advice_KnobTrackingStamps" xml:space="preserve"><value>las marcas de tiempo del seguimiento del visor</value></data>
+  <data name="Advice_SameHeadSample" xml:space="preserve"><value>Algunos fotogramas llevan la misma muestra de cabeza que el anterior</value></data>
+  <data name="Advice_SameSampleMeasured" xml:space="preserve"><value>{0} % de los fotogramas comparten la marca de tiempo de seguimiento del anterior</value></data>
+  <data name="Advice_SameSampleDo" xml:space="preserve"><value>el visor los omite (fps mostrados algo por debajo de los del host). Visto en el Vision Pro en juegos exigentes: el juego lee su pose a ráfagas; aquí no hay nada que ajustar</value></data>
+  <data name="Advice_GpuLowPower" xml:space="preserve"><value>La GPU se queda en un estado de bajo consumo durante el streaming</value></data>
+  <data name="Advice_GpuMeasured" xml:space="preserve"><value>estado de energía {0}, reloj de vídeo {1} MHz, GPU al {2} % (en P8 un portátil tardó 30 ms en lo que P0 codifica en 9)</value></data>
+  <data name="Advice_GpuDo" xml:space="preserve"><value>una pequeña carga (90 % del tiempo) que saca a la GPU del reposo: el botón la activa para el siguiente inicio del streamer (video.gpu_keepalive); o pon el modo de energía de Windows y la administración de energía de NVIDIA en máximo rendimiento</value></data>
+  <data name="Advice_KeepGpuAwake" xml:space="preserve"><value>Mantener GPU activa (al iniciar)</value></data>
+  <data name="Advice_KnobRefreshRate" xml:space="preserve"><value>frecuencia de la pantalla</value></data>
+  <data name="Advice_FromHandshake" xml:space="preserve"><value>de la negociación con el visor</value></data>
+  <data name="Advice_HeadsetCanRunAt" xml:space="preserve"><value>El visor puede funcionar a {0} Hz</value></data>
+  <data name="Advice_RateVisionPro" xml:space="preserve"><value>el Vision Pro cambia entre 90 y 100 Hz según decida visionOS (100 con iluminación de 50 Hz); </value></data>
+  <data name="Advice_RateInForce" xml:space="preserve"><value>la frecuencia vigente es la que fijó el visor o su app; </value></data>
+  <data name="Advice_RateCapsMove" xml:space="preserve"><value>los límites de la generación se mueven con ella (30 fps a 90 Hz, 33 a 100)</value></data>
+  <data name="Advice_RateDoVisionPro" xml:space="preserve"><value>nada que elegir: si un juego alterna entre limpio y sucio según la luz de la habitación, esa es la razón</value></data>
+  <data name="Advice_RateDoOther" xml:space="preserve"><value>aquí no hay nada que elegir: la frecuencia se fija en el visor o en su app</value></data>
+  <data name="Advice_KnobDebugLogging" xml:space="preserve"><value>Depuración</value></data>
+  <data name="Advice_YourSettings" xml:space="preserve"><value>tus ajustes</value></data>
+  <data name="Advice_DebugLoggingOn" xml:space="preserve"><value>La depuración está activada</value></data>
+  <data name="Advice_DebugMeasured" xml:space="preserve"><value>costó 4.6 ms de retardo de envío por fotograma en el PC de referencia (codificación p95 4.3 -&gt; 9.0 ms); esta página lee sesiones de depuración porque estaba activado</value></data>
+  <data name="Advice_DebugDo" xml:space="preserve"><value>déjalo activado solo mientras investigas y luego desactívalo</value></data>
+  <data name="Advice_TurnDebugOff" xml:space="preserve"><value>Desactivar depuración</value></data>
+  <data name="Advice_FromYourRecords" xml:space="preserve"><value>de tu historial, última sesión de {0} en {1}</value></data>
+  <data name="Advice_KnobFrameGen" xml:space="preserve"><value>Generación de fotogramas</value></data>
+  <data name="Advice_FrameGenWouldHelp" xml:space="preserve"><value>{0}: la generación de fotogramas probablemente ayudaría</value></data>
+  <data name="Advice_FrameGenMeasured" xml:space="preserve"><value>fue a {0} fps en un panel de {1} Hz y el visor repitió el {2} % de sus refrescos</value></data>
+  <data name="Advice_FrameGenDo" xml:space="preserve"><value>activa la generación de fotogramas en la ventana del streamer y déjala en Auto; algunos juegos se ven mejor sin ella (se prefirió un juego a 56 fps a los fotogramas generados), así que es cuestión de gusto, no una regla</value></data>
+  <data name="Advice_TurnFrameGenOn" xml:space="preserve"><value>Activar generación (Auto)</value></data>
+  <data name="Advice_KnobFrameGenRate" xml:space="preserve"><value>Tasa de generación de fotogramas</value></data>
+  <data name="Advice_GameCouldNotKeepUp" xml:space="preserve"><value>{0}: el juego no pudo mantener su tasa ({1})</value></data>
+  <data name="Advice_ReSentMeasured" xml:space="preserve"><value>el streamer reenvió el {0} % de sus salidas porque el juego no entregó (contenido congelado que el visor cuenta como mostrado); el visor en sí repitió el {1} %</value></data>
+  <data name="Advice_LowerRateDo" xml:space="preserve"><value>elige la siguiente tasa inferior (x3 está bajo x2): Auto lo hace tras otra partida</value></data>
+  <data name="Advice_UseX3" xml:space="preserve"><value>Ir a x3</value></data>
+  <data name="Advice_KnobArrivalWifi" xml:space="preserve"><value>Llegada / Wi-Fi</value></data>
+  <data name="Advice_StillRepeated" xml:space="preserve"><value>{0}: el visor aún repitió el {1} % de sus refrescos en {2}</value></data>
+  <data name="Advice_RepeatsMeasured" xml:space="preserve"><value>ventana típica {0} %, partes exigentes {1} %, repeticiones del host {2} %</value></data>
+  <data name="Advice_KeepingUpDo" xml:space="preserve"><value>el juego da la talla, así que revisa el enlace inalámbrico: un canal de 5 GHz o 6 GHz sin vecinos, el PC por Ethernet, el router en la habitación</value></data>
+  <data name="Advice_Suggestions" xml:space="preserve"><value>Sugerencias</value></data>
+  <data name="Advice_PanelNote" xml:space="preserve"><value>De docs\PERFORMANCE_KNOBS.md, con las mediciones de este PC: las pruebas del asistente de esta sesión y, si existen, tus registros e historial de juegos. Cada una dice qué midió; nada cambia salvo que pulses un botón.</value></data>
+  <data name="Advice_NothingToSuggest" xml:space="preserve"><value>Nada que sugerir: ninguna medición apunta a un ajuste que merezca cambiarse.</value></data>
+  <data name="Advice_Measured" xml:space="preserve"><value>Medido: </value></data>
+  <data name="Advice_WhatToDo" xml:space="preserve"><value>Qué hacer: </value></data>
+  <data name="Advice_Knob" xml:space="preserve"><value>   ·   ajuste: </value></data>
+  <data name="Advice_Apply" xml:space="preserve"><value>Aplicar</value></data>
+  <data name="Advice_Done" xml:space="preserve"><value>Listo</value></data>
+  <data name="Advice_MoreSuggestions" xml:space="preserve"><value>Más sugerencias (</value></data>
+  <data name="Streamer_HeadsetCaption" xml:space="preserve"><value>Visor:</value></data>
+  <data name="Streamer_FindHeadset" xml:space="preserve"><value>Buscar visor...</value></data>
+  <data name="Streamer_AllowFirewall" xml:space="preserve"><value>Permitir en el firewall</value></data>
+  <data name="Streamer_GameCaption" xml:space="preserve"><value>Juego:</value></data>
+  <data name="Streamer_None" xml:space="preserve"><value>nada</value></data>
+  <data name="Streamer_TileGame" xml:space="preserve"><value>Juego</value></data>
+  <data name="Streamer_TileStreamed" xml:space="preserve"><value>Enviado</value></data>
+  <data name="Streamer_TileHeadsetShows" xml:space="preserve"><value>En el visor</value></data>
+  <data name="Streamer_TileBitrate" xml:space="preserve"><value>Bitrate</value></data>
+  <data name="Streamer_TileLatency" xml:space="preserve"><value>Latencia</value></data>
+  <data name="Streamer_TileLoss" xml:space="preserve"><value>Pérdida</value></data>
+  <data name="Streamer_WaitingFirstStats" xml:space="preserve"><value>Esperando las primeras estadísticas (cada 10 s)...</value></data>
+  <data name="Streamer_StreamedLine" xml:space="preserve"><value>Envío {0}  ·  {1}  ·  {2} paq. perdidos</value></data>
+  <data name="Streamer_UpdatedEvery10s" xml:space="preserve"><value>Actualiza cada 10 s</value></data>
+  <data name="Streamer_DebugLogging" xml:space="preserve"><value>Depuración</value></data>
+  <data name="Streamer_FrameGeneration" xml:space="preserve"><value>Gen. fotogramas</value></data>
+  <data name="Streamer_MirrorAccessible" xml:space="preserve"><value>Reflejar el escritorio de Windows entre sesiones</value></data>
+  <data name="Streamer_FgX2Tip" xml:space="preserve"><value>x2 (el juego renderiza 1 de cada 2 fotogramas): un fotograma generado por cada renderizado (predeterminado).</value></data>
+  <data name="Streamer_FgX3Tip" xml:space="preserve"><value>x3 (el juego renderiza 1 de cada 3 fotogramas): dos fotogramas generados por cada renderizado (juegos a 34-49 fps).</value></data>
+  <data name="Streamer_FgMultiplier" xml:space="preserve"><value>Multiplicador de generación de fotogramas</value></data>
+  <data name="Streamer_Auto" xml:space="preserve"><value>Auto</value></data>
+  <data name="Streamer_Manual" xml:space="preserve"><value>Manual</value></data>
+  <data name="Streamer_EyeHeightMode" xml:space="preserve"><value>Modo de altura de los ojos</value></data>
+  <data name="Streamer_EyeHeightMetres" xml:space="preserve"><value>Altura de los ojos en metros</value></data>
+  <data name="Streamer_OpenFolder" xml:space="preserve"><value>Ver carpeta</value></data>
+  <data name="Streamer_AutoAccessible" xml:space="preserve"><value>Elegir la tasa del juego automáticamente a partir de las partidas registradas de este juego</value></data>
+  <data name="Streamer_Recenter" xml:space="preserve"><value>Centrar</value></data>
+  <data name="Streamer_GuardChecksEveryGame" xml:space="preserve"><value>Revisa cada juego al terminar.</value></data>
+  <data name="Streamer_GuardIntro" xml:space="preserve"><value>El juego, la generación de fotogramas, el codificador, la red y el visor, etapa por etapa: dice qué cambiar, con un botón Aplicar cuando el streamer puede hacerlo.</value></data>
+  <data name="Streamer_OpenReport" xml:space="preserve"><value>Abrir el informe...</value></data>
+  <data name="Streamer_StreamerStopped" xml:space="preserve"><value>Streamer parado</value></data>
+  <data name="Streamer_StreamerStoppedDot" xml:space="preserve"><value>Streamer parado.</value></data>
+  <data name="Streamer_GpuDriver" xml:space="preserve"><value>GPU: {0} (driver {1})   ·   </value></data>
+  <data name="Streamer_OpenXrRuntime" xml:space="preserve"><value>OpenXR: {0}</value></data>
+  <data name="Streamer_NotAirFrameXR" xml:space="preserve"><value>NO es AirFrameXR (Avanzado, OpenXR y OpenVR)</value></data>
+  <data name="Streamer_FindTip" xml:space="preserve"><value>¿No conecta? Busca el visor en la red.</value></data>
+  <data name="Streamer_TileHeadset" xml:space="preserve"><value>Visor</value></data>
+  <data name="Streamer_DesktopMirror" xml:space="preserve"><value>Escritorio</value></data>
+  <data name="Streamer_Position" xml:space="preserve"><value>Posición</value></data>
+  <data name="Streamer_EyeHeight" xml:space="preserve"><value>Alt. ojos:</value></data>
+  <data name="Streamer_Gamma" xml:space="preserve"><value>Gamma</value></data>
+  <data name="Streamer_GammaTip" xml:space="preserve"><value>Por encima de 1 es más claro.</value></data>
+  <data name="Streamer_Sharpening" xml:space="preserve"><value>Nitidez</value></data>
+  <data name="Streamer_Brightness" xml:space="preserve"><value>Brillo</value></data>
+  <data name="Streamer_Contrast" xml:space="preserve"><value>Contraste</value></data>
+  <data name="Streamer_Saturation" xml:space="preserve"><value>Saturación</value></data>
+  <data name="Streamer_SaturationTip" xml:space="preserve"><value>Por debajo de 0: menos vivo.</value></data>
+  <data name="Streamer_ResetPicture" xml:space="preserve"><value>Restablecer</value></data>
+  <data name="Streamer_ResetPictureTip" xml:space="preserve"><value>Gamma 1.2, el resto neutro (brillo, contraste y saturación están en la página Avanzado).</value></data>
+  <data name="Streamer_Picture" xml:space="preserve"><value>Imagen</value></data>
+  <data name="Streamer_VrGuard" xml:space="preserve"><value>Guardián VR</value></data>
+  <data name="Streamer_MirrorTip" xml:space="preserve"><value>Entre juegos, el visor muestra el escritorio de Windows en una pantalla flotante; tu mano es el ratón (pellizcar = clic). Desactivado por defecto.</value></data>
+  <data name="Streamer_AutoTip" xml:space="preserve"><value>Auto: la tasa se fija a partir de las partidas registradas de este juego en este visor, la más rápida que se mantuvo limpia. Elige x2 o x3 tú mismo para salir de Auto.</value></data>
+  <data name="Streamer_RecenterTip" xml:space="preserve"><value>Lo que tienes delante pasa a ser el frente y tu posición el origen. Se hace al iniciar cada juego; la tecla de recentrar (End por defecto) hace lo mismo mientras juegas.</value></data>
+  <data name="Streamer_HeightModeTip" xml:space="preserve"><value>Auto: la estimación del suelo del propio visor, justo cuando vio la habitación (empieza de pie). Manual: el valor que escribas (unos 1.30 m sentado).</value></data>
+  <data name="Streamer_HeightBoxTip" xml:space="preserve"><value>Altura de los ojos sobre el suelo, 0.5-2.2 m.</value></data>
+  <data name="Streamer_ExportLogs" xml:space="preserve"><value>Exportar...</value></data>
+  <data name="Streamer_OpenLogsFolder" xml:space="preserve"><value>Carpeta de logs</value></data>
+  <data name="Streamer_DebugTip" xml:space="preserve"><value>Escribe archivos en logs\debug\ (cuesta unos 4.6 ms por fotograma): actívalo para informar de un problema y desactívalo después.</value></data>
+  <data name="Streamer_Stopping" xml:space="preserve"><value>Deteniendo el streamer...</value></data>
+  <data name="Streamer_NonePaired" xml:space="preserve"><value>sin vincular</value></data>
+  <data name="Streamer_Connecting" xml:space="preserve"><value>Conectando{0}...</value></data>
+  <data name="Streamer_NotFoundSearching" xml:space="preserve"><value>Sin visor, buscando{0}...</value></data>
+  <data name="Streamer_MirrorMissing" xml:space="preserve"><value>Falta bin\mirrordesktop.exe: el espejo del escritorio no puede iniciarse.</value></data>
+  <data name="Streamer_MirrorCannotCapture" xml:space="preserve"><value>El espejo del escritorio no puede capturar la pantalla (pantalla bloqueada o protegida): consulta logs\mirrordesktop.log.</value></data>
+  <data name="Streamer_FirewallBlocks" xml:space="preserve"><value>El Firewall de Windows bloquea alvr_host.exe: el visor no puede conectarse.</value></data>
+  <data name="Streamer_FirewallNoRule" xml:space="preserve"><value>Sin regla del Firewall de Windows para alvr_host.exe aquí: el visor quizá no conecte.</value></data>
+  <data name="Streamer_ValueSuffix" xml:space="preserve"><value> valor</value></data>
+  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}: última partida {1:0} fps{2}, el visor repitió el {3:0.0} % típico ({4:0.0} % en sus partes exigentes), repeticiones del host {5:0.0} %</value></data>
+  <data name="Streamer_RecSlowestTenth" xml:space="preserve"><value>, {0:0} en su peor 10 %</value></data>
+  <data name="Streamer_RecToTry" xml:space="preserve"><value>{0} por probar: {1} fue limpio y llenó su límite ({2:0} fps)</value></data>
+  <data name="Streamer_NoRunYet" xml:space="preserve"><value>Aún no hay partidas registradas de {0} en {1}.</value></data>
+  <data name="Streamer_AutoFor" xml:space="preserve"><value>Auto para {0}: {1}</value></data>
+  <data name="Streamer_RecordedFor" xml:space="preserve"><value>Registrado para {0}: {1}</value></data>
+  <data name="Streamer_HeadsetReports" xml:space="preserve"><value>El visor indica </value></data>
+  <data name="Streamer_ClickFindHeadset" xml:space="preserve"><value>Pulsa Buscar visor</value></data>
+  <data name="Streamer_NotFoundSearchingIp" xml:space="preserve"><value>Sin visor, buscando ({0})...</value></data>
+  <data name="Streamer_RunningOpenApp" xml:space="preserve"><value>Streamer en marcha. Abre la app del visor.</value></data>
+  <data name="Streamer_FovMatches" xml:space="preserve"><value>El visor declara el campo de visión para el que se dimensionó la transmisión.</value></data>
+  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>La app del visor no aceptó el FOV del streamer: actualízala a 1.4 (o ajusta sus controles de FoV como dice la tarjeta FOV).</value></data>
+  <data name="Streamer_FovDiffers" xml:space="preserve"><value>El campo de visión del visor difiere del usado para dimensionar la transmisión: reinicia el streamer para aplicarlo.</value></data>
+  <data name="Streamer_StreamFit" xml:space="preserve"><value>Ajuste: {0} × {1} por ojo sobre la ventana del visor. Reinicia el streamer para aplicarlo.</value></data>
+  <data name="Streamer_GameRunningSearch" xml:space="preserve"><value>Hay un juego en marcha. Buscar reinicia el streamer: el juego pierde el visor unos segundos. ¿Continuar?</value></data>
+  <data name="Streamer_SearchingNetwork" xml:space="preserve"><value>Buscando en la red...</value></data>
+  <data name="Streamer_StoppedSeeLogs" xml:space="preserve"><value>Streamer parado (ver logs)</value></data>
+  <data name="Streamer_SetupProblem" xml:space="preserve"><value>Error de config.: el streamer no arranca</value></data>
+  <data name="Streamer_SetupProblemCheckLogs" xml:space="preserve"><value>El streamer informó de un problema de configuración. Consulta logs\AirFrameXR.log.</value></data>
+  <data name="Streamer_ExitedRestarting" xml:space="preserve"><value>El streamer se cerró (código {0}); reiniciando ({1}/3)...</value></data>
+  <data name="Streamer_ExitedSeveral" xml:space="preserve"><value>El streamer se cerró (código {0}) varias veces{1}. Consulta logs\AirFrameXR.log.</value></data>
+  <data name="Streamer_Saying" xml:space="preserve"><value>, con el mensaje: {0}</value></data>
+  <data name="Streamer_Connected" xml:space="preserve"><value>Conectado: {0}</value></data>
+  <data name="Streamer_DisconnectedSearching" xml:space="preserve"><value>Sin conexión, buscando ({0})...</value></data>
+  <data name="Streamer_DetectedWaiting" xml:space="preserve"><value>Visto en {0}, esperando conexión</value></data>
+  <data name="Streamer_DetectedNotPaired" xml:space="preserve"><value>Visto en {0}, sin vincular</value></data>
+  <data name="Streamer_LiveUpdated" xml:space="preserve"><value>En vivo, cada 10 s</value></data>
+  <data name="Streamer_NoneLast" xml:space="preserve"><value>nada (últ.: {0}, {1} min)</value></data>
+  <data name="Streamer_LastSession" xml:space="preserve"><value>Últ. sesión: {0}, {1} min, {2}</value></data>
+  <data name="Streamer_SlowestTenth" xml:space="preserve"><value>Peor 10 % {0}</value></data>
+  <data name="Streamer_MinAt" xml:space="preserve"><value>{0} min a {1}</value></data>
+  <data name="Streamer_RepeatedPeriods" xml:space="preserve"><value>Periodos repetidos {0} %{1}, {2} por marca de tiempo</value></data>
+  <data name="Streamer_Resubmits" xml:space="preserve"><value> ({0} % reenvíos)</value></data>
+  <data name="Streamer_Average" xml:space="preserve"><value>media</value></data>
+  <data name="Streamer_NA" xml:space="preserve"><value>n/a</value></data>
+  <data name="Streamer_NotMeasured" xml:space="preserve"><value>sin medir</value></data>
+  <data name="Streamer_P95Streamer" xml:space="preserve"><value>P95 {0} ms, streamer {1}</value></data>
+  <data name="Streamer_ThisRun" xml:space="preserve"><value>  Esta partida: </value></data>
+  <data name="Streamer_PacketsLost" xml:space="preserve"><value>perdidos</value></data>
+  <data name="Streamer_HostRepeats" xml:space="preserve"><value>Repeticiones del host {0} %, omitidos {1} %.</value></data>
+  <data name="Streamer_NextTime" xml:space="preserve"><value>  La próxima vez: {0}.</value></data>
+  <data name="Streamer_NotStreamed" xml:space="preserve"><value>no enviados </value></data>
+  <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>Codif. {0} / Red {1} / Decodif. {2} ms</value></data>
+  <data name="Streamer_EncodeError" xml:space="preserve"><value>Error de codificación: </value></data>
+  <data name="Streamer_TheLastGame" xml:space="preserve"><value>el últ. juego</value></data>
+  <data name="Streamer_LastGameNothing" xml:space="preserve"><value>Últ. juego: {0}: nada que cambiar.</value></data>
+  <data name="Streamer_LastGameOneFinding" xml:space="preserve"><value>Últ. juego: {0}: {1} aviso.</value></data>
+  <data name="Streamer_LastGameFindings" xml:space="preserve"><value>Últ. juego: {0}: {1} avisos.</value></data>
+  <data name="Streamer_VrGuardExe" xml:space="preserve"><value>Guardián VR: {0}</value></data>
+  <data name="Streamer_AppliedFgOn" xml:space="preserve"><value>Aplicado: generación de fotogramas activada.</value></data>
+  <data name="Streamer_AppliedFgOff" xml:space="preserve"><value>Aplicado: generación de fotogramas desactivada.</value></data>
+  <data name="Streamer_AppliedFgRate" xml:space="preserve"><value>Aplicado: generación de fotogramas {0}.</value></data>
+  <data name="Streamer_SavedMbps" xml:space="preserve"><value>Guardado: {0} Mbps desde el próximo inicio del streamer.</value></data>
+  <data name="Streamer_MbpsVrGuard" xml:space="preserve"><value>{0} Mbps (guardián VR)</value></data>
+  <data name="Streamer_SavedHz" xml:space="preserve"><value>Guardado: {0} Hz desde el próximo inicio del streamer.</value></data>
+  <data name="Streamer_HzVrGuard" xml:space="preserve"><value>{0} Hz (guardián VR)</value></data>
+  <data name="Streamer_SavedEye" xml:space="preserve"><value>Guardado: {0} x {1} por ojo desde el próximo inicio del streamer.</value></data>
+  <data name="Streamer_EyeVrGuard" xml:space="preserve"><value>{0} x {1} por ojo (guardián VR)</value></data>
+  <data name="Streamer_SavedNextStart" xml:space="preserve"><value>Guardado: se aplica en el próximo inicio del streamer.</value></data>
+  <data name="Streamer_VrGuardSuffix" xml:space="preserve"><value> (guardián VR)</value></data>
+  <data name="Streamer_NotifyTitle" xml:space="preserve"><value>AirFrameXR guardián VR</value></data>
+  <data name="Audio_Title" xml:space="preserve"><value>AirFrameXR – Cable de audio virtual</value></data>
+  <data name="Audio_MicNeedsCable" xml:space="preserve"><value>El micrófono necesita un cable virtual</value></data>
+  <data name="Audio_NoCableFound" xml:space="preserve"><value>Sin cable de audio virtual</value></data>
+  <data name="Audio_MicBody1" xml:space="preserve"><value>Tu voz del micrófono del visor llega a los juegos (VRChat, chat) a través de un dispositivo de audio virtual: AirFrameXR la reproduce en el cable y, mientras transmite, convierte el lado de grabación del cable en el micrófono predeterminado de Windows (el anterior vuelve al cerrarse). </value></data>
+  <data name="Audio_MicBody2" xml:space="preserve"><value>Sin él, los juegos no oyen el micrófono del visor.
+
+</value></data>
+  <data name="Audio_SoundBody1" xml:space="preserve"><value>El sonido del juego llega al visor a través de un dispositivo de audio virtual: AirFrameXR lo convierte en la salida de Windows mientras transmite, silencia tus altavoces y lo restaura todo al cerrarse. </value></data>
+  <data name="Audio_SoundBody2" xml:space="preserve"><value>Sin él, el visor no tiene sonido del juego.
+
+</value></data>
+  <data name="Audio_InstallVbCable" xml:space="preserve"><value>VB-CABLE (VB-Audio) es un cable virtual gratuito. Pulsa "Abrir página de descarga", instálalo (requiere administrador; quizá haya que reiniciar) y vuelve a iniciar el streamer.
+
+</value></data>
+  <data name="Audio_Disclaimer1" xml:space="preserve"><value>VB-CABLE es un producto independiente de VB-Audio Software, no forma parte de AirFrameXR. AirFrameXR no lo distribuye, controla ni da soporte y no asume ninguna responsabilidad por él: </value></data>
+  <data name="Audio_Disclaimer2" xml:space="preserve"><value>lee su licencia e instálalo bajo tu propio riesgo.</value></data>
+  <data name="Audio_OpenDownloadPage" xml:space="preserve"><value>Abrir página de descarga</value></data>
+  <data name="Audio_ContinueNoMic" xml:space="preserve"><value>Continuar sin micrófono</value></data>
+  <data name="Audio_ContinueNoSound" xml:space="preserve"><value>Seguir sin sonido del juego</value></data>
+  <data name="Audio_ActivationTimedOut" xml:space="preserve"><value>la activación superó el tiempo de espera</value></data>
+  <data name="Audio_ActivationRefused" xml:space="preserve"><value>la activación fue rechazada (0x{0:X8})</value></data>
+  <data name="Audio_InitializeFailed" xml:space="preserve"><value>Initialize falló (0x{0:X8})</value></data>
+  <data name="Audio_GetServiceFailed" xml:space="preserve"><value>GetService falló (0x{0:X8})</value></data>
+  <data name="Configure_ShowMyRoom" xml:space="preserve"><value>Ver mi habitación donde haya este color</value></data>
+  <data name="Configure_StreamGameAudio" xml:space="preserve"><value>Audio del juego (salida predet. de Windows)</value></data>
+  <data name="Configure_MuteSpeakers" xml:space="preserve"><value>Silenciar altavoces del PC al transmitir</value></data>
+  <data name="Configure_HeadsetMicrophone" xml:space="preserve"><value>Micrófono del visor en juegos (voz VRChat; requiere VB-CABLE)</value></data>
+  <data name="Configure_UseRecommendedBitrate" xml:space="preserve"><value>Usar bitrate sugerido</value></data>
+  <data name="Configure_Title" xml:space="preserve"><value>AirFrameXR – Ajustes</value></data>
+  <data name="Configure_RunSetupWizard" xml:space="preserve"><value>Iniciar asistente</value></data>
+  <data name="Configure_CheckMySetup" xml:space="preserve"><value>Revisar ajustes</value></data>
+  <data name="Configure_WizardNote" xml:space="preserve"><value>El asistente vincula un visor y deja que sus pruebas propongan los ajustes de abajo; Revisar ajustes ejecuta las mismas pruebas con los ajustes actuales. Ambos necesitan la app del visor abierta; el streamer se pausa mientras se ejecutan.</value></data>
+  <data name="Configure_SaveSettings" xml:space="preserve"><value>Guardar</value></data>
+  <data name="Configure_ImportAlvrSettings" xml:space="preserve"><value>Importar de ALVR...</value></data>
+  <data name="Configure_Imported" xml:space="preserve"><value>Importado: los ajustes muestran lo que se leyó del archivo.</value></data>
+  <data name="Configure_ImportedAlvrSettings" xml:space="preserve"><value>ajustes de ALVR importados</value></data>
+  <data name="Configure_SingleTests" xml:space="preserve"><value>Pruebas: codificador, calidad de imagen, red</value></data>
+  <data name="Configure_Headset" xml:space="preserve"><value>Visor</value></data>
+  <data name="Configure_PairedHeadset" xml:space="preserve"><value>Vinculado</value></data>
+  <data name="Configure_IpAddress" xml:space="preserve"><value>IP</value></data>
+  <data name="Configure_IpNote" xml:space="preserve"><value>Escríbela cuando el visor no se encuentre solo (otra red, una VPN, el Quest por USB: 127.0.0.1). La app del visor debe estar abierta.</value></data>
+  <data name="Configure_Video" xml:space="preserve"><value>Vídeo</value></data>
+  <data name="Configure_ResolutionPerEye" xml:space="preserve"><value>Resolución/ojo</value></data>
+  <data name="Configure_AtMostWide" xml:space="preserve"><value>Máximo {0} de ancho: el límite del codificador.</value></data>
+  <data name="Configure_VisionProDefaultSize" xml:space="preserve"><value>Vision Pro: 3648 x 3200 predet. (panel de Apple); máx. {0} de ancho (codificador).</value></data>
+  <data name="Configure_RefreshRate" xml:space="preserve"><value>Frecuencia (Hz)</value></data>
+  <data name="Configure_Bitrate" xml:space="preserve"><value>Bitrate (Mbps)</value></data>
+  <data name="Configure_BitrateNote" xml:space="preserve"><value>constante; la prueba de red halla el tuyo</value></data>
+  <data name="Configure_Encoding" xml:space="preserve"><value>Codif.</value></data>
+  <data name="Configure_FoveationCenterSize" xml:space="preserve"><value>Foveación: tamaño</value></data>
+  <data name="Configure_FoveationCenterShift" xml:space="preserve"><value>Foveación: desplaz.</value></data>
+  <data name="Configure_FoveationEdgeRatio" xml:space="preserve"><value>Foveación: bordes</value></data>
+  <data name="Configure_RecommendedGreen" xml:space="preserve"><value>Recomendado (#00FF00)</value></data>
+  <data name="Configure_ChromaKeyPassthrough" xml:space="preserve"><value>Passthrough por croma</value></data>
+  <data name="Configure_KeyColour" xml:space="preserve"><value>Color clave (pantalla de espera)</value></data>
+  <data name="Configure_ChromaNote" xml:space="preserve"><value>Opcional, desactivado por defecto (entre juegos se muestra el espejo del escritorio). Se recomienda #00FF00. La app del visor toma el color del streamer (los clientes AirFrameXR y la app ALVR del Quest lo hacen), salvo la app ALVR original del Vision Pro (App Store), cuya clave es fija: déjalo desactivado ahí salvo que pongas el mismo color en una app ALVR que tenga selector.</value></data>
+  <data name="Configure_Audio" xml:space="preserve"><value>Audio</value></data>
+  <data name="Configure_ProcessLoopback" xml:space="preserve"><value>Loopback de proceso (sin cable virtual)</value></data>
+  <data name="Configure_VirtualCable" xml:space="preserve"><value>Cable virtual (VB-CABLE)</value></data>
+  <data name="Configure_GameAudioCapture" xml:space="preserve"><value>Captura de audio</value></data>
+  <data name="Configure_System" xml:space="preserve"><value>Equipo</value></data>
+  <data name="Configure_PowerPlan" xml:space="preserve"><value>Plan de energía al transmitir</value></data>
+  <data name="Configure_PowerPlanNote" xml:space="preserve"><value>El streamer cambia a este plan al iniciarse y restaura el anterior al cerrarse.</value></data>
+  <data name="Configure_NetworkAndControllers" xml:space="preserve"><value>Red y mandos</value></data>
+  <data name="Configure_StreamProtocol" xml:space="preserve"><value>Protocolo</value></data>
+  <data name="Configure_UdpNote" xml:space="preserve"><value>el visor suele usar UDP</value></data>
+  <data name="Configure_PacketSize" xml:space="preserve"><value>Paquete (bytes)</value></data>
+  <data name="Configure_HapticsStrength" xml:space="preserve"><value>Vibración</value></data>
+  <data name="Configure_EverythingElse" xml:space="preserve"><value>El resto (opciones avanzadas de ALVR) sigue en config\session.base.json.</value></data>
+  <data name="Configure_Automatic" xml:space="preserve"><value>Auto</value></data>
+  <data name="Configure_StreamSizeFromBitrate" xml:space="preserve"><value>Tamaño de la transmisión según el bitrate</value></data>
+  <data name="Configure_SizeTyped" xml:space="preserve"><value>Escrito: este tamaño se mantiene con cualquier bitrate; la foveación se calcula para él. Auto da el tamaño que paga el bitrate.</value></data>
+  <data name="Configure_SizeAutomatic" xml:space="preserve"><value>Auto: el tamaño que paga el bitrate (un Vision Pro). Si escribes otro aquí, se mantiene.</value></data>
+  <data name="Configure_HeadsetIpAddress" xml:space="preserve"><value>Dirección IP del visor</value></data>
+  <data name="Configure_None" xml:space="preserve"><value>nada</value></data>
+  <data name="Configure_SavedRestart" xml:space="preserve"><value>Guardado. Se aplica cuando se reinicia el streamer.</value></data>
+  <data name="Configure_SavedStart" xml:space="preserve"><value>Guardado. Se aplica cuando se inicia el streamer.</value></data>
+  <data name="Configure_TheSettings" xml:space="preserve"><value>los ajustes</value></data>
+  <data name="Configure_EncoderTestTitle" xml:space="preserve"><value>Prueba del codificador (sin visor): cuánto tarda NVENC por fotograma con cada codificación.</value></data>
+  <data name="Configure_RunEncoderTest" xml:space="preserve"><value>Probar NVENC</value></data>
+  <data name="Configure_QualityBenchmarkTitle" xml:space="preserve"><value>Benchmark de calidad (sin visor, ~1.5 min): la escena de benchmark por foveación + NVENC con ~30 ajustes, imagen vs. tiempo.</value></data>
+  <data name="Configure_RunQualityBenchmark" xml:space="preserve"><value>Benchmark de calidad</value></data>
+  <data name="Configure_SceneCredit" xml:space="preserve"><value>Escena: "Littlest Tokyo" de Glen Fox (glenatron), CC-BY-4.0, mostrada en una sala con su propia textura (ver README.txt).</value></data>
+  <data name="Configure_NetworkTestTitle" xml:space="preserve"><value>Prueba de red (visor vinculado y app del visor abierta): fotogramas aleatorios a bitrates crecientes; el visor muestra ruido.</value></data>
+  <data name="Configure_BitratesMbps" xml:space="preserve"><value>Bitrates (Mbps):</value></data>
+  <data name="Configure_SecondsPerStep" xml:space="preserve"><value>segundos por paso:</value></data>
+  <data name="Configure_RunNetworkTest" xml:space="preserve"><value>Probar red</value></data>
+  <data name="Configure_ColTest" xml:space="preserve"><value>Test</value></data>
+  <data name="Configure_ColLostPerS" xml:space="preserve"><value>perd/s</value></data>
+  <data name="Configure_ColTotalMs" xml:space="preserve"><value>total ms</value></data>
+  <data name="Configure_ColEncodeMs" xml:space="preserve"><value>codif. ms</value></data>
+  <data name="Configure_ColNetworkMs" xml:space="preserve"><value>red ms</value></data>
+  <data name="Configure_ColDecodeMs" xml:space="preserve"><value>decod. ms</value></data>
+  <data name="Configure_ColResult" xml:space="preserve"><value>res.</value></data>
+  <data name="Configure_BitrateSet" xml:space="preserve"><value>Bitrate fijado en {0} Mbps y guardado.</value></data>
+  <data name="Configure_LatencyHelp" xml:space="preserve"><value>Latencia = lo que mide ALVR: total (pose enviada -&gt; fotograma mostrado) = juego + codif. + red + decodif. + colas del visor.</value></data>
+  <data name="Configure_TestAlreadyRunning" xml:space="preserve"><value>Ya hay una prueba en marcha.</value></data>
+  <data name="Configure_EncoderTestRunning" xml:space="preserve"><value>Prueba del codificador en marcha...</value></data>
+  <data name="Configure_EncoderTestDone" xml:space="preserve"><value>Prueba del codificador hecha. 'ok' = p95 bajo el 90% del tiempo de fotograma.</value></data>
+  <data name="Configure_EncoderTestFailed" xml:space="preserve"><value>La prueba del codificador falló: {0}</value></data>
+  <data name="Configure_EncoderRow" xml:space="preserve"><value>codif. {0} {1}x{2}</value></data>
+  <data name="Configure_Fits" xml:space="preserve"><value>ok</value></data>
+  <data name="Configure_TooSlow" xml:space="preserve"><value>lento</value></data>
+  <data name="Configure_SceneMissing" xml:space="preserve"><value>Falta bench\littlest_tokyo.vab en esta carpeta.</value></data>
+  <data name="Configure_QualityStarting" xml:space="preserve"><value>Benchmark de calidad: iniciando...</value></data>
+  <data name="Configure_QualityOn" xml:space="preserve"><value>Benchmark de calidad en {0} a {1} Mbps...</value></data>
+  <data name="Configure_RealTime" xml:space="preserve"><value>t. real</value></data>
+  <data name="Configure_NotSupported" xml:space="preserve"><value>no compatible</value></data>
+  <data name="Configure_QualityMeasured" xml:space="preserve"><value>Benchmark de calidad: {0} configuraciones medidas...</value></data>
+  <data name="Configure_ProposalNone" xml:space="preserve"><value>{0}: ninguna</value></data>
+  <data name="Configure_Proposal" xml:space="preserve"><value>{0}: {1} ({2} dB, codificación {3} ms)</value></data>
+  <data name="Configure_LowestLatency" xml:space="preserve"><value>Menor latencia</value></data>
+  <data name="Configure_Recommended" xml:space="preserve"><value>Recomendado</value></data>
+  <data name="Configure_BestQuality" xml:space="preserve"><value>Mejor calidad</value></data>
+  <data name="Configure_BenchmarkSaved" xml:space="preserve"><value>Guardado en config\benchmark_quality.json. No se cambió nada: el asistente de configuración es quien aplica la recomendada.</value></data>
+  <data name="Configure_GpuClockChanged" xml:space="preserve"><value>AVISO: el reloj de la GPU cambió durante la prueba (¿portátil con batería? ¿otra app de GPU?): repítela.</value></data>
+  <data name="Configure_QualityFailed" xml:space="preserve"><value>El benchmark de calidad falló: {0}</value></data>
+  <data name="Configure_QualityEnded" xml:space="preserve"><value>El benchmark de calidad terminó (código {0}) - ver registros</value></data>
+  <data name="Configure_PairFirst" xml:space="preserve"><value>Vincula primero el visor (Iniciar asistente).</value></data>
+  <data name="Configure_EnterBitrates" xml:space="preserve"><value>Introduce bitrates en Mbps, p. ej. 100,200,300</value></data>
+  <data name="Configure_GameRunningContinue" xml:space="preserve"><value>Hay un juego en marcha. La prueba de red necesita el visor: el juego lo pierde hasta que acabe la prueba. ¿Continuar?</value></data>
+  <data name="Configure_WaitingForHeadset" xml:space="preserve"><value>Esperando al visor (abre la app del visor)...</value></data>
+  <data name="Configure_HeadsetConnectedTesting" xml:space="preserve"><value>Visor conectado; probando...</value></data>
+  <data name="Configure_NetworkFailed" xml:space="preserve"><value>La prueba de red falló: {0}</value></data>
+  <data name="Configure_TestingStep" xml:space="preserve"><value>Probando {0} Mbps (paso {1})...</value></data>
+  <data name="Configure_NetworkRow" xml:space="preserve"><value>red {0} Mbps</value></data>
+  <data name="Configure_Ok" xml:space="preserve"><value>ok</value></data>
+  <data name="Configure_RecommendedBitrate" xml:space="preserve"><value>Bitrate recomendado: {0} Mbps (el paso limpio más alto menos un 10%).</value></data>
+  <data name="Configure_NoStepPassed" xml:space="preserve"><value>Ningún paso superado: </value></data>
+  <data name="Configure_NetworkEnded" xml:space="preserve"><value>La prueba de red terminó (código {0}) - ver registros</value></data>
+  <data name="Configure_NotAnAlvrSession" xml:space="preserve"><value>Ese archivo no es una sesión de ALVR (no contiene session_settings).</value></data>
+  <data name="Configure_CannotImport" xml:space="preserve"><value>No se puede importar: </value></data>
+  <data name="Configure_ChooseAlvrFolder" xml:space="preserve"><value>Elige tu carpeta de ALVR (donde está instalado ALVR, o cualquier carpeta con el session.json que te funciona).</value></data>
+  <data name="Configure_NoSessionFound" xml:space="preserve"><value>No se encontró ningún session.json en esa carpeta ni justo debajo.
+Si conoces el archivo, elígelo directamente en la siguiente ventana.</value></data>
+  <data name="Configure_ImportCaption" xml:space="preserve"><value>Importar ajustes de ALVR</value></data>
+  <data name="Configure_ChooseSessionJson" xml:space="preserve"><value>Elegir session.json</value></data>
+  <data name="Configure_SeveralFound" xml:space="preserve"><value>Se encontraron varios archivos session.json:
+
+</value></data>
+  <data name="Configure_UseMostRecent" xml:space="preserve"><value>
+
+¿Usar el más reciente?
+</value></data>
+  <data name="Configure_ImportThese" xml:space="preserve"><value>¿Importar estos ajustes de ALVR?
+
+</value></data>
+  <data name="Configure_KeptAsBackup" xml:space="preserve"><value>
+
+Tu config\session.json actual se conserva como copia de seguridad junto a él.</value></data>
+  <data name="Find_AllowFirewall" xml:space="preserve"><value>Permitir AirFrameXR en el firewall (requiere administrador)</value></data>
+  <data name="Find_UseSelected" xml:space="preserve"><value>Usar visor seleccionado</value></data>
+  <data name="Find_Title" xml:space="preserve"><value>AirFrameXR – Buscar el visor</value></data>
+  <data name="Find_Heading" xml:space="preserve"><value>Buscar el visor en la red</value></data>
+  <data name="Find_Intro1" xml:space="preserve"><value>Abre la app del visor (en la misma red que este PC). Aparece abajo en unos segundos; un visor vinculado antes se muestra al instante. </value></data>
+  <data name="Find_Intro2" xml:space="preserve"><value>AirFrameXR normalmente llama a la dirección guardada y vuelve a encontrar solo un visor vinculado por su nombre: usa esto cuando eso no funcionó.</value></data>
+  <data name="Find_ColName" xml:space="preserve"><value>Nombre (host)</value></data>
+  <data name="Find_ColIp" xml:space="preserve"><value>IP</value></data>
+  <data name="Find_ColStatus" xml:space="preserve"><value>Estado</value></data>
+  <data name="Find_ChangeAddress" xml:space="preserve"><value>Cambiar la IP del visor vinculado</value></data>
+  <data name="Find_AddIp" xml:space="preserve"><value>Añadir esta IP</value></data>
+  <data name="Find_FixedAddress" xml:space="preserve"><value>Dirección fija:</value></data>
+  <data name="Find_Cancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="Find_SearchAgain" xml:space="preserve"><value>Buscar</value></data>
+  <data name="Find_PairedSaved" xml:space="preserve"><value>vinculado: IP guardada</value></data>
+  <data name="Find_Incompatible" xml:space="preserve"><value>INCOMPATIBLE (protocolo ALVR {0}, streamer {1}): actualiza la app del visor</value></data>
+  <data name="Find_NewAddress" xml:space="preserve"><value>detectado en IP NUEVA (guardada: {0})</value></data>
+  <data name="Find_PairedDetected" xml:space="preserve"><value>vinculado: detectado en la red</value></data>
+  <data name="Find_Detected" xml:space="preserve"><value>detectado en la red</value></data>
+  <data name="Find_DiscoveryFailed" xml:space="preserve"><value>La búsqueda falló: </value></data>
+  <data name="Find_Looking" xml:space="preserve"><value>Buscando visores (Bonjour/mDNS y UDP 9943)...</value></data>
+  <data name="Find_AnswersPing" xml:space="preserve"><value>ping OK</value></data>
+  <data name="Find_NoPing" xml:space="preserve"><value>sin ping</value></data>
+  <data name="Find_NotChecked" xml:space="preserve"><value>sin verificar</value></data>
+  <data name="Find_NotAnIp" xml:space="preserve"><value>Eso no es una dirección IP (como 192.168.1.50).</value></data>
+  <data name="Find_NeverPaired1" xml:space="preserve"><value>Un visor que nunca se vinculó debe encontrarse primero en la red (abre su app del visor): su nombre es necesario para vincularlo. </value></data>
+  <data name="Find_NeverPaired2" xml:space="preserve"><value>Una dirección sola solo cambia adónde se llama al visor vinculado.</value></data>
+  <data name="Find_ByHand" xml:space="preserve"><value>IP introducida a mano</value></data>
+  <data name="Find_FwAllowed" xml:space="preserve"><value>Firewall de Windows: alvr_host.exe de esta carpeta está permitido.</value></data>
+  <data name="Find_FwBlocks" xml:space="preserve"><value>El Firewall de Windows BLOQUEA alvr_host.exe de esta carpeta: no se hallará el visor.</value></data>
+  <data name="Find_FwNoRule" xml:space="preserve"><value>El Firewall de Windows no tiene regla para alvr_host.exe de esta carpeta: no se encontrará nada hasta permitirlo.</value></data>
+  <data name="Find_FwUnknown" xml:space="preserve"><value>Firewall de Windows: estado desconocido.</value></data>
+  <data name="Firewall_CouldNotRead" xml:space="preserve"><value>No se pudo leer el firewall.</value></data>
+  <data name="Firewall_BlocksThisFolder" xml:space="preserve"><value>BLOQUEA aquí</value></data>
+  <data name="Firewall_SwitchedOff" xml:space="preserve"><value>esta carpeta, inactiva</value></data>
+  <data name="Firewall_NotCurrentNetwork" xml:space="preserve"><value>esta carpeta, pero no para la red actual (</value></data>
+  <data name="Firewall_InPlace" xml:space="preserve"><value>activa: admite la carpeta</value></data>
+  <data name="Firewall_Redundant" xml:space="preserve"><value>redundante: la regla anterior ya cubre todo protocolo</value></data>
+  <data name="Firewall_DuplicateOf" xml:space="preserve"><value>duplica una regla {0} anterior</value></data>
+  <data name="Firewall_ThisFolderProto" xml:space="preserve"><value>la carpeta (</value></data>
+  <data name="Firewall_Stale" xml:space="preserve"><value>obsoleta: sin archivo (</value></data>
+  <data name="Firewall_OtherCopy" xml:space="preserve"><value>otra copia de alvr_host.exe (no se toca)</value></data>
+  <data name="Firewall_AllowedClean" xml:space="preserve"><value>El Firewall de Windows admite alvr_host.exe de esta carpeta. Nada que limpiar.</value></data>
+  <data name="Firewall_AllowedClutter" xml:space="preserve"><value>El Firewall de Windows admite alvr_host.exe de esta carpeta. Sobran {0} regla(s).</value></data>
+  <data name="Firewall_Blocked" xml:space="preserve"><value>El Firewall de Windows BLOQUEA alvr_host.exe de esta carpeta: el visor no se encontrará y no podrá conectarse.</value></data>
+  <data name="Firewall_Missing" xml:space="preserve"><value>El Firewall de Windows no tiene regla para alvr_host.exe de esta carpeta (una regla corresponde a la carpeta exacta): la búsqueda no encontrará nada hasta permitirlo.</value></data>
+  <data name="Firewall_CleanUp" xml:space="preserve"><value>Limpiar</value></data>
+  <data name="Firewall_RemoveTicked" xml:space="preserve"><value>Quitar las reglas marcadas</value></data>
+  <data name="Firewall_Title" xml:space="preserve"><value>AirFrameXR – Reglas del firewall</value></data>
+  <data name="Firewall_Heading" xml:space="preserve"><value>El firewall y alvr_host.exe</value></data>
+  <data name="Firewall_Intro1" xml:space="preserve"><value>Una regla admite un alvr_host.exe exacto. Mover la carpeta requiere una regla nueva y Windows guarda las viejas (y añade una regla TCP y otra UDP en cada aviso Permitir). </value></data>
+  <data name="Firewall_Intro2" xml:space="preserve"><value>Las marcadas sobran: archivos borrados, duplicados, reglas que bloquean. Las de otras copias existentes no se tocan.</value></data>
+  <data name="Firewall_ColRule" xml:space="preserve"><value>Regla</value></data>
+  <data name="Firewall_ColAction" xml:space="preserve"><value>Acción</value></data>
+  <data name="Firewall_ColProtocol" xml:space="preserve"><value>Protocolo</value></data>
+  <data name="Firewall_ColNetwork" xml:space="preserve"><value>Red</value></data>
+  <data name="Firewall_ColOn" xml:space="preserve"><value>On</value></data>
+  <data name="Firewall_ColWhat" xml:space="preserve"><value>Qué es</value></data>
+  <data name="Firewall_Refresh" xml:space="preserve"><value>Actualizar</value></data>
+  <data name="Firewall_Close" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="Firewall_Details" xml:space="preserve"><value>Detalles: reglas</value></data>
+  <data name="Firewall_Reading" xml:space="preserve"><value>Leyendo el firewall...</value></data>
+  <data name="Firewall_Yes" xml:space="preserve"><value>sí</value></data>
+  <data name="Firewall_No" xml:space="preserve"><value>no</value></data>
+  <data name="FovCard_MapName" xml:space="preserve"><value>Mapa del campo de visión</value></data>
+  <data name="FovCard_ResultMapName" xml:space="preserve"><value>Tu ventana visible con los rayos medidos</value></data>
+  <data name="FovCard_MapNose" xml:space="preserve"><value>nariz</value></data>
+  <data name="FovCard_MapOuter" xml:space="preserve"><value>fuera</value></data>
+  <data name="FovCard_Up" xml:space="preserve"><value>arriba</value></data>
+  <data name="FovCard_Down" xml:space="preserve"><value>abajo</value></data>
+  <data name="FovCard_ListName" xml:space="preserve"><value>Mis perfiles de campo de visión</value></data>
+  <data name="FovCard_Delete" xml:space="preserve"><value>Borrar</value></data>
+  <data name="FovCard_Rename" xml:space="preserve"><value>Renombrar...</value></data>
+  <data name="FovCard_AddToMyProfiles" xml:space="preserve"><value>Añadir a perfiles</value></data>
+  <data name="FovCard_CalibrateButton" xml:space="preserve"><value>Calibrar (1 min, con el visor)...</value></data>
+  <data name="FovCard_ImportFile" xml:space="preserve"><value>Importar...</value></data>
+  <data name="FovCard_CheckWithFovgrid" xml:space="preserve"><value>Probar en fovgrid...</value></data>
+  <data name="FovCard_UnitName" xml:space="preserve"><value>Unidad de los valores escritos</value></data>
+  <data name="FovCard_NewProfileName" xml:space="preserve"><value>Nombre del nuevo perfil</value></data>
+  <data name="FovCard_MyProfiles" xml:space="preserve"><value>Mis perfiles</value></data>
+  <data name="FovCard_EnterByHand" xml:space="preserve"><value>Introducir a mano</value></data>
+  <data name="FovCard_Tangents" xml:space="preserve"><value>Tangentes</value></data>
+  <data name="FovCard_Degrees" xml:space="preserve"><value>Grados</value></data>
+  <data name="FovCard_Unit" xml:space="preserve"><value>Unidad</value></data>
+  <data name="FovCard_Outer" xml:space="preserve"><value>Fuera</value></data>
+  <data name="FovCard_Inner" xml:space="preserve"><value>Dentro</value></data>
+  <data name="FovCard_Upper" xml:space="preserve"><value>Arriba</value></data>
+  <data name="FovCard_Lower" xml:space="preserve"><value>Abajo</value></data>
+  <data name="FovCard_SideAwayFromNose" xml:space="preserve"><value>el lado alejado de la nariz</value></data>
+  <data name="FovCard_SideTowardsNose" xml:space="preserve"><value>el lado hacia la nariz</value></data>
+  <data name="FovCard_EdgeTipRest" xml:space="preserve"><value>. Tangentes (lo que usan la ventana Avanzado y los perfiles) o grados desde el eje de visión, según lo elegido en Unidad. Nunca más de lo que muestra el visor.</value></data>
+  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>Cuatro líneas brillantes en el visor: empuja cada borde hacia fuera hasta que la lente lo corte, un ojo cada vez (alrededor de un minuto). El resultado se guarda aquí como un perfil nuevo. Cualquier visor.</value></data>
+  <data name="FovCard_GridTip" xml:space="preserve"><value>Inicia el streamer si hace falta y dibuja el rectángulo elegido sobre una cuadrícula de grados en el visor (bench\fovgrid.exe): el contorno debe quedar justo fuera de la imagen que ves.</value></data>
+  <data name="FovCard_ImportTip" xml:space="preserve"><value>Un archivo de calibración que alguien compartió, o el que escribió fov_profile.exe (un .profile.json con un campo de visión medido): se añade a tus perfiles.</value></data>
+  <data name="FovCard_NoProfileYet" xml:space="preserve"><value>Aún no hay perfil: calibra o introduce valores abajo.</value></data>
+  <data name="FovCard_Calibrated" xml:space="preserve"><value>Calibrado</value></data>
+  <data name="FovCard_EnteredByHand" xml:space="preserve"><value>Introducido a mano</value></data>
+  <data name="FovCard_OnDate" xml:space="preserve"><value> el </value></data>
+  <data name="FovCard_ForHeadset" xml:space="preserve"><value> para </value></data>
+  <data name="FovCard_Summary" xml:space="preserve"><value>Fuera {0}  Dentro {1}  Arriba {2}  Abajo {3} (tangentes) = {4} / {5} / {6} / {7} grados, {8} x {9} en total</value></data>
+  <data name="FovCard_GameRendersShare" xml:space="preserve"><value>; el juego renderiza el {0} % de los píxeles de la vista propia del visor.</value></data>
+  <data name="FovCard_DeleteAsk" xml:space="preserve"><value>¿Eliminar "{0}"?</value></data>
+  <data name="FovCard_DeleteInUse" xml:space="preserve"><value>
+
+Es el campo de visión en uso ahora: la restricción se desactiva (requiere reiniciar el streamer para aplicarse).</value></data>
+  <data name="FovCard_Caption" xml:space="preserve"><value>Perfiles de campo de visión</value></data>
+  <data name="FovCard_RenameTitle" xml:space="preserve"><value>Renombrar el perfil</value></data>
+  <data name="FovCard_Ok" xml:space="preserve"><value>OK</value></data>
+  <data name="FovCard_Cancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="FovCard_ImportTitle" xml:space="preserve"><value>Importar un archivo de calibración</value></data>
+  <data name="FovCard_ImportFilter" xml:space="preserve"><value>Perfil de AirFrameXR (*.json)|*.json|Todos los archivos (*.*)|*.*</value></data>
+  <data name="FovCard_NoMeasuredFov" xml:space="preserve"><value>Este archivo no tiene un campo de visión medido. Elige el .profile.json que escribió fov_profile.exe.</value></data>
+  <data name="FovCard_OtherHeadset" xml:space="preserve"><value>Esta calibración se hizo para un visor con un nombre como "{0}", el tuyo es "{1}". ¿Añadirla de todos modos?</value></data>
+  <data name="FovCard_CouldNotStartCalibration" xml:space="preserve"><value>No se pudo iniciar la calibración: </value></data>
+  <data name="FovCard_SelectFirst" xml:space="preserve"><value>Primero selecciona un perfil o escribe cuatro valores válidos.</value></data>
+  <data name="FovCard_FovgridMissing" xml:space="preserve"><value>Falta bench\fovgrid.bat en este paquete.</value></data>
+  <data name="FovCard_RestrictionOnGrid" xml:space="preserve"><value>La restricción del campo de visión está activada. El contorno solo se ve bien con ella desactivada (con ella activada, la vista del juego es este rectángulo y el contorno cae en el borde de la imagen): desmárcala en la ventana principal y reinicia antes el streamer.
+
+¿Mostrar la cuadrícula de todos modos?</value></data>
+  <data name="FovCard_GridStarted" xml:space="preserve"><value>Abre la app del visor: la cuadrícula aparece en ella al conectarse. El contorno blanco es el rectángulo {0}; cierra la ventana de consola de la cuadrícula al terminar.</value></data>
+  <data name="FovCard_CouldNotStartGrid" xml:space="preserve"><value>No se pudo iniciar la cuadrícula: </value></data>
+  <data name="FovCard_ManagerTitle" xml:space="preserve"><value>AirFrameXR – Perfiles de campo de visión</value></data>
+  <data name="FovCard_ManagerHead" xml:space="preserve"><value>Tus perfiles de campo de visión</value></data>
+  <data name="FovCard_ManagerIntro" xml:space="preserve"><value>Aquí se guarda cada calibración que conservas y cada conjunto de valores que introduces, aparte de los ajustes, para no perderlos al actualizar. Elige cuál reciben los juegos en la ventana principal (Restringir FOV). Se aplica tras reiniciar el streamer.</value></data>
+  <data name="FovCard_Close" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="FovCard_Name" xml:space="preserve"><value>Nombre</value></data>
+  <data name="FovPanel_NeedsStreamerRestart" xml:space="preserve"><value>Requiere reiniciar el streamer.</value></data>
+  <data name="FovPanel_StockVendorView" xml:space="preserve"><value>Vista del fabricante (Apple, Meta): el juego renderiza todo lo que declara el visor</value></data>
+  <data name="FovPanel_StockVendorViewName" xml:space="preserve"><value>Vista del fabricante</value></data>
+  <data name="FovPanel_FovRestriction" xml:space="preserve"><value>Restringir FOV:</value></data>
+  <data name="FovPanel_FovRestrictionName" xml:space="preserve"><value>Restringir FOV</value></data>
+  <data name="FovPanel_FovProfileName" xml:space="preserve"><value>Perfil de campo de visión</value></data>
+  <data name="FovPanel_StreamerWillBeClosed" xml:space="preserve"><value>⚠ se cerrará el streamer</value></data>
+  <data name="FovPanel_StockTip" xml:space="preserve"><value>El predeterminado: al juego se le indica toda la vista que declara el visor (el frustum del compositor de Apple, la ventana de lente del Quest).</value></data>
+  <data name="FovPanel_ProfileListTip" xml:space="preserve"><value>AVP optimized, los perfiles que calibraste o introdujiste. Al juego se le indica este rectángulo, nunca más de lo que muestra el visor. al reiniciar streamer.</value></data>
+  <data name="FovPanel_SpendSavings" xml:space="preserve"><value>Invertir el ahorro en calidad:</value></data>
+  <data name="FovPanel_SpendSavingsName" xml:space="preserve"><value>Invertir el ahorro en calidad</value></data>
+  <data name="FovPanel_SharePixelName" xml:space="preserve"><value>Proporción de píxel a píxel, porcentaje</value></data>
+  <data name="FovPanel_AllowAbove100" xml:space="preserve"><value>permitir &gt;100 % (supersampling)</value></data>
+  <data name="FovPanel_AllowAbove100Name" xml:space="preserve"><value>Permitir más del 100 por ciento</value></data>
+  <data name="FovPanel_PctOfPixelForPixel" xml:space="preserve"><value>% de píxel a píxel</value></data>
+  <data name="FovPanel_PictureVisionPro" xml:space="preserve"><value>Imagen (Vision Pro)</value></data>
+  <data name="FovPanel_PerformanceChoice" xml:space="preserve"><value>Rendimiento: 3/4 de la nitidez base, lo más ligero para el juego</value></data>
+  <data name="FovPanel_PerformanceName" xml:space="preserve"><value>Rendimiento</value></data>
+  <data name="FovPanel_BalancedChoice" xml:space="preserve"><value>Equilibrado: nitidez de la resolución base (recomendado)</value></data>
+  <data name="FovPanel_BalancedName" xml:space="preserve"><value>Equilibrado</value></data>
+  <data name="FovPanel_SharpChoice" xml:space="preserve"><value>Nítido: los píxeles de la resolución base sobre tu FOV</value></data>
+  <data name="FovPanel_SharpName" xml:space="preserve"><value>Nítido</value></data>
+  <data name="FovPanel_SharpenInHeadset" xml:space="preserve"><value>Enfocar la imagen en el visor (app 1.4, AMD FidelityFX CAS)</value></data>
+  <data name="FovPanel_SharpenInHeadsetName" xml:space="preserve"><value>Enfocar en el visor</value></data>
+  <data name="FovPanel_SharpenTip" xml:space="preserve"><value>El visor amplía la transmisión hasta su propia nitidez (hasta unos 40 px/grado en el centro). Activado: la app 1.4 del visor enfoca lo que amplía (AMD FidelityFX CAS, adaptativo al contraste: más suave donde los bordes ya son marcados). Solo cuesta GPU del visor: no cambia nada en el PC ni en la red. Se aplica al instante, también mientras juegas.</value></data>
+  <data name="FovPanel_AboveTip" xml:space="preserve"><value>Por encima del 100 % el juego renderiza más píxeles de los que la resolución declarada del visor daría al mismo recuadro: supersampling, reducido luego al tamaño de la transmisión. Cuesta tiempo de GPU y no añade detalle que la transmisión pueda llevar (lleva unos mil píxeles por tangente a 275 Mbps), pero los bordes quedan más limpios. Hasta el tamaño de la propia transmisión.</value></data>
+  <data name="FovPanel_ManageProfiles" xml:space="preserve"><value>Gestionar perfiles y calibrar...</value></data>
+  <data name="FovPanel_ManageProfilesName" xml:space="preserve"><value>Gestionar perfiles y calibrar</value></data>
+  <data name="FovPanel_ManageTip" xml:space="preserve"><value>Tus perfiles: calibrar (un minuto, con el visor puesto, basta con una vez), introducir valores a mano, comprobar uno con la cuadrícula de FoV, renombrar, borrar.</value></data>
+  <data name="FovPanel_FitStream" xml:space="preserve"><value>Ajustar el stream a la ventana del visor (misma densidad)</value></data>
+  <data name="FovPanel_FitStreamName" xml:space="preserve"><value>Ajustar el stream a la ventana del visor</value></data>
+  <data name="FovPanel_PipelineTitle" xml:space="preserve"><value>Qué hará el pipeline con estos ajustes</value></data>
+  <data name="FovPanel_StreamFitFold" xml:space="preserve"><value>Ajuste del stream y el pipeline</value></data>
+  <data name="FovPanel_CouldNotOpenManager" xml:space="preserve"><value>No se pudo abrir el gestor de perfiles: </value></data>
+  <data name="FovPanel_CannotWriteSettings" xml:space="preserve"><value>No se puede escribir config\airframexr.json: </value></data>
+  <data name="FovPanel_Saved" xml:space="preserve"><value>Guardado. </value></data>
+  <data name="FovPanel_AppliedToHeadsetNow" xml:space="preserve"><value>Aplicado al visor ahora.</value></data>
+  <data name="FovPanel_TakenAtNextStart" xml:space="preserve"><value>Se aplica en el próximo inicio del streamer.</value></data>
+  <data name="FovPanel_NotComputed" xml:space="preserve"><value>No calculado: </value></data>
+  <data name="FovPanel_ProfileMissing" xml:space="preserve"><value>Falta el perfil del Vision Pro (profiles\apple-vision-pro.profile.json): nada que calcular.</value></data>
+  <data name="FovPanel_StreamSizeNotKnown" xml:space="preserve"><value>Aún no se conoce: el tamaño de la transmisión se calcula cuando el visor se ha conectado y hay una resolución guardada.</value></data>
+  <data name="FovPanel_NextStartDensity" xml:space="preserve"><value>Próximo inicio, en el centro de la vista: la transmisión {0} por ojo = {1} px/grado{2}; el visor muestra hasta {3}. Codificado {4} ({5} Mpx), {6} bits por píxel a {7} Mbps / {8} Hz.</value></data>
+  <data name="FovPanel_TheGameDensity" xml:space="preserve"><value>, el juego {0} = {1} px/grado</value></data>
+  <data name="FovPanel_BoxNotSavedYet" xml:space="preserve"><value> El recuadro del visor aún no está guardado: conéctalo una vez y reinicia el streamer.</value></data>
+  <data name="FovPanel_BelowBpp" xml:space="preserve"><value> Bajo 0.15 bits por píxel: puede verse compresión (sube el bitrate o elige Rendimiento).</value></data>
+  <data name="FovPanel_MorePixelsThanMeasured" xml:space="preserve"><value> Más píxeles codificados de los que esta cadena se midió nunca (22.7 Mpx).</value></data>
+  <data name="FovPanel_OneEncoderEngine" xml:space="preserve"><value> Esta GPU tiene un solo motor NVENC: codificar llevará unos {0} ms por fotograma.</value></data>
+  <data name="FovPanel_SharpAsksMost" xml:space="preserve"><value> Nítido pide al juego el máximo de píxeles: en un juego exigente para la GPU, activa la generación de fotogramas (ventana Streamer) para mantener el movimiento fluido.</value></data>
+  <data name="FovPanel_OlderAppSliders" xml:space="preserve"><value>La app 1.4 del visor toma este FOV del streamer (sin controles). Con una app anterior (1.3.x), pon sus controles de FoV en {0}, conecta una vez y reinicia el streamer.</value></data>
+  <data name="FovPanel_DensityTip" xml:space="preserve"><value>Imagen (Vision Pro)&#xD;
+&#xD;
+La nitidez de la imagen en el centro de la vista, en píxeles por grado; el propio Vision Pro muestra hasta unos 40 ahí. El juego renderiza con la misma nitidez sobre tu campo de visión, así que una imagen más nítida exige más a la GPU del juego.&#xD;
+Rendimiento: tres cuartos de la nitidez predeterminada (unos 17 x 19 px/grado). Medido en un juego exigente para la GPU en una RTX 5090: unos 93 fps.&#xD;
+Equilibrado (recomendado): la nitidez de la resolución predeterminada (3648 x 3200 sobre toda la vista del Vision Pro, unos 23 x 25 px/grado). El mismo juego: unos 76 fps.&#xD;
+Nítido: los píxeles de la resolución predeterminada sobre el campo de visión que declara el visor; con los controles de FoV de la app del visor recortados a tu perfil, unos 28 x 33 px/grado. El mismo juego: unos 52 fps (activa la generación de fotogramas).&#xD;
+&#xD;
+El bitrate sigue siendo el tuyo: se muestran los bits por píxel que deja; por debajo de unos 0.15 puede notarse la compresión. REQUIERE REINICIAR EL STREAMER. La transmisión se dimensiona para el recuadro que declaró el visor en su última conexión: tras mover los controles, conecta una vez y reinicia el streamer (la ventana del streamer lo indica).</value></data>
+  <data name="FovPanel_ScaleRecommended" xml:space="preserve"><value> recomendado para el control FoV Scale de la app del visor (ponlo allí a mano), y marca "Ajustar el stream a la ventana del visor" abajo para mantener la densidad.</value></data>
+  <data name="FovPanel_OnNoHeadsetYet" xml:space="preserve"><value>Activado: el juego recibe la ventana elegida (el visor aún no se ha conectado: se limitará a su recuadro propio cuando lo haga). </value></data>
+  <data name="FovPanel_OffHeadsetUnknown" xml:space="preserve"><value>Desactivado: la vista del fabricante. El campo de visión propio del visor aún no se conoce: conéctalo una vez con el streamer (se guarda al conectarse).</value></data>
+  <data name="FovPanel_NoProfileYet" xml:space="preserve"><value>Aún no hay perfil: calibra (un minuto, con el visor puesto) o introduce valores a mano.</value></data>
+  <data name="FovPanel_OffHeadsetOwn" xml:space="preserve"><value>Desactivado: el juego recibe el campo de visión propio del visor. </value></data>
+  <data name="FovPanel_RestrictionOtherHeadset" xml:space="preserve"><value>Una restricción guardada para un visor con otro campo de visión no se aplica a este; márcalo para usar el perfil elegido. </value></data>
+  <data name="FovPanel_OnToldDegrees" xml:space="preserve"><value>Activado: al juego se le indican {0} grados (fuera / dentro / arriba / abajo), nunca más que los del visor. </value></data>
+  <data name="FovPanel_MaskHidden" xml:space="preserve"><value> Máscara: el {0} % (ojo izquierdo) y el {1} % (ojo derecho) de la imagen quedan fuera de la ventana de tu lente, en las esquinas</value></data>
+  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value>: el codificador apenas gasta bits ahí (Ajustes, Codif.: {0}).</value></data>
+  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>Imagen completa con la máscara</value></data>
+  <data name="FovPanel_FoveatedFromMask" xml:space="preserve"><value>Foveado con máscara</value></data>
+  <data name="FovPanel_EncoderSpendsLab" xml:space="preserve"><value>: el codificador apenas gasta bits ahí (perfil de laboratorio {0}).</value></data>
+  <data name="FovPanel_GameRendersShare" xml:space="preserve"><value>El juego renderiza el {0} % de los píxeles que renderizaría con toda la vista del visor.</value></data>
+  <data name="FovPanel_SavedAtRestart" xml:space="preserve"><value>Guardado. Se aplica cuando se reinicia el streamer (la barra superior) y el juego vuelve a iniciarse.</value></data>
+  <data name="FovPanel_FovTip" xml:space="preserve"><value>Campo de visión que se indica al juego&#xD;
+&#xD;
+Qué es: el campo de visión que se le dice al juego que tiene, tomado de uno de tus perfiles (una calibración que hiciste o valores que introdujiste: Gestionar perfiles). Desmarcado, el juego recibe el propio del visor, tal como lo informó. Marcado, recibe la ventana del perfil, nunca más de lo que muestra el visor.&#xD;
+Qué consigues: el juego renderiza una vista más pequeña con proporcionalmente menos píxeles, así que un juego limitado por la GPU va más rápido; renuncias a lo que había en el margen recortado. Los bordes de la vista de un visor son ópticamente más débiles que su centro, así que recortar un poco de los bordes cuesta poco a la vista. Como los controles Vídeo &gt; Campo de visión de SteamVR, en valores absolutos.&#xD;
+Qué no cambia: la transmisión. El fotograma sigue cubriendo toda la vista del visor (el visor lo mapea sobre el campo de visión que declaró), el margen recortado es negro, el coste de codificación, decodificación y red es el mismo, y la generación de fotogramas y el cliente no se tocan. El ahorro es el trabajo de GPU del juego. Si la app del visor también tiene una escala de FoV, ambas se multiplican: los valores del visor mostrados aquí ya la incluyen.&#xD;
+&#xD;
+Cómo lo reciben los juegos: a través del handshake de OpenXR. xrLocateViews devuelve los cuatro ángulos por ojo y xrEnumerateViewConfigurationViews el tamaño de imagen recomendado; AirFrameXR devuelve los ángulos restringidos y un tamaño reducido en proporción al área. UEVR lee exactamente estos (los cuatro ángulos por ojo para su proyección y el tamaño recomendado de la primera vista, escalado por su propio control de resolución) al iniciarse, así que renderiza la vista más estrecha. Se espera que otros juegos OpenXR se comporten igual (no probado aquí).&#xD;
+Cuándo se aplica: REQUIERE REINICIAR EL STREAMER (la ventana cierra el streamer cuando lo cambias; vuelve a iniciarlo cuando termines). El runtime lee el campo de visión una vez al iniciarse el juego y UEVR no lo vuelve a leer, así que un juego ya en marcha conserva lo que tenía al empezar, y hasta reiniciar el streamer puedes seguir viendo la imagen antigua (por ejemplo, márgenes negros que acabas de desmarcar).&#xD;
+&#xD;
+El campo de visión del Vision Pro según lo informa visionOS (ojo izquierdo): tangentes 1.78 fuera, 1.02 dentro, 1.22 arriba, 1.02 abajo = 60.7, 45.5, 50.6, 45.5 grados (unos 106 x 96 grados). Proporción de píxeles que renderiza el juego, por ejemplo: fuera 1.60 y arriba 1.10 -&gt; 88.5 %; cada borde al 90 % del visor -&gt; 81 %; 85 % -&gt; 72 %. Los campos necesitan los valores del visor: conecta el visor una vez (se guardan al conectarse).</value></data>
+  <data name="FovPanel_FitTip" xml:space="preserve"><value>Ajustar el stream a la ventana del visor&#xD;
+&#xD;
+Qué es: el tamaño por ojo de la transmisión sigue el recuadro que declara el visor, con la densidad de píxeles que elegiste. La referencia de densidad es la resolución de Ajustes (p. ej. 3552 x 3200) sobre el recuadro que declaró el visor cuando la guardaste; se conserva en config\airframexr.json (stream_reference_eye / stream_reference_fov). Cuando el visor declara un recuadro menor (el cliente AirFrameXR declarando la ventana calibrada en vez de todo el frustum), la transmisión se reduce en la misma proporción: 3552 x 3200 sobre 0.94 / 0.93 / 0.90 / 0.76 pasa a 3168 x 2496 sobre 0.96 / 0.71 / 0.69 / 0.61.&#xD;
+Qué consigues: cada etapa tras el juego trabaja con menos píxeles a la misma nitidez: la composición, la generación de fotogramas, el codificador, la red a igual bits por píxel, el decodificador del visor. Medido en la GPU del laboratorio: tiempo de codificación -25 % con -30 % de píxeles, generación de fotogramas -30 %. Con el perfil de codificación de imagen completa, el fotograma codificado es un 30 % más pequeño.&#xD;
+Qué no cambia: lo que ves (el visor muestra la misma ventana), el coste propio del juego (ya renderiza solo la ventana que se le indica).&#xD;
+Cuándo se aplica: el tamaño se escribe en config\session.json cuando el visor se conecta (entonces llega su recuadro declarado) y se aplica en el próximo inicio del streamer; la ventana del streamer lo indica en su pie.&#xD;
+La elección de renderizado del juego (Invertir el ahorro en calidad) es un porcentaje de píxel a píxel con la resolución declarada en Ajustes; el tamaño propio de la transmisión es su límite superior.</value></data>
+  <data name="FovPanel_PipelineNotKnown" xml:space="preserve"><value>Aún no se sabe: conecta el visor una vez con el streamer (entonces se guardan su FOV y el tamaño del stream).</value></data>
+  <data name="FovPanel_FitOffWithReference" xml:space="preserve"><value>Desactivado: el stream es de {0} × {1} por ojo, declare lo que declare el visor. Marcarlo lo dimensiona desde {2} × {3} sobre el recuadro declarado al guardarlo.</value></data>
+  <data name="FovPanel_FitOffNoReference" xml:space="preserve"><value>Desactivado. Al marcarlo se guarda el actual {0} × {1} sobre el recuadro actual del visor como densidad a mantener.</value></data>
+  <data name="FovPanel_FitOn" xml:space="preserve"><value>Activado: {0} × {1} por ojo sobre el recuadro del visor ({2}), desde {3} × {4} sobre {5}. Se aplica en el próximo inicio del streamer.</value></data>
+  <data name="FovPanel_FitOnNoReference" xml:space="preserve"><value>Activado, pero sin referencia de densidad guardada: guarda una resolución en Ajustes o desmarca y vuelve a marcar.</value></data>
+  <data name="FovPanel_SavingsShownLater" xml:space="preserve"><value>El ahorro se muestra cuando se conocen el tamaño de la transmisión y tu resolución (un Vision Pro: en su primer inicio; otro visor: guarda tu resolución en Ajustes).</value></data>
+  <data name="FovPanel_SavingSummary" xml:space="preserve"><value>Sin la restricción el juego renderizaría {0} por ojo ({1} Mpx). Con ella: {2} ({3} Mpx), un ahorro del {4} %.</value></data>
+  <data name="FovPanel_NothingToChoose" xml:space="preserve"><value>Nada que elegir aquí: el tamaño propio de la transmisión y píxel a píxel con {0} coinciden ({1}).</value></data>
+  <data name="FovPanel_NowTheMinimum" xml:space="preserve"><value>Ahora el mínimo: la densidad de píxeles propia de la transmisión sobre el recuadro. </value></data>
+  <data name="FovPanel_SpendRange" xml:space="preserve"><value>Del {0} % (ese mínimo) al {1} % ({2}). 100 % es {3}.</value></data>
+  <data name="FovPanel_StreamOwnSize" xml:space="preserve"><value>el tamaño propio de la transmisión: </value></data>
+  <data name="FovPanel_PixelForPixelWith" xml:space="preserve"><value>píxel a píxel con {0}: {1}</value></data>
+  <data name="FovPanel_SpendTip" xml:space="preserve"><value>Invertir el ahorro en calidad&#xD;
+&#xD;
+La restricción hace que el juego renderice menos píxeles. Desmarcado, renderiza lo mínimo que iguala la densidad de píxeles propia de la transmisión (el mayor ahorro). Marcado, eliges cuántos píxeles renderiza, como porcentaje del mismo recuadro a la resolución que declaraste: 100 % es píxel a píxel con ella.&#xD;
+&#xD;
+El juego lo toma al iniciarse. Un cambio cierra el streamer (vuelve a iniciarlo cuando termines); se aplica una vez, un momento después de dejar de escribir, al pulsar Enter o al salir del campo.</value></data>
+  <data name="Records_SavedTo" xml:space="preserve"><value>Guardado en </value></data>
+  <data name="Records_ExportFailed" xml:space="preserve"><value>La exportación falló: </value></data>
+  <data name="Records_ResubmitWhy" xml:space="preserve"><value>Este juego vuelve a enviar su última imagen cuando no tiene una nueva (un reloj de juego por debajo de la frecuencia del visor, p. ej. 60 fps a 100 Hz). El visor las cuenta como fotogramas; mostrados y repetidos cuentan solo imágenes nuevas, como un juego que deja vacío el refresco. La generación de fotogramas los rellena.</value></data>
+  <data name="Records_LatencyWhy" xml:space="preserve"><value>n/a: las muestras de latencia del visor no eran utilizables (una duración que se desbordó, o demasiadas descartadas). Las demás cifras son correctas.</value></data>
+  <data name="Records_LatencyMeaning" xml:space="preserve"><value>El total de ALVR: desde la pose de cabeza que envió el visor hasta la imagen mostrada en él. La parte propia del streamer (codificación + red + decodificación) es pequeña; el resto es el tiempo del juego desde esa pose hasta su fotograma (su cola de renderizado, la retención de la generación de fotogramas) y las colas del visor. Una parte del streamer baja junto a un total alto significa que el tiempo se va antes del codificador, no en la transmisión.</value></data>
+  <data name="Records_LatencySplit" xml:space="preserve"><value>cod {0} + red {1} + dec {2} + juego y colas {3}</value></data>
+  <data name="Stats_DeleteUninstalledRecords" xml:space="preserve"><value>Borrar el historial de juegos que ya no están instalados</value></data>
+  <data name="Stats_NoGameRecorded" xml:space="preserve"><value>Aún no se ha registrado ningún juego. Juega a uno con el streamer en marcha (una partida de 20 segundos o más se registra al terminar el juego).</value></data>
+  <data name="Stats_NoSessionStored" xml:space="preserve"><value>Aún no hay ninguna sesión guardada de este juego (migrado de una versión anterior: la próxima partida lo rellenará).</value></data>
+  <data name="Stats_LastSession" xml:space="preserve"><value>Últ. sesión: {0}, {1} min en {2}, {3}</value></data>
+  <data name="Stats_TrendsOverLast" xml:space="preserve"><value>Tendencias: últimas {0} sesiones</value></data>
+  <data name="Stats_LastRunOverTime" xml:space="preserve"><value>Última partida en el tiempo (según su registro: logs\games\&lt;game&gt;\)</value></data>
+  <data name="Stats_SessionsLastNewest" xml:space="preserve"><value>Sesiones (últimas {0})</value></data>
+  <data name="Stats_ExportLog" xml:space="preserve"><value>Exportar...</value></data>
+  <data name="Stats_OpenFolder" xml:space="preserve"><value>Ver carpeta</value></data>
+  <data name="Stats_ForgetGame" xml:space="preserve"><value>Olvidar juego</value></data>
+  <data name="Stats_ConfirmForget" xml:space="preserve"><value>¿Borrar el historial guardado de {0}? (El juego en sí no se toca.)</value></data>
+  <data name="Stats_SplitNotAvailable" xml:space="preserve"><value>Codificación dividida: no disponible, esta GPU tiene un solo motor NVENC (cada fotograma se codifica entero).</value></data>
+  <data name="Stats_SplitEngaged" xml:space="preserve"><value>Codificación dividida activa: {0} franjas por fotograma en {1} motores NVENC.</value></data>
+  <data name="Stats_SplitWhyOff" xml:space="preserve"><value> La codificación dividida estaba desactivada (video.split_encode en airframexr.json).</value></data>
+  <data name="Stats_SplitWhyFeature" xml:space="preserve"><value> Se usaba una función que el NVENC de NVIDIA no permite con codificación dividida.</value></data>
+  <data name="Stats_SplitWhyDriver" xml:space="preserve"><value> El streamer la pidió y el driver no dividió.</value></data>
+  <data name="Stats_SplitDidNotEngage" xml:space="preserve"><value>La codificación dividida no se activó: {0} franja(s) por fotograma aunque la GPU tiene {1} motores NVENC (se esperaban {2}).{3}</value></data>
+  <data name="Stats_TheStream" xml:space="preserve"><value>la transmisión</value></data>
+  <data name="Stats_TheGame" xml:space="preserve"><value>el juego</value></data>
+  <data name="Stats_TheHeadsetLimit" xml:space="preserve"><value>el límite del {0}</value></data>
+  <data name="Stats_TheHeadsetDisplay" xml:space="preserve"><value>la pantalla del {0}</value></data>
+  <data name="Stats_And" xml:space="preserve"><value> y </value></data>
+  <data name="Stats_SharpnessCentre" xml:space="preserve"><value>Nitidez en el centro: {0} píxeles por grado (PPD) en horizontal, fijada por {1} ({2}).</value></data>
+  <data name="Stats_SharpnessView" xml:space="preserve"><value>Nitidez: {0} píxeles por grado (PPD) a lo ancho de la vista, fijada por {1} ({2}).</value></data>
+  <data name="Stats_GenerationOff" xml:space="preserve"><value>sin generación</value></data>
+  <data name="Stats_Generation" xml:space="preserve"><value>generación </value></data>
+  <data name="Stats_Game" xml:space="preserve"><value>Juego</value></data>
+  <data name="Stats_SlowestTenth" xml:space="preserve"><value>peor 10 % </value></data>
+  <data name="Stats_PerEyeSuffix" xml:space="preserve"><value> por ojo</value></data>
+  <data name="Stats_GenerationTitle" xml:space="preserve"><value>Generación</value></data>
+  <data name="Stats_Off" xml:space="preserve"><value>no</value></data>
+  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>, host repite </value></data>
+  <data name="Stats_Encode" xml:space="preserve"><value>Codif.</value></data>
+  <data name="Stats_SplitNoteNotEngaged" xml:space="preserve"><value>división no activada: {0} franja(s), se esperaban {1}</value></data>
+  <data name="Stats_FoveatedSuffix" xml:space="preserve"><value> foveado</value></data>
+  <data name="Stats_FullFrame" xml:space="preserve"><value>completa</value></data>
+  <data name="Stats_Network" xml:space="preserve"><value>Red</value></data>
+  <data name="Stats_MsPacketsLost" xml:space="preserve"><value>{0} ms, {1} perdidos</value></data>
+  <data name="Stats_Decode" xml:space="preserve"><value>Decod.</value></data>
+  <data name="Stats_OnTheHeadset" xml:space="preserve"><value>en el visor</value></data>
+  <data name="Stats_Headset" xml:space="preserve"><value>Visor</value></data>
+  <data name="Stats_ShownRepeatedPeriods" xml:space="preserve"><value>mostrado, periodos rep. </value></data>
+  <data name="Stats_PctResubmits" xml:space="preserve"><value> % reenvíos)</value></data>
+  <data name="Stats_ReportedByTimestamp" xml:space="preserve"><value> por marca de tiempo</value></data>
+  <data name="Stats_Streamed" xml:space="preserve"><value>Enviado</value></data>
+  <data name="Stats_DisplaySpace" xml:space="preserve"><value>panel </value></data>
+  <data name="Stats_HostRepeats" xml:space="preserve"><value>Repet. host</value></data>
+  <data name="Stats_OfItsOutputs" xml:space="preserve"><value>de su salida</value></data>
+  <data name="Stats_Bitrate" xml:space="preserve"><value>Bitrate</value></data>
+  <data name="Stats_Sent" xml:space="preserve"><value>real </value></data>
+  <data name="Stats_PacketsLost" xml:space="preserve"><value>Pérdidas</value></data>
+  <data name="Stats_DuringSession" xml:space="preserve"><value>durante la sesión</value></data>
+  <data name="Stats_LatencyP95" xml:space="preserve"><value>Latencia p95</value></data>
+  <data name="Stats_SlowestTwentieth" xml:space="preserve"><value>peor 5 %</value></data>
+  <data name="Stats_FramePipelineDetails" xml:space="preserve"><value>Detalles del pipeline (tamaños y ajustes)</value></data>
+  <data name="Stats_MoreNumbers" xml:space="preserve"><value>Más cifras</value></data>
+  <data name="Stats_FramesPerSecond" xml:space="preserve"><value>Fotogramas/s</value></data>
+  <data name="Stats_SeriesGame" xml:space="preserve"><value>juego</value></data>
+  <data name="Stats_SeriesStreamed" xml:space="preserve"><value>enviado</value></data>
+  <data name="Stats_GpuMemoryInUse" xml:space="preserve"><value>VRAM en uso (MB)</value></data>
+  <data name="Stats_SeriesUsed" xml:space="preserve"><value>uso</value></data>
+  <data name="Stats_NoGeneration" xml:space="preserve"><value>sin generación</value></data>
+  <data name="Stats_SeriesHeadsetShows" xml:space="preserve"><value>visor muestra</value></data>
+  <data name="Stats_LatencyMs" xml:space="preserve"><value>Latencia (ms)</value></data>
+  <data name="Stats_SeriesTotal" xml:space="preserve"><value>total</value></data>
+  <data name="Stats_SeriesEncNetDec" xml:space="preserve"><value>cod+red+dec</value></data>
+  <data name="Stats_RepeatedFrames" xml:space="preserve"><value>Fotogramas rep. (%)</value></data>
+  <data name="Stats_SeriesHeadset" xml:space="preserve"><value>visor</value></data>
+  <data name="Stats_SeriesHost" xml:space="preserve"><value>host</value></data>
+  <data name="Stats_PerEye" xml:space="preserve"><value>por ojo</value></data>
+  <data name="Stats_QualitySuffix" xml:space="preserve"><value>, calidad </value></data>
+  <data name="Stats_Frame" xml:space="preserve"><value>Imagen</value></data>
+  <data name="Stats_StreamOverBox" xml:space="preserve"><value>stream / recuadro del visor</value></data>
+  <data name="Stats_On" xml:space="preserve"><value>sí</value></data>
+  <data name="Stats_FlowSpace" xml:space="preserve"><value>flujo </value></data>
+  <data name="Stats_Foveation" xml:space="preserve"><value>Foveación</value></data>
+  <data name="Stats_Encoder" xml:space="preserve"><value>NVENC</value></data>
+  <data name="Stats_EncoderNote" xml:space="preserve"><value>p95 {0} ms, franjas {1} (esperadas {2})</value></data>
+  <data name="Stats_DecodeSpace" xml:space="preserve"><value>decod. </value></data>
+  <data name="Stats_RepeatedSpace" xml:space="preserve"><value>repetido </value></data>
+  <data name="Stats_ColDate" xml:space="preserve"><value>Fecha</value></data>
+  <data name="Stats_ColGen" xml:space="preserve"><value>Gen.</value></data>
+  <data name="Stats_ColMin" xml:space="preserve"><value>Min</value></data>
+  <data name="Stats_ColGameFps" xml:space="preserve"><value>fps juego</value></data>
+  <data name="Stats_ColShownFps" xml:space="preserve"><value>fps visor</value></data>
+  <data name="Stats_ColRepeatPct" xml:space="preserve"><value>Repet. %</value></data>
+  <data name="Stats_ColLatMs" xml:space="preserve"><value>Lat. ms</value></data>
+  <data name="Stats_ColEndMs" xml:space="preserve"><value>C+R+D ms</value></data>
+  <data name="Host_MissingFrom" xml:space="preserve"><value>Falta alvr_host.exe en </value></data>
+  <data name="Host_CannotStart" xml:space="preserve"><value>no se puede iniciar alvr_host.exe: </value></data>
+  <data name="Host_QuestOnUsbCable" xml:space="preserve"><value>¿Quest con cable USB?</value></data>
+  <data name="Host_QuestOverUsbTitle" xml:space="preserve"><value>AirFrameXR – Meta Quest por USB</value></data>
+  <data name="Host_QuestOverUsbCable" xml:space="preserve"><value>Meta Quest con cable USB</value></data>
+  <data name="Host_QuestNotOnNetwork" xml:space="preserve"><value>Un Quest con cable USB no está en la red, así que no se encuentra solo. Dos formas:</value></data>
+  <data name="Host_UsbTethering" xml:space="preserve"><value>1. Anclaje USB (Quest: Ajustes, Red). El visor tiene entonces una dirección de red como cualquier otro: usa Buscar.</value></data>
+  <data name="Host_AdbForwarder" xml:space="preserve"><value>2. ADBForwarder (un pequeño programa del proyecto ALVR): descárgalo, ejecútalo con el Quest conectado y el modo desarrollador activado, abre la app del visor y usa {0} como dirección del visor (botón de abajo).</value></data>
+  <data name="Host_Close" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="Host_UseAddress" xml:space="preserve"><value>Usar {0} como IP del visor</value></data>
+  <data name="Main_Selected" xml:space="preserve"><value>seleccionado</value></data>
+  <data name="Main_Notice" xml:space="preserve"><value>Aviso</value></data>
+  <data name="Main_RestartTheStreamer" xml:space="preserve"><value>Reiniciar el streamer</value></data>
+  <data name="Main_Later" xml:space="preserve"><value>Luego</value></data>
+  <data name="Main_Streamer" xml:space="preserve"><value>Streamer</value></data>
+  <data name="Main_Statistics" xml:space="preserve"><value>Stats</value></data>
+  <data name="Main_Settings" xml:space="preserve"><value>Ajustes</value></data>
+  <data name="Main_Advanced" xml:space="preserve"><value>Avanzado</value></data>
+  <data name="Main_Help" xml:space="preserve"><value>Ayuda</value></data>
+  <data name="Main_ReadmeMissing" xml:space="preserve"><value>Falta docs\README.txt en esta carpeta.</value></data>
+  <data name="Main_AndMore" xml:space="preserve"><value> (y {0} más)</value></data>
+  <data name="Main_SavedAfterGame" xml:space="preserve"><value>Guardado: {0}. Se aplica cuando se reinicie el streamer: después del juego.</value></data>
+  <data name="Main_SavedRestart" xml:space="preserve"><value>Guardado: {0}. Se aplica cuando se reinicie el streamer.</value></data>
+  <data name="Main_GameRunningSetupTests" xml:space="preserve"><value>Hay un juego en marcha. Las pruebas de configuración necesitan el visor: el juego lo pierde hasta que terminen. ¿Continuar?</value></data>
+  <data name="Main_WizardFailed" xml:space="preserve"><value>El asistente de configuración falló: </value></data>
+  <data name="Main_HostNotFound" xml:space="preserve"><value>No se encontró bin\alvr_host.exe. Descomprime la carpeta de AirFrameXR completa e inicia AirFrameXR.exe desde ella.</value></data>
+  <data name="Main_SystemCheckFailed" xml:space="preserve"><value>la comprobación del sistema falló (ver registros)</value></data>
+  <data name="Main_CannotRunOnPc" xml:space="preserve"><value>AirFrameXR no puede funcionar en este PC: </value></data>
+  <data name="Main_NeedsNvidia" xml:space="preserve"><value>
+
+AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC): necesita una GPU NVIDIA y un driver reciente.</value></data>
+  <data name="Main_NotTheRuntime" xml:space="preserve"><value>AirFrameXR no es el runtime de OpenXR de Windows (actual: {0}).
+
+</value></data>
+  <data name="Main_None" xml:space="preserve"><value>ninguno</value></data>
+  <data name="Main_RegisterNow" xml:space="preserve"><value>¿Registrar esta carpeta ahora? (pide permisos de administrador; Avanzado, OpenXR y OpenVR, restaura el anterior)</value></data>
+  <data name="Main_RegistrationFailed" xml:space="preserve"><value>No se aplicó el registro como runtime. Usa Avanzado, OpenXR y OpenVR, para volver a intentarlo.</value></data>
+  <data name="OC_NoOpenComposite" xml:space="preserve"><value>Esta carpeta no tiene OpenComposite (falta opencomposite\bin\).</value></data>
+  <data name="OC_CouldNotChange" xml:space="preserve"><value>No se pudo cambiar el runtime de OpenVR: </value></data>
+  <data name="OC_NoEarlierRuntime" xml:space="preserve"><value>No hay un runtime de OpenVR anterior al que volver: inicia SteamVR una vez desde Steam y se registrará solo.</value></data>
+  <data name="OpenXr_None" xml:space="preserve"><value>ninguno</value></data>
+  <data name="OpenXr_LayerWhere" xml:space="preserve"><value>{0} {1}-bit, {2}</value></data>
+  <data name="OpenXr_Title" xml:space="preserve"><value>AirFrameXR – Capas OpenXR</value></data>
+  <data name="OpenXr_LayersOnThisPc" xml:space="preserve"><value>Capas OpenXR del PC</value></data>
+  <data name="OpenXr_LayersIntro1" xml:space="preserve"><value>Una capa activada e implícita se carga en todos los juegos OpenXR. Algunas capturan o reasignan los mandos antes de que el runtime (el nuestro incluido) los vea: </value></data>
+  <data name="OpenXr_LayersIntro2" xml:space="preserve"><value>manos y mandos dejan de funcionar en el juego. Marca las que vas a desactivar; solo cambia un interruptor del registro de Windows, no se borra nada y Activar lo restaura.</value></data>
+  <data name="OpenXr_ColLayer" xml:space="preserve"><value>Capa</value></data>
+  <data name="OpenXr_ColLoads" xml:space="preserve"><value>Carga</value></data>
+  <data name="OpenXr_ColWhere" xml:space="preserve"><value>Dónde</value></data>
+  <data name="OpenXr_ColNote" xml:space="preserve"><value>Nota</value></data>
+  <data name="OpenXr_DisableTicked" xml:space="preserve"><value>Desactivar</value></data>
+  <data name="OpenXr_EnableTicked" xml:space="preserve"><value>Activar</value></data>
+  <data name="OpenXr_Close" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="OpenXr_LoadsEveryGame" xml:space="preserve"><value>siempre</value></data>
+  <data name="OpenXr_LoadsIfAsked" xml:space="preserve"><value>si se pide</value></data>
+  <data name="OpenXr_LoadsNo" xml:space="preserve"><value>no</value></data>
+  <data name="OpenXr_MayCaptureInput" xml:space="preserve"><value>puede capturar los mandos</value></data>
+  <data name="OpenXr_LoadsIntoEveryGame" xml:space="preserve"><value>se carga siempre</value></data>
+  <data name="OpenXr_NoLayer" xml:space="preserve"><value>No hay ninguna capa de API OpenXR registrada.</value></data>
+  <data name="OpenXr_LayersEnabled" xml:space="preserve"><value>{0} capa(s) implícita(s) activada(s). {1} de ellas pueden capturar la entrada.</value></data>
+  <data name="OpenXr_TickFirst" xml:space="preserve"><value>Marca primero las capas.</value></data>
+  <data name="OpenXr_Enabled" xml:space="preserve"><value>Activadas. </value></data>
+  <data name="OpenXr_Disabled" xml:space="preserve"><value>Desactivadas. </value></data>
+  <data name="OpenXr_NotChanged" xml:space="preserve"><value>Sin cambios (¿permiso de administrador denegado?). </value></data>
+  <data name="Pipeline_OneEngine" xml:space="preserve"><value>un motor NVENC: sin división</value></data>
+  <data name="Pipeline_SplitOff" xml:space="preserve"><value>modo dividido desactivado</value></data>
+  <data name="Pipeline_ForcedStrips" xml:space="preserve"><value>modo forzado de {0} franjas</value></data>
+  <data name="Pipeline_CappedByEngines" xml:space="preserve"><value> limitado por {0} motores</value></data>
+  <data name="Pipeline_AutoForced" xml:space="preserve"><value>auto forzado: el driver elige el número de franjas</value></data>
+  <data name="Pipeline_AutoTooLow" xml:space="preserve"><value>el modo auto solo divide fotogramas de al menos {0} de alto ({1}); este tiene {2}</value></data>
+  <data name="Pipeline_AutoPreset" xml:space="preserve"><value>el modo auto no divide con P{0} {1}: solo P1-P2 alta calidad o P1-P4 baja latencia</value></data>
+  <data name="Pipeline_AutoAllowed" xml:space="preserve"><value>modo auto: la altura y el preset lo permiten, el driver elige el número de franjas</value></data>
+  <data name="Pipeline_TooLargeCapped" xml:space="preserve"><value>Los {0} x {1} por ojo de la transmisión superan lo que codifica NVENC ({2} de ancho en paralelo, {3} de alto): limitado.</value></data>
+  <data name="Pipeline_TooLarge" xml:space="preserve"><value>Los {0} x {1} por ojo de la transmisión superan lo que codifica NVENC ({2} de ancho en paralelo, {3} de alto).</value></data>
+  <data name="Pipeline_EnginesUnknown" xml:space="preserve"><value>aún no se conoce el número de motores NVENC de la GPU</value></data>
+  <data name="Pipeline_EnginesUnknownRun" xml:space="preserve"><value>Número de motores NVENC aún desconocido: ejecuta el streamer una vez.</value></data>
+  <data name="Pipeline_SplitExpected" xml:space="preserve"><value>División: {0} franja(s) esperadas ({1}). Un modo forzado divide a cualquier tamaño.</value></data>
+  <data name="Pipeline_NoQualityRoom" xml:space="preserve"><value>El control de calidad de renderizado no tiene margen: el tamaño del juego y su techo son iguales (pon una resolución mayor).</value></data>
+  <data name="Pipeline_StripsCount" xml:space="preserve"><value>{0} franja{1} NVENC ({2})</value></data>
+  <data name="Pipeline_PluralS" xml:space="preserve"><value>s</value></data>
+  <data name="Pipeline_StripsUnknown" xml:space="preserve"><value>Franjas NVENC: </value></data>
+  <data name="Pipeline_Summary" xml:space="preserve"><value>El juego renderiza {0} por ojo -&gt; fotograma {1} -&gt; codificado {2} ({3}) -&gt; {4}.</value></data>
+  <data name="Pipeline_Foveated" xml:space="preserve"><value>foveado</value></data>
+  <data name="Pipeline_FullFrame" xml:space="preserve"><value>imagen completa</value></data>
+  <data name="Pipeline_Band" xml:space="preserve"><value>La foveación mantiene el detalle completo de {0}° hacia fuera a {1}° hacia la nariz, y de {2}° abajo a {3}° arriba; el resto del fotograma se comprime.</value></data>
+  <data name="Profiles_DescribePanel" xml:space="preserve"><value>{0} ({1}): panel de {2} x {3} por ojo, frecuencias {4} Hz, </value></data>
+  <data name="Profiles_DescribeEncoding" xml:space="preserve"><value>codificación foveada {0}, 10 bits {1}, gamma preferida {2:0.0#}</value></data>
+  <data name="Profiles_Yes" xml:space="preserve"><value>sí</value></data>
+  <data name="Profiles_No" xml:space="preserve"><value>no</value></data>
+  <data name="Profiles_NamedLike" xml:space="preserve"><value>el perfil es para un visor con un nombre como "{0}", este indica "{1}"</value></data>
+  <data name="Profiles_ExpectsPanel" xml:space="preserve"><value>el perfil espera un panel de {0}, este visor indica {1} x {2}</value></data>
+  <data name="Profiles_Or" xml:space="preserve"><value> o </value></data>
+  <data name="Profiles_ExpectsRates" xml:space="preserve"><value>el perfil espera la(s) frecuencia(s) {0} Hz, que este visor no ofrece</value></data>
+  <data name="Profiles_StreamsAt" xml:space="preserve"><value>el perfil transmite a {0:0} fps, que este visor no tiene entre sus frecuencias</value></data>
+  <data name="Profiles_StreamLarger" xml:space="preserve"><value>la transmisión de {0} x {1} del perfil es mayor que el panel de este visor</value></data>
+  <data name="Profiles_No10Bit" xml:space="preserve"><value>el perfil usa vídeo de 10 bits y este visor no anunció decodificación de 10 bits</value></data>
+  <data name="Profiles_NoFoveation" xml:space="preserve"><value>el perfil usa codificación foveada y este visor no la anunció</value></data>
+  <data name="Profiles_NotAProfile" xml:space="preserve"><value>este archivo no es un perfil de visor de AirFrameXR (necesita un id, una sección stream y al menos una variante de red; ver profiles\template.profile.json)</value></data>
+  <data name="Settings_EyeTooBig" xml:space="preserve"><value>{0} x {1} por ojo supera el límite del codificador por hardware: HEVC admite como máximo {2} píxeles de ancho, o sea {3} por ojo en paralelo (y {4} de alto).</value></data>
+  <data name="SetPanel_FrameGenAlsoInStreamer" xml:space="preserve"><value>Generación de fotogramas (y en el streamer)</value></data>
+  <data name="SetPanel_ShowMyRoom" xml:space="preserve"><value>Ver mi habitación donde haya este color</value></data>
+  <data name="SetPanel_StreamGameAudio" xml:space="preserve"><value>Audio del juego (salida predet. de Windows)</value></data>
+  <data name="SetPanel_MuteSpeakers" xml:space="preserve"><value>Silenciar altavoces del PC al transmitir</value></data>
+  <data name="SetPanel_HeadsetMicrophone" xml:space="preserve"><value>Micrófono del visor en juegos (voz VRChat; requiere VB-CABLE)</value></data>
+  <data name="SetPanel_Video" xml:space="preserve"><value>Vídeo</value></data>
+  <data name="SetPanel_ResolutionPerEye" xml:space="preserve"><value>Resolución/ojo</value></data>
+  <data name="SetPanel_AtMostPixelsPerEye" xml:space="preserve"><value>Máximo {0} píxeles de ancho por ojo: el codificador por hardware admite {1} para ambos ojos en paralelo.</value></data>
+  <data name="SetPanel_RefreshRate" xml:space="preserve"><value>Frecuencia (Hz)</value></data>
+  <data name="SetPanel_Bitrate" xml:space="preserve"><value>Bitrate (Mbps)</value></data>
+  <data name="SetPanel_Encoding" xml:space="preserve"><value>Codif.</value></data>
+  <data name="SetPanel_FrameGeneration" xml:space="preserve"><value>Generación de fotogramas</value></data>
+  <data name="SetPanel_FoveationCenterSize" xml:space="preserve"><value>Foveación: tamaño</value></data>
+  <data name="SetPanel_FoveationCenterShift" xml:space="preserve"><value>Foveación: desplaz.</value></data>
+  <data name="SetPanel_FoveationEdgeRatio" xml:space="preserve"><value>Foveación: bordes</value></data>
+  <data name="SetPanel_RecommendedGreen" xml:space="preserve"><value>Recomendado (#00FF00)</value></data>
+  <data name="SetPanel_ChromaKeyPassthrough" xml:space="preserve"><value>Passthrough por croma</value></data>
+  <data name="SetPanel_KeyColour" xml:space="preserve"><value>Color clave (pantalla de espera)</value></data>
+  <data name="SetPanel_ChromaNote" xml:space="preserve"><value>Opcional, desactivado por defecto (entre juegos se muestra el espejo del escritorio). Se recomienda #00FF00. La app del visor toma el color del streamer (los clientes AirFrameXR y la app ALVR del Quest lo hacen), salvo la app ALVR original del Vision Pro (App Store), cuya clave es fija: déjalo desactivado ahí salvo que pongas el mismo color en una app ALVR que tenga selector.</value></data>
+  <data name="SetPanel_Audio" xml:space="preserve"><value>Audio</value></data>
+  <data name="SetPanel_ProcessLoopback" xml:space="preserve"><value>Loopback de proceso (sin cable virtual)</value></data>
+  <data name="SetPanel_VirtualCable" xml:space="preserve"><value>Cable virtual (VB-CABLE)</value></data>
+  <data name="SetPanel_GameAudioCapture" xml:space="preserve"><value>Captura de audio</value></data>
+  <data name="SetPanel_NetworkAndControllers" xml:space="preserve"><value>Red y mandos</value></data>
+  <data name="SetPanel_StreamProtocol" xml:space="preserve"><value>Protocolo</value></data>
+  <data name="SetPanel_UdpNote" xml:space="preserve"><value>el visor suele usar UDP</value></data>
+  <data name="SetPanel_PacketSize" xml:space="preserve"><value>Paquete (bytes)</value></data>
+  <data name="SetPanel_HapticsStrength" xml:space="preserve"><value>Vibración</value></data>
+  <data name="SetPanel_RecenterKey" xml:space="preserve"><value>Tecla de recentrar (al jugar)</value></data>
+  <data name="SetPanel_RecenterKeyNote" xml:space="preserve"><value>Gira el espacio de seguimiento para que mires al frente desde tu sitio actual, en cualquier juego. End no lo usa ningún mod que conozcamos (UEVR usa Insert, Luke Pause, Mutar F11). Escribe otra tecla (F1-F24, una letra, Ctrl+Alt+R) u off.</value></data>
+  <data name="SetPanel_System" xml:space="preserve"><value>Equipo</value></data>
+  <data name="SetPanel_PowerPlan" xml:space="preserve"><value>Plan de energía al transmitir</value></data>
+  <data name="SetPanel_PowerPlanNote" xml:space="preserve"><value>El streamer cambia a este plan al iniciarse y restaura el anterior al cerrarse.</value></data>
+  <data name="SetPanel_EverythingElse" xml:space="preserve"><value>El resto (opciones avanzadas de ALVR) sigue en config\session.base.json.</value></data>
+  <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>"{0}" no es una dirección IP (por ejemplo 192.168.1.30).</value></data>
+  <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>No se puede escribir config\session.base.json: </value></data>
+  <data name="SetValues_MaskReason" xml:space="preserve"><value>Las esquinas ocultas de la máscara reciben el cuantizador más alto del codificador (casi sin bits); la imagen visible se los queda.</value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>Foveado: menos píxeles en bordes (recomendado)</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>Imagen completa: todos los píxeles, más bits al centro (2+ motores NVENC)</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Ambos gastan más bitrate donde miras. Foveado además reduce los bordes de la imagen antes de codificar (menos píxeles que codificar, enviar y decodificar). </value></data>
+  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Imagen completa conserva cada píxel a plena resolución y solo da menos bits a los bordes (mapa QP del codificador): bordes más nítidos, codificación más larga.</value></data>
+  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(solo foveado: más = bordes con menos píxeles)</value></data>
+  <data name="SetValues_ComputedReason" xml:space="preserve"><value>Se calcula en cada inicio a partir del recuadro del visor y el mapa de Apple (la máscara no los cambia: son una curva horizontal y otra vertical).</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Foveado con máscara de '{0}' (recomendado)</value></data>
+  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Imagen completa con la máscara de '{0}' (requiere 2+ motores NVENC)</value></data>
+  <data name="SetValues_LabProfile" xml:space="preserve"><value>Perfil de laboratorio: {0} (en config\airframexr.json). Guardar lo mantiene; elegir una de las dos de arriba lo sustituye.</value></data>
+  <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>Esta opción sustituye el perfil de laboratorio {0} al guardar.</value></data>
+  <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>(no cambiar)</value></data>
+  <data name="Charts_LatencyNotMeasured" xml:space="preserve"><value>Latencia: n/a (sin medir)</value></data>
+  <data name="Charts_LatencySplit" xml:space="preserve"><value>Latencia {0} ms = codif. {1} + red {2} + decod. {3} + juego y colas {4}</value></data>
+  <data name="Charts_Encode" xml:space="preserve"><value>codif.</value></data>
+  <data name="Charts_Network" xml:space="preserve"><value>red</value></data>
+  <data name="Charts_Decode" xml:space="preserve"><value>decod.</value></data>
+  <data name="Charts_GameAndQueues" xml:space="preserve"><value>juego y colas</value></data>
+  <data name="Charts_NoData" xml:space="preserve"><value>vacío</value></data>
+  <data name="Tests_SystemCheck" xml:space="preserve"><value>Sistema (GPU, driver, codificador hardware)</value></data>
+  <data name="Tests_SystemCheckDidNotRun" xml:space="preserve"><value>no se comprobó el sistema</value></data>
+  <data name="Tests_GpuSummary" xml:space="preserve"><value>{0} ({1}), driver {2}, {3:0} GB, API NVENC {4}</value></data>
+  <data name="Tests_EncoderSpeed" xml:space="preserve"><value>Velocidad del codificador a tu resolución y frecuencia</value></data>
+  <data name="Tests_EncodingTestFrames" xml:space="preserve"><value>Codificando fotogramas de prueba con el codificador por hardware...</value></data>
+  <data name="Tests_SetupError" xml:space="preserve"><value>error</value></data>
+  <data name="Tests_EncodedP50P95" xml:space="preserve"><value>{0}x{1}: p50 {2:0.0} ms, p95 {3:0.0} ms de {4:0.0} ms por fotograma; {5} motor(es) NVENC</value></data>
+  <data name="Tests_EncoderNoResult" xml:space="preserve"><value>sin resultado del codificador (ver logs\AirFrameXR.log)</value></data>
+  <data name="Tests_TightP95" xml:space="preserve"><value>justo: p95 es el {0:0}% del fotograma (bajo 90% deja margen a uno lento)</value></data>
+  <data name="Tests_TooSlow" xml:space="preserve"><value>lento</value></data>
+  <data name="Tests_WhyLowerInSetup" xml:space="preserve"><value> - {0}: si da tirones, baja la resolución o la frecuencia en la configuración</value></data>
+  <data name="Tests_WhyForThisRate" xml:space="preserve"><value> - {0} a esta frecuencia: las pruebas y la propuesta usan menos resolución o Hz</value></data>
+  <data name="Tests_QualityBenchmark" xml:space="preserve"><value>Benchmark de calidad (unos 1.5 minutos)</value></data>
+  <data name="Tests_NotNeededYourConfig" xml:space="preserve"><value>no hace falta: se usa tu configuración tal cual</value></data>
+  <data name="Tests_NotNeededProfile" xml:space="preserve"><value>no hace falta: el perfil fija la transmisión</value></data>
+  <data name="Tests_QualityStarting" xml:space="preserve"><value>Benchmark de calidad: iniciando...</value></data>
+  <data name="Tests_QualityMeasured" xml:space="preserve"><value>Benchmark de calidad: {0} configuraciones medidas...</value></data>
+  <data name="Tests_QualityRecommended" xml:space="preserve"><value>recomendado: {0} ({1:0.0} dB, codif. p95 {2:0.0} ms)</value></data>
+  <data name="Tests_GpuClockChanged" xml:space="preserve"><value> - el reloj de la GPU varió (¿portátil con batería?)</value></data>
+  <data name="Tests_QualityNoSummary" xml:space="preserve"><value>el benchmark de calidad no dio resumen</value></data>
+  <data name="Tests_NetworkTest" xml:space="preserve"><value>Prueba de red con el visor</value></data>
+  <data name="Tests_NeedsHeadset" xml:space="preserve"><value>requiere el visor conectado</value></data>
+  <data name="Tests_NetworkCheckWaiting" xml:space="preserve"><value>Prueba de red a {0} Mbps: esperando al visor (abre la app del visor)...</value></data>
+  <data name="Tests_NetworkCheckStreaming" xml:space="preserve"><value>Prueba de red: visor conectado, transmitiendo {0} Mbps...</value></data>
+  <data name="Tests_DidNotConnectOrFinish" xml:space="preserve"><value>el visor no se conectó o la prueba no terminó</value></data>
+  <data name="Tests_NotCleanOnLink" xml:space="preserve"><value>{0} Mbps NO fue limpio en tu enlace: {1}. Elige una variante de red o bitrate menor en la configuración (no se buscó).</value></data>
+  <data name="Tests_RanClean" xml:space="preserve"><value>{0} Mbps fue limpio (sin pérdida de paquetes, el visor mantuvo sus fps, la latencia de red no subió)</value></data>
+  <data name="Tests_NetworkTestWaiting" xml:space="preserve"><value>Prueba de red: esperando al visor (abre la app del visor)...</value></data>
+  <data name="Tests_NetworkTestTesting" xml:space="preserve"><value>Prueba de red: visor conectado, probando...</value></data>
+  <data name="Tests_NetworkTestMbps" xml:space="preserve"><value>Prueba de red: {0} Mbps...</value></data>
+  <data name="Tests_NoStepPassed" xml:space="preserve"><value>ningún paso limpio: revisa la Wi-Fi (5/6 GHz, cerca del router) y baja el bitrate</value></data>
+  <data name="Tests_CleanEveryStep" xml:space="preserve"><value>limpio hasta {0:0} Mbps: {1} Mbps, el máximo que usa este stream, es seguro en tu red</value></data>
+  <data name="Tests_CleanUpTo" xml:space="preserve"><value>limpio hasta {0} Mbps (paso limpio máx. menos 10%; {1:0} Mbps falló)</value></data>
+  <data name="Tests_SceneTest" xml:space="preserve"><value>Escena: Littlest Tokyo por el pipeline real (seguimiento, fotogramas, latencia), luego 30 s con generación</value></data>
+  <data name="Tests_SceneFilesMissing" xml:space="preserve"><value>falta bench\xr_probe.exe, bench\littlest_tokyo.vab o bin\virtualdesktop-openxr.json en esta carpeta</value></data>
+  <data name="Tests_SceneWaiting" xml:space="preserve"><value>Prueba de escena: esperando al visor (abre la app del visor)...</value></data>
+  <data name="Tests_DidNotConnect" xml:space="preserve"><value>el visor no se conectó</value></data>
+  <data name="Tests_CannotStartSceneApp" xml:space="preserve"><value>error al abrir la escena: </value></data>
+  <data name="Tests_SceneInside" xml:space="preserve"><value>Prueba de escena: estás en Littlest Tokyo. Mira alrededor despacio (izquierda, derecha, arriba, abajo) durante un minuto...</value></data>
+  <data name="Tests_SceneFrameGenOn" xml:space="preserve"><value>Escena: generación de fotogramas (x2) en los últimos 30 segundos. Sigue mirando...</value></data>
+  <data name="Tests_SceneNoFrames" xml:space="preserve"><value>la escena no envió fotogramas (ver registros): el runtime quizá está registrado para otra carpeta o la app de escena no arrancó</value></data>
+  <data name="Tests_SceneNoHeadPose" xml:space="preserve"><value>la escena no recibió la pose de cabeza del visor</value></data>
+  <data name="Tests_HeadTrackingOnly" xml:space="preserve"><value>el seguimiento llega solo a {0:0}/s (se esperaban ~{1:0})</value></data>
+  <data name="Tests_NoHeadMovement" xml:space="preserve"><value>no se vio movimiento de cabeza: mira alrededor durante la prueba</value></data>
+  <data name="Tests_HighLatency" xml:space="preserve"><value>latencia alta</value></data>
+  <data name="Tests_NeuralDoesNotHold" xml:space="preserve"><value>la generación neural no mantiene la tasa en este PC a este tamaño: la configuración usará edge</value></data>
+  <data name="Tests_FrameGenDoesNotHold" xml:space="preserve"><value>la generación no mantiene la tasa a este tamaño</value></data>
+  <data name="Tests_HeadPoseReaches" xml:space="preserve"><value>la pose llega a la escena ({0:0}/s, pausas hasta {1:0} ms; giro {2:0}°, movimiento {3:0} cm); {4:0} fps enviados, {5:0.#}% de muestras repetidas</value></data>
+  <data name="Tests_LatencyBreakdown" xml:space="preserve"><value>; latencia {0:0.0} ms (codif. {1:0.0}, red {2:0.0}, decod. {3:0.0}, colas del visor {4:0.0}), {5:0} fps mostrados</value></data>
+  <data name="Tests_NoStatistics" xml:space="preserve"><value>; el visor no envió estadísticas</value></data>
+  <data name="Tests_FrameGenX2" xml:space="preserve"><value>; generación x2 ({0}{1}): </value></data>
+  <data name="Tests_MsARun" xml:space="preserve"><value>, {0:0.0} ms/vez</value></data>
+  <data name="Tests_FgStreamedGame" xml:space="preserve"><value>{0:0} de {1:0} fps enviados, juego {2:0} fps</value></data>
+  <data name="Tests_FgLatency" xml:space="preserve"><value>, lat. {0:0.0} ms ({1:+0.0;-0.0} ms)</value></data>
+  <data name="Tests_SplitEncoding" xml:space="preserve"><value>Codif. dividida (fotograma en franjas, una por motor NVENC)</value></data>
+  <data name="Tests_SplitOff" xml:space="preserve"><value>DESACTIVADA: video.split_encode es "off" en config\airframexr.json, así que cada fotograma va entero aunque esta GPU tiene {0} motores NVENC. Borra esa línea o guarda una configuración al final del asistente: reactiva la división.</value></data>
+  <data name="Tests_LiveStreamStrips" xml:space="preserve"><value>; en vivo: {0:0.#} franjas por fotograma</value></data>
+  <data name="Tests_SplitEngaged" xml:space="preserve"><value>activa: {0:0.#} franjas por fotograma en {1} motores NVENC (prueba){2}</value></data>
+  <data name="Tests_SplitNotAvailable" xml:space="preserve"><value>no disponible en esta GPU: tiene {0} motor NVENC (hacen falta 2 o más), así que cada fotograma va de una pieza; la prueba de velocidad de arriba muestra lo que cuesta aquí.</value></data>
+  <data name="Tests_SplitNotEngaged" xml:space="preserve"><value>NO activa aunque la GPU tiene {0} motores NVENC: {1:0.#} franja(s) por fotograma en la prueba{2}. Espera más tiempo de codificación (ver prueba de velocidad); si hay tirones, baja la resolución o la frecuencia.</value></data>
+  <data name="Tests_AudioOutput" xml:space="preserve"><value>Audio</value></data>
+  <data name="Tests_AudioSceneDidNotRun" xml:space="preserve"><value>no se hizo la prueba de escena (pone música en el PC)</value></data>
+  <data name="Tests_LoopbackCouldNotStart" xml:space="preserve"><value>el loopback de Windows no arrancó: </value></data>
+  <data name="Tests_LoopbackNeedsWindows" xml:space="preserve"><value>. Requiere Windows 10 versión 2004 o posterior; en Ajustes elige "Cable virtual (VB-CABLE)" para el audio del juego.</value></data>
+  <data name="Tests_AudioNotMeasured" xml:space="preserve"><value>sin medir (la escena terminó pronto)</value></data>
+  <data name="Tests_AudioSceneEndedEarly" xml:space="preserve"><value>la prueba de escena acabó antes de medir la música</value></data>
+  <data name="Tests_AudioSilence" xml:space="preserve"><value>silencio en la escena (pico {0:0.000})</value></data>
+  <data name="Tests_AudioSilenceCheck" xml:space="preserve"><value> aunque la escena pone música: comprueba que el sonido de Windows no esté silenciado y que el mezclador no tenga xr_probe.exe a cero. El streamer puede silenciar tus altavoces; esta prueba oye el sonido antes de eso.</value></data>
+  <data name="Tests_AudioCaptured" xml:space="preserve"><value>el loopback de Windows capturó la música de la escena (pico {0:0} %)</value></data>
+  <data name="Tests_YouDidNotHear" xml:space="preserve"><value>; no la oíste en el visor</value></data>
+  <data name="Tests_PcSideWorks" xml:space="preserve"><value>. El PC funciona, así que revisa el visor: su volumen, los ajustes de sonido de su app y que "Audio del juego" esté marcado en Ajustes.</value></data>
+  <data name="Tests_YouHeardIt" xml:space="preserve"><value>; la oíste en el visor</value></data>
+  <data name="Tests_HeadsetGetsPcSound" xml:space="preserve"><value>: el visor recibe el sonido del PC sin cable virtual (también juegos abiertos como administrador)</value></data>
+  <data name="Tests_NoAudioDevice" xml:space="preserve"><value>ningún dispositivo</value></data>
+  <data name="Tests_AudioDevicesCable" xml:space="preserve"><value>{0} dispositivo(s), cable virtual: {1}</value></data>
+  <data name="Tests_AudioDevicesNoCable" xml:space="preserve"><value>{0} dispositivo(s), SIN cable virtual</value></data>
+  <data name="Tests_StreamerMakesItOutput" xml:space="preserve"><value> (el streamer lo usa como salida de Windows)</value></data>
+  <data name="Tests_NoGameSoundUntilCable" xml:space="preserve"><value>: sin sonido del juego en el visor hasta instalar un cable virtual (VB-CABLE, vb-audio.com/Cable)</value></data>
+  <data name="Tests_Cancelled" xml:space="preserve"><value>anulado</value></data>
+  <data name="Ui_UnreadableNothingLost" xml:space="preserve"><value>No se pierde nada: el archivo queda tal cual hasta que se guarde un ajuste, y entonces se conserva junto al nuevo con .bad-&lt;date&gt;-&lt;time&gt; añadido a su nombre. </value></data>
+  <data name="Ui_UnreadableGetBack" xml:space="preserve"><value>Para recuperar tus ajustes, cierra AirFrameXR, repara el archivo (o esa copia, con su nombre original) y vuelve a iniciarlo.</value></data>
+  <data name="Ui_UnreadableOne" xml:space="preserve"><value>No se pudo leer {0}, así que AirFrameXR continúa con los valores predeterminados para lo que contenía.
+
+{1}
+
+{2}</value></data>
+  <data name="Ui_UnreadableMany" xml:space="preserve"><value>No se pudieron leer estos archivos de ajustes, así que AirFrameXR continúa con los valores predeterminados para lo que contenían:
+
+</value></data>
+  <data name="Ui_UnreadableNothingLostEach" xml:space="preserve"><value>No se pierde nada: cada archivo queda tal cual hasta que se guarde un ajuste, y entonces se conserva junto al nuevo con .bad-&lt;date&gt;-&lt;time&gt; añadido a su nombre. </value></data>
+  <data name="Ui_HeaderVersion" xml:space="preserve"><value>{0}   ·   versión {1}</value></data>
+  <data name="Ui_On" xml:space="preserve"><value>SÍ</value></data>
+  <data name="Ui_Off" xml:space="preserve"><value>NO</value></data>
+  <data name="FovProfiles_Outer" xml:space="preserve"><value>Fuera</value></data>
+  <data name="FovProfiles_Inner" xml:space="preserve"><value>Dentro</value></data>
+  <data name="FovProfiles_Upper" xml:space="preserve"><value>Arriba</value></data>
+  <data name="FovProfiles_Lower" xml:space="preserve"><value>Abajo</value></data>
+  <data name="FovProfiles_IsNotANumber" xml:space="preserve"><value> no es un número.</value></data>
+  <data name="FovProfiles_MustBeAboveZero" xml:space="preserve"><value> debe ser mayor que 0.</value></data>
+  <data name="FovProfiles_NotUnder90" xml:space="preserve"><value>{0} {1}° no es posible: un borde debe estar por debajo de 90° (su tangente no existe).</value></data>
+  <data name="FovProfiles_Is" xml:space="preserve"><value> es</value></data>
+  <data name="FovProfiles_Are" xml:space="preserve"><value> son</value></data>
+  <data name="FovProfiles_MoreThanDeclared" xml:space="preserve"><value> más de lo que declaró la app del visor al conectarse ({0}). Los juegos reciben eso como máximo hasta que declare más: con una app AirFrameXR de Vision Pro antigua (1.2.0-1.3.1), actualízala a 1.3.2+ y conecta una vez; los valores se conservan.</value></data>
+  <data name="FovProfiles_EdgeIsOnly" xml:space="preserve"><value>{0} {1} es solo el {2} % del {3} del visor ({4}° de {5}°)</value></data>
+  <data name="FovProfiles_PictureStopsThere" xml:space="preserve"><value>: la imagen del juego acaba ahí, así que todo lo que hay más allá en ese lado es negro. Es correcto si de verdad ves tan poco; si ves bandas negras, sube el valor.</value></data>
+  <data name="FovProfiles_LooksLikeDegrees" xml:space="preserve"><value>Un valor mayor que {0} es una tangente de más de 71°: ¿escribiste grados?</value></data>
+  <data name="FovProfiles_SideRatio" xml:space="preserve"><value>Fuera y dentro difieren mucho ({0} frente a {1}); el lado de la nariz suele ser el menor, pero no tanto.</value></data>
+  <data name="FovProfiles_VertRatio" xml:space="preserve"><value>Arriba y abajo difieren mucho ({0} frente a {1}).</value></data>
+  <data name="FovProfiles_TotalSmall" xml:space="preserve"><value>Un total de {0} x {1}° es una ventana muy pequeña.</value></data>
+  <data name="FovProfiles_TotalWide" xml:space="preserve"><value>Un total de {0} x {1}° es más ancho de lo que muestra cualquier visor.</value></data>
+  <data name="FovProfiles_SmallShare" xml:space="preserve"><value>Esto es el {0} % de lo que muestra el visor: espera negro en los bordes.</value></data>
+  <data name="Verdict_ColMeasurement" xml:space="preserve"><value>Medición</value></data>
+  <data name="Verdict_ColYourValue" xml:space="preserve"><value>Tu valor</value></data>
+  <data name="Verdict_ColTargetForYourSetup" xml:space="preserve"><value>Meta para tu equipo</value></data>
+  <data name="Verdict_ColVerdict" xml:space="preserve"><value>Nota</value></data>
+  <data name="Verdict_Good" xml:space="preserve"><value>Bien</value></data>
+  <data name="Verdict_Ok" xml:space="preserve"><value>Ok</value></data>
+  <data name="Verdict_Poor" xml:space="preserve"><value>Mal</value></data>
+  <data name="Verdict_EncoderTimePerFrame" xml:space="preserve"><value>Codif. por fotograma (p95)</value></data>
+  <data name="Verdict_EncodeMsFrameMs" xml:space="preserve"><value>{0:0.0} ms (de {1:0.0} ms)</value></data>
+  <data name="Verdict_EncodeTarget" xml:space="preserve"><value>5-10 ms es lo habitual, y bajo el {0:0}% del fotograma</value></data>
+  <data name="Verdict_AdviceEncoderSlow" xml:space="preserve"><value>El codificador es más lento que el presupuesto para esta frecuencia: la propuesta baja la resolución (o la frecuencia).</value></data>
+  <data name="Verdict_NetworkAtConfiguredBitrate" xml:space="preserve"><value>Red con tu bitrate configurado</value></data>
+  <data name="Verdict_MbpsClean" xml:space="preserve"><value>{0:0} Mbps: ok</value></data>
+  <data name="Verdict_MbpsNotClean" xml:space="preserve"><value>{0:0} Mbps: NO limpio</value></data>
+  <data name="Verdict_NetworkTarget" xml:space="preserve"><value>sin pérdida de paquetes, el visor mantiene sus fps, la latencia no sube (un paso al valor configurado, no se busca nada)</value></data>
+  <data name="Verdict_AdviceLinkNotClean" xml:space="preserve"><value>Tu enlace no llevó {0:0} Mbps limpios: elige una variante de red o bitrate menor en la configuración, o mejora la Wi-Fi: {1}.</value></data>
+  <data name="Verdict_SplitEncoding" xml:space="preserve"><value>División</value></data>
+  <data name="Verdict_SplitEngaged" xml:space="preserve"><value>activa ({0:0.#} franjas, {1} motores)</value></data>
+  <data name="Verdict_SplitNotEngaged" xml:space="preserve"><value>no activa ({0} motor(es))</value></data>
+  <data name="Verdict_SplitTarget" xml:space="preserve"><value>activa cuando la GPU tiene dos o más motores NVENC</value></data>
+  <data name="Verdict_CleanNetworkBitrate" xml:space="preserve"><value>Bitrate de red limpio</value></data>
+  <data name="Verdict_BitrateTarget" xml:space="preserve"><value>{0:0} Mbps mínimo, {1:0}+ cómodo ({2}x{3} a {4:0} Hz, HEVC)</value></data>
+  <data name="Verdict_AdviceLinkTooSlow" xml:space="preserve"><value>El enlace lleva menos de lo que necesita la transmisión ({0:0} Mbps): {1}.</value></data>
+  <data name="Verdict_PacketsLostPerSecond" xml:space="preserve"><value>Paquetes perdidos/s</value></data>
+  <data name="Verdict_LossTarget" xml:space="preserve"><value>0 es limpio; hasta 1, tolerable</value></data>
+  <data name="Verdict_AdvicePacketLoss" xml:space="preserve"><value>El enlace inalámbrico pierde paquetes: {0}.</value></data>
+  <data name="Verdict_TotalLatency" xml:space="preserve"><value>Latencia total (medida por el streamer)</value></data>
+  <data name="Verdict_LatencyTarget" xml:space="preserve"><value>bajo {0:0} ms bien, {1:0} ms aceptable</value></data>
+  <data name="Verdict_SubNetwork" xml:space="preserve"><value>   red</value></data>
+  <data name="Verdict_AboutMs" xml:space="preserve"><value>unos {0:0} ms</value></data>
+  <data name="Verdict_SubHeadsetDecoder" xml:space="preserve"><value>   decod. del visor</value></data>
+  <data name="Verdict_DecodeTarget" xml:space="preserve"><value>5-{0:0} ms a bitrate alto</value></data>
+  <data name="Verdict_SubEncoderAlvr" xml:space="preserve"><value>   codif. (según ALVR)</value></data>
+  <data name="Verdict_SubHeadsetQueues" xml:space="preserve"><value>   colas del visor</value></data>
+  <data name="Verdict_FramesShownRefresh" xml:space="preserve"><value>Fotogramas / frecuencia</value></data>
+  <data name="Verdict_FpsOfFps" xml:space="preserve"><value>{0:0}/{1:0} fps</value></data>
+  <data name="Verdict_PctOrMore" xml:space="preserve"><value>{0:0}% o más</value></data>
+  <data name="Verdict_HeadTracking" xml:space="preserve"><value>Seguimiento (escena)</value></data>
+  <data name="Verdict_HeadTrackingValue" xml:space="preserve"><value>{0:0}/s, pausas hasta {1:0} ms, giro {2:0}°</value></data>
+  <data name="Verdict_HeadTrackingTarget" xml:space="preserve"><value>~{0:0} muestras por segundo, sin pausas largas; la escena vio tu movimiento</value></data>
+  <data name="Verdict_RepeatedHeadSamples" xml:space="preserve"><value>Muestras repetidas</value></data>
+  <data name="Verdict_PctOfFrames" xml:space="preserve"><value>{0:0.#}% del total</value></data>
+  <data name="Verdict_RepeatedSamplesTarget" xml:space="preserve"><value>un fotograma con la pose del anterior no se muestra como imagen nueva; un pequeño % es normal</value></data>
+  <data name="Verdict_NeuralMsARun" xml:space="preserve"><value>neural, {0:0.0} ms/vez</value></data>
+  <data name="Verdict_SynthesisUnknown" xml:space="preserve"><value>síntesis: n/d</value></data>
+  <data name="Verdict_FrameGenX2" xml:space="preserve"><value>Generación x2 (escena)</value></data>
+  <data name="Verdict_FrameGenValue" xml:space="preserve"><value>{0:0} de {1:0} fps enviados, juego {2:0} fps ({3})</value></data>
+  <data name="Verdict_FrameGenTarget" xml:space="preserve"><value>95% de la frecuencia o más</value></data>
+  <data name="Verdict_AdviceNeuralTooSlow" xml:space="preserve"><value>La síntesis neural es demasiado lenta en este PC a esta resolución: la configuración usa edge (Avanzado, FPS y generación de fotogramas, para cambiarlo). Una resolución o frecuencia menor le deja más margen.</value></data>
+  <data name="Verdict_AdviceFrameGenNotHolding" xml:space="preserve"><value>La generación de fotogramas no mantiene la frecuencia a esta resolución: baja la resolución o la frecuencia para los juegos que la necesiten.</value></data>
+  <data name="Verdict_SubLatencyFrameGen" xml:space="preserve"><value>   latencia con generación</value></data>
+  <data name="Verdict_LatencyFgValue" xml:space="preserve"><value>{0:0.0} ms ({1:+0.0;-0.0} ms vs. sin ella)</value></data>
+  <data name="Verdict_VideoCodec" xml:space="preserve"><value>Códec</value></data>
+  <data name="Verdict_Hevc10Bit" xml:space="preserve"><value>HEVC 10-bit</value></data>
+  <data name="Verdict_Hevc8Bit" xml:space="preserve"><value>HEVC 8-bit</value></data>
+  <data name="Verdict_OpenXrLayers" xml:space="preserve"><value>Capas OpenXR (en todos los juegos)</value></data>
+  <data name="Verdict_None" xml:space="preserve"><value>nada</value></data>
+  <data name="Verdict_LayersTarget" xml:space="preserve"><value>ninguna: una capa puede capturar los mandos antes que el runtime</value></data>
+  <data name="Verdict_AdviceLayersCapture" xml:space="preserve"><value>Hay capas OpenXR activadas que pueden capturar los mandos ({0}): manos y mandos pueden no funcionar en los juegos. Revísalas con el botón de abajo; desactivar una es reversible.</value></data>
+  <data name="Verdict_WindowsFirewall" xml:space="preserve"><value>Firewall (alvr_host.exe)</value></data>
+  <data name="Verdict_FwAllowed" xml:space="preserve"><value>abierto</value></data>
+  <data name="Verdict_FwAllowedLeftover" xml:space="preserve"><value>abierto, {0} sobrante(s)</value></data>
+  <data name="Verdict_FwBlocked" xml:space="preserve"><value>CERRADO</value></data>
+  <data name="Verdict_FwNoRule" xml:space="preserve"><value>sin regla</value></data>
+  <data name="Verdict_FwCouldNotBeRead" xml:space="preserve"><value>no se pudo leer</value></data>
+  <data name="Verdict_FwTarget" xml:space="preserve"><value>una regla para alvr_host.exe de aquí, ninguna sobrante</value></data>
+  <data name="Verdict_ReviewRulesBelow" xml:space="preserve"><value> Revisa las reglas con el botón de abajo.</value></data>
+  <data name="Verdict_Gpu" xml:space="preserve"><value>GPU</value></data>
+  <data name="Verdict_GpuTarget" xml:space="preserve"><value>{0} motor(es) NVENC, {1:0} GB</value></data>
+  <data name="Verdict_ReviewFirewallRules" xml:space="preserve"><value>Ver firewall...</value></data>
+  <data name="Verdict_ReviewOpenXrLayers" xml:space="preserve"><value>Ver capas OpenXR...</value></data>
+  <data name="Verdict_Limited" xml:space="preserve"><value>Limitado: algunas partes están por debajo del objetivo (ver abajo)</value></data>
+  <data name="Verdict_GoodOverall" xml:space="preserve"><value>Bien: la configuración funciona, algunos valores solo son aceptables</value></data>
+  <data name="Verdict_Excellent" xml:space="preserve"><value>Excelente: todo lo medido cumple el objetivo</value></data>
+  <data name="Verdict_NotEnough" xml:space="preserve"><value>No hay mediciones suficientes para valorar</value></data>
+  <data name="Verdict_NetworkAdviceFor" xml:space="preserve"><value>• Consejo de red para {0}: {1}.</value></data>
+  <data name="Verdict_TargetsNote" xml:space="preserve"><value>Los objetivos son reglas prácticas de la documentación y los foros de ALVR (unos 0.13 bits por píxel codificado como mínimo, 0.18 cómodo; codificador 5-10 ms; red unos 10 ms), escalados a tu transmisión. Dicen si esta configuración probablemente va bien, no si es perfecta.</value></data>
+  <data name="Verdict_DetailsEveryMeasurement" xml:space="preserve"><value>Detalles: cada medición</value></data>
+  <data name="Guard_GameLine" xml:space="preserve"><value>Optimiza los ajustes del juego ({0})</value></data>
+  <data name="Guard_GameLinkText" xml:space="preserve"><value>más detalles aquí</value></data>
+  <data name="Guard_HagsLine" xml:space="preserve"><value>Windows: la programación de GPU acelerada por hardware está desactivada. Actívala: en nuestras pruebas con muchos juegos siempre fue mejor en VR. Configuración &gt; Sistema &gt; Pantalla &gt; Gráficos &gt; predeterminada (o avanzada), y reinicia el PC.</value></data>
+  <data name="Guard_WifiAdvice" xml:space="preserve"><value>Un canal de 5 o 6 GHz, de 80 MHz de ancho o más; el router en la zona de juego o cerca; nada más descargando por él; el PC conectado al router por cable.</value></data>
+  <data name="Guard_SmoothMotionActive" xml:space="preserve"><value>La generación de fotogramas de NVIDIA (Smooth Motion) estaba activa en {0}: rompe los mods VR (tirones, un ojo con retraso).</value></data>
+  <data name="Guard_TheNvidiaApp" xml:space="preserve"><value>La NVIDIA App</value></data>
+  <data name="Guard_SmoothMotionTurnOff" xml:space="preserve"><value>Desactívala: Gráficos &gt; {0} &gt; Smooth Motion.</value></data>
+  <data name="Guard_SubmittedMoreThanOnce" xml:space="preserve"><value>{0} envió cada imagen más de una vez (un mod VR que envía desde los fotogramas planos del juego): se sincronizó una vez por envío, no una vez por imagen.</value></data>
+  <data name="Guard_TurnOnCompatMode" xml:space="preserve"><value>Activa Máxima compatibilidad OpenXR (Ajustes avanzados, Compatibilidad): así el juego se sincroniza una vez por imagen.</value></data>
+  <data name="Guard_GameRanAt" xml:space="preserve"><value>{0} fue a {1} fps de media, por debajo de los {2} fps </value></data>
+  <data name="Guard_GameNeedsForFg" xml:space="preserve"><value>que necesita para la generación de fotogramas {0} a {1} Hz.</value></data>
+  <data name="Guard_GameUnderWhichFg" xml:space="preserve"><value>(con menos fps, la generación de fotogramas da mejor imagen).</value></data>
+  <data name="Guard_EncoderTooSlow" xml:space="preserve"><value>El codificador fue demasiado lento para la frecuencia: codificación p95 {0} ms (mediana {1}) para un fotograma de {2} ms.</value></data>
+  <data name="Guard_EncoderLostPictures" xml:space="preserve"><value> En el {0} % de los periodos se perdió una imagen: codificador ocupado.</value></data>
+  <data name="Guard_FrameGenCouldNotKeepUp" xml:space="preserve"><value>La generación no dio abasto: {0} de {1} fps enviados mientras {2} daba {3} fps.</value></data>
+  <data name="Guard_UseEdgeSynthesis" xml:space="preserve"><value>Usa la síntesis edge: mantiene la tasa en GPU donde la red neuronal no lo consigue.</value></data>
+  <data name="Guard_UseX2InsteadOfX3" xml:space="preserve"><value>Usa la generación de fotogramas x2 en vez de x3.</value></data>
+  <data name="Guard_SplitNotInEffect" xml:space="preserve"><value>La codificación dividida no estaba activa: la GPU tiene {0} motores NVENC pero cada fotograma iba en una franja, así que codifica un solo motor ({1} ms de mediana).</value></data>
+  <data name="Guard_SplitFeatureInUse" xml:space="preserve"><value>Se usaba una función que NVIDIA no permite con codificación dividida (weighted prediction, capa alfa, lectura de sub-fotograma o salida a memoria de vídeo).</value></data>
+  <data name="Guard_SplitFrameTooLow" xml:space="preserve"><value>En modo automático NVIDIA solo divide fotogramas de al menos 2112 píxeles de alto en HEVC; este tenía {0}.</value></data>
+  <data name="Guard_SplitPresetTooHigh" xml:space="preserve"><value>En modo automático NVIDIA solo divide con presets P1 a P4; el codificador usó P{0}.</value></data>
+  <data name="Guard_SplitReport" xml:space="preserve"><value>Infórmalo con el registro de la sesión: el streamer pide tres franjas y el driver dio una.</value></data>
+  <data name="Guard_HeadsetRepeated" xml:space="preserve"><value>El visor repitió el {0} % de sus periodos aunque el stream iba completo ({1} fps): los fotogramas llegaron tarde o irregulares.</value></data>
+  <data name="Guard_YourWifi" xml:space="preserve"><value>Tu Wi-Fi</value></data>
+  <data name="Guard_StutterHeavyParts" xml:space="preserve"><value>La imagen dio tirones en las partes exigentes: en el peor 10 % de la sesión el visor repitió el {0} % de sus periodos de pantalla (normalmente {1} %), </value></data>
+  <data name="Guard_StutterGameFell" xml:space="preserve"><value>mientras {0} bajó ahí a {1} fps, por debajo de los {2} fps que necesita.</value></data>
+  <data name="Guard_StutterRateUnknown" xml:space="preserve"><value>sin que se conozca la tasa del juego.</value></data>
+  <data name="Guard_StutterStreamBehind" xml:space="preserve"><value>mientras {0} mantenía {1} fps incluso en sus partes lentas: el stream se quedó atrás.</value></data>
+  <data name="Guard_PartNotMeasured" xml:space="preserve"><value>{0}: sin medir</value></data>
+  <data name="Guard_AboveItsMs" xml:space="preserve"><value>, por encima de sus {0} ms</value></data>
+  <data name="Guard_PartEncode" xml:space="preserve"><value>codificación</value></data>
+  <data name="Guard_PartNetwork" xml:space="preserve"><value>red</value></data>
+  <data name="Guard_PartHeadsetDecode" xml:space="preserve"><value>decodificación del visor</value></data>
+  <data name="Guard_LatencyTotalAbove" xml:space="preserve"><value>Latencia: {0} ms desde un movimiento de cabeza hasta la imagen (mediana, p95 {1}), por encima de los {2} ms en que se nota.</value></data>
+  <data name="Guard_LatencyPartsAbove" xml:space="preserve"><value>Latencia: las partes de {0} superaron sus límites</value></data>
+  <data name="Guard_And" xml:space="preserve"><value> y </value></data>
+  <data name="Guard_LatencyPartAbove" xml:space="preserve"><value>Latencia: la parte de {0} superó su límite</value></data>
+  <data name="Guard_LatencyTotalP95" xml:space="preserve"><value> (total {0} ms, p95 {1}).</value></data>
+  <data name="Guard_EncoderItselfRestWaiting" xml:space="preserve"><value>el codificador en sí {0}, el resto esperando a la pantalla</value></data>
+  <data name="Guard_NetworkNotMeasured" xml:space="preserve"><value>red: sin medir</value></data>
+  <data name="Guard_NetworkMs" xml:space="preserve"><value>red: {0} ms</value></data>
+  <data name="Guard_AboveMsAlert" xml:space="preserve"><value>, por encima de la alerta de {0} ms</value></data>
+  <data name="Guard_AboveMsWarning" xml:space="preserve"><value>, por encima del aviso de {0} ms</value></data>
+  <data name="Guard_Spikes" xml:space="preserve"><value> (picos: p95 {0} ms sobre la mediana{1}; ráfagas, casi siempre la Wi-Fi)</value></data>
+  <data name="Guard_GameAndQueues" xml:space="preserve"><value>el juego y sus colas: {0} ms</value></data>
+  <data name="Guard_NoteEncodeWait" xml:space="preserve"><value>El tiempo extra de la parte de codificación es el fotograma esperando su hueco de pantalla (el ritmo del streamer), no el codificador: ningún ajuste lo cambia.</value></data>
+  <data name="Guard_NoteLatencyIsGame" xml:space="preserve"><value>La mayor parte de la latencia es del juego: más fps en el juego (ajustes gráficos más ligeros) la reducen.</value></data>
+  <data name="Guard_TrackingDroppedOut" xml:space="preserve"><value>El seguimiento del visor se cortó: el {0} % de los fotogramas no tenía una pose de cabeza reciente. Es cosa del visor y la red, no del PC.</value></data>
+  <data name="Guard_YourWifiAndHeadset" xml:space="preserve"><value>Tu Wi-Fi y tu visor</value></data>
+  <data name="Guard_TrackingOutside" xml:space="preserve"><value>El visor cerca del router en un canal de 5 o 6 GHz; para su seguimiento, una habitación iluminada y cámaras limpias.</value></data>
+  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>Usa la codificación foveada (Ajustes, Codif.): así el codificador trabaja con un tercio de los píxeles.</value></data>
+  <data name="Guard_SetRateEncoder" xml:space="preserve"><value>Pon la frecuencia a {0} Hz: un fotograma de {1} ms deja al codificador sus {2} ms.</value></data>
+  <data name="Guard_BringStreamBack" xml:space="preserve"><value>Devuelve la transmisión al tamaño propio del visor, {0}x{1} por ojo (era {2}x{3}): el visor no muestra más que eso.</value></data>
+  <data name="Guard_AlreadyPerformance" xml:space="preserve"><value>La transmisión ya está en la nitidez Rendimiento: escribe un tamaño menor en Ajustes.</value></data>
+  <data name="Guard_UseSharpness" xml:space="preserve"><value>Usa la nitidez de transmisión {0}: una transmisión más pequeña que codificar.</value></data>
+  <data name="Guard_LowerResolution" xml:space="preserve"><value>Baja la resolución de la transmisión en Ajustes.</value></data>
+  <data name="Guard_LowerResolutionFromTo" xml:space="preserve"><value>Baja la resolución de la transmisión de {0}x{1} a {2}x{3} por ojo: una transmisión más pequeña que codificar.</value></data>
+  <data name="Guard_LowerBitrate" xml:space="preserve"><value>Baja el bitrate en Ajustes.</value></data>
+  <data name="Guard_LowerBitrateFromTo" xml:space="preserve"><value>Baja el bitrate de {0} a {1} Mbps.</value></data>
+  <data name="Guard_TurnFrameGenOnX2" xml:space="preserve"><value>Activa la generación de fotogramas (x2): el visor recibe la frecuencia completa con la mitad de los fotogramas del juego.</value></data>
+  <data name="Guard_UseFrameGenX3" xml:space="preserve"><value>Usa la generación x3: el juego solo necesita un tercio de la frecuencia.</value></data>
+  <data name="Guard_SetRateGame" xml:space="preserve"><value>Pon la frecuencia a {0} Hz: el juego necesita entonces {1} fps.</value></data>
+  <data name="Guard_TheGame" xml:space="preserve"><value>El juego</value></data>
+  <data name="Guard_PlusMore" xml:space="preserve"><value> (+{0} más)</value></data>
+  <data name="Guard_WindowTitle" xml:space="preserve"><value>AirFrameXR – Guardián VR</value></data>
+  <data name="Guard_AlsoConsequence" xml:space="preserve"><value>Además, como consecuencia: </value></data>
+  <data name="Guard_Also" xml:space="preserve"><value>Además: </value></data>
+  <data name="Guard_TheStreamer" xml:space="preserve"><value>El streamer</value></data>
+  <data name="Guard_Apply" xml:space="preserve"><value>Aplicar</value></data>
+  <data name="Guard_NotApplied" xml:space="preserve"><value>No aplicado: </value></data>
+  <data name="Guard_OutsideTheStreamer" xml:space="preserve"><value>Fuera del streamer</value></data>
+  <data name="Guard_Close" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="Wizard_Back" xml:space="preserve"><value>&lt; Atrás</value></data>
+  <data name="Wizard_Next" xml:space="preserve"><value>Siguiente &gt;</value></data>
+  <data name="Wizard_Headset" xml:space="preserve"><value>Visor</value></data>
+  <data name="Wizard_Setup" xml:space="preserve"><value>Config.</value></data>
+  <data name="Wizard_Test" xml:space="preserve"><value>Test</value></data>
+  <data name="Wizard_Result" xml:space="preserve"><value>Nota</value></data>
+  <data name="Wizard_FieldOfView" xml:space="preserve"><value>FOV</value></data>
+  <data name="Wizard_TitleSetup" xml:space="preserve"><value>AirFrameXR – Configuración</value></data>
+  <data name="Wizard_TitleDiagnose" xml:space="preserve"><value>AirFrameXR – Revisión</value></data>
+  <data name="Wizard_Diagnose" xml:space="preserve"><value>Revisión</value></data>
+  <data name="Wizard_Exit" xml:space="preserve"><value>Salir</value></data>
+  <data name="Wizard_SaveAndStartStreaming" xml:space="preserve"><value>Guardar y transmitir</value></data>
+  <data name="Wizard_SaveAndStartAirFrameXR" xml:space="preserve"><value>Guardar e ir a AirFrameXR</value></data>
+  <data name="Wizard_Close" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="Wizard_SelectHeadsetFirst" xml:space="preserve"><value>Primero selecciona un visor (abre la app del visor) o añade su dirección IP.</value></data>
+  <data name="Wizard_PcCannotRun" xml:space="preserve"><value>Este PC no puede ejecutar AirFrameXR</value></data>
+  <data name="Wizard_SystemCheckDidNotRun" xml:space="preserve"><value>la comprobación del sistema no se ejecutó (¿falta alvr_host.exe?)</value></data>
+  <data name="Wizard_DetectedDriver" xml:space="preserve"><value>Detectado: {0}, driver {1}</value></data>
+  <data name="Wizard_NeedsNvenc" xml:space="preserve"><value>AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC): necesita una GPU NVIDIA y un driver con NVENC API 12.2 o posterior (cualquier driver reciente; actualízalo desde nvidia.com si esto falla).</value></data>
+  <data name="Wizard_YourHeadset" xml:space="preserve"><value>Tu visor</value></data>
+  <data name="Wizard_OpenHeadsetApp" xml:space="preserve"><value>Abre la app del visor (en la misma red que este PC). Aparece abajo en unos segundos. Un visor que vinculaste antes se muestra al instante.</value></data>
+  <data name="Wizard_ColName" xml:space="preserve"><value>Nombre (host)</value></data>
+  <data name="Wizard_ColIpAddress" xml:space="preserve"><value>IP</value></data>
+  <data name="Wizard_ColStatus" xml:space="preserve"><value>Estado</value></data>
+  <data name="Wizard_AddThisIp" xml:space="preserve"><value>Añadir esta IP</value></data>
+  <data name="Wizard_AddedByIp" xml:space="preserve"><value>añadido por IP</value></data>
+  <data name="Wizard_FixedIpNotListed" xml:space="preserve"><value>¿Visor con IP fija que no aparece?</value></data>
+  <data name="Wizard_CheckingFirewall" xml:space="preserve"><value>Comprobando el Firewall de Windows...</value></data>
+  <data name="Wizard_AllowThroughFirewall" xml:space="preserve"><value>Permitir AirFrameXR en el firewall (requiere administrador)</value></data>
+  <data name="Wizard_FirewallAllowedDemo" xml:space="preserve"><value>Firewall de Windows: alvr_host.exe está permitido.</value></data>
+  <data name="Wizard_FirewallAllowed" xml:space="preserve"><value>Firewall de Windows: alvr_host.exe de esta carpeta está permitido.</value></data>
+  <data name="Wizard_FirewallBlocks" xml:space="preserve"><value>El Firewall de Windows BLOQUEA alvr_host.exe de esta carpeta (un aviso de Windows descartado lo provoca): el visor no se encontrará y la transmisión no conectará.</value></data>
+  <data name="Wizard_FirewallNoRule" xml:space="preserve"><value>El Firewall de Windows no tiene regla para alvr_host.exe de esta carpeta: la búsqueda no encontrará nada hasta permitirlo (la regla corresponde a esta carpeta exacta).</value></data>
+  <data name="Wizard_FirewallUnknown" xml:space="preserve"><value>Firewall de Windows: estado desconocido (no se reconoce este idioma de Windows).</value></data>
+  <data name="Wizard_AddressForUsb" xml:space="preserve"><value>dirección para USB (ADBForwarder)</value></data>
+  <data name="Wizard_PairedBefore" xml:space="preserve"><value>ya vinculado</value></data>
+  <data name="Wizard_SavedAddress" xml:space="preserve"><value>IP guardada</value></data>
+  <data name="Wizard_PairedBeforeReachable" xml:space="preserve"><value>ya vinculado - accesible</value></data>
+  <data name="Wizard_Reachable" xml:space="preserve"><value>accesible</value></data>
+  <data name="Wizard_NoAnswerToPing" xml:space="preserve"><value>sin respuesta al ping (la app del visor aún puede hallarlo)</value></data>
+  <data name="Wizard_NotChecked" xml:space="preserve"><value>sin verificar</value></data>
+  <data name="Wizard_DetectedOnNetwork" xml:space="preserve"><value>detectado en la red (protocolo ALVR {0})</value></data>
+  <data name="Wizard_Incompatible" xml:space="preserve"><value>INCOMPATIBLE ({0}, streamer {1})</value></data>
+  <data name="Wizard_DiscoveryFailed" xml:space="preserve"><value>La búsqueda falló: </value></data>
+  <data name="Wizard_LookingForHeadsets" xml:space="preserve"><value>Buscando visores (Bonjour/mDNS y UDP 9943)... Si Windows lo pide, permite alvr_host.exe en redes privadas.</value></data>
+  <data name="Wizard_WhatWeLearned" xml:space="preserve"><value>Lo que sabemos de tu visor</value></data>
+  <data name="Wizard_DetectedAtConnecting" xml:space="preserve"><value>{0} detectado en {1}; conectando... abre la app del visor y déjala en su inicio.</value></data>
+  <data name="Wizard_TryAgain" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="Wizard_ContinueWithoutHeadset" xml:space="preserve"><value>Continuar sin el visor (predeterminados)</value></data>
+  <data name="Wizard_YesMyHeadset" xml:space="preserve"><value>Sí, es mi visor: continuar &gt;</value></data>
+  <data name="Wizard_CannotConnect" xml:space="preserve"><value>No se puede conectar: </value></data>
+  <data name="Wizard_SetupError" xml:space="preserve"><value>error de configuración</value></data>
+  <data name="Wizard_HeadsetDidNotAnswer" xml:space="preserve"><value>El visor no respondió. ¿Está abierta la app del visor, en la misma red (y está AirFrameXR permitido en el firewall)?</value></data>
+  <data name="Wizard_ContinueWithDefaults" xml:space="preserve"><value>Usar predeterminados &gt;</value></data>
+  <data name="Wizard_ConnectedTo" xml:space="preserve"><value>Conectado a {0}. Esto nos dijo:</value></data>
+  <data name="Wizard_NoHeadsetData" xml:space="preserve"><value>Sin datos del visor: se usan los valores predeterminados de un Vision Pro y se omiten las pruebas que necesitan el visor.</value></data>
+  <data name="Wizard_HeadsetVendor" xml:space="preserve"><value>{0}   ({1})   marca: {2}</value></data>
+  <data name="Wizard_PanelResolutionPerEye" xml:space="preserve"><value>Panel por ojo</value></data>
+  <data name="Wizard_RefreshRates" xml:space="preserve"><value>Frecuencias</value></data>
+  <data name="Wizard_FoveatedEncoding" xml:space="preserve"><value>Foveación</value></data>
+  <data name="Wizard_Supported" xml:space="preserve"><value>admitida</value></data>
+  <data name="Wizard_NotAdvertised" xml:space="preserve"><value>no anunciada</value></data>
+  <data name="Wizard_VideoCodec" xml:space="preserve"><value>Códec</value></data>
+  <data name="Wizard_HighProfile" xml:space="preserve"><value> (perfil high)</value></data>
+  <data name="Wizard_Comma10Bit" xml:space="preserve"><value>, 10 bits</value></data>
+  <data name="Wizard_Comma8Bit" xml:space="preserve"><value>, 8 bits</value></data>
+  <data name="Wizard_AlsoDecodesAv1" xml:space="preserve"><value>; el visor también decodifica AV1 (AirFrameXR codifica HEVC)</value></data>
+  <data name="Wizard_Colour" xml:space="preserve"><value>Color</value></data>
+  <data name="Wizard_ColourValue" xml:space="preserve"><value>{0}, gamma {1:0.00}{2}</value></data>
+  <data name="Wizard_FullRange" xml:space="preserve"><value>rango completo</value></data>
+  <data name="Wizard_LimitedRange" xml:space="preserve"><value>rango limitado</value></data>
+  <data name="Wizard_HdrPreferred" xml:space="preserve"><value>, prefiere HDR</value></data>
+  <data name="Wizard_Microphone" xml:space="preserve"><value>Micrófono</value></data>
+  <data name="Wizard_NoneAdvertised" xml:space="preserve"><value>ninguno anunciado</value></data>
+  <data name="Wizard_ChooseSetup" xml:space="preserve"><value>Elige un modo</value></data>
+  <data name="Wizard_HowConfigure" xml:space="preserve"><value>¿Cómo quieres configurar la transmisión?</value></data>
+  <data name="Wizard_CommunityProfile" xml:space="preserve"><value>Perfil comunitario</value></data>
+  <data name="Wizard_ManualConfiguration" xml:space="preserve"><value>Config. manual (prerrellenada)</value></data>
+  <data name="Wizard_ExistingAlvrConfiguration" xml:space="preserve"><value>Tengo una configuración de ALVR</value></data>
+  <data name="Wizard_Recommended" xml:space="preserve"><value>Recomendado: </value></data>
+  <data name="Wizard_RecCommunityProfile" xml:space="preserve"><value>perfil comunitario para tu visor</value></data>
+  <data name="Wizard_RecManual" xml:space="preserve"><value>configuración manual con datos de tu visor</value></data>
+  <data name="Wizard_OtherWays" xml:space="preserve"><value>Otras opciones</value></data>
+  <data name="Wizard_RunTheTests" xml:space="preserve"><value>Pruebas &gt;</value></data>
+  <data name="Wizard_ProfileReady" xml:space="preserve"><value>{0}{1} ({2}): una configuración lista para este visor. Las pruebas la comprueban en este PC; no se busca nada.</value></data>
+  <data name="Wizard_CommaBy" xml:space="preserve"><value>, de </value></data>
+  <data name="Wizard_Note" xml:space="preserve"><value>Nota: </value></data>
+  <data name="Wizard_Verified" xml:space="preserve"><value>Verificado: </value></data>
+  <data name="Wizard_YourNetwork" xml:space="preserve"><value>Tu red:</value></data>
+  <data name="Wizard_BitrateDependsOnIt" xml:space="preserve"><value>El bitrate depende de ella: elige lo que describe tu Wi-Fi (puedes cambiar el valor al final).</value></data>
+  <data name="Wizard_NoProfileMatches" xml:space="preserve"><value>Aún no hay ningún perfil para este visor. Importa uno compartido por otro usuario (ver docs\HMD_PROFILES.md, el Discord de AirFrameXR) o elige la configuración manual.</value></data>
+  <data name="Wizard_ImportAnotherProfile" xml:space="preserve"><value>Importar otro perfil...</value></data>
+  <data name="Wizard_ImportAProfile" xml:space="preserve"><value>Importar perfil...</value></data>
+  <data name="Wizard_CurrentSettingsUsed" xml:space="preserve"><value>Tus ajustes actuales (config\session.base.json y airframexr.json) se usan tal cual: las pruebas los comprueban en este PC y tu enlace, y no se cambia ni se busca nada.</value></data>
+  <data name="Wizard_NowSettings" xml:space="preserve"><value>Ahora: {0} Hz, {1}, codificación '{2}'. Al final aún puedes cambiar lo que quieras.</value></data>
+  <data name="Wizard_NoBitrateSet" xml:space="preserve"><value>sin bitrate fijado</value></data>
+  <data name="Wizard_ImportAlvrSession" xml:space="preserve"><value>Importar mi session.json de ALVR...</value></data>
+  <data name="Wizard_ValuesProposed" xml:space="preserve"><value>Valores propuestos a partir de lo que informó el visor. Cambia lo que quieras: las pruebas miden este PC y tu enlace, y la propuesta final ajusta lo que no aguante.</value></data>
+  <data name="Wizard_TheHeadsetSupports" xml:space="preserve"><value>el visor admite </value></data>
+  <data name="Wizard_HzNotAmongThem" xml:space="preserve"><value> Hz no está entre ellas: puede que el visor lo rechace; entonces elige una de la lista</value></data>
+  <data name="Wizard_RefreshRate" xml:space="preserve"><value>Frecuencia</value></data>
+  <data name="Wizard_ResolutionScale" xml:space="preserve"><value>Resolución (%)</value></data>
+  <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% = resolución del panel; menos renderiza y envía menos</value></data>
+  <data name="Wizard_UseIt" xml:space="preserve"><value>usar</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>menos píxeles en bordes; desmarcado: Imagen completa, todos los píxeles y más bits al centro (2+ motores NVENC)</value></data>
+  <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>el visor no la anuncia</value></data>
+  <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>Importar un perfil de visor</value></data>
+  <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>Perfil de AirFrameXR (*.json)|*.json|Todos los archivos (*.*)|*.*</value></data>
+  <data name="Wizard_ImportProfileCaption" xml:space="preserve"><value>Importar perfil</value></data>
+  <data name="Wizard_CalibrationSummary" xml:space="preserve"><value>Calibración: {0}
+Campo de visión que se indica a los juegos (fuera / dentro / arriba / abajo): {1}, calidad de renderizado {2:0} %
+</value></data>
+  <data name="Wizard_YourHeadsetAsAlvrNl" xml:space="preserve"><value>
+Tu visor, según lo informa ALVR:
+</value></data>
+  <data name="Wizard_PossibleMismatchShort" xml:space="preserve"><value>
+
+Posible discrepancia:
+ - </value></data>
+  <data name="Wizard_AddToFovProfiles" xml:space="preserve"><value>
+
+¿Añadirlo a tus perfiles de campo de visión? Los ajustes de transmisión no se tocan; lo eliges en el paso FOV o en el lanzador.</value></data>
+  <data name="Wizard_ImportCalibrationCaption" xml:space="preserve"><value>Importar calibración</value></data>
+  <data name="Wizard_AddedToFovProfiles" xml:space="preserve"><value>Añadido a tus perfiles de campo de visión. Lo eliges en el paso FOV, después de la configuración.</value></data>
+  <data name="Wizard_CannotImportCalibration" xml:space="preserve"><value>No se puede importar la calibración: </value></data>
+  <data name="Wizard_MeasuredFovInProfile" xml:space="preserve"><value>El perfil incluye un campo de visión medido: se ofrece en el paso FOV, al final del asistente.</value></data>
+  <data name="Wizard_ClientSliderRecommended" xml:space="preserve"><value> recomendado para el control del cliente (a mano).</value></data>
+  <data name="Wizard_ProfileSummary" xml:space="preserve"><value>Perfil: {0}{1}
+{2} x {3} por ojo a {4:0} fps, {5} {6} bits, </value></data>
+  <data name="Wizard_SpaceBy" xml:space="preserve"><value> de </value></data>
+  <data name="Wizard_ProfileSummary2" xml:space="preserve"><value>{0}, codificación dividida {1}, {2:0} Mbps, {3} ajuste(s) de ALVR
+{4}
+</value></data>
+  <data name="Wizard_FoveatedLower" xml:space="preserve"><value>foveado</value></data>
+  <data name="Wizard_FullFrameLower" xml:space="preserve"><value>imagen completa</value></data>
+  <data name="Wizard_YourHeadsetAsAlvr" xml:space="preserve"><value>Tu visor, según lo informa ALVR:
+{0}
+
+</value></data>
+  <data name="Wizard_PossibleMismatch" xml:space="preserve"><value>Posible discrepancia (puede que el perfil no encaje con este visor, aún puedes usarlo):
+ - </value></data>
+  <data name="Wizard_ImportAnyway" xml:space="preserve"><value>
+
+¿Importarlo de todos modos?</value></data>
+  <data name="Wizard_HeadsetMatchesProfile" xml:space="preserve"><value>Este visor coincide con el perfil. ¿Importarlo?</value></data>
+  <data name="Wizard_CannotCopyProfile" xml:space="preserve"><value>No se puede copiar el perfil en config\profiles: </value></data>
+  <data name="Wizard_TestingYourSetup" xml:space="preserve"><value>Probando tu configuración</value></data>
+  <data name="Wizard_EachTestTicked" xml:space="preserve"><value>Cada prueba se marca al terminar. Tarda unos minutos; las del visor necesitan la app del visor abierta.</value></data>
+  <data name="Wizard_CancelTests" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="Wizard_SceneMusicQuestion" xml:space="preserve"><value>La escena reprodujo música (Sakura Breeze) mientras estabas dentro.
+
+¿La oíste en el visor?</value></data>
+  <data name="Wizard_TitleAudioTest" xml:space="preserve"><value>AirFrameXR – prueba de audio</value></data>
+  <data name="Wizard_Done" xml:space="preserve"><value>Hecho.</value></data>
+  <data name="Wizard_DoneFailed" xml:space="preserve"><value>Hecho: {0} prueba(s) fallaron (detalles en logs\AirFrameXR.log); la propuesta usa predeterminados donde falta una medición.</value></data>
+  <data name="Wizard_HowSetupPerforms" xml:space="preserve"><value>Cómo rinde tu configuración</value></data>
+  <data name="Wizard_YourConfiguration" xml:space="preserve"><value>Tu configuración</value></data>
+  <data name="Wizard_ProposedFromHeadset" xml:space="preserve"><value>Propuesta a partir de tu visor y las pruebas, con el motivo junto a cada valor. Cambia lo que quieras.</value></data>
+  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>Tus ajustes actuales (de config\session.json y airframexr.json). Cambia lo que quieras.</value></data>
+  <data name="Wizard_ExportProfileButton" xml:space="preserve"><value>Exportar...</value></data>
+  <data name="Wizard_YourName" xml:space="preserve"><value>tu nombre:</value></data>
+  <data name="Wizard_YourNetworkExample" xml:space="preserve"><value>tu red (p. ej. Wi-Fi 6E 6 GHz, misma habitación):</value></data>
+  <data name="Wizard_CannotSaveSettingsFirst" xml:space="preserve"><value>No se pueden guardar antes los ajustes.</value></data>
+  <data name="Wizard_ExportProfileCaption" xml:space="preserve"><value>Exportar perfil</value></data>
+  <data name="Wizard_ExportConfigurationTitle" xml:space="preserve"><value>Exportar esta configuración como perfil</value></data>
+  <data name="Wizard_FilterProfile" xml:space="preserve"><value>Perfil de AirFrameXR (*.json)|*.json</value></data>
+  <data name="Wizard_CannotWriteFile" xml:space="preserve"><value>No se puede escribir el archivo: </value></data>
+  <data name="Wizard_SavedShare" xml:space="preserve"><value>Guardado: {0}
+
+Comparte este archivo (por ejemplo en el Discord de AirFrameXR). Quien lo importe verá lo que ALVR declaró de tu visor y recibirá un aviso si el suyo es distinto.</value></data>
+  <data name="Wizard_QuestOwnFov" xml:space="preserve"><value>Tu Quest usa su propio campo de visión: Meta lo calibra y los juegos renderizan todo lo que declara.</value></data>
+  <data name="Wizard_HeadsetOwnFov" xml:space="preserve"><value>Tu visor usa su propio campo de visión: los juegos renderizan todo lo que declara.</value></data>
+  <data name="Wizard_FovRestrictionForAvp" xml:space="preserve"><value> La restricción del campo de visión y sus perfiles son para el Apple Vision Pro.</value></data>
+  <data name="Wizard_FovIntro" xml:space="preserve"><value>Puede que tu visor no muestre todo lo que renderiza un juego, y un juego puede no renderizar lo que no ves: menos píxeles, un juego más rápido. Elige qué se indica a los juegos. La vista del fabricante es la predeterminada. Para un Vision Pro, AVP optimized es una ventana medida en un visor real; también puedes calibrar la tuya en un minuto (con el visor puesto) o introducir valores a mano. Lo que elijas aquí es lo que se usa: puedes cambiarlo cuando quieras en el lanzador (Restringir FOV).</value></data>
+  <data name="Wizard_StockVendorView" xml:space="preserve"><value>Vista del fabricante (Apple, Meta): el juego renderiza todo lo que declara el visor</value></data>
+  <data name="Wizard_NoRestriction" xml:space="preserve"><value>Sin restricción</value></data>
+  <data name="Wizard_FovRestrictionProfile" xml:space="preserve"><value>Restringir FOV: los juegos reciben el perfil elegido abajo (AVP optimized o el tuyo)</value></data>
+  <data name="Wizard_RestrictToProfile" xml:space="preserve"><value>Restringir a un perfil</value></data>
+  <data name="Wizard_DemoGpu" xml:space="preserve"><value>NVIDIA GeForce RTX 5090 (Blackwell), driver 617.42, 32 GB, API NVENC 13.0</value></data>
+  <data name="Wizard_DemoEncoded" xml:space="preserve"><value>3552x3200: p50 3.1 ms, p95 3.6 ms de 11.1 ms por fotograma; 3 motor(es) NVENC</value></data>
+  <data name="Wizard_DemoQuality" xml:space="preserve"><value>recomendado: P3 foveated (47.1 dB, codif. p95 3.6 ms)</value></data>
+  <data name="Wizard_DemoNetwork" xml:space="preserve"><value>limpio hasta 300 Mbps: 270 Mbps, el máximo que usa este stream, es seguro en tu red</value></data>
+  <data name="Wizard_DemoScene" xml:space="preserve"><value>la pose llega a la escena (90/s; giro 62°); 90 fps enviados, 1% de muestras repetidas; latencia 52.0 ms, 89 fps mostrados; generación x2 (neural, 1.3 ms/vez): 90 de 90 fps enviados, juego 45 fps, lat. 61.0 ms (+9.0 ms)</value></data>
+  <data name="Wizard_DemoSplit" xml:space="preserve"><value>activa: 3 franjas/fotograma en 3 motores NVENC</value></data>
+  <data name="Wizard_TestSystemCheck" xml:space="preserve"><value>Sistema (GPU, driver, codificador hardware)</value></data>
+  <data name="Wizard_TestEncoderSpeed" xml:space="preserve"><value>Velocidad del codificador a tu resolución y frecuencia</value></data>
+  <data name="Wizard_TestQualityBenchmark" xml:space="preserve"><value>Benchmark de calidad (unos 1.5 minutos)</value></data>
+  <data name="Wizard_TestNetwork" xml:space="preserve"><value>Prueba de red con el visor</value></data>
+  <data name="Wizard_TestScene" xml:space="preserve"><value>Escena: Littlest Tokyo por el pipeline real (seguimiento, fotogramas, latencia), luego 30 s con generación</value></data>
+  <data name="Wizard_TestSplitEncoding" xml:space="preserve"><value>Codif. dividida (fotograma en franjas, una por motor NVENC)</value></data>
+  <data name="Wizard_TestAudioOutput" xml:space="preserve"><value>Audio</value></data>
+  <data name="Wizard_ChromaYes" xml:space="preserve"><value>Sí: ver mi habitación donde haya verde (passthrough por croma)</value></data>
+  <data name="Wizard_ChromaNo" xml:space="preserve"><value>No: sin passthrough (entre juegos se muestra el espejo del escritorio)</value></data>
+  <data name="Wizard_TitlePassthrough" xml:space="preserve"><value>AirFrameXR – Passthrough</value></data>
+  <data name="Wizard_TransparentBackground" xml:space="preserve"><value>¿Fondo transparente (passthrough)?</value></data>
+  <data name="Wizard_ChromaExplain1" xml:space="preserve"><value>Entre juegos, y en los juegos que lo dibujan, el verde puro del streamer (#00FF00) puede volverse transparente: el visor muestra ahí tu habitación. </value></data>
+  <data name="Wizard_ChromaExplain2" xml:space="preserve"><value>Recomendamos #00FF00; es el color que juegos y mods menos usan por accidente. Es opcional: sin él, el escritorio de Windows se refleja en una pantalla flotante entre juegos.</value></data>
+  <data name="Wizard_KeyColour" xml:space="preserve"><value>Color clave</value></data>
+  <data name="Wizard_RecommendedGreen" xml:space="preserve"><value>Recomendado (#00FF00)</value></data>
+  <data name="Wizard_Continue" xml:space="preserve"><value>Continuar</value></data>
+  <data name="WizModel_Unknown" xml:space="preserve"><value>desconocido</value></data>
+  <data name="WizModel_UnknownHeadset" xml:space="preserve"><value>visor desconocido</value></data>
+  <data name="WizModel_CodecHevc10Bit" xml:space="preserve"><value>HEVC (H.265), 10-bit</value></data>
+  <data name="WizModel_WifiGeneric" xml:space="preserve"><value>Wi-Fi de 5 GHz o 6 GHz, un canal ancho, el PC por Ethernet</value></data>
+  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10-bit. Tu visor también decodifica AV1 (chip nuevo): AirFrameXR codifica HEVC hoy. H.264 nunca se recomienda.</value></data>
+  <data name="WizModel_CodecAvpM2" xml:space="preserve"><value>HEVC 10-bit (muy recomendado en el Vision Pro M2; no tiene decodificador AV1; H.264 nunca se recomienda)</value></data>
+  <data name="WizModel_WifiAvp" xml:space="preserve"><value>el primer Vision Pro (M2) tiene Wi-Fi 6 solo en 5 GHz (sin 6 GHz): un router Wi-Fi 6 en 5 GHz con canal de 160 MHz, cerca del visor, el PC por Ethernet; los modelos nuevos también pueden usar 6 GHz</value></data>
+  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10-bit (AV1 también funciona en Quest 3 con una RTX 40: AirFrameXR codifica HEVC hoy; H.264 necesita 3-4x el bitrate)</value></data>
+  <data name="WizModel_WifiQuest3" xml:space="preserve"><value>Wi-Fi 6E en la banda de 6 GHz, cerca del visor, el PC por Ethernet</value></data>
+  <data name="WizModel_CodecQuest2" xml:space="preserve"><value>HEVC 10-bit (sin AV1 en este visor; H.264 necesita 3-4x el bitrate)</value></data>
+  <data name="WizModel_WifiQuest2" xml:space="preserve"><value>Wi-Fi 6 o Wi-Fi 5 a 5 GHz con canal de 80-160 MHz, cerca del visor, el PC por Ethernet</value></data>
+  <data name="WizModel_ProfileQuoted" xml:space="preserve"><value>perfil '{0}'</value></data>
+  <data name="WizModel_TheProfile" xml:space="preserve"><value>el {0}</value></data>
+  <data name="WizModel_YourChoiceProfileUses" xml:space="preserve"><value>tu elección (el {0} usa {1:0} Hz)</value></data>
+  <data name="WizModel_PerEyeTheProfile" xml:space="preserve"><value>{0} x {1} por ojo: el {2}</value></data>
+  <data name="WizModel_ScaledOfProfile" xml:space="preserve"><value>{0} x {1}: {2:0}% del {3} ({4} x {5})</value></data>
+  <data name="WizModel_PerEyeHeadsetDefault" xml:space="preserve"><value>{0} x {1} por ojo: el predeterminado del propio visor (el {2} deja la resolución a ALVR)</value></data>
+  <data name="WizModel_ScaledTo" xml:space="preserve"><value>, escalado al {0:0}%</value></data>
+  <data name="WizModel_BitrateProfileNetwork" xml:space="preserve"><value>{0:0} Mbps: el {1}, red '{2}'. Las pruebas comprueban este valor en tu enlace; no se busca nada.</value></data>
+  <data name="WizModel_FoveatedYourChoice" xml:space="preserve"><value>Foveado (tu elección)</value></data>
+  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>Imagen completa (tu elección): todos los píxeles, el codificador da más bits al centro</value></data>
+  <data name="WizModel_TheProfileSpace" xml:space="preserve"><value>; el {0} </value></data>
+  <data name="WizModel_UsesFoveation" xml:space="preserve"><value>usa foveación</value></data>
+  <data name="WizModel_UsesFullFrame" xml:space="preserve"><value>usa imagen completa</value></data>
+  <data name="WizModel_GameAudio" xml:space="preserve"><value>audio del juego al visor</value></data>
+  <data name="WizModel_RateYouChose" xml:space="preserve"><value>la frecuencia que elegiste entre las del visor: </value></data>
+  <data name="WizModel_Default" xml:space="preserve"><value>predeterminada</value></data>
+  <data name="WizModel_EncoderNeedsMore" xml:space="preserve"><value>{0:0} Hz: el codificador necesita {1:0.0} ms por fotograma, más de lo que dan {2:0} Hz</value></data>
+  <data name="WizModel_QualityBenchmarkPick" xml:space="preserve"><value>{0} x {1} por ojo ({2:0}% del panel): la elección del benchmark de calidad, '{3}', la mejor imagen que se codifica en tiempo real en esta GPU (p95 {4:0.0} ms de {5:0.0} ms)</value></data>
+  <data name="WizModel_PanelResolutionKeepsUp" xml:space="preserve"><value>la resolución del panel del visor ({0} x {1} por ojo): el codificador da abasto ({2:0.0} ms de {3:0.0} ms)</value></data>
+  <data name="WizModel_ScaledToOfPanel" xml:space="preserve"><value>escalado al {0:0}% del panel: el codificador necesita {1:0.0} ms a tamaño completo y el fotograma dura {2:0.0} ms (estimación: la codificación escala con los píxeles)</value></data>
+  <data name="WizModel_BitrateTwiceRoom" xml:space="preserve"><value>{0:0} Mbps = unas dos veces el objetivo práctico ({1:0} Mbps para {2}x{3} a {4:0} Hz); tu enlace llevó {5:0} Mbps limpios, así que hay margen para subirlo si ves artefactos de compresión</value></data>
+  <data name="WizModel_BitrateAllLinkCarried" xml:space="preserve"><value>{0:0} Mbps: todo lo que tu enlace llevó limpio en la prueba de red (el objetivo práctico es {1:0} Mbps para {2}x{3} a {4:0} Hz)</value></data>
+  <data name="WizModel_BitrateTwiceNoTest" xml:space="preserve"><value>{0:0} Mbps = unas dos veces el objetivo práctico ({1:0} Mbps para {2}x{3} a {4:0} Hz); la prueba de red no se hizo o ningún paso fue limpio</value></data>
+  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>el visor no anunció codificación foveada: Imagen completa (todos los píxeles, más bits al centro; requiere 2 o más motores NVENC y un enlace potente)</value></data>
+  <data name="WizModel_FovRecommended" xml:space="preserve"><value>recomendado: va bien con cualquier GPU</value></data>
+  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>Imagen completa (tu elección): todos los píxeles, el codificador da más bits al centro; requiere 2 o más motores NVENC</value></data>
+  <data name="WizModel_GameAudioMic" xml:space="preserve"><value>audio del juego al visor (anunció una vía de micrófono a {0} Hz)</value></data>
+  <data name="Calib_Title" xml:space="preserve"><value>AirFrameXR – Calibrar el campo de visión</value></data>
+  <data name="Calib_Step3Running" xml:space="preserve"><value>Paso 3 de 3: la escena está en marcha.</value></data>
+  <data name="Calib_Gesture1" xml:space="preserve"><value>Mueve el ratón: un anillo blanco se mueve en el visor. Apúntalo hacia una línea: esa línea se vuelve blanca.</value></data>
+  <data name="Calib_Gesture2" xml:space="preserve"><value>Mantén el botón izquierdo (o haz clic): la línea y el anillo se ponen verdes y la línea sigue al anillo. Empújala hacia fuera hasta que desaparezca tras el borde de la lente y tráela hasta que apenas la veas. Suelta el botón (o haz clic otra vez).</value></data>
+  <data name="Calib_Gesture3" xml:space="preserve"><value>¿Una línea se perdió tras la lente? Apunta hacia ella y haz clic con el botón derecho: vuelve donde puedes verla.</value></data>
+  <data name="Calib_Gesture4" xml:space="preserve"><value>Las ocho líneas del ojo hechas: pulsa SPACE o ENTER. Primero el ojo izquierdo, luego el derecho, que guarda.</value></data>
+  <data name="Calib_FitPictureToEyes" xml:space="preserve"><value>Ajusta la imagen a tus ojos</value></data>
+  <data name="Calib_IntroAbout" xml:space="preserve"><value>Unos dos minutos con el visor puesto, un ojo cada vez. La prueba muestra cuatro líneas amarillas en los bordes de la imagen y cuatro líneas azules punteadas en sus esquinas, todas bien dentro de lo que ves. Con el ratón llevas cada línea hasta el borde de lo que ves. No hay nada escrito en el visor: las instrucciones están aquí.</value></data>
+  <data name="Calib_InHeadsetWithMouse" xml:space="preserve"><value>En el visor, con el ratón:</value></data>
+  <data name="Calib_IntroScreenBlack" xml:space="preserve"><value>Mientras dura la prueba, la pantalla de este PC se vuelve negra y el ratón solo mueve el anillo: no se puede hacer clic en nada del PC. Esc detiene la prueba.</value></data>
+  <data name="Calib_LightSealLabel" xml:space="preserve"><value>Light seal que usas (opcional, explica por qué dos personas encajan distinto):</value></data>
+  <data name="Calib_LightSealName" xml:space="preserve"><value>Light seal</value></data>
+  <data name="Calib_IDontKnow" xml:space="preserve"><value>No lo sé</value></data>
+  <data name="Calib_Other" xml:space="preserve"><value>Otro</value></data>
+  <data name="Calib_NoHeadsetKnown" xml:space="preserve"><value>Aún no se conoce ningún visor: conéctalo una vez con el streamer.</value></data>
+  <data name="Calib_ProbeMissing" xml:space="preserve"><value>Falta bench\xr_probe.exe en este paquete.</value></data>
+  <data name="Calib_HeadsetIs" xml:space="preserve"><value>Visor: {0}.</value></data>
+  <data name="Calib_NoneSeenYet" xml:space="preserve"><value>aún no se ha visto ninguno</value></data>
+  <data name="Calib_Start" xml:space="preserve"><value>Iniciar</value></data>
+  <data name="Calib_Close" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="Calib_StreamerDidNotStart" xml:space="preserve"><value>El streamer no se inició</value></data>
+  <data name="Calib_SeeLogStartFromStreamer" xml:space="preserve"><value>Consulta el registro. Inícialo desde la página Streamer y vuelve a intentarlo.</value></data>
+  <data name="Calib_Retry" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="Calib_Step3StartingScene" xml:space="preserve"><value>Paso 3 de 3: iniciando la escena...</value></data>
+  <data name="Calib_Step2Waiting" xml:space="preserve"><value>Paso 2 de 3: esperando a que se conecte el visor. Abre la app AirFrameXR en el visor.</value></data>
+  <data name="Calib_Step2WaitingRestarted" xml:space="preserve"><value>Paso 2 de 3: esperando a que se conecte el visor ({0} s). Mantén abierta la app AirFrameXR en el visor: se conecta sola al streamer reiniciado.</value></data>
+  <data name="Calib_HeadsetDidNotConnect" xml:space="preserve"><value>El visor no se conectó</value></data>
+  <data name="Calib_HeadsetDidNotConnectBody" xml:space="preserve"><value>El streamer se reinició, pero la app del visor no se conectó en dos minutos. Abre la app AirFrameXR en el visor y vuelve a intentarlo.</value></data>
+  <data name="Calib_HeadsetNotConnectedWaiting" xml:space="preserve"><value>El visor no está conectado. Esperándolo: tus líneas se conservan.</value></data>
+  <data name="Calib_HeadsetComeBackHint" xml:space="preserve"><value>Si no vuelve solo, abre la app AirFrameXR en el visor. Esc detiene la prueba.</value></data>
+  <data name="Calib_RunningIntro" xml:space="preserve"><value>Ponte el visor cuando la escena esté en marcha (el estado de abajo lo indica). La pantalla de este PC se vuelve negra durante la prueba: el ratón es del visor.</value></data>
+  <data name="Calib_Step1Preparing" xml:space="preserve"><value>Paso 1 de 3: preparando...</value></data>
+  <data name="Calib_EscStop" xml:space="preserve"><value> Esc: detener.</value></data>
+  <data name="Calib_Stop" xml:space="preserve"><value>Detener</value></data>
+  <data name="Calib_DemoNothingStarted" xml:space="preserve"><value>Ventana de demostración: no se inicia nada.</value></data>
+  <data name="Calib_Step1RestartingNoFov" xml:space="preserve"><value>Paso 1 de 3: reiniciando el streamer sin tu campo de visión actual (unos segundos)...</value></data>
+  <data name="Calib_Step1StartingStreamer" xml:space="preserve"><value>Paso 1 de 3: iniciando el streamer (unos segundos)...</value></data>
+  <data name="Calib_HeadsetNotConnectedTitle" xml:space="preserve"><value>El visor no está conectado</value></data>
+  <data name="Calib_HeadsetNotConnectedBody" xml:space="preserve"><value>El streamer está en marcha, pero el visor no se conectó en dos minutos. Abre la app AirFrameXR en el visor (se conecta sola) y vuelve a pulsar Iniciar.</value></data>
+  <data name="Calib_Step2WaitingSeconds" xml:space="preserve"><value>Paso 2 de 3: esperando a que se conecte el visor ({0} s). Abre la app AirFrameXR en el visor.</value></data>
+  <data name="Calib_Step3SceneStarting" xml:space="preserve"><value>Paso 3 de 3: la escena se está iniciando. Ponte el visor.</value></data>
+  <data name="Calib_SceneDidNotStart" xml:space="preserve"><value>La escena no se inició</value></data>
+  <data name="Calib_LeftWithoutSaving" xml:space="preserve"><value>Saliste sin guardar.</value></data>
+  <data name="Calib_SceneEndedWithoutSaving" xml:space="preserve"><value>La escena terminó sin guardar (¿está el visor conectado y el runtime de los juegos es AirFrameXR? Consulta el registro).</value></data>
+  <data name="Calib_LeftEyeCloseRight" xml:space="preserve"><value>OJO IZQUIERDO: cierra el ojo derecho.</value></data>
+  <data name="Calib_RightEyeCloseLeft" xml:space="preserve"><value>OJO DERECHO: cierra el ojo izquierdo.</value></data>
+  <data name="Calib_EyeDetail" xml:space="preserve"><value>Apunta el anillo a una línea (blanca), mantén el botón izquierdo o haz clic (verde), llévala fuera hasta que justo desaparezca, y atrás hasta que apenas la veas. ¿Perdiste una línea? Apúntala y haz clic derecho. Las ocho líneas hechas: SPACE o ENTER</value></data>
+  <data name="Calib_FullStop" xml:space="preserve"><value>.</value></data>
+  <data name="Calib_EyeDetailSaves" xml:space="preserve"><value> guarda.</value></data>
+  <data name="Calib_RingInMiddle" xml:space="preserve"><value>El anillo está en el centro: apúntalo hacia una línea.</value></data>
+  <data name="Calib_HoldingCorner" xml:space="preserve"><value>Sujetando la línea {0}: {1} de la esquina</value></data>
+  <data name="Calib_HoldingEdge" xml:space="preserve"><value>Sujetando la línea {0}: {1} de lo que puede mostrar el visor</value></data>
+  <data name="Calib_PointingCorner" xml:space="preserve"><value>Apuntando a la línea {0}: {1} de la esquina</value></data>
+  <data name="Calib_PointingEdge" xml:space="preserve"><value>Apuntando a la línea {0}: {1} de lo que puede mostrar el visor</value></data>
+  <data name="Calib_LeftEyePrefix" xml:space="preserve"><value>Ojo izquierdo: </value></data>
+  <data name="Calib_RightEyePrefix" xml:space="preserve"><value>Ojo derecho: </value></data>
+  <data name="Calib_EdgesOfPanel" xml:space="preserve"><value>fuera {0}, dentro {1}, arriba {2}, abajo {3} de lo que puede mostrar el visor</value></data>
+  <data name="Calib_CornerLinesOfCorners" xml:space="preserve"><value>; líneas de esquina {0} de sus esquinas</value></data>
+  <data name="Calib_CouldNotSave" xml:space="preserve"><value>No se pudo guardar</value></data>
+  <data name="Calib_FitSaved" xml:space="preserve"><value>Tu ajuste está guardado</value></data>
+  <data name="Calib_KeptAs" xml:space="preserve"><value>Guardado como "{0}" en tus perfiles y elegido: los juegos reciben este FOV.</value></data>
+  <data name="Calib_ShareOfPanel" xml:space="preserve"><value>De lo que puede mostrar el visor: fuera {0}, dentro {1}, arriba {2}, abajo {3} (cada borde, el mayor de tus dos ojos).</value></data>
+  <data name="Calib_CornerLinesLeaveOut" xml:space="preserve"><value>Las líneas de esquina dejan fuera el {0:0} % de la imagen del ojo izquierdo y el {1:0} % del derecho: el streamer apenas gasta bits ahí.</value></data>
+  <data name="Calib_RestartsBySelf" xml:space="preserve"><value>El streamer se reinicia solo al cerrarse la escena, así que el siguiente juego lo recibe (un juego ya en marcha conserva su vista hasta reiniciarse). Si un juego muestra negro en un borde, vuelve a calibrar y empuja esa línea un poco más.</value></data>
+  <data name="Calib_Tangents" xml:space="preserve"><value>Tangentes: fuera {0:0.00}, dentro {1:0.00}, arriba {2:0.00}, abajo {3:0.00}</value></data>
+  <data name="Calib_LightSealIs" xml:space="preserve"><value>; light seal {0}.</value></data>
+  <data name="Calib_CalibrateAgain" xml:space="preserve"><value>Recalibrar</value></data>
+  <data name="Calib_StartingStreamer" xml:space="preserve"><value>Iniciando el streamer...</value></data>
+  <data name="Calib_OpenHeadsetApp" xml:space="preserve"><value>Abre la app del visor. Esta página continúa sola cuando el streamer esté listo.</value></data>
+  <data name="Calib_SeeLogFile" xml:space="preserve"><value>Consulta logs\AirFrameXR.log.</value></data>
+  <data name="Calib_TryAgain" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="Calib_NotWithin30s" xml:space="preserve"><value>No apareció en 30 segundos. Inícialo desde el menú principal y vuelve.</value></data>
+  <data name="Calib_CheckAgain" xml:space="preserve"><value>Comprobar</value></data>
+  <data name="Calib_NotUsable" xml:space="preserve"><value>La medición no es utilizable</value></data>
+  <data name="Calib_YourFov" xml:space="preserve"><value>Tu campo de visión</value></data>
+  <data name="Calib_Back" xml:space="preserve"><value>Atrás</value></data>
+  <data name="Calib_BlueIsFov" xml:space="preserve"><value>El azul es el campo de visión que se indica a los juegos; el contorno oscuro es lo que muestra tu visor.</value></data>
+  <data name="Calib_TangentsAndAngles" xml:space="preserve"><value>Fuera {0:0.00}   Dentro {1:0.00}   Arriba {2:0.00}   Abajo {3:0.00}   (tangentes; los ángulos son {4:0.#} / {5:0.#} / {6:0.#} / {7:0.#} grados)</value></data>
+  <data name="Calib_CoversPercent" xml:space="preserve"><value>Este rectángulo cubre el {0:0.0} % de lo que viste, en {1} intento(s). Es un {2:0.0} % menor que el recuadro de toda tu ventana: el juego renderiza eso de menos.</value></data>
+  <data name="Calib_Note" xml:space="preserve"><value>Nota: </value></data>
+  <data name="Calib_CoverageName" xml:space="preserve"><value>Cobertura</value></data>
+  <data name="Calib_Cov99" xml:space="preserve"><value>99 % de mi ventana (recomendado: negro solo en las esquinas)</value></data>
+  <data name="Calib_Cov100" xml:space="preserve"><value>100 % de mi ventana (sin negro, algo más de render)</value></data>
+  <data name="Calib_Cov97" xml:space="preserve"><value>97 % de mi ventana (menos píxeles, más negro)</value></data>
+  <data name="Calib_NeedsRestartHint" xml:space="preserve"><value>Requiere reiniciar el streamer. Si un juego muestra negro en un borde, elige 100 % o repite la prueba; Ajustes avanzados &gt; FOV muestra y cambia el perfil.</value></data>
+  <data name="Calib_UseThisFov" xml:space="preserve"><value>Usar este FOV</value></data>
+  <data name="Calib_SaveCopy" xml:space="preserve"><value>Exportar...</value></data>
+  <data name="Calib_SavedNeedsRestart" xml:space="preserve"><value>Guardado. Requiere reiniciar el streamer: después, los juegos reciben tu campo de visión medido.</value></data>
+  <data name="Calib_InstalledNotSaved" xml:space="preserve"><value>El perfil está instalado pero no se pudieron guardar los ajustes: consulta el registro.</value></data>
+  <data name="Calib_Caption" xml:space="preserve"><value>Calibrar</value></data>
+  <data name="Calib_CouldNotApply" xml:space="preserve"><value>No se pudo aplicar la calibración: </value></data>
+  <data name="Calib_SaveProfileTitle" xml:space="preserve"><value>Guardar el perfil de calibración</value></data>
+  <data name="Calib_FilterProfile" xml:space="preserve"><value>Perfil de AirFrameXR (*.json)|*.json</value></data>
+  <data name="Calib_CannotSave" xml:space="preserve"><value>No se puede guardar: </value></data>
+  <data name="Calib_CaptureTitle" xml:space="preserve"><value>AirFrameXR – calibración en curso</value></data>
+  <data name="Calib_CaptureName" xml:space="preserve"><value>Calibración en curso</value></data>
+  <data name="Calib_CaptureFooter" xml:space="preserve"><value>El ratón mueve el anillo en el visor; no se puede hacer clic en nada de este PC. Esc detiene la prueba.</value></data>
+  <data name="FovPanel_TheFieldOfView" xml:space="preserve"><value>el campo de visión</value></data>
 </root>

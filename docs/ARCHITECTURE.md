@@ -90,8 +90,9 @@ assembly `bin\<culture>\AirFrameXR.resources.dll`, found through `AirFrameXR.exe
 (the chosen language) or `LE.Key` (English, for what also goes to a log). The language is chosen once at start (`Lang.cs`: `system.ui_language`
 in `airframexr.json`, a windows-only key the host does not read; the first start offers Windows' display language). Only our texts change:
 the thread's culture is left alone, so number formats, the logs and the `.json` files are what they were; what is shown and also logged keeps
-an English copy (`LE`, `Lang.InEnglish`). The length rule (a translated text is never wider than its English, never more lines) keeps the
-layout identical, so the UI matrix runs in full in English and once per translation. How to change or add a text: `docs/TRANSLATING.md`.
+an English copy (`LE`, `Lang.InEnglish`). The length rule (a translated text no wider than its English, no more lines; a few short labels are
+wider where they have room) keeps the layout, so the UI matrix runs in full in English and once per translation (nothing may be cut off or
+overlap that is not in English). How to change or add a text: `docs/TRANSLATING.md`.
 
 ## Frames, repeats and the pose each eye is shown at (1.5.0)
 

@@ -7,7 +7,8 @@ DIR is what tools/wsl/i18n_lab.sh fetched: renders_en/ and renders_<culture>/ (u
 layout audit's results.json) and measure_<culture>.tsv (uitest --measure). Three checks per language:
   1. layout: the same window or page in English and in the language, control by control: a larger window, or a control pushed right or
      down (something before it grew); a control that only grows into room it had moves nothing and is fine;
-  2. the layout audit (clipped, cut off, overlapping, too wide for the screen): findings the English renders do not have;
+  2. the layout audit (clipped, cut off, overlapping, too wide for the screen): findings the English renders do not have, and controls that
+     overlap in the language and not in English (e.g. tabs drawn over the logo: the sibling test does not see across a table's cells);
   3. every text, including the status lines and messages no render shows: kind ui wider than the English, kind wrap with more lines (520 / 760 px).
 Writes DIR/i18n_audit_<culture>.txt (each finding with the key, the English and the translation) and prints a summary. Exit 1 when a language has
 a finding in 2 (overflow: the owner's goal); 1 and 3 are listed to review (a page a few pixels different, a short word wider than its English:
@@ -124,6 +125,50 @@ def to_shorten(dest, cul, keys, cases):
     return found
 
 
+def overlaps(en_dir, tr_dir, out):
+    """leaf controls (no child) that overlap in the language and did not in English: what the layout audit's sibling test cannot see, e.g.
+    the page tabs drawn over the logo when the header's table squeezes its first column (Russian, 2026-12-12)"""
+    findings = 0
+    for ef in sorted(Path(en_dir).glob("*.controls.json")):
+        tf = Path(tr_dir) / ef.name
+        if not tf.exists():
+            continue
+        def leaves(f):
+            """the leaf controls, each clipped by its ancestors (a scrolling page's content under the footer is hidden by the page's viewport)"""
+            cs = load(f)["controls"]
+            by = {c["path"]: c for c in cs}
+            out = {}
+            for c in cs:
+                if c["w"] <= 0 or c["h"] <= 0 or any(q.startswith(c["path"] + "/") for q in by):
+                    continue
+                x0, y0, x1, y1 = c["x"], c["y"], c["x"] + c["w"], c["y"] + c["h"]
+                parts = c["path"].split("/")
+                for n in range(2, len(parts)):
+                    a = by.get("/".join(parts[:n]))
+                    if a:
+                        x0, y0, x1, y1 = max(x0, a["x"]), max(y0, a["y"]), min(x1, a["x"] + a["w"]), min(y1, a["y"] + a["h"])
+                if x1 - x0 > 0 and y1 - y0 > 0:
+                    out[c["path"]] = {"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0, "text": c["text"]}
+            return out
+        def inter(a, b):
+            return min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"]) > 2 and min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"]) > 2
+        E, X = leaves(ef), leaves(tf)
+        ks = [k for k in X if k in E]
+        new = []
+        for i, a in enumerate(ks):
+            for b in ks[i + 1:]:
+                if a.startswith(b) or b.startswith(a):
+                    continue
+                if inter(X[a], X[b]) and not inter(E[a], E[b]):
+                    new.append((a, b))
+        if new:
+            case = ef.name.replace(".controls.json", "")
+            out.append(f"OVERLAP {case}: {len(new)} pair(s) of controls overlap that do not in English, e.g. "
+                       + "; ".join(f"{a.split('/')[-1]} '{X[a]['text'][:30]}' x {b.split('/')[-1]} '{X[b]['text'][:30]}'" for a, b in new[:3]))
+            findings += 1
+    return findings
+
+
 def audit(dest, cul, out):
     try:
         E = load(dest / "renders_en" / "results.json")
@@ -175,7 +220,7 @@ def main(argv):
         keys = Keys(cul)
         out = []
         lay = layout(dest, cul, keys, out)
-        aud = audit(dest, cul, out)
+        aud = audit(dest, cul, out) + overlaps(dest / "renders_en", dest / f"renders_{cul}", out)
         tf, ti, tu = texts(dest, cul, keys, out)
         fix = to_shorten(dest, cul, keys, getattr(audit, "cases", set()))
         for k, g in sorted(fix.items(), key=lambda kv: -kv[1]):

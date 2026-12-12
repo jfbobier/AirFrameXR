@@ -29,8 +29,8 @@ uses that part's translation: look the English label up in Strings.resx and use 
 |---|---|---|---|---|---|---|
 | Streamer (the page / the program) | 串流 (page) / 串流器 (the program, in sentences) | Streamer | Streamer | Streamer | Стример | Streamer |
 | Statistics (page) | 统计 | Statistiques (Stats if tight) | Estadísticas (Stats if tight) | Statistiche (Stats if tight) | Статистика | Estatísticas (Stats if tight) |
-| Settings (page) | 设置 | Réglages | Ajustes | Opzioni | Настройки | Ajustes |
-| Advanced (page) | 高级 | Avancé | Avanzado | Avanzate | Расширенные | Avançado |
+| Settings (page) | 设置 | Options | Ajustes | Opzioni | Настройки | Ajustes |
+| Advanced (page) | 高级 | Avancé | Avanzado | Avanzate | Эксперт (the header has no room for Расширенные; Help there is «?») | Avançado |
 | headset | 头显 | casque | visor | visore | шлем | headset |
 | the headset app | 头显应用 | l'appli du casque | la app del visor | l'app del visore | приложение на шлеме | o app do headset |
 | pair, pairing | 配对 | associer, association | vincular, vinculación | associare, associazione | подключить, сопряжение | parear, pareamento |

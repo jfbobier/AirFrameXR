@@ -140,7 +140,8 @@ What changed in each version: [docs/releases/](docs/releases/). What is built, w
 
 The window is in **English** (the reference), **Simplified Chinese**, **French**, **Spanish**, **Italian**, **Russian** and **Portuguese**
 (Brazilian wording) since 2.0.2. Status: every text is translated in all seven; the translations are first versions written with an AI
-assistant and checked by our tools (no text wider than its English, placeholders and names kept), **not yet reviewed by native speakers**.
+assistant and checked by our tools (every page rendered in every language: nothing cut off or overlapping; placeholders and names kept), **not
+yet reviewed by native speakers**.
 The logs and settings files stay in English.
 
 **Help welcome:** better wording in your language, or a new language. Edit `tools/gui/i18n/Strings.<language>.resx` (an XML file; the English

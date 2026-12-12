@@ -35,6 +35,12 @@ The window must look the same in every language (owner, 2026-12-12). Each text's
 When the natural word is too wide: the shorter word gamers use (often the English loanword), a shorter construction, then a standard
 abbreviation. `tools/gui/i18n/GLOSSARY.md` has the terms and the style of each language.
 
+The rule is the target; the gate is the window: no page may have anything cut off, clipped or overlapping that its English page does not
+have (`harness/i18n_audit.py`, `harness/ui_matrix.py`). Some short labels stay a few pixels wider than their English where the control has
+room (a button wider than its text, a list column): a Chinese two-character word is wider than "ok", a French "Fermer" wider than "Close".
+Where a page has no room (the Settings table, the wizard's pages, the header's tabs), `i18n.py widths <culture> --keys ... --strict` checks the
+audit's SHORTEN list: no wider and no more lines than the English, wrapped at 760 px.
+
 ## Changing or adding a text
 
 1. In the code, use `L.Prefix_Name` (or `string.Format(L.Prefix_Name, a, b)` for a text with `{0}` `{1}`); add the entry to `Strings.resx`

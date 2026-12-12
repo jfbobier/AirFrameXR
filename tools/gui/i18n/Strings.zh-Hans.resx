@@ -9,4 +9,1502 @@
   <data name="Lang_AskNote" xml:space="preserve"><value>Windows 当前为简体中文。之后可在“设置”中更改语言。</value></data>
   <data name="Lang_Row" xml:space="preserve"><value>语言</value></data>
   <data name="Lang_Note" xml:space="preserve"><value>重启 AirFrameXR 后生效。</value></data>
+  <data name="Advanced_SetOutsideThisWindow" xml:space="preserve"><value>在此窗口外设置的项</value></data>
+  <data name="Advanced_OpenXrAndOpenVr" xml:space="preserve"><value>OpenXR 与 OpenVR</value></data>
+  <data name="Advanced_Title" xml:space="preserve"><value>AirFrameXR – 高级设置</value></data>
+  <data name="Advanced_FrameRateAndFrameGen" xml:space="preserve"><value>帧率与帧生成</value></data>
+  <data name="Advanced_GameCompatibility" xml:space="preserve"><value>游戏兼容性</value></data>
+  <data name="Advanced_GameFpsLock" xml:space="preserve"><value>游戏锁帧（fps）</value></data>
+  <data name="Advanced_GameFpsLockDesc" xml:space="preserve"><value>0 = 不锁帧。无论是否开启帧生成，都将游戏限制在每秒最多此帧数。适用于帧率波动大的游戏（过场动画锁 30 帧、突发式渲染的游戏），或 GPU 满载而积压帧队列的游戏：锁在略低于其可达帧率的位置可让帧率平稳并降低延迟。请选择能整除头显刷新率的帧率（90 Hz 时选 45 或 30，100 Hz 时选 50 或 25）；不能整除会导致重复帧不均匀。悬停查看数据。</value></data>
+  <data name="Advanced_Synthesis" xml:space="preserve"><value>生成帧合成方式</value></data>
+  <data name="Advanced_SynthesisDesc" xml:space="preserve"><value>帧生成绘制中间帧的方式。neural（默认）：由神经网络（RIFE 4.4）找出画面各部分在两帧游戏画面之间移动到了哪里：运动物体的重影和边缘撕裂更少；在 RTX 5090 上以 Vision Pro 的串流尺寸，每对游戏帧约占用 1.8 ms GPU 时间；需要 RTX 30 系列或更新的显卡（较旧的 GPU 会自动使用 edge）。edge：基于 GPU 的光流绘制，开销更低；运动不确定之处显示真实帧（局部轻微抖动），而非重影。若此电脑上 neural 无法维持刷新率，设置向导会写入 edge。悬停查看数据。</value></data>
+  <data name="Advanced_CompatMode" xml:space="preserve"><value>最大 OpenXR 兼容模式（同一画面多次提交的游戏）</value></data>
+  <data name="Advanced_CompatModeDesc" xml:space="preserve"><value>适用于每帧将同一画面提交两次或更多次的游戏或 VR 模组（有些模组还会从游戏的平面 Present 中提交），导致其只能以一半帧率运行。开启后：AirFrameXR 一旦发现这种模式，真实画面之后的等待会立即返回，使游戏按每个画面控制一次节奏；每次提交仍会被合成并发送。没有这种模式的游戏不受影响。VR 守护在某局游戏中发现这种模式后会建议开启。若模组仍以一半帧率运行，请检查该游戏是否已关闭 NVIDIA Smooth Motion。</value></data>
+  <data name="Advanced_TipFpsLockTitle" xml:space="preserve"><value>游戏锁帧&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockEveryMode" xml:space="preserve"><value>在任何模式下（帧生成关、x2、x3），shim 距上次放行游戏至少间隔 1/锁帧值 才会再次放行。&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockDivide" xml:space="preserve"><value>请选择能整除刷新率的帧率：在 100 Hz 下，45 会产生不均匀的 2-2-2-2-3 重复；在 90 Hz 下则是均匀的 2。&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockMeasured" xml:space="preserve"><value>实测（RTX 5090，Vision Pro 100 Hz，2026-10-15/16，当时的帧生成版本），不锁帧与锁在 70 fps 对比：&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockDeadSpace" xml:space="preserve"><value>   Dead Space:  80 fps，延迟 62 ms  -&gt;  67 fps，延迟 31-41 ms&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockCyberpunk" xml:space="preserve"><value>   Cyberpunk:   89 fps，延迟 61 ms  -&gt;  67 fps，延迟 33 ms&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockAvatar" xml:space="preserve"><value>   Avatar:      98 fps，延迟 22-61 ms  -&gt;  67 fps，延迟 30 ms&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockGames40" xml:space="preserve"><value>   约 40 fps 的游戏：锁在 70 没有任何变化；需要锁在 37 左右。&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockSinceThen" xml:space="preserve"><value>此后运行时会在帧开始时拦住游戏，因此其队列一开始就更短：如今的收益可能更小。&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockPickNumber" xml:space="preserve"><value>请从 logs\AirFrameXR.log 中的“frame generation perf”行读取该数字（游戏的 fps）。</value></data>
+  <data name="Advanced_TipSynthTitle" xml:space="preserve"><value>生成帧合成方式：各项的验证依据&#xD;
+</value></data>
+  <data name="Advanced_TipSynthNeural" xml:space="preserve"><value>neural（2026-11-22，RTX 5090）：实验室评判（基准测试场景在两个时刻及其中间时刻渲染，将生成帧与真实帧比较），60 个案例：neural 相比 edge，运动边界 +0.91 dB，行走时 +2.3 至 +3.9 dB，在 Vision Pro 的串流尺寸（单眼 1920 x 2368）下 +1.04 dB；x3 的 1/3 和 2/3 处分别为 +0.89 和 +0.71 dB。重影更少，画面略软。游戏中（Hellraiser、Gears of War E-Day）：“明显更好”、“更锐利”。&#xD;
+</value></data>
+  <data name="Advanced_TipSynthCost" xml:space="preserve"><value>开销：单眼 1920 x 2368 时每次网络运行约 1.8 ms GPU 时间（x2 时每个游戏帧运行一次，x3 时两次）。自 2.0 起，neural 下不再运行光流：镜头转动由网络自身的运动场测得。&#xD;
+</value></data>
+  <data name="Advanced_TipSynthEdge" xml:space="preserve"><value>edge（0.6.1 至 1.4.1 的默认值）：相比旧的交叉淡化，全帧 PSNR +2.0 dB（63 个案例中 52 个），运动边界更锐利（63 个中 63 个），在头显中并排对比明显更好。&#xD;
+</value></data>
+  <data name="Advanced_TipSynthLimits" xml:space="preserve"><value>局限：仅一个场景、一块 GPU；PSNR 并非人眼所见，评判也看不出随时间出现的抖动。</value></data>
+  <data name="Advanced_IntroSwitches" xml:space="preserve"><value>“设置”页面之外的少量开关。默认值适合大多数游戏。每个开关都注明更改何时生效：即时 = 运行中的串流器会在几秒内应用；需重启串流器 = 窗口顶部的提示栏会提供重启。 </value></data>
+  <data name="Advanced_IntroDefaultRemoved" xml:space="preserve"><value>处于默认值的开关会从 config\airframexr.json 中移除。评估更改效果：参考每局游戏后 VR 守护的报告，以及 logs\AirFrameXR.log 中每 10 秒一次的“frame generation perf”行。</value></data>
+  <data name="Advanced_FieldOfViewSection" xml:space="preserve"><value>视场角（游戏渲染范围）</value></data>
+  <data name="Advanced_FieldOfView" xml:space="preserve"><value>视场角</value></data>
+  <data name="Advanced_QuestOwnFov" xml:space="preserve"><value>Quest 使用自身的视场角：由 Meta 校准，游戏会渲染其声明的全部范围。</value></data>
+  <data name="Advanced_HeadsetOwnFov" xml:space="preserve"><value>此头显使用自身的视场角：游戏会渲染其声明的全部范围。</value></data>
+  <data name="Advanced_RestrictionForVisionPro" xml:space="preserve"><value> 限制、限制配置文件和校准仅适用于 Apple Vision Pro（为其创建的限制会保留给它）。</value></data>
+  <data name="Advanced_HintFrameRate" xml:space="preserve"><value>适用于以固定或不均匀帧率运行的游戏，或用于选择中间帧的绘制方式。</value></data>
+  <data name="Advanced_HintCompat" xml:space="preserve"><value>仅在游戏或 VR 模组以一半帧率运行时使用。</value></data>
+  <data name="Advanced_PictureLive" xml:space="preserve"><value>画面(即时)</value></data>
+  <data name="Advanced_HintPicture" xml:space="preserve"><value>即时应用到串流。伽马和锐化在“串流”页面；该页面的“重置画面”也会恢复这些设置。</value></data>
+  <data name="Advanced_HintRuntimes" xml:space="preserve"><value>VR 游戏使用哪个运行时。OpenXR 游戏需要将 AirFrameXR 设为 Windows 的 OpenXR 运行时；OpenVR 游戏（SteamVR 游戏）通过 OpenComposite 在其上运行。</value></data>
+  <data name="Advanced_PutThemBack" xml:space="preserve"><value>全部恢复默认值</value></data>
+  <data name="Advanced_BackToDefaults" xml:space="preserve"><value>恢复默认</value></data>
+  <data name="Advanced_EverythingElse" xml:space="preserve"><value>ALVR 的其他设置都保留在 config\session.base.json 中。延迟和帧节奏开关以及 QP 图已在 2.0 中从此窗口移除：其默认值经过测量，适合所有测试过的游戏（项目的 docs/EXPERIMENTAL_SWITCHES.md 列出了它们，供实验室对比使用）。</value></data>
+  <data name="Advanced_RuntimeAirFrameXr" xml:space="preserve"><value>OpenXR 运行时：AirFrameXR</value></data>
+  <data name="Advanced_OffGamesUseAgain" xml:space="preserve"><value>关：VR 游戏重新使用 {0}。</value></data>
+  <data name="Advanced_OnlyRuntime" xml:space="preserve"><value>AirFrameXR 是唯一已设置的 OpenXR 运行时：没有可切回的运行时。</value></data>
+  <data name="Advanced_RuntimeOther" xml:space="preserve"><value>OpenXR 运行时：{0}（OpenXR 游戏不使用 AirFrameXR）</value></data>
+  <data name="Advanced_OnGamesUseAirFrameXr" xml:space="preserve"><value>开：VR 游戏使用 AirFrameXR（需要管理员权限）。</value></data>
+  <data name="Advanced_LayerMayTakeControllers" xml:space="preserve"><value>某个 OpenXR 层可能会抢在游戏之前接管手柄。</value></data>
+  <data name="Advanced_LayersMayTakeControllers" xml:space="preserve"><value> 个 OpenXR 层可能会抢在游戏之前接管手柄。</value></data>
+  <data name="Advanced_Review" xml:space="preserve"><value>查看...</value></data>
+  <data name="Advanced_OpenVrOpenComposite" xml:space="preserve"><value>OpenVR 游戏：OpenComposite（转换为 OpenXR，运行于 AirFrameXR）</value></data>
+  <data name="Advanced_OpenVrSteamVr" xml:space="preserve"><value>OpenVR 游戏：SteamVR</value></data>
+  <data name="Advanced_OpenVrTip" xml:space="preserve"><value>开：OpenVR 游戏加载 OpenComposite，将其转换为 OpenXR，从而无需 SteamVR 即可在 AirFrameXR 上运行。关：重新使用 SteamVR。下次启动游戏时生效。</value></data>
+  <data name="Advanced_SwitchNotTaken" xml:space="preserve"><value>切换未生效（是否拒绝了管理员权限？）。</value></data>
+  <data name="Advanced_AlsoSwitchBackLayers" xml:space="preserve"><value>是否同时重新开启 AirFrameXR 关闭的 OpenXR 层（{0}）？</value></data>
+  <data name="Advanced_Live" xml:space="preserve"><value>即时</value></data>
+  <data name="Advanced_NeedsRestart" xml:space="preserve"><value>需重启串流器</value></data>
+  <data name="Advanced_DefaultValue" xml:space="preserve"><value>  默认：{0}。</value></data>
+  <data name="Advanced_On" xml:space="preserve"><value>开</value></data>
+  <data name="Advanced_Off" xml:space="preserve"><value>关</value></data>
+  <data name="Advanced_NoneSuffix" xml:space="preserve"><value> （不锁帧）</value></data>
+  <data name="Advanced_CannotWriteSettings" xml:space="preserve"><value>无法写入 config\airframexr.json： </value></data>
+  <data name="Advanced_SavedWhat" xml:space="preserve"><value>已保存：{0}。 </value></data>
+  <data name="Advanced_RunningTakesIt" xml:space="preserve"><value>运行中的串流器将在几秒内应用。</value></data>
+  <data name="Advanced_EffectAtStart" xml:space="preserve"><value>串流器启动时生效。</value></data>
+  <data name="Advanced_EffectAtRestart" xml:space="preserve"><value>串流器重启时生效（顶部提示栏）。</value></data>
+  <data name="Advanced_AllSwitchesBack" xml:space="preserve"><value>恢复所有开关默认值</value></data>
+  <data name="Advanced_GateOffRegistry" xml:space="preserve"><value>关闭帧开始闸门（注册表值 {0} = 1）</value></data>
+  <data name="Advanced_SetOutsideList" xml:space="preserve"><value>在此窗口外设置（由旧版本或手动设置）：{0}。2.0 以这些项的实测默认值运行；除非有意对比，否则请恢复默认值。</value></data>
+  <data name="Advanced_OutsideSwitchesBack" xml:space="preserve"><value>在此窗口外设置的开关恢复默认值</value></data>
+  <data name="Advanced_GateOn" xml:space="preserve"><value>帧开始闸门已开启：下次启动游戏时生效。</value></data>
+  <data name="Advanced_RegistryNotChanged" xml:space="preserve"><value>注册表未更改（已拒绝管理员权限提示）。</value></data>
+  <data name="Advice_FromYourLogs" xml:space="preserve"><value>来源：日志（调试会话 {0}，串流窗口数 {1}）</value></data>
+  <data name="Advice_FromEncoderTest" xml:space="preserve"><value>来源：向导的编码器测试</value></data>
+  <data name="Advice_KnobNvencPreset" xml:space="preserve"><value>NVENC 预设 / 分辨率</value></data>
+  <data name="Advice_EncoderLittleRoom" xml:space="preserve"><value>编码器余量不足，难以支持帧生成</value></data>
+  <data name="Advice_EncoderMeasured" xml:space="preserve"><value>编码 p95 {0} ms，占 {1} ms 周期的 {2} %；帧生成每次输出约增加 1-3 ms</value></data>
+  <data name="Advice_EncoderDo" xml:space="preserve"><value>保持 P2/P3 低延迟预设和注视点编码；若使用帧生成，降低单眼分辨率可腾出余量</value></data>
+  <data name="Advice_FromSceneTest" xml:space="preserve"><value>来源：向导的场景测试</value></data>
+  <data name="Advice_KnobWirelessLink" xml:space="preserve"><value>无线链路</value></data>
+  <data name="Advice_TrackingBursts" xml:space="preserve"><value>头显跟踪数据呈突发式到达</value></data>
+  <data name="Advice_TrackingGapsP95" xml:space="preserve"><value>跟踪间隔 p95 {0} ms（稳定串流应低于 12） </value></data>
+  <data name="Advice_GapsOver15Ms" xml:space="preserve"><value>{0} % 的间隔超过 15 ms </value></data>
+  <data name="Advice_SamplesAgainstHz" xml:space="preserve"><value>每秒 {0} 次采样，对比 {1} Hz</value></data>
+  <data name="Advice_WifiDo" xml:space="preserve"><value>问题在 Wi-Fi：使用没有邻近网络干扰的 5 GHz 或 6 GHz 信道（曾有一晚邻近网络导致串流不流畅，切换到信道 149 后恢复正常），电脑使用以太网，路由器放在房间内</value></data>
+  <data name="Advice_KnobTrackingStamps" xml:space="preserve"><value>头显的跟踪时间戳</value></data>
+  <data name="Advice_SameHeadSample" xml:space="preserve"><value>部分帧使用了与上一帧相同的头部采样</value></data>
+  <data name="Advice_SameSampleMeasured" xml:space="preserve"><value>{0} % 的帧与上一帧共用同一个跟踪时间戳</value></data>
+  <data name="Advice_SameSampleDo" xml:space="preserve"><value>头显会跳过这些帧（显示的 fps 略低于主机端）。在 Vision Pro 上运行重负载游戏时可见：游戏以突发方式读取姿态；此处无需设置</value></data>
+  <data name="Advice_GpuLowPower" xml:space="preserve"><value>串流期间 GPU 处于低功耗状态</value></data>
+  <data name="Advice_GpuMeasured" xml:space="preserve"><value>功耗状态 {0}，视频时钟 {1} MHz，GPU 占用 {2} %（某笔记本在 P8 下编码需 30 ms，而 P0 下只需 9 ms）</value></data>
+  <data name="Advice_GpuDo" xml:space="preserve"><value>施加一个小负载（90 % 占空比）使 GPU 不进入空闲：按钮会将其设为下次启动串流器时生效（video.gpu_keepalive）；或将 Windows 电源模式和 NVIDIA 电源管理设为最高性能</value></data>
+  <data name="Advice_KeepGpuAwake" xml:space="preserve"><value>保持 GPU 活跃（下次启动）</value></data>
+  <data name="Advice_KnobRefreshRate" xml:space="preserve"><value>显示刷新率</value></data>
+  <data name="Advice_FromHandshake" xml:space="preserve"><value>来源：头显握手信息</value></data>
+  <data name="Advice_HeadsetCanRunAt" xml:space="preserve"><value>头显支持 {0} Hz 刷新率</value></data>
+  <data name="Advice_RateVisionPro" xml:space="preserve"><value>Vision Pro 由 visionOS 决定在 90 和 100 Hz 之间切换（50 Hz 照明下为 100）； </value></data>
+  <data name="Advice_RateInForce" xml:space="preserve"><value>当前生效的刷新率由头显或其应用设置； </value></data>
+  <data name="Advice_RateCapsMove" xml:space="preserve"><value>帧生成的上限随之变化（90 Hz 时 30 fps，100 Hz 时 33）</value></data>
+  <data name="Advice_RateDoVisionPro" xml:space="preserve"><value>无需选择：如果某游戏随房间照明在画面干净和有瑕疵之间切换，原因就在此</value></data>
+  <data name="Advice_RateDoOther" xml:space="preserve"><value>无需在此选择：刷新率由头显或其应用设置</value></data>
+  <data name="Advice_KnobDebugLogging" xml:space="preserve"><value>调试日志</value></data>
+  <data name="Advice_YourSettings" xml:space="preserve"><value>当前设置</value></data>
+  <data name="Advice_DebugLoggingOn" xml:space="preserve"><value>调试日志已开启</value></data>
+  <data name="Advice_DebugMeasured" xml:space="preserve"><value>在参考电脑上，它使每帧发送延迟增加 4.6 ms（编码 p95 4.3 -&gt; 9.0 ms）；此页面读取的调试会话正是因其开启才存在</value></data>
+  <data name="Advice_DebugDo" xml:space="preserve"><value>仅在排查问题时开启，之后请关闭</value></data>
+  <data name="Advice_TurnDebugOff" xml:space="preserve"><value>关闭调试日志</value></data>
+  <data name="Advice_FromYourRecords" xml:space="preserve"><value>来源：游戏记录，{0} 在 {1} 上的最后一次会话</value></data>
+  <data name="Advice_KnobFrameGen" xml:space="preserve"><value>帧生成</value></data>
+  <data name="Advice_FrameGenWouldHelp" xml:space="preserve"><value>{0}：帧生成可能会有帮助</value></data>
+  <data name="Advice_FrameGenMeasured" xml:space="preserve"><value>该游戏在 {1} Hz 面板上以 {0} fps 运行，头显重复了 {2} % 的刷新</value></data>
+  <data name="Advice_FrameGenDo" xml:space="preserve"><value>在串流窗口中开启帧生成并保持“自动”；有些游戏直接运行画面更好（有玩家更喜欢 56 fps 的原始画面，而非生成帧），因此这取决于个人偏好，并非硬性规则</value></data>
+  <data name="Advice_TurnFrameGenOn" xml:space="preserve"><value>启用帧生成（自动）</value></data>
+  <data name="Advice_KnobFrameGenRate" xml:space="preserve"><value>帧生成倍率</value></data>
+  <data name="Advice_GameCouldNotKeepUp" xml:space="preserve"><value>{0}：游戏跟不上其倍率（{1}）</value></data>
+  <data name="Advice_ReSentMeasured" xml:space="preserve"><value>由于游戏未及时交付，串流器重发了 {0} % 的输出（头显将这些冻结内容计为已显示）；头显自身重复了 {1} %</value></data>
+  <data name="Advice_LowerRateDo" xml:space="preserve"><value>选择下一档更低的帧率（x2 之后是 x3）：“自动”会在下次运行后调整</value></data>
+  <data name="Advice_UseX3" xml:space="preserve"><value>用 x3</value></data>
+  <data name="Advice_KnobArrivalWifi" xml:space="preserve"><value>到达 / Wi-Fi</value></data>
+  <data name="Advice_StillRepeated" xml:space="preserve"><value>{0}：在 {2} 下头显仍重复了 {1} % 的刷新</value></data>
+  <data name="Advice_RepeatsMeasured" xml:space="preserve"><value>典型窗口 {0} %，重负载段 {1} %，主机重复 {2} %</value></data>
+  <data name="Advice_KeepingUpDo" xml:space="preserve"><value>游戏能跟上，因此请检查无线链路：使用没有邻近网络干扰的 5 GHz 或 6 GHz 信道，电脑使用以太网，路由器放在房间内</value></data>
+  <data name="Advice_Suggestions" xml:space="preserve"><value>建议</value></data>
+  <data name="Advice_PanelNote" xml:space="preserve"><value>建议依据 docs\PERFORMANCE_KNOBS.md 和此电脑的测量结果生成，包括本次向导测试，以及可用时的日志和游戏记录。每项建议都会说明测量依据；只有点击按钮才会应用更改。</value></data>
+  <data name="Advice_NothingToSuggest" xml:space="preserve"><value>暂无建议：测量结果没有指出值得调整的选项。</value></data>
+  <data name="Advice_Measured" xml:space="preserve"><value>测量结果： </value></data>
+  <data name="Advice_WhatToDo" xml:space="preserve"><value>建议操作： </value></data>
+  <data name="Advice_Knob" xml:space="preserve"><value>   ·   设置项： </value></data>
+  <data name="Advice_Apply" xml:space="preserve"><value>应用</value></data>
+  <data name="Advice_Done" xml:space="preserve"><value>完成</value></data>
+  <data name="Advice_MoreSuggestions" xml:space="preserve"><value>更多建议 (</value></data>
+  <data name="Streamer_HeadsetCaption" xml:space="preserve"><value>头显:</value></data>
+  <data name="Streamer_FindHeadset" xml:space="preserve"><value>查找头显...</value></data>
+  <data name="Streamer_AllowFirewall" xml:space="preserve"><value>允许通过防火墙</value></data>
+  <data name="Streamer_GameCaption" xml:space="preserve"><value>游戏:</value></data>
+  <data name="Streamer_None" xml:space="preserve"><value>无</value></data>
+  <data name="Streamer_TileGame" xml:space="preserve"><value>游戏</value></data>
+  <data name="Streamer_TileStreamed" xml:space="preserve"><value>已串流</value></data>
+  <data name="Streamer_TileHeadsetShows" xml:space="preserve"><value>头显显示</value></data>
+  <data name="Streamer_TileBitrate" xml:space="preserve"><value>码率</value></data>
+  <data name="Streamer_TileLatency" xml:space="preserve"><value>延迟</value></data>
+  <data name="Streamer_TileLoss" xml:space="preserve"><value>丢包</value></data>
+  <data name="Streamer_WaitingFirstStats" xml:space="preserve"><value>等待首条统计信息（每 10 秒更新）...</value></data>
+  <data name="Streamer_StreamedLine" xml:space="preserve"><value>串流 {0}  ·  {1}  ·  丢包 {2} 个</value></data>
+  <data name="Streamer_UpdatedEvery10s" xml:space="preserve"><value>每 10 秒更新</value></data>
+  <data name="Streamer_DebugLogging" xml:space="preserve"><value>调试日志</value></data>
+  <data name="Streamer_FrameGeneration" xml:space="preserve"><value>帧生成</value></data>
+  <data name="Streamer_MirrorAccessible" xml:space="preserve"><value>在会话间隙镜像 Windows 桌面</value></data>
+  <data name="Streamer_FgX2Tip" xml:space="preserve"><value>x2（游戏每 2 帧渲染 1 帧）：每个渲染帧对应一个生成帧（默认）。</value></data>
+  <data name="Streamer_FgX3Tip" xml:space="preserve"><value>x3（游戏每 3 帧渲染 1 帧）：每个渲染帧对应两个生成帧（适合 34-49 fps 的游戏）。</value></data>
+  <data name="Streamer_FgMultiplier" xml:space="preserve"><value>帧生成倍率</value></data>
+  <data name="Streamer_Auto" xml:space="preserve"><value>自动</value></data>
+  <data name="Streamer_Manual" xml:space="preserve"><value>手动</value></data>
+  <data name="Streamer_EyeHeightMode" xml:space="preserve"><value>眼高模式</value></data>
+  <data name="Streamer_EyeHeightMetres" xml:space="preserve"><value>眼高（米）</value></data>
+  <data name="Streamer_OpenFolder" xml:space="preserve"><value>打开目录</value></data>
+  <data name="Streamer_AutoAccessible" xml:space="preserve"><value>根据此游戏的历史运行记录自动选择帧率</value></data>
+  <data name="Streamer_Recenter" xml:space="preserve"><value>重置朝向</value></data>
+  <data name="Streamer_GuardChecksEveryGame" xml:space="preserve"><value>每局游戏结束时进行检查。</value></data>
+  <data name="Streamer_GuardIntro" xml:space="preserve"><value>逐级检查游戏、帧生成、编码器、网络和头显：说明需要更改什么，串流器能自动处理时会提供“应用”按钮。</value></data>
+  <data name="Streamer_OpenReport" xml:space="preserve"><value>打开报告...</value></data>
+  <data name="Streamer_StreamerStopped" xml:space="preserve"><value>串流器已停止</value></data>
+  <data name="Streamer_StreamerStoppedDot" xml:space="preserve"><value>串流器已停止。</value></data>
+  <data name="Streamer_GpuDriver" xml:space="preserve"><value>GPU：{0}（驱动 {1}）   ·   </value></data>
+  <data name="Streamer_OpenXrRuntime" xml:space="preserve"><value>OpenXR 运行时：{0}</value></data>
+  <data name="Streamer_NotAirFrameXR" xml:space="preserve"><value>不是 AirFrameXR（高级，OpenXR 与 OpenVR）</value></data>
+  <data name="Streamer_FindTip" xml:space="preserve"><value>无法连接？在网络中搜索头显。</value></data>
+  <data name="Streamer_TileHeadset" xml:space="preserve"><value>头显</value></data>
+  <data name="Streamer_DesktopMirror" xml:space="preserve"><value>桌面镜像</value></data>
+  <data name="Streamer_Position" xml:space="preserve"><value>位置</value></data>
+  <data name="Streamer_EyeHeight" xml:space="preserve"><value>眼高：</value></data>
+  <data name="Streamer_Gamma" xml:space="preserve"><value>伽马</value></data>
+  <data name="Streamer_GammaTip" xml:space="preserve"><value>大于 1 更亮。</value></data>
+  <data name="Streamer_Sharpening" xml:space="preserve"><value>锐化</value></data>
+  <data name="Streamer_Brightness" xml:space="preserve"><value>亮度</value></data>
+  <data name="Streamer_Contrast" xml:space="preserve"><value>对比度</value></data>
+  <data name="Streamer_Saturation" xml:space="preserve"><value>饱和度</value></data>
+  <data name="Streamer_SaturationTip" xml:space="preserve"><value>低于 0：色彩更淡。</value></data>
+  <data name="Streamer_ResetPicture" xml:space="preserve"><value>重置画面</value></data>
+  <data name="Streamer_ResetPictureTip" xml:space="preserve"><value>伽马 1.2，其余为中性值（亮度、对比度和饱和度在“高级”页面）。</value></data>
+  <data name="Streamer_Picture" xml:space="preserve"><value>画面</value></data>
+  <data name="Streamer_VrGuard" xml:space="preserve"><value>VR 守护</value></data>
+  <data name="Streamer_MirrorTip" xml:space="preserve"><value>游戏间隙，头显会在悬浮屏幕上显示 Windows 桌面；手即鼠标（捏合 = 点击）。默认关闭。</value></data>
+  <data name="Streamer_AutoTip" xml:space="preserve"><value>自动：根据此游戏在此头显上的历史运行记录，选择表现稳定的最高帧率。手动选择 x2 或 x3 即可退出自动模式。</value></data>
+  <data name="Streamer_RecenterTip" xml:space="preserve"><value>将当前前方设为正前方，当前位置设为原点。每次游戏启动时自动执行；游戏中按重置朝向键（默认 End）效果相同。</value></data>
+  <data name="Streamer_HeightModeTip" xml:space="preserve"><value>自动：使用头显自身估算的地面高度，在其扫描房间时测得（请站立启动）。手动：使用输入的数值（坐姿约 1.30 m）。</value></data>
+  <data name="Streamer_HeightBoxTip" xml:space="preserve"><value>眼睛距地面的高度，0.5-2.2 m。</value></data>
+  <data name="Streamer_ExportLogs" xml:space="preserve"><value>导出日志...</value></data>
+  <data name="Streamer_OpenLogsFolder" xml:space="preserve"><value>打开日志目录</value></data>
+  <data name="Streamer_DebugTip" xml:space="preserve"><value>将文件写入 logs\debug\（每帧约增加 4.6 ms）：报告问题时开启，之后关闭。</value></data>
+  <data name="Streamer_Stopping" xml:space="preserve"><value>正在停止串流器...</value></data>
+  <data name="Streamer_NonePaired" xml:space="preserve"><value>未配对</value></data>
+  <data name="Streamer_Connecting" xml:space="preserve"><value>正在连接{0}...</value></data>
+  <data name="Streamer_NotFoundSearching" xml:space="preserve"><value>未找到，正在搜索{0}...</value></data>
+  <data name="Streamer_MirrorMissing" xml:space="preserve"><value>bin\mirrordesktop.exe 缺失：桌面镜像无法启动。</value></data>
+  <data name="Streamer_MirrorCannotCapture" xml:space="preserve"><value>桌面镜像无法捕获屏幕（显示器已锁定或受保护）：请查看 logs\mirrordesktop.log。</value></data>
+  <data name="Streamer_FirewallBlocks" xml:space="preserve"><value>Windows 防火墙阻止了 alvr_host.exe：头显无法连接。</value></data>
+  <data name="Streamer_FirewallNoRule" xml:space="preserve"><value>此文件夹中的 alvr_host.exe 没有 Windows 防火墙规则：头显可能无法连接。</value></data>
+  <data name="Streamer_ValueSuffix" xml:space="preserve"><value> 数值</value></data>
+  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}：上次运行 {1:0} fps{2}，头显重复帧典型值 {3:0.0} %（重负载段 {4:0.0} %），主机重复 {5:0.0} %</value></data>
+  <data name="Streamer_RecSlowestTenth" xml:space="preserve"><value>，最慢 10 % 时段 {0:0}</value></data>
+  <data name="Streamer_RecToTry" xml:space="preserve"><value>可尝试 {0}：{1} 表现稳定且达到了上限（{2:0} fps）</value></data>
+  <data name="Streamer_NoRunYet" xml:space="preserve"><value>{0} 在 {1} 上尚无运行记录。</value></data>
+  <data name="Streamer_AutoFor" xml:space="preserve"><value>{0} 的自动设置：{1}</value></data>
+  <data name="Streamer_RecordedFor" xml:space="preserve"><value>{0} 的记录：{1}</value></data>
+  <data name="Streamer_HeadsetReports" xml:space="preserve"><value>头显测得 </value></data>
+  <data name="Streamer_ClickFindHeadset" xml:space="preserve"><value>点击“查找头显”</value></data>
+  <data name="Streamer_NotFoundSearchingIp" xml:space="preserve"><value>未找到，正在搜索（{0}）...</value></data>
+  <data name="Streamer_RunningOpenApp" xml:space="preserve"><value>串流器正在运行。请打开头显应用。</value></data>
+  <data name="Streamer_FovMatches" xml:space="preserve"><value>头显声明的视场角与串流尺寸所依据的视场角一致。</value></data>
+  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>头显应用未采用串流器的视场角：请将其更新到 1.4（或按 FOV 卡片的说明设置其 FoV 滑块）。</value></data>
+  <data name="Streamer_FovDiffers" xml:space="preserve"><value>头显的视场角与串流尺寸所依据的视场角不同：请重启串流器以应用。</value></data>
+  <data name="Streamer_StreamFit" xml:space="preserve"><value>串流适配：在头显窗口上为单眼 {0} × {1}。请重启串流器以应用。</value></data>
+  <data name="Streamer_GameRunningSearch" xml:space="preserve"><value>游戏正在运行。搜索会重启串流器：游戏会与头显断开几秒钟。是否继续？</value></data>
+  <data name="Streamer_SearchingNetwork" xml:space="preserve"><value>正在搜索网络...</value></data>
+  <data name="Streamer_StoppedSeeLogs" xml:space="preserve"><value>串流器已停止（见日志）</value></data>
+  <data name="Streamer_SetupProblem" xml:space="preserve"><value>设置问题：串流器无法启动</value></data>
+  <data name="Streamer_SetupProblemCheckLogs" xml:space="preserve"><value>串流器报告了设置问题。请检查 logs\AirFrameXR.log。</value></data>
+  <data name="Streamer_ExitedRestarting" xml:space="preserve"><value>串流器已退出（代码 {0}）；正在重启（{1}/3）...</value></data>
+  <data name="Streamer_ExitedSeveral" xml:space="preserve"><value>串流器多次退出（代码 {0}）{1}。请检查 logs\AirFrameXR.log。</value></data>
+  <data name="Streamer_Saying" xml:space="preserve"><value>，信息：{0}</value></data>
+  <data name="Streamer_Connected" xml:space="preserve"><value>已连接（{0}）</value></data>
+  <data name="Streamer_DisconnectedSearching" xml:space="preserve"><value>已断开，正在搜索（{0}）...</value></data>
+  <data name="Streamer_DetectedWaiting" xml:space="preserve"><value>在 {0} 检测到，等待连接</value></data>
+  <data name="Streamer_DetectedNotPaired" xml:space="preserve"><value>在 {0} 检测到，未配对</value></data>
+  <data name="Streamer_LiveUpdated" xml:space="preserve"><value>实时，每 10 秒更新</value></data>
+  <data name="Streamer_NoneLast" xml:space="preserve"><value>无（上次：{0}，{1} 分）</value></data>
+  <data name="Streamer_LastSession" xml:space="preserve"><value>上次：{0}，{1} 分钟，{2}</value></data>
+  <data name="Streamer_SlowestTenth" xml:space="preserve"><value>最慢 10 %：{0}</value></data>
+  <data name="Streamer_MinAt" xml:space="preserve"><value>{0} 分钟 {1}</value></data>
+  <data name="Streamer_RepeatedPeriods" xml:space="preserve"><value>重复周期 {0} %{1}，按时间戳统计 {2}</value></data>
+  <data name="Streamer_Resubmits" xml:space="preserve"><value> （重提交 {0} %）</value></data>
+  <data name="Streamer_Average" xml:space="preserve"><value>平均</value></data>
+  <data name="Streamer_NA" xml:space="preserve"><value>n/a</value></data>
+  <data name="Streamer_NotMeasured" xml:space="preserve"><value>未测量</value></data>
+  <data name="Streamer_P95Streamer" xml:space="preserve"><value>P95 {0} ms，串流器 {1}</value></data>
+  <data name="Streamer_ThisRun" xml:space="preserve"><value>  本次运行： </value></data>
+  <data name="Streamer_PacketsLost" xml:space="preserve"><value>丢包</value></data>
+  <data name="Streamer_HostRepeats" xml:space="preserve"><value>主机重复 {0} %，跳过 {1} %。</value></data>
+  <data name="Streamer_NextTime" xml:space="preserve"><value>  下次：{0}。</value></data>
+  <data name="Streamer_NotStreamed" xml:space="preserve"><value>未串流 </value></data>
+  <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>编码 {0} / 网络 {1} / 解码 {2} ms</value></data>
+  <data name="Streamer_EncodeError" xml:space="preserve"><value>编码错误： </value></data>
+  <data name="Streamer_TheLastGame" xml:space="preserve"><value>上一个游戏</value></data>
+  <data name="Streamer_LastGameNothing" xml:space="preserve"><value>上局：{0}：无需更改。</value></data>
+  <data name="Streamer_LastGameOneFinding" xml:space="preserve"><value>上局：{0}：{1} 项发现。</value></data>
+  <data name="Streamer_LastGameFindings" xml:space="preserve"><value>上局：{0}：{1} 项发现。</value></data>
+  <data name="Streamer_VrGuardExe" xml:space="preserve"><value>VR 守护：{0}</value></data>
+  <data name="Streamer_AppliedFgOn" xml:space="preserve"><value>已应用：帧生成已开启。</value></data>
+  <data name="Streamer_AppliedFgOff" xml:space="preserve"><value>已应用：帧生成已关闭。</value></data>
+  <data name="Streamer_AppliedFgRate" xml:space="preserve"><value>已应用：帧生成 {0}。</value></data>
+  <data name="Streamer_SavedMbps" xml:space="preserve"><value>已保存：{0} Mbps，下次启动串流器时生效。</value></data>
+  <data name="Streamer_MbpsVrGuard" xml:space="preserve"><value>{0} Mbps（VR 守护）</value></data>
+  <data name="Streamer_SavedHz" xml:space="preserve"><value>已保存：{0} Hz，下次启动串流器时生效。</value></data>
+  <data name="Streamer_HzVrGuard" xml:space="preserve"><value>{0} Hz（VR 守护）</value></data>
+  <data name="Streamer_SavedEye" xml:space="preserve"><value>已保存：单眼 {0} x {1}，下次启动串流器时生效。</value></data>
+  <data name="Streamer_EyeVrGuard" xml:space="preserve"><value>单眼 {0} x {1}（VR 守护）</value></data>
+  <data name="Streamer_SavedNextStart" xml:space="preserve"><value>已保存：下次启动串流器时生效。</value></data>
+  <data name="Streamer_VrGuardSuffix" xml:space="preserve"><value> （VR 守护）</value></data>
+  <data name="Streamer_NotifyTitle" xml:space="preserve"><value>AirFrameXR VR 守护</value></data>
+  <data name="Audio_Title" xml:space="preserve"><value>AirFrameXR – 虚拟声卡</value></data>
+  <data name="Audio_MicNeedsCable" xml:space="preserve"><value>麦克风需要虚拟声卡</value></data>
+  <data name="Audio_NoCableFound" xml:space="preserve"><value>未找到虚拟声卡</value></data>
+  <data name="Audio_MicBody1" xml:space="preserve"><value>头显麦克风的声音通过虚拟音频设备传给游戏（VRChat、语音聊天）：AirFrameXR 将声音播放到虚拟声卡，并在串流期间将虚拟声卡的录音端设为 Windows 默认麦克风（关闭时恢复原来的设备）。 </value></data>
+  <data name="Audio_MicBody2" xml:space="preserve"><value>没有虚拟声卡，游戏就听不到头显麦克风。
+
+</value></data>
+  <data name="Audio_SoundBody1" xml:space="preserve"><value>游戏声音通过虚拟音频设备传到头显：AirFrameXR 在串流期间将其设为 Windows 输出设备、静音扬声器，并在关闭时全部恢复。 </value></data>
+  <data name="Audio_SoundBody2" xml:space="preserve"><value>没有虚拟声卡，头显就没有游戏声音。
+
+</value></data>
+  <data name="Audio_InstallVbCable" xml:space="preserve"><value>VB-CABLE（VB-Audio）是一款免费的虚拟声卡。点击“打开下载页面”并安装（需要管理员权限，可能需要重启），然后再次启动串流器。
+
+</value></data>
+  <data name="Audio_Disclaimer1" xml:space="preserve"><value>VB-CABLE 是 VB-Audio Software 的独立产品，不属于 AirFrameXR。AirFrameXR 不分发、不控制也不支持它，对其不承担任何责任： </value></data>
+  <data name="Audio_Disclaimer2" xml:space="preserve"><value>请阅读其许可协议，安装风险自负。</value></data>
+  <data name="Audio_OpenDownloadPage" xml:space="preserve"><value>打开下载页面</value></data>
+  <data name="Audio_ContinueNoMic" xml:space="preserve"><value>不使用麦克风继续</value></data>
+  <data name="Audio_ContinueNoSound" xml:space="preserve"><value>不使用游戏声音继续</value></data>
+  <data name="Audio_ActivationTimedOut" xml:space="preserve"><value>激活超时</value></data>
+  <data name="Audio_ActivationRefused" xml:space="preserve"><value>激活被拒绝（0x{0:X8}）</value></data>
+  <data name="Audio_InitializeFailed" xml:space="preserve"><value>Initialize 失败（0x{0:X8}）</value></data>
+  <data name="Audio_GetServiceFailed" xml:space="preserve"><value>GetService 失败（0x{0:X8}）</value></data>
+  <data name="Configure_ShowMyRoom" xml:space="preserve"><value>在画面为此颜色的区域显示房间</value></data>
+  <data name="Configure_StreamGameAudio" xml:space="preserve"><value>串流游戏音频（Windows 默认输出设备）</value></data>
+  <data name="Configure_MuteSpeakers" xml:space="preserve"><value>串流时静音电脑扬声器</value></data>
+  <data name="Configure_HeadsetMicrophone" xml:space="preserve"><value>头显麦克风用于游戏（VRChat 语音；需要 VB-CABLE）</value></data>
+  <data name="Configure_UseRecommendedBitrate" xml:space="preserve"><value>使用推荐码率</value></data>
+  <data name="Configure_Title" xml:space="preserve"><value>AirFrameXR – 设置</value></data>
+  <data name="Configure_RunSetupWizard" xml:space="preserve"><value>运行设置向导</value></data>
+  <data name="Configure_CheckMySetup" xml:space="preserve"><value>检查配置</value></data>
+  <data name="Configure_WizardNote" xml:space="preserve"><value>向导会配对头显，并通过测试推荐下方的设置；“检查配置”会用当前设置运行同样的测试。两者都需要打开头显应用；运行期间串流器会暂停。</value></data>
+  <data name="Configure_SaveSettings" xml:space="preserve"><value>保存设置</value></data>
+  <data name="Configure_ImportAlvrSettings" xml:space="preserve"><value>导入 ALVR 设置...</value></data>
+  <data name="Configure_Imported" xml:space="preserve"><value>已导入：设置中显示了从中读取的内容。</value></data>
+  <data name="Configure_ImportedAlvrSettings" xml:space="preserve"><value>导入的 ALVR 设置</value></data>
+  <data name="Configure_SingleTests" xml:space="preserve"><value>单项测试：编码器、画质、网络</value></data>
+  <data name="Configure_Headset" xml:space="preserve"><value>头显</value></data>
+  <data name="Configure_PairedHeadset" xml:space="preserve"><value>已配对头显</value></data>
+  <data name="Configure_IpAddress" xml:space="preserve"><value>IP 地址</value></data>
+  <data name="Configure_IpNote" xml:space="preserve"><value>头显未被自动找到时输入（其他网络、VPN、通过 USB 连接的 Quest：127.0.0.1）。必须打开头显应用。</value></data>
+  <data name="Configure_Video" xml:space="preserve"><value>视频</value></data>
+  <data name="Configure_ResolutionPerEye" xml:space="preserve"><value>单眼分辨率</value></data>
+  <data name="Configure_AtMostWide" xml:space="preserve"><value>宽度上限为 {0}：受编码器限制。</value></data>
+  <data name="Configure_VisionProDefaultSize" xml:space="preserve"><value>Vision Pro 默认值为 3648 x 3200（Apple 面板）；宽度上限为 {0}，受编码器限制。</value></data>
+  <data name="Configure_RefreshRate" xml:space="preserve"><value>刷新率（Hz）</value></data>
+  <data name="Configure_Bitrate" xml:space="preserve"><value>码率（Mbps）</value></data>
+  <data name="Configure_BitrateNote" xml:space="preserve"><value>固定码率；下方的网络测试可测出合适的值</value></data>
+  <data name="Configure_Encoding" xml:space="preserve"><value>编码方式</value></data>
+  <data name="Configure_FoveationCenterSize" xml:space="preserve"><value>注视点中心区域大小</value></data>
+  <data name="Configure_FoveationCenterShift" xml:space="preserve"><value>注视点中心偏移</value></data>
+  <data name="Configure_FoveationEdgeRatio" xml:space="preserve"><value>注视点边缘比例</value></data>
+  <data name="Configure_RecommendedGreen" xml:space="preserve"><value>推荐（#00FF00）</value></data>
+  <data name="Configure_ChromaKeyPassthrough" xml:space="preserve"><value>色键透视</value></data>
+  <data name="Configure_KeyColour" xml:space="preserve"><value>键控色（也用于待机画面）</value></data>
+  <data name="Configure_ChromaNote" xml:space="preserve"><value>可选，默认关闭（游戏间隙会显示桌面镜像）。推荐使用 #00FF00。头显应用会采用串流器发送的颜色（AirFrameXR 客户端和 Quest 的 ALVR 应用支持），但 Vision Pro 上的原版 ALVR 应用（App Store）键控色固定：在其上请保持关闭，除非在带颜色选择器的 ALVR 应用中设置了相同颜色。</value></data>
+  <data name="Configure_Audio" xml:space="preserve"><value>音频</value></data>
+  <data name="Configure_ProcessLoopback" xml:space="preserve"><value>进程回环（无需虚拟声卡）</value></data>
+  <data name="Configure_VirtualCable" xml:space="preserve"><value>虚拟声卡（VB-CABLE）</value></data>
+  <data name="Configure_GameAudioCapture" xml:space="preserve"><value>游戏音频捕获方式</value></data>
+  <data name="Configure_System" xml:space="preserve"><value>系统</value></data>
+  <data name="Configure_PowerPlan" xml:space="preserve"><value>串流期间的 Windows 电源计划</value></data>
+  <data name="Configure_PowerPlanNote" xml:space="preserve"><value>串流器启动时切换到此电源计划，关闭时恢复之前的计划。</value></data>
+  <data name="Configure_NetworkAndControllers" xml:space="preserve"><value>网络与手柄</value></data>
+  <data name="Configure_StreamProtocol" xml:space="preserve"><value>串流协议</value></data>
+  <data name="Configure_UdpNote" xml:space="preserve"><value>头显通常使用 UDP</value></data>
+  <data name="Configure_PacketSize" xml:space="preserve"><value>数据包大小（字节）</value></data>
+  <data name="Configure_HapticsStrength" xml:space="preserve"><value>震动反馈强度</value></data>
+  <data name="Configure_EverythingElse" xml:space="preserve"><value>其余设置（ALVR 的高级选项）保留在 config\session.base.json 中。</value></data>
+  <data name="Configure_Automatic" xml:space="preserve"><value>自动</value></data>
+  <data name="Configure_StreamSizeFromBitrate" xml:space="preserve"><value>根据码率确定串流尺寸</value></data>
+  <data name="Configure_SizeTyped" xml:space="preserve"><value>手动输入：无论码率如何都保持此尺寸，并据此计算注视点参数。“自动”会使用码率可承载的尺寸。</value></data>
+  <data name="Configure_SizeAutomatic" xml:space="preserve"><value>自动：使用码率可承载的尺寸（Vision Pro）。在此输入其他尺寸即会固定。</value></data>
+  <data name="Configure_HeadsetIpAddress" xml:space="preserve"><value>头显 IP 地址</value></data>
+  <data name="Configure_None" xml:space="preserve"><value>无</value></data>
+  <data name="Configure_SavedRestart" xml:space="preserve"><value>已保存。串流器重启时生效。</value></data>
+  <data name="Configure_SavedStart" xml:space="preserve"><value>已保存。串流器启动时生效。</value></data>
+  <data name="Configure_TheSettings" xml:space="preserve"><value>设置</value></data>
+  <data name="Configure_EncoderTestTitle" xml:space="preserve"><value>编码器测试（无需头显）：测量 NVENC 在不同编码设置下每帧所需时间。</value></data>
+  <data name="Configure_RunEncoderTest" xml:space="preserve"><value>运行编码测试</value></data>
+  <data name="Configure_QualityBenchmarkTitle" xml:space="preserve"><value>画质基准测试（无需头显，约 1.5 分钟）：基准测试场景以约 30 组设置经过注视点编码 + NVENC，比较画质与耗时。</value></data>
+  <data name="Configure_RunQualityBenchmark" xml:space="preserve"><value>运行画质基准测试</value></data>
+  <data name="Configure_SceneCredit" xml:space="preserve"><value>场景：“Littlest Tokyo”，Glen Fox（glenatron）作，CC-BY-4.0，显示在铺满其自身纹理的房间中（见 README.txt）。</value></data>
+  <data name="Configure_NetworkTestTitle" xml:space="preserve"><value>网络测试（需已配对头显并打开头显应用）：逐步提高码率发送随机画面，头显上会显示噪点。</value></data>
+  <data name="Configure_BitratesMbps" xml:space="preserve"><value>码率（Mbps）：</value></data>
+  <data name="Configure_SecondsPerStep" xml:space="preserve"><value>每档秒数：</value></data>
+  <data name="Configure_RunNetworkTest" xml:space="preserve"><value>运行网络测试</value></data>
+  <data name="Configure_ColTest" xml:space="preserve"><value>测试</value></data>
+  <data name="Configure_ColLostPerS" xml:space="preserve"><value>丢包/s</value></data>
+  <data name="Configure_ColTotalMs" xml:space="preserve"><value>总 ms</value></data>
+  <data name="Configure_ColEncodeMs" xml:space="preserve"><value>编码 ms</value></data>
+  <data name="Configure_ColNetworkMs" xml:space="preserve"><value>网络 ms</value></data>
+  <data name="Configure_ColDecodeMs" xml:space="preserve"><value>解码 ms</value></data>
+  <data name="Configure_ColResult" xml:space="preserve"><value>结果</value></data>
+  <data name="Configure_BitrateSet" xml:space="preserve"><value>码率已设为 {0} Mbps 并保存。</value></data>
+  <data name="Configure_LatencyHelp" xml:space="preserve"><value>延迟 = ALVR 测量的总时间（发送跟踪数据 -&gt; 显示画面）= 游戏 + 编码 + 网络 + 解码 + 头显队列。</value></data>
+  <data name="Configure_TestAlreadyRunning" xml:space="preserve"><value>已有测试正在运行。</value></data>
+  <data name="Configure_EncoderTestRunning" xml:space="preserve"><value>编码器测试运行中...</value></data>
+  <data name="Configure_EncoderTestDone" xml:space="preserve"><value>编码器测试完成。“达标” = p95 低于帧时间的 90%。</value></data>
+  <data name="Configure_EncoderTestFailed" xml:space="preserve"><value>编码器测试失败：{0}</value></data>
+  <data name="Configure_EncoderRow" xml:space="preserve"><value>编码器 {0} {1}x{2}</value></data>
+  <data name="Configure_Fits" xml:space="preserve"><value>达标</value></data>
+  <data name="Configure_TooSlow" xml:space="preserve"><value>太慢</value></data>
+  <data name="Configure_SceneMissing" xml:space="preserve"><value>此文件夹中缺少 bench\littlest_tokyo.vab。</value></data>
+  <data name="Configure_QualityStarting" xml:space="preserve"><value>画质基准测试：正在启动...</value></data>
+  <data name="Configure_QualityOn" xml:space="preserve"><value>正在以 {1} Mbps 在 {0} 上进行画质基准测试...</value></data>
+  <data name="Configure_RealTime" xml:space="preserve"><value>实时</value></data>
+  <data name="Configure_NotSupported" xml:space="preserve"><value>不支持</value></data>
+  <data name="Configure_QualityMeasured" xml:space="preserve"><value>画质基准测试：已测量 {0} 组配置...</value></data>
+  <data name="Configure_ProposalNone" xml:space="preserve"><value>{0}：无</value></data>
+  <data name="Configure_Proposal" xml:space="preserve"><value>{0}：{1}（{2} dB，编码 {3} ms）</value></data>
+  <data name="Configure_LowestLatency" xml:space="preserve"><value>最低延迟</value></data>
+  <data name="Configure_Recommended" xml:space="preserve"><value>推荐</value></data>
+  <data name="Configure_BestQuality" xml:space="preserve"><value>最佳画质</value></data>
+  <data name="Configure_BenchmarkSaved" xml:space="preserve"><value>已保存到 config\benchmark_quality.json。未做任何更改：推荐配置由设置向导应用。</value></data>
+  <data name="Configure_GpuClockChanged" xml:space="preserve"><value>警告：测试期间 GPU 频率发生了变化（笔记本在用电池？有其他 GPU 应用？）：请重新运行。</value></data>
+  <data name="Configure_QualityFailed" xml:space="preserve"><value>画质基准测试失败：{0}</value></data>
+  <data name="Configure_QualityEnded" xml:space="preserve"><value>画质基准测试已结束（代码 {0}），请查看日志</value></data>
+  <data name="Configure_PairFirst" xml:space="preserve"><value>请先配对头显（运行设置向导）。</value></data>
+  <data name="Configure_EnterBitrates" xml:space="preserve"><value>请以 Mbps 输入码率，例如 100,200,300</value></data>
+  <data name="Configure_GameRunningContinue" xml:space="preserve"><value>游戏正在运行。网络测试需要使用头显：测试结束前游戏将失去头显。是否继续？</value></data>
+  <data name="Configure_WaitingForHeadset" xml:space="preserve"><value>正在等待头显（请打开头显应用）...</value></data>
+  <data name="Configure_HeadsetConnectedTesting" xml:space="preserve"><value>头显已连接，正在测试...</value></data>
+  <data name="Configure_NetworkFailed" xml:space="preserve"><value>网络测试失败：{0}</value></data>
+  <data name="Configure_TestingStep" xml:space="preserve"><value>正在测试 {0} Mbps（第 {1} 档）...</value></data>
+  <data name="Configure_NetworkRow" xml:space="preserve"><value>网络 {0} Mbps</value></data>
+  <data name="Configure_Ok" xml:space="preserve"><value>通过</value></data>
+  <data name="Configure_RecommendedBitrate" xml:space="preserve"><value>推荐码率：{0} Mbps（最高无丢包档位下调 10%）。</value></data>
+  <data name="Configure_NoStepPassed" xml:space="preserve"><value>没有通过的档位： </value></data>
+  <data name="Configure_NetworkEnded" xml:space="preserve"><value>网络测试已结束（代码 {0}），请查看日志</value></data>
+  <data name="Configure_NotAnAlvrSession" xml:space="preserve"><value>该文件不是 ALVR 会话（其中没有 session_settings）。</value></data>
+  <data name="Configure_CannotImport" xml:space="preserve"><value>无法导入： </value></data>
+  <data name="Configure_ChooseAlvrFolder" xml:space="preserve"><value>选择 ALVR 文件夹（ALVR 的安装位置，或任何存放可用 session.json 的文件夹）。</value></data>
+  <data name="Configure_NoSessionFound" xml:space="preserve"><value>在该文件夹及其下一级中未找到 session.json。
+如果知道文件位置，请在下一个窗口中直接选择。</value></data>
+  <data name="Configure_ImportCaption" xml:space="preserve"><value>导入 ALVR 设置</value></data>
+  <data name="Configure_ChooseSessionJson" xml:space="preserve"><value>选择 session.json</value></data>
+  <data name="Configure_SeveralFound" xml:space="preserve"><value>找到多个 session.json 文件：
+
+</value></data>
+  <data name="Configure_UseMostRecent" xml:space="preserve"><value>
+
+是否使用最新的文件？
+</value></data>
+  <data name="Configure_ImportThese" xml:space="preserve"><value>是否导入这些 ALVR 设置？
+
+</value></data>
+  <data name="Configure_KeptAsBackup" xml:space="preserve"><value>
+
+当前的 config\session.json 会作为备份保留在旁边。</value></data>
+  <data name="Find_AllowFirewall" xml:space="preserve"><value>允许 AirFrameXR 通过防火墙（需要管理员权限）</value></data>
+  <data name="Find_UseSelected" xml:space="preserve"><value>使用所选头显</value></data>
+  <data name="Find_Title" xml:space="preserve"><value>AirFrameXR – 查找头显</value></data>
+  <data name="Find_Heading" xml:space="preserve"><value>在网络中查找头显</value></data>
+  <data name="Find_Intro1" xml:space="preserve"><value>请打开头显应用（与此电脑处于同一网络），几秒内头显会显示在下方；之前配对过的头显会立即列出。 </value></data>
+  <data name="Find_Intro2" xml:space="preserve"><value>AirFrameXR 通常会自动连接已保存的地址，并按名称重新找到已配对的头显：自动查找失败时再使用此功能。</value></data>
+  <data name="Find_ColName" xml:space="preserve"><value>名称（主机名）</value></data>
+  <data name="Find_ColIp" xml:space="preserve"><value>IP 地址</value></data>
+  <data name="Find_ColStatus" xml:space="preserve"><value>状态</value></data>
+  <data name="Find_ChangeAddress" xml:space="preserve"><value>更改已配对头显的地址</value></data>
+  <data name="Find_AddIp" xml:space="preserve"><value>添加此 IP 地址</value></data>
+  <data name="Find_FixedAddress" xml:space="preserve"><value>固定地址：</value></data>
+  <data name="Find_Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="Find_SearchAgain" xml:space="preserve"><value>重新搜索</value></data>
+  <data name="Find_PairedSaved" xml:space="preserve"><value>已配对 - 保存地址</value></data>
+  <data name="Find_Incompatible" xml:space="preserve"><value>不兼容（ALVR 协议 {0}，串流器 {1}）：请更新头显上的应用</value></data>
+  <data name="Find_NewAddress" xml:space="preserve"><value>在新地址检测到（已保存：{0}）</value></data>
+  <data name="Find_PairedDetected" xml:space="preserve"><value>已配对 - 在网络上检测到</value></data>
+  <data name="Find_Detected" xml:space="preserve"><value>在网络上检测到</value></data>
+  <data name="Find_DiscoveryFailed" xml:space="preserve"><value>设备发现失败： </value></data>
+  <data name="Find_Looking" xml:space="preserve"><value>正在查找头显（Bonjour/mDNS 和 UDP 9943）...</value></data>
+  <data name="Find_AnswersPing" xml:space="preserve"><value>ping 有响应</value></data>
+  <data name="Find_NoPing" xml:space="preserve"><value>ping 无响应</value></data>
+  <data name="Find_NotChecked" xml:space="preserve"><value>未检查</value></data>
+  <data name="Find_NotAnIp" xml:space="preserve"><value>这不是 IP 地址（例如 192.168.1.50）。</value></data>
+  <data name="Find_NeverPaired1" xml:space="preserve"><value>从未配对过的头显必须先在网络上找到（在头显上打开头显应用）：配对需要其名称。 </value></data>
+  <data name="Find_NeverPaired2" xml:space="preserve"><value>仅输入地址只会更改连接已配对头显时使用的地址。</value></data>
+  <data name="Find_ByHand" xml:space="preserve"><value>手动输入的地址</value></data>
+  <data name="Find_FwAllowed" xml:space="preserve"><value>Windows 防火墙：已允许此文件夹中的 alvr_host.exe。</value></data>
+  <data name="Find_FwBlocks" xml:space="preserve"><value>Windows 防火墙阻止了此文件夹中的 alvr_host.exe：将无法找到头显。</value></data>
+  <data name="Find_FwNoRule" xml:space="preserve"><value>Windows 防火墙中没有此文件夹下 alvr_host.exe 的规则：允许之前将找不到任何设备。</value></data>
+  <data name="Find_FwUnknown" xml:space="preserve"><value>Windows 防火墙：状态未知。</value></data>
+  <data name="Firewall_CouldNotRead" xml:space="preserve"><value>无法读取防火墙。</value></data>
+  <data name="Firewall_BlocksThisFolder" xml:space="preserve"><value>阻止此文件夹</value></data>
+  <data name="Firewall_SwitchedOff" xml:space="preserve"><value>此文件夹，已禁用</value></data>
+  <data name="Firewall_NotCurrentNetwork" xml:space="preserve"><value>此文件夹，但不适用于当前网络(</value></data>
+  <data name="Firewall_InPlace" xml:space="preserve"><value>生效：允许此文件夹</value></data>
+  <data name="Firewall_Redundant" xml:space="preserve"><value>多余：上面的规则已覆盖所有协议</value></data>
+  <data name="Firewall_DuplicateOf" xml:space="preserve"><value>与之前的 {0} 规则重复</value></data>
+  <data name="Firewall_ThisFolderProto" xml:space="preserve"><value>此文件夹(</value></data>
+  <data name="Firewall_Stale" xml:space="preserve"><value>失效：文件不存在(</value></data>
+  <data name="Firewall_OtherCopy" xml:space="preserve"><value>另一份 alvr_host.exe（不做处理）</value></data>
+  <data name="Firewall_AllowedClean" xml:space="preserve"><value>Windows 防火墙允许此文件夹的 alvr_host.exe。无需清理。</value></data>
+  <data name="Firewall_AllowedClutter" xml:space="preserve"><value>Windows 防火墙允许此文件夹的 alvr_host.exe。可删除 {0} 条残留规则。</value></data>
+  <data name="Firewall_Blocked" xml:space="preserve"><value>Windows 防火墙阻止了此文件夹的 alvr_host.exe：将无法找到头显，也无法连接。</value></data>
+  <data name="Firewall_Missing" xml:space="preserve"><value>Windows 防火墙中没有此文件夹下 alvr_host.exe 的规则（规则与具体文件夹绑定）：允许之前，设备发现将找不到任何设备。</value></data>
+  <data name="Firewall_CleanUp" xml:space="preserve"><value>清理</value></data>
+  <data name="Firewall_RemoveTicked" xml:space="preserve"><value>仅删除勾选的规则</value></data>
+  <data name="Firewall_Title" xml:space="preserve"><value>AirFrameXR – 防火墙规则</value></data>
+  <data name="Firewall_Heading" xml:space="preserve"><value>Windows 防火墙与 alvr_host.exe</value></data>
+  <data name="Firewall_Intro1" xml:space="preserve"><value>一条规则只允许一个特定的 alvr_host.exe。移动文件夹需要新规则，而 Windows 会保留旧规则（每次弹出“允许”提示时还会添加一条 TCP 和一条 UDP 规则）。 </value></data>
+  <data name="Firewall_Intro2" xml:space="preserve"><value>勾选的规则为残留项：文件已不存在、重复的规则、阻止规则。仍存在的其他副本的规则不做处理。</value></data>
+  <data name="Firewall_ColRule" xml:space="preserve"><value>规则</value></data>
+  <data name="Firewall_ColAction" xml:space="preserve"><value>操作</value></data>
+  <data name="Firewall_ColProtocol" xml:space="preserve"><value>协议</value></data>
+  <data name="Firewall_ColNetwork" xml:space="preserve"><value>网络</value></data>
+  <data name="Firewall_ColOn" xml:space="preserve"><value>开</value></data>
+  <data name="Firewall_ColWhat" xml:space="preserve"><value>说明</value></data>
+  <data name="Firewall_Refresh" xml:space="preserve"><value>刷新</value></data>
+  <data name="Firewall_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Firewall_Details" xml:space="preserve"><value>详情：规则</value></data>
+  <data name="Firewall_Reading" xml:space="preserve"><value>正在读取防火墙...</value></data>
+  <data name="Firewall_Yes" xml:space="preserve"><value>是</value></data>
+  <data name="Firewall_No" xml:space="preserve"><value>否</value></data>
+  <data name="FovCard_MapName" xml:space="preserve"><value>视场角图</value></data>
+  <data name="FovCard_ResultMapName" xml:space="preserve"><value>可见窗口与测量光线</value></data>
+  <data name="FovCard_MapNose" xml:space="preserve"><value>鼻</value></data>
+  <data name="FovCard_MapOuter" xml:space="preserve"><value>外侧</value></data>
+  <data name="FovCard_Up" xml:space="preserve"><value>上</value></data>
+  <data name="FovCard_Down" xml:space="preserve"><value>下</value></data>
+  <data name="FovCard_ListName" xml:space="preserve"><value>我的视场角配置文件</value></data>
+  <data name="FovCard_Delete" xml:space="preserve"><value>删除</value></data>
+  <data name="FovCard_Rename" xml:space="preserve"><value>重命名...</value></data>
+  <data name="FovCard_AddToMyProfiles" xml:space="preserve"><value>添加到配置文件</value></data>
+  <data name="FovCard_CalibrateButton" xml:space="preserve"><value>校准（1 分钟，需戴头显）...</value></data>
+  <data name="FovCard_ImportFile" xml:space="preserve"><value>导入文件...</value></data>
+  <data name="FovCard_CheckWithFovgrid" xml:space="preserve"><value>用 fovgrid 检查...</value></data>
+  <data name="FovCard_UnitName" xml:space="preserve"><value>输入值的单位</value></data>
+  <data name="FovCard_NewProfileName" xml:space="preserve"><value>新配置文件名称</value></data>
+  <data name="FovCard_MyProfiles" xml:space="preserve"><value>我的配置文件</value></data>
+  <data name="FovCard_EnterByHand" xml:space="preserve"><value>手动输入数值</value></data>
+  <data name="FovCard_Tangents" xml:space="preserve"><value>正切值</value></data>
+  <data name="FovCard_Degrees" xml:space="preserve"><value>角度</value></data>
+  <data name="FovCard_Unit" xml:space="preserve"><value>单位</value></data>
+  <data name="FovCard_Outer" xml:space="preserve"><value>外侧</value></data>
+  <data name="FovCard_Inner" xml:space="preserve"><value>内侧</value></data>
+  <data name="FovCard_Upper" xml:space="preserve"><value>上侧</value></data>
+  <data name="FovCard_Lower" xml:space="preserve"><value>下侧</value></data>
+  <data name="FovCard_SideAwayFromNose" xml:space="preserve"><value>远离鼻子的一侧</value></data>
+  <data name="FovCard_SideTowardsNose" xml:space="preserve"><value>靠近鼻子的一侧</value></data>
+  <data name="FovCard_EdgeTipRest" xml:space="preserve"><value>。正切值（“高级”窗口和配置文件使用）或与视轴的夹角度数，按“单位”中的选择。不会超过头显显示的范围。</value></data>
+  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>头显中会出现四条亮线：每次校准一只眼睛，将每条边向外移动，直到镜片边缘切到亮线（约需 1 分钟）。结果会作为新配置文件保存在这里。适用于所有头显。</value></data>
+  <data name="FovCard_GridTip" xml:space="preserve"><value>如有需要会启动串流器，并在头显中用角度网格绘制所选矩形（bench\fovgrid.exe）：轮廓应刚好位于可见画面之外。</value></data>
+  <data name="FovCard_ImportTip" xml:space="preserve"><value>导入他人分享的校准文件，或由 fov_profile.exe 生成的校准文件（包含测量视场角数据的 .profile.json），并将其添加到配置文件列表。</value></data>
+  <data name="FovCard_NoProfileYet" xml:space="preserve"><value>暂无配置文件：请进行校准，或在下方输入数值。</value></data>
+  <data name="FovCard_Calibrated" xml:space="preserve"><value>已校准</value></data>
+  <data name="FovCard_EnteredByHand" xml:space="preserve"><value>手动输入</value></data>
+  <data name="FovCard_OnDate" xml:space="preserve"><value> 于 </value></data>
+  <data name="FovCard_ForHeadset" xml:space="preserve"><value> 用于 </value></data>
+  <data name="FovCard_Summary" xml:space="preserve"><value>外侧 {0}  内侧 {1}  上侧 {2}  下侧 {3}（正切值）= {4} / {5} / {6} / {7} 度，合计 {8} x {9} 度</value></data>
+  <data name="FovCard_GameRendersShare" xml:space="preserve"><value>；游戏渲染头显自身视野 {0} % 的像素。</value></data>
+  <data name="FovCard_DeleteAsk" xml:space="preserve"><value>要删除“{0}”吗？</value></data>
+  <data name="FovCard_DeleteInUse" xml:space="preserve"><value>
+
+此配置文件当前正在使用：删除后将关闭视场角限制（需重启串流器后生效）。</value></data>
+  <data name="FovCard_Caption" xml:space="preserve"><value>视场角配置文件</value></data>
+  <data name="FovCard_RenameTitle" xml:space="preserve"><value>重命名配置文件</value></data>
+  <data name="FovCard_Ok" xml:space="preserve"><value>确定</value></data>
+  <data name="FovCard_Cancel" xml:space="preserve"><value>取消</value></data>
+  <data name="FovCard_ImportTitle" xml:space="preserve"><value>导入校准文件</value></data>
+  <data name="FovCard_ImportFilter" xml:space="preserve"><value>AirFrameXR 配置文件 (*.json)|*.json|所有文件 (*.*)|*.*</value></data>
+  <data name="FovCard_NoMeasuredFov" xml:space="preserve"><value>此文件不包含测量得到的视场角数据。请选择由 fov_profile.exe 生成的 .profile.json 文件。</value></data>
+  <data name="FovCard_OtherHeadset" xml:space="preserve"><value>此校准数据适用于名称类似“{0}”的头显，而当前头显为“{1}”。仍要添加吗？</value></data>
+  <data name="FovCard_CouldNotStartCalibration" xml:space="preserve"><value>无法启动校准： </value></data>
+  <data name="FovCard_SelectFirst" xml:space="preserve"><value>请先选择一个配置文件，或输入四个有效数值。</value></data>
+  <data name="FovCard_FovgridMissing" xml:space="preserve"><value>此软件包中缺少 bench\fovgrid.bat。</value></data>
+  <data name="FovCard_RestrictionOnGrid" xml:space="preserve"><value>当前已启用视场角限制。只有关闭限制后才能看清轮廓（启用时，游戏视野就是此矩形，轮廓会落在画面边缘）：请先在主窗口取消勾选并重启串流器。
+
+仍要显示网格吗？</value></data>
+  <data name="FovCard_GridStarted" xml:space="preserve"><value>请打开头显应用：连接后网格会显示在头显中。白色轮廓对应矩形 {0}；完成后请关闭网格的控制台窗口。</value></data>
+  <data name="FovCard_CouldNotStartGrid" xml:space="preserve"><value>无法启动网格： </value></data>
+  <data name="FovCard_ManagerTitle" xml:space="preserve"><value>AirFrameXR – 视场角配置文件</value></data>
+  <data name="FovCard_ManagerHead" xml:space="preserve"><value>视场角配置文件</value></data>
+  <data name="FovCard_ManagerIntro" xml:space="preserve"><value>所有保留的校准结果和手动输入的数值都会单独保存在这里，与设置分开，因此升级后也不会丢失。请在主窗口（视场角限制）中选择游戏使用哪一个。配置文件需重启串流器后生效。</value></data>
+  <data name="FovCard_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="FovCard_Name" xml:space="preserve"><value>名称</value></data>
+  <data name="FovPanel_NeedsStreamerRestart" xml:space="preserve"><value>需重启串流器。</value></data>
+  <data name="FovPanel_StockVendorView" xml:space="preserve"><value>厂商默认视场角（Apple、Meta）：游戏渲染头显声明的全部范围</value></data>
+  <data name="FovPanel_StockVendorViewName" xml:space="preserve"><value>厂商默认视场角</value></data>
+  <data name="FovPanel_FovRestriction" xml:space="preserve"><value>视场角限制：</value></data>
+  <data name="FovPanel_FovRestrictionName" xml:space="preserve"><value>视场角限制</value></data>
+  <data name="FovPanel_FovProfileName" xml:space="preserve"><value>视场角配置文件</value></data>
+  <data name="FovPanel_StreamerWillBeClosed" xml:space="preserve"><value>⚠ 将关闭串流器</value></data>
+  <data name="FovPanel_StockTip" xml:space="preserve"><value>默认：告知游戏头显声明的全部视野（Apple 合成器的视锥、Quest 的镜片窗口）。</value></data>
+  <data name="FovPanel_ProfileListTip" xml:space="preserve"><value>AVP optimized，以及校准或输入的配置文件。游戏会被告知此矩形，绝不超过头显显示的范围。需重启串流器。</value></data>
+  <data name="FovPanel_SpendSavings" xml:space="preserve"><value>将节省的性能用于画质：</value></data>
+  <data name="FovPanel_SpendSavingsName" xml:space="preserve"><value>将节省的性能用于画质</value></data>
+  <data name="FovPanel_SharePixelName" xml:space="preserve"><value>点对点比例（百分比）</value></data>
+  <data name="FovPanel_AllowAbove100" xml:space="preserve"><value>允许超过 100 %（超采样）</value></data>
+  <data name="FovPanel_AllowAbove100Name" xml:space="preserve"><value>允许超过百分之百</value></data>
+  <data name="FovPanel_PctOfPixelForPixel" xml:space="preserve"><value>% 点对点分辨率</value></data>
+  <data name="FovPanel_PictureVisionPro" xml:space="preserve"><value>画面（Vision Pro）</value></data>
+  <data name="FovPanel_PerformanceChoice" xml:space="preserve"><value>性能：默认清晰度的 3/4，游戏负担最轻</value></data>
+  <data name="FovPanel_PerformanceName" xml:space="preserve"><value>性能</value></data>
+  <data name="FovPanel_BalancedChoice" xml:space="preserve"><value>平衡：默认分辨率的清晰度（推荐）</value></data>
+  <data name="FovPanel_BalancedName" xml:space="preserve"><value>平衡</value></data>
+  <data name="FovPanel_SharpChoice" xml:space="preserve"><value>清晰：默认分辨率的全部像素用于视场角内</value></data>
+  <data name="FovPanel_SharpName" xml:space="preserve"><value>清晰</value></data>
+  <data name="FovPanel_SharpenInHeadset" xml:space="preserve"><value>在头显中锐化画面（1.4 应用，AMD FidelityFX CAS）</value></data>
+  <data name="FovPanel_SharpenInHeadsetName" xml:space="preserve"><value>在头显中锐化</value></data>
+  <data name="FovPanel_SharpenTip" xml:space="preserve"><value>头显会将串流放大到自身的清晰度（中心最高约 40 px/deg）。开：1.4 版头显应用会锐化放大后的画面（AMD FidelityFX CAS，对比度自适应：边缘已较强处锐化较弱）。仅消耗头显的 GPU：电脑和网络均无变化。立即应用，游戏中也可调整。</value></data>
+  <data name="FovPanel_AboveTip" xml:space="preserve"><value>超过 100 % 时，游戏渲染的像素多于头显声明的分辨率在同一区域内的像素：即超采样，再缩小到串流尺寸。会消耗 GPU 时间，且不会增加串流能承载的细节（275 Mbps 下每单位正切约承载一千像素），但边缘更干净。最高可达串流自身的尺寸。</value></data>
+  <data name="FovPanel_ManageProfiles" xml:space="preserve"><value>管理配置文件和校准...</value></data>
+  <data name="FovPanel_ManageProfilesName" xml:space="preserve"><value>管理配置文件和校准</value></data>
+  <data name="FovPanel_ManageTip" xml:space="preserve"><value>配置文件：校准（一分钟，需佩戴头显，一次即可）、手动输入数值、用 FoV 网格检查、重命名、删除。</value></data>
+  <data name="FovPanel_FitStream" xml:space="preserve"><value>让串流适配头显窗口（保持像素密度）</value></data>
+  <data name="FovPanel_FitStreamName" xml:space="preserve"><value>让串流适配头显窗口</value></data>
+  <data name="FovPanel_PipelineTitle" xml:space="preserve"><value>使用这些设置时处理流程将执行的操作</value></data>
+  <data name="FovPanel_StreamFitFold" xml:space="preserve"><value>串流适配与处理流程</value></data>
+  <data name="FovPanel_CouldNotOpenManager" xml:space="preserve"><value>无法打开配置文件管理器： </value></data>
+  <data name="FovPanel_CannotWriteSettings" xml:space="preserve"><value>无法写入 config\airframexr.json： </value></data>
+  <data name="FovPanel_Saved" xml:space="preserve"><value>已保存。 </value></data>
+  <data name="FovPanel_AppliedToHeadsetNow" xml:space="preserve"><value>已立即应用到头显。</value></data>
+  <data name="FovPanel_TakenAtNextStart" xml:space="preserve"><value>下次启动串流器时生效。</value></data>
+  <data name="FovPanel_NotComputed" xml:space="preserve"><value>未计算： </value></data>
+  <data name="FovPanel_ProfileMissing" xml:space="preserve"><value>Vision Pro 配置文件（profiles\apple-vision-pro.profile.json）缺失：无法计算。</value></data>
+  <data name="FovPanel_StreamSizeNotKnown" xml:space="preserve"><value>尚不可知：头显连接过且保存了分辨率后，才会计算串流尺寸。</value></data>
+  <data name="FovPanel_NextStartDensity" xml:space="preserve"><value>下次启动时，视野中心处：串流单眼 {0} = {1} px/deg{2}；头显最高显示 {3}。编码尺寸 {4}（{5} Mpx），{7} Mbps / {8} Hz 下每像素 {6} bit。</value></data>
+  <data name="FovPanel_TheGameDensity" xml:space="preserve"><value>，游戏 {0} = {1} px/deg</value></data>
+  <data name="FovPanel_BoxNotSavedYet" xml:space="preserve"><value> 头显的视野范围尚未保存：请先连接一次，然后重启串流器。</value></data>
+  <data name="FovPanel_BelowBpp" xml:space="preserve"><value> 低于每像素 0.15 bit：可能出现压缩痕迹（请提高码率或选择“更快”）。</value></data>
+  <data name="FovPanel_MorePixelsThanMeasured" xml:space="preserve"><value> 编码像素多于此链路测量过的最大值（22.7 Mpx）。</value></data>
+  <data name="FovPanel_OneEncoderEngine" xml:space="preserve"><value> 此 GPU 只有一个编码引擎：预计每帧编码约需 {0} ms。</value></data>
+  <data name="FovPanel_SharpAsksMost" xml:space="preserve"><value> “清晰”会让游戏渲染最多的像素：在 GPU 负载重的游戏中请开启帧生成（串流窗口）以保持运动流畅。</value></data>
+  <data name="FovPanel_OlderAppSliders" xml:space="preserve"><value>1.4 版头显应用会从串流器获取此视场角（无滑块）。使用旧版应用（1.3.x）时，请将其 FoV 滑块设为 {0}，连接一次，然后重启串流器。</value></data>
+  <data name="FovPanel_DensityTip" xml:space="preserve"><value>画面（Vision Pro）&#xD;
+&#xD;
+视野中心处画面的清晰度，以每度像素数表示；Vision Pro 本身在此处最高显示约 40。游戏在视场角内以相同清晰度渲染，因此画面越清晰，对游戏 GPU 的要求越高。&#xD;
+性能：默认清晰度的四分之三（约 17 x 19 px/deg）。在 RTX 5090 上一款 GPU 负载重的游戏中实测：约 93 fps。&#xD;
+平衡（推荐）：默认分辨率的清晰度（3648 x 3200 覆盖 Vision Pro 的整个视野，约 23 x 25 px/deg）。同一游戏：约 76 fps。&#xD;
+清晰：默认分辨率的像素用于头显声明的视场角；将头显应用的 FoV 滑块按配置文件收窄后，约 28 x 33 px/deg。同一游戏：约 52 fps（请开启帧生成）。&#xD;
+&#xD;
+码率保持不变：会显示由此得出的每像素比特数；低于约 0.15 时可能出现压缩痕迹。需重启串流器。串流尺寸依据头显上次连接时声明的视野范围：移动滑块后，请连接一次并重启串流器（串流窗口会提示）。</value></data>
+  <data name="FovPanel_ScaleRecommended" xml:space="preserve"><value> 为头显应用中 FoV Scale 滑块的推荐值（请在那里手动设置），并勾选下方的“让串流适配头显窗口”以保持像素密度。</value></data>
+  <data name="FovPanel_OnNoHeadsetYet" xml:space="preserve"><value>开：告知游戏所选窗口（头显尚未连接：连接后会限制在头显自身的视野范围内）。 </value></data>
+  <data name="FovPanel_OffHeadsetUnknown" xml:space="preserve"><value>关：厂商默认视场角。头显自身的视场角尚不可知：请通过串流器连接一次（连接时会保存）。</value></data>
+  <data name="FovPanel_NoProfileYet" xml:space="preserve"><value>尚无配置文件：请佩戴头显进行校准（约 1 分钟），或手动输入数值。</value></data>
+  <data name="FovPanel_OffHeadsetOwn" xml:space="preserve"><value>关：游戏使用头显自身的视场角。 </value></data>
+  <data name="FovPanel_RestrictionOtherHeadset" xml:space="preserve"><value>为其他视场角的头显保存的限制不会应用到此头显；勾选即可使用所选配置文件。 </value></data>
+  <data name="FovPanel_OnToldDegrees" xml:space="preserve"><value>开：告知游戏 {0} 度（外侧 / 内侧 / 上侧 / 下侧），绝不超过头显的范围。 </value></data>
+  <data name="FovPanel_MaskHidden" xml:space="preserve"><value> 遮罩：画面中 {0} %（左眼）和 {1} %（右眼）位于镜片窗口之外的角落</value></data>
+  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value>：编码器在那里几乎不消耗码率（设置，编码方式：{0}）。</value></data>
+  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>全帧，带遮罩</value></data>
+  <data name="FovPanel_FoveatedFromMask" xml:space="preserve"><value>基于遮罩的注视点编码</value></data>
+  <data name="FovPanel_EncoderSpendsLab" xml:space="preserve"><value>：编码器在那里几乎不消耗码率（实验室配置 {0}）。</value></data>
+  <data name="FovPanel_GameRendersShare" xml:space="preserve"><value>游戏渲染的像素为头显整个视野所需像素的 {0} %。</value></data>
+  <data name="FovPanel_SavedAtRestart" xml:space="preserve"><value>已保存。串流器重启（顶部提示栏）且游戏重新启动后生效。</value></data>
+  <data name="FovPanel_FovTip" xml:space="preserve"><value>告知游戏的视场角&#xD;
+&#xD;
+是什么：告知游戏其拥有的视场角，取自某个配置文件（自己做的校准或输入的数值：管理配置文件）。不勾选时，游戏使用头显自身报告的视场角。勾选时，游戏使用配置文件的窗口，绝不超过头显显示的范围。&#xD;
+效果：游戏渲染更小的视野，像素按比例减少，因此 GPU 受限的游戏会更快；代价是失去被裁掉的边缘内容。头显视野边缘的光学质量本就弱于中心，因此裁掉一点边缘几乎看不出差别。类似 SteamVR 的“视频 &gt; 视场”滑块，但使用绝对值。&#xD;
+不变的部分：串流。画面仍覆盖头显的整个视野（头显将其映射到声明的视场角上），被裁掉的边缘为黑色，编码、解码和网络开销不变，帧生成和客户端不受影响。节省的是游戏的 GPU 负载。如果头显自身的应用也有 FoV 缩放，两者相乘：此处显示的头显数值已包含该缩放。&#xD;
+&#xD;
+游戏如何获取：通过 OpenXR 握手。xrLocateViews 返回每只眼睛的四个角度，xrEnumerateViewConfigurationViews 返回推荐的图像尺寸；AirFrameXR 返回限制后的角度，以及按面积比例缩小的尺寸。UEVR 启动时正是读取这些值（每只眼睛的四个角度用于投影，第一个视图的推荐尺寸再乘以其自身的分辨率滑块），因此会渲染更窄的视野。其他 OpenXR 游戏预计也会如此（此处未测试）。&#xD;
+何时生效：需重启串流器（更改时窗口会关闭串流器；完成后请重新启动）。运行时只在游戏启动时读取一次视场角，UEVR 也不会重新读取，因此已在运行的游戏会保持启动时的设置；在重启串流器之前，可能仍会看到旧画面（例如刚取消勾选的黑边）。&#xD;
+&#xD;
+visionOS 报告的 Vision Pro 视场角（左眼）：正切值外侧 1.78、内侧 1.02、上 1.22、下 1.02 = 60.7、45.5、50.6、45.5 度（约 106 x 96 度）。游戏渲染的像素比例示例：外侧 1.60 且上侧 1.10 -&gt; 88.5 %；每条边为头显的 90 % -&gt; 81 %；85 % -&gt; 72 %。这些字段需要头显的数值：请连接一次头显（连接时会保存）。</value></data>
+  <data name="FovPanel_FitTip" xml:space="preserve"><value>让串流适配头显窗口&#xD;
+&#xD;
+是什么：串流的单眼尺寸跟随头显声明的视野范围，保持所选的像素密度。密度参考是“设置”中的分辨率（例如 3552 x 3200）与保存时头显声明的视野范围；保存在 config\airframexr.json 中（stream_reference_eye / stream_reference_fov）。当头显声明的范围更小时（AirFrameXR 客户端声明校准后的窗口而非整个视锥），串流按相同比例缩小：3552 x 3200 对应 0.94 / 0.93 / 0.90 / 0.76，变为 3168 x 2496 对应 0.96 / 0.71 / 0.69 / 0.61。&#xD;
+效果：游戏之后的每个环节都以相同清晰度处理更少的像素：合成、帧生成、编码器、相同每像素比特数下的网络、头显的解码器。在实验室 GPU 上实测：像素 -30 % 时编码时间 -25 %，帧生成 -30 %。使用全帧编码配置时，编码帧本身也会小 30 %。&#xD;
+不变的部分：看到的画面（头显显示相同的窗口）、游戏自身的开销（游戏本就只渲染被告知的窗口）。&#xD;
+何时生效：头显连接时（此时会收到其声明的视野范围）尺寸写入 config\session.json，并在下次启动串流器时生效；串流窗口的底部会提示。&#xD;
+游戏的渲染选择（将节省的性能用于画质）是相对于“设置”中声明分辨率的点对点百分比；串流自身的尺寸是其上限。</value></data>
+  <data name="FovPanel_PipelineNotKnown" xml:space="preserve"><value>尚不可知：请先通过串流器连接一次头显（届时会保存其视场角和串流尺寸）。</value></data>
+  <data name="FovPanel_FitOffWithReference" xml:space="preserve"><value>关：无论头显声明什么，串流尺寸均为单眼 {0} × {1}。勾选后，会依据保存时头显声明的视野范围，从 {2} × {3} 计算串流尺寸。</value></data>
+  <data name="FovPanel_FitOffNoReference" xml:space="preserve"><value>关。勾选后，会将当前 {0} × {1} 与头显当前视野范围保存为要保持的像素密度。</value></data>
+  <data name="FovPanel_FitOn" xml:space="preserve"><value>开：单眼 {0} × {1}，对应头显视野范围（{2}），由 {3} × {4} 对应 {5} 换算。下次启动串流器时生效。</value></data>
+  <data name="FovPanel_FitOnNoReference" xml:space="preserve"><value>已开启，但尚未保存像素密度参考值：请在“设置”中保存分辨率，或先取消勾选再重新勾选。</value></data>
+  <data name="FovPanel_SavingsShownLater" xml:space="preserve"><value>串流尺寸和分辨率已知后才会显示节省量（Vision Pro：首次启动时；其他头显：请在“设置”中保存分辨率）。</value></data>
+  <data name="FovPanel_SavingSummary" xml:space="preserve"><value>不限制时，游戏将渲染单眼 {0}（{1} Mpx）。限制后：{2}（{3} Mpx），节省 {4} %。</value></data>
+  <data name="FovPanel_NothingToChoose" xml:space="preserve"><value>此处无需选择：串流自身尺寸与 {0} 的点对点尺寸相同（{1}）。</value></data>
+  <data name="FovPanel_NowTheMinimum" xml:space="preserve"><value>当前为最小值：串流自身在该视野范围内的像素密度。 </value></data>
+  <data name="FovPanel_SpendRange" xml:space="preserve"><value>从 {0} %（该最小值）到 {1} %（{2}）。100 % 为 {3}。</value></data>
+  <data name="FovPanel_StreamOwnSize" xml:space="preserve"><value>串流自身尺寸： </value></data>
+  <data name="FovPanel_PixelForPixelWith" xml:space="preserve"><value>与 {0} 点对点：{1}</value></data>
+  <data name="FovPanel_SpendTip" xml:space="preserve"><value>将节省的性能用于画质&#xD;
+&#xD;
+限制会让游戏渲染更少的像素。不勾选时，游戏渲染与串流自身像素密度相匹配的最少像素（节省最多）。勾选时，可选择游戏渲染的像素数量，以声明分辨率下同一视野范围的百分比表示：100 % 即点对点。&#xD;
+&#xD;
+游戏在启动时读取该值。更改会关闭串流器（完成后请重新启动）；停止输入片刻后、按 Enter 或离开输入框时应用一次。</value></data>
+  <data name="Records_SavedTo" xml:space="preserve"><value>已保存到 </value></data>
+  <data name="Records_ExportFailed" xml:space="preserve"><value>导出失败： </value></data>
+  <data name="Records_ResubmitWhy" xml:space="preserve"><value>此游戏在没有新画面时会重新发送上一幅画面（游戏时钟低于头显刷新率，例如 100 Hz 下 60 fps）。头显会将这些计为帧；“显示”和“重复”只统计新画面，就像游戏留空了那次刷新一样。帧生成会填补这些空缺。</value></data>
+  <data name="Records_LatencyWhy" xml:space="preserve"><value>n/a：头显的延迟采样不可用（时长计数溢出，或丢失过多）。其他数据正常。</value></data>
+  <data name="Records_LatencyMeaning" xml:space="preserve"><value>ALVR 的总延迟：从头显发送头部姿态到其显示画面。串流器自身的部分（编码 + 网络 + 解码）很小；其余是游戏从该姿态到生成帧的时间（渲染队列、帧生成的等待）以及头显的队列。串流器占比低而总延迟高，说明时间花在编码器之前，而不是串流中。</value></data>
+  <data name="Records_LatencySplit" xml:space="preserve"><value>编码 {0} + 网络 {1} + 解码 {2} + 游戏及队列 {3}</value></data>
+  <data name="Stats_DeleteUninstalledRecords" xml:space="preserve"><value>删除已卸载游戏的记录</value></data>
+  <data name="Stats_NoGameRecorded" xml:space="preserve"><value>尚无游戏记录。请在串流器运行时启动游戏（游戏结束时会记录时长 20 秒或以上的运行）。</value></data>
+  <data name="Stats_NoSessionStored" xml:space="preserve"><value>此游戏尚无会话记录（从旧版本迁移而来；下次运行后会生成记录）。</value></data>
+  <data name="Stats_LastSession" xml:space="preserve"><value>最近会话：{0}，{1} 分钟，{2}，{3}</value></data>
+  <data name="Stats_TrendsOverLast" xml:space="preserve"><value>最近 {0} 次会话的趋势</value></data>
+  <data name="Stats_LastRunOverTime" xml:space="preserve"><value>最近一次运行的时间线（记录于 logs\games\&lt;game&gt;\）</value></data>
+  <data name="Stats_SessionsLastNewest" xml:space="preserve"><value>会话（最近 {0} 次，最新在前）</value></data>
+  <data name="Stats_ExportLog" xml:space="preserve"><value>导出日志...</value></data>
+  <data name="Stats_OpenFolder" xml:space="preserve"><value>打开目录</value></data>
+  <data name="Stats_ForgetGame" xml:space="preserve"><value>忘记此游戏</value></data>
+  <data name="Stats_ConfirmForget" xml:space="preserve"><value>要删除 {0} 的已存记录吗？（游戏本身不受影响。）</value></data>
+  <data name="Stats_SplitNotAvailable" xml:space="preserve"><value>分片编码：不可用，此 GPU 只有一个 NVENC 引擎（每帧整体编码）。</value></data>
+  <data name="Stats_SplitEngaged" xml:space="preserve"><value>分片编码已启用：每帧分为 {0} 个条带，在 GPU 的 {1} 个 NVENC 引擎上编码。</value></data>
+  <data name="Stats_SplitWhyOff" xml:space="preserve"><value> 分片编码已被关闭（airframexr.json 中的 video.split_encode）。</value></data>
+  <data name="Stats_SplitWhyFeature" xml:space="preserve"><value> 使用了 NVIDIA 编码器不允许与分片编码同时使用的功能。</value></data>
+  <data name="Stats_SplitWhyDriver" xml:space="preserve"><value> 串流器请求了分片，但驱动未执行分片。</value></data>
+  <data name="Stats_SplitDidNotEngage" xml:space="preserve"><value>分片编码未生效：GPU 有 {1} 个 NVENC 引擎（应为 {2} 个条带），每帧却只有 {0} 个条带。{3}</value></data>
+  <data name="Stats_TheStream" xml:space="preserve"><value>串流</value></data>
+  <data name="Stats_TheGame" xml:space="preserve"><value>游戏</value></data>
+  <data name="Stats_TheHeadsetLimit" xml:space="preserve"><value>{0} 的极限</value></data>
+  <data name="Stats_TheHeadsetDisplay" xml:space="preserve"><value>{0} 的屏幕</value></data>
+  <data name="Stats_And" xml:space="preserve"><value> 和 </value></data>
+  <data name="Stats_SharpnessCentre" xml:space="preserve"><value>视野中心的清晰度：横向每度 {0} 像素（PPD），取决于：{1}（{2}）。</value></data>
+  <data name="Stats_SharpnessView" xml:space="preserve"><value>清晰度：整个视野横向每度 {0} 像素（PPD），取决于：{1}（{2}）。</value></data>
+  <data name="Stats_GenerationOff" xml:space="preserve"><value>帧生成关</value></data>
+  <data name="Stats_Generation" xml:space="preserve"><value>帧生成 </value></data>
+  <data name="Stats_Game" xml:space="preserve"><value>游戏</value></data>
+  <data name="Stats_SlowestTenth" xml:space="preserve"><value>最慢 10 % </value></data>
+  <data name="Stats_PerEyeSuffix" xml:space="preserve"><value> 单眼</value></data>
+  <data name="Stats_GenerationTitle" xml:space="preserve"><value>帧生成</value></data>
+  <data name="Stats_Off" xml:space="preserve"><value>关</value></data>
+  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>，主机重复 </value></data>
+  <data name="Stats_Encode" xml:space="preserve"><value>编码</value></data>
+  <data name="Stats_SplitNoteNotEngaged" xml:space="preserve"><value>分片编码未生效：{0} 个条带，应为 {1}</value></data>
+  <data name="Stats_FoveatedSuffix" xml:space="preserve"><value> 注视点</value></data>
+  <data name="Stats_FullFrame" xml:space="preserve"><value>全帧</value></data>
+  <data name="Stats_Network" xml:space="preserve"><value>网络</value></data>
+  <data name="Stats_MsPacketsLost" xml:space="preserve"><value>{0} ms，丢包 {1} 个</value></data>
+  <data name="Stats_Decode" xml:space="preserve"><value>解码</value></data>
+  <data name="Stats_OnTheHeadset" xml:space="preserve"><value>头显端</value></data>
+  <data name="Stats_Headset" xml:space="preserve"><value>头显</value></data>
+  <data name="Stats_ShownRepeatedPeriods" xml:space="preserve"><value>显示，重复周期 </value></data>
+  <data name="Stats_PctResubmits" xml:space="preserve"><value> % 重提交)</value></data>
+  <data name="Stats_ReportedByTimestamp" xml:space="preserve"><value> 按时间戳统计</value></data>
+  <data name="Stats_Streamed" xml:space="preserve"><value>已串流</value></data>
+  <data name="Stats_DisplaySpace" xml:space="preserve"><value>显示 </value></data>
+  <data name="Stats_HostRepeats" xml:space="preserve"><value>主机重复</value></data>
+  <data name="Stats_OfItsOutputs" xml:space="preserve"><value>占输出比例</value></data>
+  <data name="Stats_Bitrate" xml:space="preserve"><value>码率</value></data>
+  <data name="Stats_Sent" xml:space="preserve"><value>发送 </value></data>
+  <data name="Stats_PacketsLost" xml:space="preserve"><value>丢包数</value></data>
+  <data name="Stats_DuringSession" xml:space="preserve"><value>本次会话期间</value></data>
+  <data name="Stats_LatencyP95" xml:space="preserve"><value>延迟 p95</value></data>
+  <data name="Stats_SlowestTwentieth" xml:space="preserve"><value>最慢 5 %</value></data>
+  <data name="Stats_FramePipelineDetails" xml:space="preserve"><value>帧处理流程详情（尺寸与设置）</value></data>
+  <data name="Stats_MoreNumbers" xml:space="preserve"><value>更多数据</value></data>
+  <data name="Stats_FramesPerSecond" xml:space="preserve"><value>每秒帧数</value></data>
+  <data name="Stats_SeriesGame" xml:space="preserve"><value>游戏</value></data>
+  <data name="Stats_SeriesStreamed" xml:space="preserve"><value>已串流</value></data>
+  <data name="Stats_GpuMemoryInUse" xml:space="preserve"><value>GPU 显存占用（MB）</value></data>
+  <data name="Stats_SeriesUsed" xml:space="preserve"><value>已用</value></data>
+  <data name="Stats_NoGeneration" xml:space="preserve"><value>无帧生成</value></data>
+  <data name="Stats_SeriesHeadsetShows" xml:space="preserve"><value>头显显示</value></data>
+  <data name="Stats_LatencyMs" xml:space="preserve"><value>延迟（ms）</value></data>
+  <data name="Stats_SeriesTotal" xml:space="preserve"><value>总</value></data>
+  <data name="Stats_SeriesEncNetDec" xml:space="preserve"><value>编+网+解</value></data>
+  <data name="Stats_RepeatedFrames" xml:space="preserve"><value>重复帧（%）</value></data>
+  <data name="Stats_SeriesHeadset" xml:space="preserve"><value>头显</value></data>
+  <data name="Stats_SeriesHost" xml:space="preserve"><value>主机</value></data>
+  <data name="Stats_PerEye" xml:space="preserve"><value>单眼</value></data>
+  <data name="Stats_QualitySuffix" xml:space="preserve"><value>，画质 </value></data>
+  <data name="Stats_Frame" xml:space="preserve"><value>帧</value></data>
+  <data name="Stats_StreamOverBox" xml:space="preserve"><value>覆盖头显视野的串流</value></data>
+  <data name="Stats_On" xml:space="preserve"><value>开</value></data>
+  <data name="Stats_FlowSpace" xml:space="preserve"><value>光流 </value></data>
+  <data name="Stats_Foveation" xml:space="preserve"><value>注视点</value></data>
+  <data name="Stats_Encoder" xml:space="preserve"><value>编码器</value></data>
+  <data name="Stats_EncoderNote" xml:space="preserve"><value>p95 {0} ms，测得 {1} 条，应为 {2}</value></data>
+  <data name="Stats_DecodeSpace" xml:space="preserve"><value>解码 </value></data>
+  <data name="Stats_RepeatedSpace" xml:space="preserve"><value>重复 </value></data>
+  <data name="Stats_ColDate" xml:space="preserve"><value>日期</value></data>
+  <data name="Stats_ColGen" xml:space="preserve"><value>生成</value></data>
+  <data name="Stats_ColMin" xml:space="preserve"><value>min</value></data>
+  <data name="Stats_ColGameFps" xml:space="preserve"><value>游戏 fps</value></data>
+  <data name="Stats_ColShownFps" xml:space="preserve"><value>显示 fps</value></data>
+  <data name="Stats_ColRepeatPct" xml:space="preserve"><value>重复 %</value></data>
+  <data name="Stats_ColLatMs" xml:space="preserve"><value>延迟 ms</value></data>
+  <data name="Stats_ColEndMs" xml:space="preserve"><value>编+网+解 ms</value></data>
+  <data name="Host_MissingFrom" xml:space="preserve"><value>以下文件夹中缺少 alvr_host.exe： </value></data>
+  <data name="Host_CannotStart" xml:space="preserve"><value>无法启动 alvr_host.exe： </value></data>
+  <data name="Host_QuestOnUsbCable" xml:space="preserve"><value>Meta Quest 用 USB 线？</value></data>
+  <data name="Host_QuestOverUsbTitle" xml:space="preserve"><value>AirFrameXR – 通过 USB 连接 Meta Quest</value></data>
+  <data name="Host_QuestOverUsbCable" xml:space="preserve"><value>通过 USB 线连接 Meta Quest</value></data>
+  <data name="Host_QuestNotOnNetwork" xml:space="preserve"><value>通过 USB 线连接的 Quest 不在网络上，因此无法被自动找到。有两种方法：</value></data>
+  <data name="Host_UsbTethering" xml:space="preserve"><value>1. USB 网络共享（Quest：设置，网络）。之后头显会像其他设备一样获得网络地址：使用“重新搜索”。</value></data>
+  <data name="Host_AdbForwarder" xml:space="preserve"><value>2. ADBForwarder（ALVR 项目的一个小程序）：下载后，在 Quest 已插入且开发者模式已开启时运行，打开头显应用，然后使用 {0} 作为头显地址（下方按钮）。</value></data>
+  <data name="Host_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Host_UseAddress" xml:space="preserve"><value>使用 {0} 作为头显地址</value></data>
+  <data name="Main_Selected" xml:space="preserve"><value>已选中</value></data>
+  <data name="Main_Notice" xml:space="preserve"><value>通知</value></data>
+  <data name="Main_RestartTheStreamer" xml:space="preserve"><value>重启串流器</value></data>
+  <data name="Main_Later" xml:space="preserve"><value>稍后</value></data>
+  <data name="Main_Streamer" xml:space="preserve"><value>串流</value></data>
+  <data name="Main_Statistics" xml:space="preserve"><value>统计</value></data>
+  <data name="Main_Settings" xml:space="preserve"><value>设置</value></data>
+  <data name="Main_Advanced" xml:space="preserve"><value>高级</value></data>
+  <data name="Main_Help" xml:space="preserve"><value>帮助</value></data>
+  <data name="Main_ReadmeMissing" xml:space="preserve"><value>此文件夹中缺少 docs\README.txt。</value></data>
+  <data name="Main_AndMore" xml:space="preserve"><value> （及另外 {0} 项）</value></data>
+  <data name="Main_SavedAfterGame" xml:space="preserve"><value>已保存：{0}。串流器重启时生效：游戏结束后。</value></data>
+  <data name="Main_SavedRestart" xml:space="preserve"><value>已保存：{0}。串流器重启时生效。</value></data>
+  <data name="Main_GameRunningSetupTests" xml:space="preserve"><value>游戏正在运行。设置测试需要使用头显：测试完成前游戏将失去头显。是否继续？</value></data>
+  <data name="Main_WizardFailed" xml:space="preserve"><value>设置向导失败： </value></data>
+  <data name="Main_HostNotFound" xml:space="preserve"><value>未找到 bin\alvr_host.exe。请解压整个 AirFrameXR 文件夹，并从中启动 AirFrameXR.exe。</value></data>
+  <data name="Main_SystemCheckFailed" xml:space="preserve"><value>系统检查失败（请查看日志）</value></data>
+  <data name="Main_CannotRunOnPc" xml:space="preserve"><value>AirFrameXR 无法在此电脑上运行： </value></data>
+  <data name="Main_NeedsNvidia" xml:space="preserve"><value>
+
+AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需要 NVIDIA GPU 和较新的驱动程序。</value></data>
+  <data name="Main_NotTheRuntime" xml:space="preserve"><value>AirFrameXR 不是 Windows 的 OpenXR 运行时（当前：{0}）。
+
+</value></data>
+  <data name="Main_None" xml:space="preserve"><value>无</value></data>
+  <data name="Main_RegisterNow" xml:space="preserve"><value>是否现在注册此文件夹？（需要管理员权限；“高级”页面的“OpenXR 与 OpenVR”可恢复之前的运行时）</value></data>
+  <data name="Main_RegistrationFailed" xml:space="preserve"><value>注册未生效。请使用“高级”页面的“OpenXR 与 OpenVR”重试。</value></data>
+  <data name="OC_NoOpenComposite" xml:space="preserve"><value>此文件夹中没有 OpenComposite（缺少 opencomposite\bin\）。</value></data>
+  <data name="OC_CouldNotChange" xml:space="preserve"><value>无法更改 OpenVR 运行时： </value></data>
+  <data name="OC_NoEarlierRuntime" xml:space="preserve"><value>没有可切回的旧 OpenVR 运行时：从 Steam 启动一次 SteamVR，它会自行注册。</value></data>
+  <data name="OpenXr_None" xml:space="preserve"><value>无</value></data>
+  <data name="OpenXr_LayerWhere" xml:space="preserve"><value>{0} {1}位，{2}</value></data>
+  <data name="OpenXr_Title" xml:space="preserve"><value>AirFrameXR – OpenXR 层</value></data>
+  <data name="OpenXr_LayersOnThisPc" xml:space="preserve"><value>本机的 OpenXR 层</value></data>
+  <data name="OpenXr_LayersIntro1" xml:space="preserve"><value>已启用的隐式层会加载到每个 OpenXR 游戏中。有些层会在运行时（包括本程序）看到手柄之前将其捕获或重映射： </value></data>
+  <data name="OpenXr_LayersIntro2" xml:space="preserve"><value>手和手柄在游戏中将无响应。勾选要关闭的层；这只会切换注册表中的一个开关，不会删除任何内容，“启用勾选项”可恢复。</value></data>
+  <data name="OpenXr_ColLayer" xml:space="preserve"><value>层</value></data>
+  <data name="OpenXr_ColLoads" xml:space="preserve"><value>加载</value></data>
+  <data name="OpenXr_ColWhere" xml:space="preserve"><value>位置</value></data>
+  <data name="OpenXr_ColNote" xml:space="preserve"><value>备注</value></data>
+  <data name="OpenXr_DisableTicked" xml:space="preserve"><value>禁用勾选项</value></data>
+  <data name="OpenXr_EnableTicked" xml:space="preserve"><value>启用勾选项</value></data>
+  <data name="OpenXr_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="OpenXr_LoadsEveryGame" xml:space="preserve"><value>每个游戏</value></data>
+  <data name="OpenXr_LoadsIfAsked" xml:space="preserve"><value>按需</value></data>
+  <data name="OpenXr_LoadsNo" xml:space="preserve"><value>否</value></data>
+  <data name="OpenXr_MayCaptureInput" xml:space="preserve"><value>可能捕获手柄输入</value></data>
+  <data name="OpenXr_LoadsIntoEveryGame" xml:space="preserve"><value>加载到每个游戏</value></data>
+  <data name="OpenXr_NoLayer" xml:space="preserve"><value>没有注册任何 OpenXR API 层。</value></data>
+  <data name="OpenXr_LayersEnabled" xml:space="preserve"><value>已启用 {0} 个隐式层，其中 {1} 个可能捕获输入。</value></data>
+  <data name="OpenXr_TickFirst" xml:space="preserve"><value>请先勾选层。</value></data>
+  <data name="OpenXr_Enabled" xml:space="preserve"><value>已启用。 </value></data>
+  <data name="OpenXr_Disabled" xml:space="preserve"><value>已禁用。 </value></data>
+  <data name="OpenXr_NotChanged" xml:space="preserve"><value>未更改（是否拒绝了管理员权限？）。 </value></data>
+  <data name="Pipeline_OneEngine" xml:space="preserve"><value>单个 NVENC 引擎：不分片</value></data>
+  <data name="Pipeline_SplitOff" xml:space="preserve"><value>分片模式已关闭</value></data>
+  <data name="Pipeline_ForcedStrips" xml:space="preserve"><value>强制 {0} 条带模式</value></data>
+  <data name="Pipeline_CappedByEngines" xml:space="preserve"><value> 受限于 {0} 个引擎</value></data>
+  <data name="Pipeline_AutoForced" xml:space="preserve"><value>自动强制：由驱动选择条带数量</value></data>
+  <data name="Pipeline_AutoTooLow" xml:space="preserve"><value>自动模式仅分片高度至少为 {0} 的帧（{1}）；此帧高度为 {2}</value></data>
+  <data name="Pipeline_AutoPreset" xml:space="preserve"><value>P{0} {1} 预设下自动模式不会分片：仅限 P1-P2 高画质或 P1-P4 低延迟</value></data>
+  <data name="Pipeline_AutoAllowed" xml:space="preserve"><value>自动模式：高度和预设允许分片，由驱动选择条带数量</value></data>
+  <data name="Pipeline_TooLargeCapped" xml:space="preserve"><value>串流的单眼 {0} x {1} 超出 NVENC 的编码能力（左右并排宽 {2}，高 {3}）：已限制。</value></data>
+  <data name="Pipeline_TooLarge" xml:space="preserve"><value>串流的单眼 {0} x {1} 超出 NVENC 的编码能力（左右并排宽 {2}，高 {3}）。</value></data>
+  <data name="Pipeline_EnginesUnknown" xml:space="preserve"><value>尚不知道 GPU 的 NVENC 引擎数量</value></data>
+  <data name="Pipeline_EnginesUnknownRun" xml:space="preserve"><value>尚不知道 GPU 的 NVENC 引擎数量：请先运行一次串流器。</value></data>
+  <data name="Pipeline_SplitExpected" xml:space="preserve"><value>分片编码：预计 {0} 个条带（{1}）。强制模式在任何尺寸下都会分片。</value></data>
+  <data name="Pipeline_NoQualityRoom" xml:space="preserve"><value>渲染画质滑块没有可调范围：游戏渲染尺寸已达到上限（请设置更高的分辨率）。</value></data>
+  <data name="Pipeline_StripsCount" xml:space="preserve"><value>{0} 个 NVENC 条带{1}（{2}）</value></data>
+  <data name="Pipeline_PluralS" xml:space="preserve"><value>​</value></data>
+  <data name="Pipeline_StripsUnknown" xml:space="preserve"><value>NVENC 条带： </value></data>
+  <data name="Pipeline_Summary" xml:space="preserve"><value>游戏单眼渲染 {0} -&gt; 帧 {1} -&gt; 编码 {2}（{3}）-&gt; {4}。</value></data>
+  <data name="Pipeline_Foveated" xml:space="preserve"><value>注视点编码</value></data>
+  <data name="Pipeline_FullFrame" xml:space="preserve"><value>全帧</value></data>
+  <data name="Pipeline_Band" xml:space="preserve"><value>注视点编码在水平方向从外侧 {0}° 到鼻侧 {1}°、垂直方向从下方 {2}° 到上方 {3}° 保留完整细节；画面其余部分会被压缩。</value></data>
+  <data name="Profiles_DescribePanel" xml:space="preserve"><value>{0}（{1}）：面板单眼 {2} x {3}，刷新率 {4} Hz， </value></data>
+  <data name="Profiles_DescribeEncoding" xml:space="preserve"><value>注视点编码 {0}，10 位 {1}，首选伽马 {2:0.0#}</value></data>
+  <data name="Profiles_Yes" xml:space="preserve"><value>是</value></data>
+  <data name="Profiles_No" xml:space="preserve"><value>否</value></data>
+  <data name="Profiles_NamedLike" xml:space="preserve"><value>该配置文件适用于名称类似“{0}”的头显，此头显报告为“{1}”</value></data>
+  <data name="Profiles_ExpectsPanel" xml:space="preserve"><value>该配置文件需要 {0} 面板，此头显报告为 {1} x {2}</value></data>
+  <data name="Profiles_Or" xml:space="preserve"><value> 或 </value></data>
+  <data name="Profiles_ExpectsRates" xml:space="preserve"><value>该配置文件需要 {0} Hz 刷新率，此头显不支持</value></data>
+  <data name="Profiles_StreamsAt" xml:space="preserve"><value>该配置文件以 {0:0} fps 串流，此头显的刷新率列表中没有该值</value></data>
+  <data name="Profiles_StreamLarger" xml:space="preserve"><value>该配置文件的 {0} x {1} 串流大于此头显的面板</value></data>
+  <data name="Profiles_No10Bit" xml:space="preserve"><value>该配置文件使用 10 位视频，而此头显未声明支持 10 位解码</value></data>
+  <data name="Profiles_NoFoveation" xml:space="preserve"><value>该配置文件使用注视点编码，而此头显未声明支持</value></data>
+  <data name="Profiles_NotAProfile" xml:space="preserve"><value>此文件不是 AirFrameXR 头显配置文件（需要 id、stream 部分和至少一个网络变体；参见 profiles\template.profile.json）</value></data>
+  <data name="Settings_EyeTooBig" xml:space="preserve"><value>单眼 {0} x {1} 超出硬件编码器的能力：HEVC 横向最多 {2} 像素，因此左右并排时单眼最多 {3}（高 {4}）。</value></data>
+  <data name="SetPanel_FrameGenAlsoInStreamer" xml:space="preserve"><value>帧生成（也可在串流窗口中设置）</value></data>
+  <data name="SetPanel_ShowMyRoom" xml:space="preserve"><value>在画面为此颜色的区域显示房间</value></data>
+  <data name="SetPanel_StreamGameAudio" xml:space="preserve"><value>串流游戏音频（Windows 默认输出设备）</value></data>
+  <data name="SetPanel_MuteSpeakers" xml:space="preserve"><value>串流时静音电脑扬声器</value></data>
+  <data name="SetPanel_HeadsetMicrophone" xml:space="preserve"><value>头显麦克风用于游戏（VRChat 语音；需要 VB-CABLE）</value></data>
+  <data name="SetPanel_Video" xml:space="preserve"><value>视频</value></data>
+  <data name="SetPanel_ResolutionPerEye" xml:space="preserve"><value>单眼分辨率</value></data>
+  <data name="SetPanel_AtMostPixelsPerEye" xml:space="preserve"><value>单眼横向最多 {0} 像素：硬件编码器对左右并排的双眼画面上限为 {1}。</value></data>
+  <data name="SetPanel_RefreshRate" xml:space="preserve"><value>刷新率（Hz）</value></data>
+  <data name="SetPanel_Bitrate" xml:space="preserve"><value>码率（Mbps）</value></data>
+  <data name="SetPanel_Encoding" xml:space="preserve"><value>编码方式</value></data>
+  <data name="SetPanel_FrameGeneration" xml:space="preserve"><value>帧生成</value></data>
+  <data name="SetPanel_FoveationCenterSize" xml:space="preserve"><value>注视点中心区域大小</value></data>
+  <data name="SetPanel_FoveationCenterShift" xml:space="preserve"><value>注视点中心偏移</value></data>
+  <data name="SetPanel_FoveationEdgeRatio" xml:space="preserve"><value>注视点边缘比例</value></data>
+  <data name="SetPanel_RecommendedGreen" xml:space="preserve"><value>推荐（#00FF00）</value></data>
+  <data name="SetPanel_ChromaKeyPassthrough" xml:space="preserve"><value>色键透视</value></data>
+  <data name="SetPanel_KeyColour" xml:space="preserve"><value>键控色（也用于待机画面）</value></data>
+  <data name="SetPanel_ChromaNote" xml:space="preserve"><value>可选，默认关闭（游戏间隙会显示桌面镜像）。推荐使用 #00FF00。头显应用会采用串流器发送的颜色（AirFrameXR 客户端和 Quest 的 ALVR 应用支持），但 Vision Pro 上的原版 ALVR 应用（App Store）键控色固定：在其上请保持关闭，除非在带颜色选择器的 ALVR 应用中设置了相同颜色。</value></data>
+  <data name="SetPanel_Audio" xml:space="preserve"><value>音频</value></data>
+  <data name="SetPanel_ProcessLoopback" xml:space="preserve"><value>进程回环（无需虚拟声卡）</value></data>
+  <data name="SetPanel_VirtualCable" xml:space="preserve"><value>虚拟声卡（VB-CABLE）</value></data>
+  <data name="SetPanel_GameAudioCapture" xml:space="preserve"><value>游戏音频捕获方式</value></data>
+  <data name="SetPanel_NetworkAndControllers" xml:space="preserve"><value>网络与手柄</value></data>
+  <data name="SetPanel_StreamProtocol" xml:space="preserve"><value>串流协议</value></data>
+  <data name="SetPanel_UdpNote" xml:space="preserve"><value>头显通常使用 UDP</value></data>
+  <data name="SetPanel_PacketSize" xml:space="preserve"><value>数据包大小（字节）</value></data>
+  <data name="SetPanel_HapticsStrength" xml:space="preserve"><value>震动反馈强度</value></data>
+  <data name="SetPanel_RecenterKey" xml:space="preserve"><value>重置朝向快捷键（游戏中）</value></data>
+  <data name="SetPanel_RecenterKeyNote" xml:space="preserve"><value>在任意游戏中旋转跟踪空间，使当前位置面朝前方。已知模组均未使用 End（UEVR 使用 Insert，Luke 使用 Pause，Mutar 使用 F11）。可输入其他按键（F1-F24、字母或 Ctrl+Alt+R），或输入 off 关闭。</value></data>
+  <data name="SetPanel_System" xml:space="preserve"><value>系统</value></data>
+  <data name="SetPanel_PowerPlan" xml:space="preserve"><value>串流期间的 Windows 电源计划</value></data>
+  <data name="SetPanel_PowerPlanNote" xml:space="preserve"><value>串流器启动时切换到此电源计划，关闭时恢复之前的计划。</value></data>
+  <data name="SetPanel_EverythingElse" xml:space="preserve"><value>其余设置（ALVR 的高级选项）保留在 config\session.base.json 中。</value></data>
+  <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>“{0}”不是 IP 地址（例如 192.168.1.30）。</value></data>
+  <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>无法写入 config\session.base.json： </value></data>
+  <data name="SetValues_MaskReason" xml:space="preserve"><value>遮罩隐藏的角落使用编码器的最高量化参数（几乎不占码率）；码率留给可见画面。</value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>注视点：边缘像素更少（推荐）</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>全帧：保留每个像素，中心分配更多码率（需要 2 个以上 NVENC 引擎）</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>两者都会将更多码率分配给视线所在区域。注视点编码还会在编码前缩小画面边缘（需要编码、发送和解码的像素更少）。 </value></data>
+  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>全帧以全分辨率保留每个像素，只给边缘分配更少的码率（编码器的 QP 图）：边缘更清晰，但编码时间更长。</value></data>
+  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>（仅注视点：数值越高，边缘像素越少）</value></data>
+  <data name="SetValues_ComputedReason" xml:space="preserve"><value>每次启动时根据头显的视野范围和 Apple 的映射计算（遮罩不会改变这些值：它们是一条横向曲线和一条纵向曲线）。</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>基于“{0}”遮罩的注视点编码（推荐）</value></data>
+  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>全帧，保留每个像素，带“{0}”的遮罩（需要 2 个以上 NVENC 引擎）</value></data>
+  <data name="SetValues_LabProfile" xml:space="preserve"><value>实验室配置：{0}（在 config\airframexr.json 中设置）。保存时会保留；选择上面两项之一则会替换它。</value></data>
+  <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>下次保存时，此选择将替换实验室配置 {0}。</value></data>
+  <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>（保持不变）</value></data>
+  <data name="Charts_LatencyNotMeasured" xml:space="preserve"><value>延迟：n/a（未测量）</value></data>
+  <data name="Charts_LatencySplit" xml:space="preserve"><value>延迟 {0} ms = 编码 {1} + 网络 {2} + 解码 {3} + 游戏及队列 {4}</value></data>
+  <data name="Charts_Encode" xml:space="preserve"><value>编码</value></data>
+  <data name="Charts_Network" xml:space="preserve"><value>网络</value></data>
+  <data name="Charts_Decode" xml:space="preserve"><value>解码</value></data>
+  <data name="Charts_GameAndQueues" xml:space="preserve"><value>游戏及队列</value></data>
+  <data name="Charts_NoData" xml:space="preserve"><value>无数据</value></data>
+  <data name="Tests_SystemCheck" xml:space="preserve"><value>系统检查（GPU、驱动程序、硬件编码器）</value></data>
+  <data name="Tests_SystemCheckDidNotRun" xml:space="preserve"><value>系统检查未运行</value></data>
+  <data name="Tests_GpuSummary" xml:space="preserve"><value>{0} ({1}), 驱动 {2}, {3:0} GB, NVENC API {4}</value></data>
+  <data name="Tests_EncoderSpeed" xml:space="preserve"><value>所选分辨率和刷新率下的编码器速度</value></data>
+  <data name="Tests_EncodingTestFrames" xml:space="preserve"><value>正在使用硬件编码器编码测试帧...</value></data>
+  <data name="Tests_SetupError" xml:space="preserve"><value>设置错误</value></data>
+  <data name="Tests_EncodedP50P95" xml:space="preserve"><value>已编码 {0}x{1}：p50 {2:0.0} ms，p95 {3:0.0} ms（每帧 {4:0.0} ms）；{5} 个 NVENC 引擎</value></data>
+  <data name="Tests_EncoderNoResult" xml:space="preserve"><value>编码器测试没有结果（见 logs\AirFrameXR.log）</value></data>
+  <data name="Tests_TightP95" xml:space="preserve"><value>偏紧：p95 为帧时间的 {0:0}%（低于 90% 才能为慢帧留出余量）</value></data>
+  <data name="Tests_TooSlow" xml:space="preserve"><value>太慢</value></data>
+  <data name="Tests_WhyLowerInSetup" xml:space="preserve"><value> - {0}：如果串流卡顿，请在设置中降低分辨率或刷新率</value></data>
+  <data name="Tests_WhyForThisRate" xml:space="preserve"><value> - {0}（此刷新率下）：后续测试和推荐配置会使用更低的分辨率或刷新率</value></data>
+  <data name="Tests_QualityBenchmark" xml:space="preserve"><value>画质基准测试（约 1.5 分钟）</value></data>
+  <data name="Tests_NotNeededYourConfig" xml:space="preserve"><value>无需测试：将原样使用当前配置</value></data>
+  <data name="Tests_NotNeededProfile" xml:space="preserve"><value>无需测试：配置文件已提供串流设置</value></data>
+  <data name="Tests_QualityStarting" xml:space="preserve"><value>画质基准测试：正在启动...</value></data>
+  <data name="Tests_QualityMeasured" xml:space="preserve"><value>画质基准测试：已测量 {0} 组配置...</value></data>
+  <data name="Tests_QualityRecommended" xml:space="preserve"><value>推荐：{0}（{1:0.0} dB，编码 p95 {2:0.0} ms）</value></data>
+  <data name="Tests_GpuClockChanged" xml:space="preserve"><value> - 测试期间 GPU 频率发生了变化（笔记本在用电池？）</value></data>
+  <data name="Tests_QualityNoSummary" xml:space="preserve"><value>画质基准测试未生成摘要</value></data>
+  <data name="Tests_NetworkTest" xml:space="preserve"><value>头显网络测试</value></data>
+  <data name="Tests_NeedsHeadset" xml:space="preserve"><value>需要连接头显</value></data>
+  <data name="Tests_NetworkCheckWaiting" xml:space="preserve"><value>{0} Mbps 网络检查：正在等待头显（请打开头显应用）...</value></data>
+  <data name="Tests_NetworkCheckStreaming" xml:space="preserve"><value>网络检查：头显已连接，正在串流 {0} Mbps...</value></data>
+  <data name="Tests_DidNotConnectOrFinish" xml:space="preserve"><value>头显未连接或测试未完成</value></data>
+  <data name="Tests_NotCleanOnLink" xml:space="preserve"><value>{0} Mbps 在当前链路上运行不稳定：{1}。请在设置中选择更低的网络方案或码率（未进行搜索）。</value></data>
+  <data name="Tests_RanClean" xml:space="preserve"><value>{0} Mbps 运行稳定（无丢包，头显保持帧率，网络延迟未上升）</value></data>
+  <data name="Tests_NetworkTestWaiting" xml:space="preserve"><value>网络测试：正在等待头显（请打开头显应用）...</value></data>
+  <data name="Tests_NetworkTestTesting" xml:space="preserve"><value>网络测试：头显已连接，正在测试...</value></data>
+  <data name="Tests_NetworkTestMbps" xml:space="preserve"><value>网络测试：{0} Mbps...</value></data>
+  <data name="Tests_NoStepPassed" xml:space="preserve"><value>没有通过的档位：请检查 Wi-Fi 链路（5/6 GHz，靠近路由器）并尝试更低的码率</value></data>
+  <data name="Tests_CleanEveryStep" xml:space="preserve"><value>直到 {0:0} Mbps 每档都稳定：{1} Mbps 是此串流可用的最大值，在当前链路上安全</value></data>
+  <data name="Tests_CleanUpTo" xml:space="preserve"><value>最高稳定到 {0} Mbps（最高稳定档位减 10%；{1:0} Mbps 未能保持）</value></data>
+  <data name="Tests_SceneTest" xml:space="preserve"><value>场景测试：Littlest Tokyo 通过真实处理流程（头部跟踪、帧、延迟），然后开启帧生成运行 30 秒</value></data>
+  <data name="Tests_SceneFilesMissing" xml:space="preserve"><value>此文件夹中缺少 bench\xr_probe.exe、bench\littlest_tokyo.vab 或 bin\virtualdesktop-openxr.json</value></data>
+  <data name="Tests_SceneWaiting" xml:space="preserve"><value>场景测试：正在等待头显（请打开头显应用）...</value></data>
+  <data name="Tests_DidNotConnect" xml:space="preserve"><value>头显未连接</value></data>
+  <data name="Tests_CannotStartSceneApp" xml:space="preserve"><value>无法启动场景应用： </value></data>
+  <data name="Tests_SceneInside" xml:space="preserve"><value>场景测试：现在位于 Littlest Tokyo 场景中。请缓慢环顾四周（左、右、上、下），持续约一分钟...</value></data>
+  <data name="Tests_SceneFrameGenOn" xml:space="preserve"><value>场景测试：最后 30 秒已开启 x2 帧生成。请继续环顾四周...</value></data>
+  <data name="Tests_SceneNoFrames" xml:space="preserve"><value>场景应用没有串流任何帧（见日志）：运行时可能注册到了其他文件夹，或场景应用无法启动</value></data>
+  <data name="Tests_SceneNoHeadPose" xml:space="preserve"><value>场景应用未收到头显的头部姿态</value></data>
+  <data name="Tests_HeadTrackingOnly" xml:space="preserve"><value>头部跟踪仅为每秒 {0:0} 次（预期约 {1:0}）</value></data>
+  <data name="Tests_NoHeadMovement" xml:space="preserve"><value>未检测到头部移动：测试期间请环顾四周以验证跟踪</value></data>
+  <data name="Tests_HighLatency" xml:space="preserve"><value>延迟偏高</value></data>
+  <data name="Tests_NeuralDoesNotHold" xml:space="preserve"><value>在此电脑上以此尺寸运行时，neural 帧生成无法维持刷新率：配置将使用 edge</value></data>
+  <data name="Tests_FrameGenDoesNotHold" xml:space="preserve"><value>以此尺寸运行时帧生成无法维持刷新率</value></data>
+  <data name="Tests_HeadPoseReaches" xml:space="preserve"><value>头部姿态已到达场景（每秒 {0:0} 次，间隔最长 {1:0} ms；转动 {2:0} 度，移动 {3:0} cm）；串流 {4:0} fps，{5:0.#}% 头部采样重复</value></data>
+  <data name="Tests_LatencyBreakdown" xml:space="preserve"><value>；延迟 {0:0.0} ms（编码 {1:0.0}，网络 {2:0.0}，解码 {3:0.0}，头显队列 {4:0.0}），显示 {5:0} fps</value></data>
+  <data name="Tests_NoStatistics" xml:space="preserve"><value>；头显未发送统计信息</value></data>
+  <data name="Tests_FrameGenX2" xml:space="preserve"><value>；帧生成 x2（{0}{1}）： </value></data>
+  <data name="Tests_MsARun" xml:space="preserve"><value>，{0:0.0} ms/次</value></data>
+  <data name="Tests_FgStreamedGame" xml:space="preserve"><value>串流 {0:0} / {1:0} fps，游戏 {2:0} fps</value></data>
+  <data name="Tests_FgLatency" xml:space="preserve"><value>，延迟 {0:0.0} ms（{1:+0.0;-0.0} ms）</value></data>
+  <data name="Tests_SplitEncoding" xml:space="preserve"><value>分片编码（将一帧切成条带，每个 NVENC 引擎处理一条）</value></data>
+  <data name="Tests_SplitOff" xml:space="preserve"><value>关闭：config\airframexr.json 中的 video.split_encode 为 "off"，因此尽管此 GPU 有 {0} 个 NVENC 引擎，每帧仍整体编码。删除该行，或在设置向导最后保存配置：这会重新开启分片编码。</value></data>
+  <data name="Tests_LiveStreamStrips" xml:space="preserve"><value>；实时串流每帧 {0:0.#} 个条带</value></data>
+  <data name="Tests_SplitEngaged" xml:space="preserve"><value>已启用：每帧 {0:0.#} 个条带，{1} 个 NVENC 引擎（编码器测试）{2}</value></data>
+  <data name="Tests_SplitNotAvailable" xml:space="preserve"><value>此 GPU 不可用：只有 {0} 个 NVENC 引擎（分片编码需要 2 个或以上），因此每帧整体编码；上方的编码器速度测试显示了这在此处的开销。</value></data>
+  <data name="Tests_SplitNotEngaged" xml:space="preserve"><value>尽管 GPU 有 {0} 个 NVENC 引擎，却未启用：编码器测试中每帧 {1:0.#} 个条带{2}。编码时间会更长（见上方的编码器速度测试）；如果串流卡顿，请降低分辨率或刷新率。</value></data>
+  <data name="Tests_AudioOutput" xml:space="preserve"><value>音频输出</value></data>
+  <data name="Tests_AudioSceneDidNotRun" xml:space="preserve"><value>场景测试（通过此电脑的声音播放音乐）未运行</value></data>
+  <data name="Tests_LoopbackCouldNotStart" xml:space="preserve"><value>Windows 进程回环无法启动： </value></data>
+  <data name="Tests_LoopbackNeedsWindows" xml:space="preserve"><value>。此功能需要 Windows 10 2004 版或更新版本；请改为在“设置”中为游戏音频选择“虚拟声卡（VB-CABLE）”。</value></data>
+  <data name="Tests_AudioNotMeasured" xml:space="preserve"><value>未测量（场景过早结束）</value></data>
+  <data name="Tests_AudioSceneEndedEarly" xml:space="preserve"><value>场景测试在测量音乐前就已结束</value></data>
+  <data name="Tests_AudioSilence" xml:space="preserve"><value>场景测试期间无声（峰值 {0:0.000}）</value></data>
+  <data name="Tests_AudioSilenceCheck" xml:space="preserve"><value> 尽管场景在播放音乐：请检查 Windows 声音输出未静音，且音量合成器中 xr_probe.exe 未调到零。串流器运行时可以静音电脑扬声器；此测试在此之前就能听到声音。</value></data>
+  <data name="Tests_AudioCaptured" xml:space="preserve"><value>Windows 进程回环捕获到了场景音乐（峰值 {0:0} %）</value></data>
+  <data name="Tests_YouDidNotHear" xml:space="preserve"><value>；头显中没有听到</value></data>
+  <data name="Tests_PcSideWorks" xml:space="preserve"><value>。电脑端正常，请检查头显端：头显中的音量、头显应用的声音设置，以及“设置”中是否勾选了“串流游戏音频”。</value></data>
+  <data name="Tests_YouHeardIt" xml:space="preserve"><value>；头显中听到了</value></data>
+  <data name="Tests_HeadsetGetsPcSound" xml:space="preserve"><value>：头显能收到电脑的声音，无需虚拟声卡（以管理员身份启动的游戏也能被捕获）</value></data>
+  <data name="Tests_NoAudioDevice" xml:space="preserve"><value>未找到音频设备</value></data>
+  <data name="Tests_AudioDevicesCable" xml:space="preserve"><value>{0} 个音频设备，虚拟声卡：{1}</value></data>
+  <data name="Tests_AudioDevicesNoCable" xml:space="preserve"><value>{0} 个音频设备，没有虚拟声卡</value></data>
+  <data name="Tests_StreamerMakesItOutput" xml:space="preserve"><value> （串流器运行时会将其设为 Windows 输出设备）</value></data>
+  <data name="Tests_NoGameSoundUntilCable" xml:space="preserve"><value>：安装虚拟声卡（VB-CABLE，vb-audio.com/Cable）之前，头显不会有游戏声音</value></data>
+  <data name="Tests_Cancelled" xml:space="preserve"><value>已取消</value></data>
+  <data name="Ui_UnreadableNothingLost" xml:space="preserve"><value>不会丢失任何内容：在保存设置之前，该文件保持原样；保存时，它会保留在新文件旁边，并在文件名后加上 .bad-&lt;date&gt;-&lt;time&gt;。 </value></data>
+  <data name="Ui_UnreadableGetBack" xml:space="preserve"><value>要恢复设置，请关闭 AirFrameXR，修复该文件（或将那份副本改回原名后修复），然后重新启动。</value></data>
+  <data name="Ui_UnreadableOne" xml:space="preserve"><value>无法读取 {0}，因此 AirFrameXR 将对其中的内容使用默认值。
+
+{1}
+
+{2}</value></data>
+  <data name="Ui_UnreadableMany" xml:space="preserve"><value>无法读取以下设置文件，因此 AirFrameXR 将对其中的内容使用默认值：
+
+</value></data>
+  <data name="Ui_UnreadableNothingLostEach" xml:space="preserve"><value>不会丢失任何内容：在保存设置之前，每个文件都保持原样；保存时，它会保留在新文件旁边，并在文件名后加上 .bad-&lt;date&gt;-&lt;time&gt;。 </value></data>
+  <data name="Ui_HeaderVersion" xml:space="preserve"><value>{0}   ·   版本 {1}</value></data>
+  <data name="Ui_On" xml:space="preserve"><value>开</value></data>
+  <data name="Ui_Off" xml:space="preserve"><value>关</value></data>
+  <data name="FovProfiles_Outer" xml:space="preserve"><value>外侧</value></data>
+  <data name="FovProfiles_Inner" xml:space="preserve"><value>内侧</value></data>
+  <data name="FovProfiles_Upper" xml:space="preserve"><value>上侧</value></data>
+  <data name="FovProfiles_Lower" xml:space="preserve"><value>下侧</value></data>
+  <data name="FovProfiles_IsNotANumber" xml:space="preserve"><value> 不是数字。</value></data>
+  <data name="FovProfiles_MustBeAboveZero" xml:space="preserve"><value> 必须大于 0。</value></data>
+  <data name="FovProfiles_NotUnder90" xml:space="preserve"><value>{0} {1}° 不可能：边缘必须小于 90°（否则正切值不存在）。</value></data>
+  <data name="FovProfiles_Is" xml:space="preserve"><value> 已</value></data>
+  <data name="FovProfiles_Are" xml:space="preserve"><value> 均</value></data>
+  <data name="FovProfiles_MoreThanDeclared" xml:space="preserve"><value>超过头显应用上次连接时声明的值（{0}）。在应用声明更大的值之前，游戏最多只能获得该值：如使用旧版 AirFrameXR Vision Pro 应用（1.2.0 至 1.3.1），请更新到 1.3.2 或更高版本并连接一次；数值会保持不变。</value></data>
+  <data name="FovProfiles_EdgeIsOnly" xml:space="preserve"><value>{0} {1} 仅为头显 {3} 的 {2} %（{5}° 中的 {4}°）</value></data>
+  <data name="FovProfiles_PictureStopsThere" xml:space="preserve"><value>：游戏画面止于此处，因此视野该侧之外全为黑色。如果实际看到的确实只有这么少，这是正确的；如果看到黑边，请调高数值。</value></data>
+  <data name="FovProfiles_LooksLikeDegrees" xml:space="preserve"><value>大于 {0} 的值对应超过 71° 的正切：输入的是角度吗？</value></data>
+  <data name="FovProfiles_SideRatio" xml:space="preserve"><value>外侧和内侧差异很大（{0} 对 {1}）；通常鼻侧数值较小，但一般不会相差这么多。</value></data>
+  <data name="FovProfiles_VertRatio" xml:space="preserve"><value>上侧和下侧差异很大（{0} 对 {1}）。</value></data>
+  <data name="FovProfiles_TotalSmall" xml:space="preserve"><value>总计 {0} x {1}° 的窗口非常小。</value></data>
+  <data name="FovProfiles_TotalWide" xml:space="preserve"><value>总计 {0} x {1}° 超出了任何头显的显示范围。</value></data>
+  <data name="FovProfiles_SmallShare" xml:space="preserve"><value>这仅为头显显示范围的 {0} %：边缘可能出现黑色。</value></data>
+  <data name="Verdict_ColMeasurement" xml:space="preserve"><value>测量项目</value></data>
+  <data name="Verdict_ColYourValue" xml:space="preserve"><value>当前值</value></data>
+  <data name="Verdict_ColTargetForYourSetup" xml:space="preserve"><value>此配置的目标值</value></data>
+  <data name="Verdict_ColVerdict" xml:space="preserve"><value>评估</value></data>
+  <data name="Verdict_Good" xml:space="preserve"><value>好</value></data>
+  <data name="Verdict_Ok" xml:space="preserve"><value>中</value></data>
+  <data name="Verdict_Poor" xml:space="preserve"><value>差</value></data>
+  <data name="Verdict_EncoderTimePerFrame" xml:space="preserve"><value>每帧编码时间（p95）</value></data>
+  <data name="Verdict_EncodeMsFrameMs" xml:space="preserve"><value>{0:0.0} ms（帧 {1:0.0} ms）</value></data>
+  <data name="Verdict_EncodeTarget" xml:space="preserve"><value>通常预算为 5-10 ms，且应低于帧时间的 {0:0}%</value></data>
+  <data name="Verdict_AdviceEncoderSlow" xml:space="preserve"><value>编码器速度超出此刷新率的预算：推荐配置会降低分辨率（或刷新率）。</value></data>
+  <data name="Verdict_NetworkAtConfiguredBitrate" xml:space="preserve"><value>当前配置码率下的网络</value></data>
+  <data name="Verdict_MbpsClean" xml:space="preserve"><value>{0:0} Mbps 稳定</value></data>
+  <data name="Verdict_MbpsNotClean" xml:space="preserve"><value>{0:0} Mbps 不稳定</value></data>
+  <data name="Verdict_NetworkTarget" xml:space="preserve"><value>无丢包，头显保持帧率，延迟不上升（只测试当前配置值一档，不搜索其他值）</value></data>
+  <data name="Verdict_AdviceLinkNotClean" xml:space="preserve"><value>当前链路无法稳定承载 {0:0} Mbps：请在设置中选择更低的网络方案或码率，或改善 Wi-Fi：{1}。</value></data>
+  <data name="Verdict_SplitEncoding" xml:space="preserve"><value>分片编码</value></data>
+  <data name="Verdict_SplitEngaged" xml:space="preserve"><value>已启用（{0:0.#} 条带，{1} 引擎）</value></data>
+  <data name="Verdict_SplitNotEngaged" xml:space="preserve"><value>未启用（{0} 个引擎）</value></data>
+  <data name="Verdict_SplitTarget" xml:space="preserve"><value>GPU 拥有两个或更多 NVENC 引擎时启用</value></data>
+  <data name="Verdict_CleanNetworkBitrate" xml:space="preserve"><value>稳定网络码率</value></data>
+  <data name="Verdict_BitrateTarget" xml:space="preserve"><value>最低 {0:0} Mbps，{1:0}+ 较舒适（{2}x{3}，{4:0} Hz，HEVC）</value></data>
+  <data name="Verdict_AdviceLinkTooSlow" xml:space="preserve"><value>链路承载能力低于串流所需（{0:0} Mbps）：{1}。</value></data>
+  <data name="Verdict_PacketsLostPerSecond" xml:space="preserve"><value>每秒丢包数</value></data>
+  <data name="Verdict_LossTarget" xml:space="preserve"><value>0 为无丢包；1 以内可接受</value></data>
+  <data name="Verdict_AdvicePacketLoss" xml:space="preserve"><value>无线链路存在丢包：{0}。</value></data>
+  <data name="Verdict_TotalLatency" xml:space="preserve"><value>总延迟（串流器测量）</value></data>
+  <data name="Verdict_LatencyTarget" xml:space="preserve"><value>低于 {0:0} ms 为良好，{1:0} ms 可接受</value></data>
+  <data name="Verdict_SubNetwork" xml:space="preserve"><value>   网络</value></data>
+  <data name="Verdict_AboutMs" xml:space="preserve"><value>约 {0:0} ms</value></data>
+  <data name="Verdict_SubHeadsetDecoder" xml:space="preserve"><value>   头显解码器</value></data>
+  <data name="Verdict_DecodeTarget" xml:space="preserve"><value>高码率下 5-{0:0} ms</value></data>
+  <data name="Verdict_SubEncoderAlvr" xml:space="preserve"><value>   编码器（ALVR 测量）</value></data>
+  <data name="Verdict_SubHeadsetQueues" xml:space="preserve"><value>   头显队列</value></data>
+  <data name="Verdict_FramesShownRefresh" xml:space="preserve"><value>显示帧数 / 刷新率</value></data>
+  <data name="Verdict_FpsOfFps" xml:space="preserve"><value>{0:0} / {1:0} fps</value></data>
+  <data name="Verdict_PctOrMore" xml:space="preserve"><value>不低于 {0:0}%</value></data>
+  <data name="Verdict_HeadTracking" xml:space="preserve"><value>头部跟踪（场景测试）</value></data>
+  <data name="Verdict_HeadTrackingValue" xml:space="preserve"><value>{0:0}/s，间隔最长 {1:0} ms，转动 {2:0} 度</value></data>
+  <data name="Verdict_HeadTrackingTarget" xml:space="preserve"><value>约每秒 {0:0} 次采样，无长间隔；场景检测到了头部移动</value></data>
+  <data name="Verdict_RepeatedHeadSamples" xml:space="preserve"><value>重复的头部采样</value></data>
+  <data name="Verdict_PctOfFrames" xml:space="preserve"><value>{0:0.#}% 的帧</value></data>
+  <data name="Verdict_RepeatedSamplesTarget" xml:space="preserve"><value>与上一帧共用头部采样的帧不会作为新画面显示；少量重复属于正常现象</value></data>
+  <data name="Verdict_NeuralMsARun" xml:space="preserve"><value>neural，{0:0.0} ms/次</value></data>
+  <data name="Verdict_SynthesisUnknown" xml:space="preserve"><value>合成方式未知</value></data>
+  <data name="Verdict_FrameGenX2" xml:space="preserve"><value>帧生成 x2（场景测试）</value></data>
+  <data name="Verdict_FrameGenValue" xml:space="preserve"><value>串流 {0:0} / {1:0} fps，游戏 {2:0} fps（{3}）</value></data>
+  <data name="Verdict_FrameGenTarget" xml:space="preserve"><value>刷新率的 95% 或以上</value></data>
+  <data name="Verdict_AdviceNeuralTooSlow" xml:space="preserve"><value>此电脑在此分辨率下运行 neural 合成太慢：配置使用 edge（可在“高级”的“帧率与帧生成”中更改）。降低分辨率或刷新率可留出更多余量。</value></data>
+  <data name="Verdict_AdviceFrameGenNotHolding" xml:space="preserve"><value>帧生成在此分辨率下无法维持刷新率：对于需要帧生成的游戏，请降低分辨率或刷新率。</value></data>
+  <data name="Verdict_SubLatencyFrameGen" xml:space="preserve"><value>   开启帧生成后的延迟</value></data>
+  <data name="Verdict_LatencyFgValue" xml:space="preserve"><value>{0:0.0} ms (相比关闭 {1:+0.0;-0.0} ms)</value></data>
+  <data name="Verdict_VideoCodec" xml:space="preserve"><value>视频编码</value></data>
+  <data name="Verdict_Hevc10Bit" xml:space="preserve"><value>HEVC 10 位</value></data>
+  <data name="Verdict_Hevc8Bit" xml:space="preserve"><value>HEVC 8 位</value></data>
+  <data name="Verdict_OpenXrLayers" xml:space="preserve"><value>OpenXR 层（加载到每个游戏）</value></data>
+  <data name="Verdict_None" xml:space="preserve"><value>无</value></data>
+  <data name="Verdict_LayersTarget" xml:space="preserve"><value>无：层可能在运行时看到手柄之前将其捕获</value></data>
+  <data name="Verdict_AdviceLayersCapture" xml:space="preserve"><value>已启用可能捕获手柄的 OpenXR 层（{0}）：手和手柄在游戏中可能无响应。请用下方按钮检查；关闭后可恢复。</value></data>
+  <data name="Verdict_WindowsFirewall" xml:space="preserve"><value>Windows 防火墙: alvr_host.exe</value></data>
+  <data name="Verdict_FwAllowed" xml:space="preserve"><value>允许</value></data>
+  <data name="Verdict_FwAllowedLeftover" xml:space="preserve"><value>已允许，{0} 条残留规则</value></data>
+  <data name="Verdict_FwBlocked" xml:space="preserve"><value>已阻止</value></data>
+  <data name="Verdict_FwNoRule" xml:space="preserve"><value>无规则</value></data>
+  <data name="Verdict_FwCouldNotBeRead" xml:space="preserve"><value>无法读取</value></data>
+  <data name="Verdict_FwTarget" xml:space="preserve"><value>此文件夹的 alvr_host.exe 只有一条规则，无残留</value></data>
+  <data name="Verdict_ReviewRulesBelow" xml:space="preserve"><value> 请用下方按钮检查规则。</value></data>
+  <data name="Verdict_Gpu" xml:space="preserve"><value>GPU</value></data>
+  <data name="Verdict_GpuTarget" xml:space="preserve"><value>{0} 个硬件编码引擎，{1:0} GB</value></data>
+  <data name="Verdict_ReviewFirewallRules" xml:space="preserve"><value>检查防火墙规则...</value></data>
+  <data name="Verdict_ReviewOpenXrLayers" xml:space="preserve"><value>检查 OpenXR 层...</value></data>
+  <data name="Verdict_Limited" xml:space="preserve"><value>受限：部分项目低于目标（见下方）</value></data>
+  <data name="Verdict_GoodOverall" xml:space="preserve"><value>良好：配置可用，但有少数数值仅达到可接受水平</value></data>
+  <data name="Verdict_Excellent" xml:space="preserve"><value>优秀：所有测量项目均达到目标</value></data>
+  <data name="Verdict_NotEnough" xml:space="preserve"><value>测量数据不足，无法评估</value></data>
+  <data name="Verdict_NetworkAdviceFor" xml:space="preserve"><value>• {0} 的网络建议：{1}。</value></data>
+  <data name="Verdict_TargetsNote" xml:space="preserve"><value>目标值参考 ALVR 文档和论坛建议（每个编码像素约 0.13 bit 为最低值，0.18 较舒适；编码器 5-10 ms；网络约 10 ms），并按当前串流规格缩放。它们用于判断此配置是否大致合适，而非是否完美。</value></data>
+  <data name="Verdict_DetailsEveryMeasurement" xml:space="preserve"><value>详情：所有测量结果</value></data>
+  <data name="Guard_GameLine" xml:space="preserve"><value>优化游戏内设置（{0}）</value></data>
+  <data name="Guard_GameLinkText" xml:space="preserve"><value>查看详情</value></data>
+  <data name="Guard_HagsLine" xml:space="preserve"><value>Windows：硬件加速 GPU 计划已关闭。建议开启：在多款游戏的实测中，它在 VR 中始终表现更好。设置 &gt; 系统 &gt; 屏幕 &gt; 显示卡 &gt; 默认（或高级）图形设置，然后重启电脑。</value></data>
+  <data name="Guard_WifiAdvice" xml:space="preserve"><value>使用 5 或 6 GHz 信道，频宽 80 MHz 或以上；路由器放在游玩区域内或附近；不要同时用它下载其他内容；电脑用网线连接路由器。</value></data>
+  <data name="Guard_SmoothMotionActive" xml:space="preserve"><value>{0} 中开启了 NVIDIA 帧生成（Smooth Motion）：它会破坏 VR 模组（卡顿、单眼延迟）。</value></data>
+  <data name="Guard_TheNvidiaApp" xml:space="preserve"><value>NVIDIA App</value></data>
+  <data name="Guard_SmoothMotionTurnOff" xml:space="preserve"><value>请关闭：图形 &gt; {0} &gt; Smooth Motion。</value></data>
+  <data name="Guard_SubmittedMoreThanOnce" xml:space="preserve"><value>{0} 将每个画面提交了多次（从游戏平面帧提交的 VR 模组）：其节奏按每次提交控制，而不是按每个画面。</value></data>
+  <data name="Guard_TurnOnCompatMode" xml:space="preserve"><value>开启“最大 OpenXR 兼容模式”（“高级”设置，“游戏兼容性”）：游戏将按每个画面控制节奏。</value></data>
+  <data name="Guard_GameRanAt" xml:space="preserve"><value>{0} 平均以 {1} fps 运行，低于 {2} fps </value></data>
+  <data name="Guard_GameNeedsForFg" xml:space="preserve"><value>（{1} Hz 下帧生成 {0} 所需的帧率）。</value></data>
+  <data name="Guard_GameUnderWhichFg" xml:space="preserve"><value>（低于此帧率时，帧生成的画面更好）。</value></data>
+  <data name="Guard_EncoderTooSlow" xml:space="preserve"><value>编码器跟不上刷新率：编码 p95 {0} ms（中位数 {1}），而每帧只有 {2} ms。</value></data>
+  <data name="Guard_EncoderLostPictures" xml:space="preserve"><value> {0} % 的显示周期因编码器仍在忙而丢失画面。</value></data>
+  <data name="Guard_FrameGenCouldNotKeepUp" xml:space="preserve"><value>帧生成跟不上：串流 {0} / {1} fps，而 {2} 提供了 {3} fps。</value></data>
+  <data name="Guard_UseEdgeSynthesis" xml:space="preserve"><value>使用 edge 合成：在 neural 无法维持刷新率的 GPU 上，它仍能维持。</value></data>
+  <data name="Guard_UseX2InsteadOfX3" xml:space="preserve"><value>使用帧生成 x2 代替 x3。</value></data>
+  <data name="Guard_SplitNotInEffect" xml:space="preserve"><value>分片编码未生效：GPU 有 {0} 个 NVENC 引擎，但每帧只有一个切片，因此编码器只在一个引擎上工作（中位数 {1} ms）。</value></data>
+  <data name="Guard_SplitFeatureInUse" xml:space="preserve"><value>使用了 NVIDIA 编码器不允许与分片编码同时使用的功能（加权预测、alpha 层、子帧回读或显存输出）。</value></data>
+  <data name="Guard_SplitFrameTooLow" xml:space="preserve"><value>在自动模式下，NVIDIA 仅对高度至少 2112 像素的 HEVC 帧进行分片；此帧为 {0}。</value></data>
+  <data name="Guard_SplitPresetTooHigh" xml:space="preserve"><value>在自动模式下，NVIDIA 仅在 P1 至 P4 预设下分片；编码器使用的是 P{0}。</value></data>
+  <data name="Guard_SplitReport" xml:space="preserve"><value>请附上本次会话的日志报告此问题：串流器请求了三个条带，而驱动只给了一个。</value></data>
+  <data name="Guard_HeadsetRepeated" xml:space="preserve"><value>尽管串流已满（{1} fps），头显仍重复了 {0} % 的显示周期：帧到达太晚或不均匀。</value></data>
+  <data name="Guard_YourWifi" xml:space="preserve"><value>Wi-Fi</value></data>
+  <data name="Guard_StutterHeavyParts" xml:space="preserve"><value>画面在重负载段出现卡顿：在本次会话最差的 10 % 时段中，头显重复了 {0} % 的显示周期（通常为 {1} %）， </value></data>
+  <data name="Guard_StutterGameFell" xml:space="preserve"><value>而 {0} 在这些时段降至 {1} fps，低于所需的 {2} fps。</value></data>
+  <data name="Guard_StutterRateUnknown" xml:space="preserve"><value>而游戏的帧率未知。</value></data>
+  <data name="Guard_StutterStreamBehind" xml:space="preserve"><value>而 {0} 即使在最慢的时段也保持了 {1} fps：是串流跟不上。</value></data>
+  <data name="Guard_PartNotMeasured" xml:space="preserve"><value>{0}：未测量</value></data>
+  <data name="Guard_AboveItsMs" xml:space="preserve"><value>，超过其上限 {0} ms</value></data>
+  <data name="Guard_PartEncode" xml:space="preserve"><value>编码</value></data>
+  <data name="Guard_PartNetwork" xml:space="preserve"><value>网络</value></data>
+  <data name="Guard_PartHeadsetDecode" xml:space="preserve"><value>头显解码</value></data>
+  <data name="Guard_LatencyTotalAbove" xml:space="preserve"><value>延迟：从头部运动到画面 {0} ms（中位数，p95 {1}），超过了可感知的 {2} ms。</value></data>
+  <data name="Guard_LatencyPartsAbove" xml:space="preserve"><value>延迟：{0} 部分超过了各自的上限</value></data>
+  <data name="Guard_And" xml:space="preserve"><value> 和 </value></data>
+  <data name="Guard_LatencyPartAbove" xml:space="preserve"><value>延迟：{0} 部分超过了上限</value></data>
+  <data name="Guard_LatencyTotalP95" xml:space="preserve"><value> （总计 {0} ms，p95 {1}）。</value></data>
+  <data name="Guard_EncoderItselfRestWaiting" xml:space="preserve"><value>编码器本身 {0}，其余为等待显示</value></data>
+  <data name="Guard_NetworkNotMeasured" xml:space="preserve"><value>网络：未测量</value></data>
+  <data name="Guard_NetworkMs" xml:space="preserve"><value>网络：{0} ms</value></data>
+  <data name="Guard_AboveMsAlert" xml:space="preserve"><value>，超过 {0} ms 警报线</value></data>
+  <data name="Guard_AboveMsWarning" xml:space="preserve"><value>，超过 {0} ms 警告线</value></data>
+  <data name="Guard_Spikes" xml:space="preserve"><value> （尖峰：p95 比中位数高 {0} ms{1}；突发性，最常见于 Wi-Fi）</value></data>
+  <data name="Guard_GameAndQueues" xml:space="preserve"><value>游戏及其队列：{0} ms</value></data>
+  <data name="Guard_NoteEncodeWait" xml:space="preserve"><value>编码部分多出的时间是帧在等待显示时隙（串流器的帧节奏控制），而非编码器本身：任何设置都无法改变。</value></data>
+  <data name="Guard_NoteLatencyIsGame" xml:space="preserve"><value>大部分延迟来自游戏：提高游戏帧率（降低游戏画质设置）可缩短延迟。</value></data>
+  <data name="Guard_TrackingDroppedOut" xml:space="preserve"><value>头显跟踪出现中断：{0} % 的帧没有新的头部姿态。这是头显和网络方面的问题，与电脑无关。</value></data>
+  <data name="Guard_YourWifiAndHeadset" xml:space="preserve"><value>Wi-Fi 与头显</value></data>
+  <data name="Guard_TrackingOutside" xml:space="preserve"><value>头显靠近路由器并使用 5 或 6 GHz 信道；跟踪需要房间光线充足、摄像头干净。</value></data>
+  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>使用注视点编码（“设置”，“编码方式”）：编码器只需处理约三分之一的像素。</value></data>
+  <data name="Guard_SetRateEncoder" xml:space="preserve"><value>将刷新率设为 {0} Hz：{1} ms 的帧时间可给编码器留出所需的 {2} ms。</value></data>
+  <data name="Guard_BringStreamBack" xml:space="preserve"><value>将串流恢复为头显自身的尺寸，单眼 {0}x{1}（原为 {2}x{3}）：头显显示的不会超过此尺寸。</value></data>
+  <data name="Guard_AlreadyPerformance" xml:space="preserve"><value>串流已是“性能”清晰度：请在“设置”中输入更小的尺寸。</value></data>
+  <data name="Guard_UseSharpness" xml:space="preserve"><value>使用 {0} 串流清晰度：需要编码的串流更小。</value></data>
+  <data name="Guard_LowerResolution" xml:space="preserve"><value>请在“设置”中降低串流分辨率。</value></data>
+  <data name="Guard_LowerResolutionFromTo" xml:space="preserve"><value>将串流分辨率从单眼 {0}x{1} 降低到 {2}x{3}：需要编码的串流更小。</value></data>
+  <data name="Guard_LowerBitrate" xml:space="preserve"><value>请在“设置”中降低码率。</value></data>
+  <data name="Guard_LowerBitrateFromTo" xml:space="preserve"><value>将码率从 {0} 降到 {1} Mbps。</value></data>
+  <data name="Guard_TurnFrameGenOnX2" xml:space="preserve"><value>开启帧生成（x2）：头显以游戏一半的帧数获得完整刷新率。</value></data>
+  <data name="Guard_UseFrameGenX3" xml:space="preserve"><value>使用帧生成 x3：游戏只需达到显示刷新率的三分之一。</value></data>
+  <data name="Guard_SetRateGame" xml:space="preserve"><value>将刷新率设为 {0} Hz：游戏只需 {1} fps。</value></data>
+  <data name="Guard_TheGame" xml:space="preserve"><value>游戏</value></data>
+  <data name="Guard_PlusMore" xml:space="preserve"><value> （另有 {0} 项）</value></data>
+  <data name="Guard_WindowTitle" xml:space="preserve"><value>AirFrameXR – VR 守护</value></data>
+  <data name="Guard_AlsoConsequence" xml:space="preserve"><value>另外，由此引起： </value></data>
+  <data name="Guard_Also" xml:space="preserve"><value>另外： </value></data>
+  <data name="Guard_TheStreamer" xml:space="preserve"><value>串流器</value></data>
+  <data name="Guard_Apply" xml:space="preserve"><value>应用</value></data>
+  <data name="Guard_NotApplied" xml:space="preserve"><value>未应用： </value></data>
+  <data name="Guard_OutsideTheStreamer" xml:space="preserve"><value>串流器之外</value></data>
+  <data name="Guard_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Wizard_Back" xml:space="preserve"><value>&lt; 上一步</value></data>
+  <data name="Wizard_Next" xml:space="preserve"><value>下一步 &gt;</value></data>
+  <data name="Wizard_Headset" xml:space="preserve"><value>头显</value></data>
+  <data name="Wizard_Setup" xml:space="preserve"><value>设置</value></data>
+  <data name="Wizard_Test" xml:space="preserve"><value>测试</value></data>
+  <data name="Wizard_Result" xml:space="preserve"><value>结果</value></data>
+  <data name="Wizard_FieldOfView" xml:space="preserve"><value>视场角</value></data>
+  <data name="Wizard_TitleSetup" xml:space="preserve"><value>AirFrameXR – 设置向导</value></data>
+  <data name="Wizard_TitleDiagnose" xml:space="preserve"><value>AirFrameXR – 诊断</value></data>
+  <data name="Wizard_Diagnose" xml:space="preserve"><value>诊断</value></data>
+  <data name="Wizard_Exit" xml:space="preserve"><value>退出</value></data>
+  <data name="Wizard_SaveAndStartStreaming" xml:space="preserve"><value>保存并开始串流</value></data>
+  <data name="Wizard_SaveAndStartAirFrameXR" xml:space="preserve"><value>保存并启动 AirFrameXR</value></data>
+  <data name="Wizard_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Wizard_SelectHeadsetFirst" xml:space="preserve"><value>请先选择头显（打开头显应用），或添加其 IP 地址。</value></data>
+  <data name="Wizard_PcCannotRun" xml:space="preserve"><value>此电脑无法运行 AirFrameXR</value></data>
+  <data name="Wizard_SystemCheckDidNotRun" xml:space="preserve"><value>系统检查未运行（缺少 alvr_host.exe？）</value></data>
+  <data name="Wizard_DetectedDriver" xml:space="preserve"><value>检测到：{0}，驱动 {1}</value></data>
+  <data name="Wizard_NeedsNvenc" xml:space="preserve"><value>AirFrameXR 使用 NVIDIA 硬件视频编码器（NVENC）进行串流：需要 NVIDIA GPU，以及支持 NVENC API 12.2 或更高版本的驱动程序（近期驱动通常均可；若检测失败，请从 nvidia.com 更新驱动）。</value></data>
+  <data name="Wizard_YourHeadset" xml:space="preserve"><value>头显</value></data>
+  <data name="Wizard_OpenHeadsetApp" xml:space="preserve"><value>请打开头显应用（与此电脑处于同一网络），几秒后头显会显示在下方；之前配对过的头显会立即列出。</value></data>
+  <data name="Wizard_ColName" xml:space="preserve"><value>名称（主机名）</value></data>
+  <data name="Wizard_ColIpAddress" xml:space="preserve"><value>IP 地址</value></data>
+  <data name="Wizard_ColStatus" xml:space="preserve"><value>状态</value></data>
+  <data name="Wizard_AddThisIp" xml:space="preserve"><value>添加此 IP 地址</value></data>
+  <data name="Wizard_AddedByIp" xml:space="preserve"><value>通过 IP 地址添加</value></data>
+  <data name="Wizard_FixedIpNotListed" xml:space="preserve"><value>头显使用固定 IP 但未显示？</value></data>
+  <data name="Wizard_CheckingFirewall" xml:space="preserve"><value>正在检查 Windows 防火墙...</value></data>
+  <data name="Wizard_AllowThroughFirewall" xml:space="preserve"><value>允许 AirFrameXR 通过防火墙（需要管理员权限）</value></data>
+  <data name="Wizard_FirewallAllowedDemo" xml:space="preserve"><value>Windows 防火墙：已允许 alvr_host.exe。</value></data>
+  <data name="Wizard_FirewallAllowed" xml:space="preserve"><value>Windows 防火墙：已允许此文件夹中的 alvr_host.exe。</value></data>
+  <data name="Wizard_FirewallBlocks" xml:space="preserve"><value>Windows 防火墙阻止了此文件夹中的 alvr_host.exe（关闭 Windows 提示会导致此状态）：无法发现头显，也无法建立串流。</value></data>
+  <data name="Wizard_FirewallNoRule" xml:space="preserve"><value>Windows 防火墙中没有此文件夹下 alvr_host.exe 的规则：允许它之前将无法发现头显（规则与此文件夹路径绑定）。</value></data>
+  <data name="Wizard_FirewallUnknown" xml:space="preserve"><value>Windows 防火墙：状态未知（无法识别当前 Windows 语言）。</value></data>
+  <data name="Wizard_AddressForUsb" xml:space="preserve"><value>为 USB 输入的地址（ADBForwarder）</value></data>
+  <data name="Wizard_PairedBefore" xml:space="preserve"><value>之前配对过</value></data>
+  <data name="Wizard_SavedAddress" xml:space="preserve"><value>保存的地址</value></data>
+  <data name="Wizard_PairedBeforeReachable" xml:space="preserve"><value>之前配对过 - 可连接</value></data>
+  <data name="Wizard_Reachable" xml:space="preserve"><value>可连接</value></data>
+  <data name="Wizard_NoAnswerToPing" xml:space="preserve"><value>ping 无响应（头显应用仍可能找到它）</value></data>
+  <data name="Wizard_NotChecked" xml:space="preserve"><value>未检查</value></data>
+  <data name="Wizard_DetectedOnNetwork" xml:space="preserve"><value>在网络上检测到（ALVR 协议 {0}）</value></data>
+  <data name="Wizard_Incompatible" xml:space="preserve"><value>不兼容（{0}，串流器 {1}）</value></data>
+  <data name="Wizard_DiscoveryFailed" xml:space="preserve"><value>设备发现失败： </value></data>
+  <data name="Wizard_LookingForHeadsets" xml:space="preserve"><value>正在查找头显（Bonjour/mDNS 和 UDP 9943）...如果 Windows 弹出提示，请允许 alvr_host.exe 通过专用网络通信。</value></data>
+  <data name="Wizard_WhatWeLearned" xml:space="preserve"><value>已获取的头显信息</value></data>
+  <data name="Wizard_DetectedAtConnecting" xml:space="preserve"><value>已发现 {0}（{1}），正在连接...请打开头显应用并停留在其起始页面。</value></data>
+  <data name="Wizard_TryAgain" xml:space="preserve"><value>重试</value></data>
+  <data name="Wizard_ContinueWithoutHeadset" xml:space="preserve"><value>不连接头显继续（使用默认值）</value></data>
+  <data name="Wizard_YesMyHeadset" xml:space="preserve"><value>是我的头显，继续 &gt;</value></data>
+  <data name="Wizard_CannotConnect" xml:space="preserve"><value>无法连接： </value></data>
+  <data name="Wizard_SetupError" xml:space="preserve"><value>设置错误</value></data>
+  <data name="Wizard_HeadsetDidNotAnswer" xml:space="preserve"><value>头显没有响应。请确认头显应用已打开、头显与电脑处于同一网络，并且防火墙已允许 AirFrameXR。</value></data>
+  <data name="Wizard_ContinueWithDefaults" xml:space="preserve"><value>使用默认值继续 &gt;</value></data>
+  <data name="Wizard_ConnectedTo" xml:space="preserve"><value>已连接到 {0}。头显提供的信息如下：</value></data>
+  <data name="Wizard_NoHeadsetData" xml:space="preserve"><value>未获取到头显信息：将使用 Vision Pro 默认值，并跳过需要头显的测试。</value></data>
+  <data name="Wizard_HeadsetVendor" xml:space="preserve"><value>{0}   ({1})   厂商：{2}</value></data>
+  <data name="Wizard_PanelResolutionPerEye" xml:space="preserve"><value>单眼面板分辨率</value></data>
+  <data name="Wizard_RefreshRates" xml:space="preserve"><value>刷新率</value></data>
+  <data name="Wizard_FoveatedEncoding" xml:space="preserve"><value>注视点编码</value></data>
+  <data name="Wizard_Supported" xml:space="preserve"><value>支持</value></data>
+  <data name="Wizard_NotAdvertised" xml:space="preserve"><value>未声明支持</value></data>
+  <data name="Wizard_VideoCodec" xml:space="preserve"><value>视频编码</value></data>
+  <data name="Wizard_HighProfile" xml:space="preserve"><value> （high profile）</value></data>
+  <data name="Wizard_Comma10Bit" xml:space="preserve"><value>，10 位</value></data>
+  <data name="Wizard_Comma8Bit" xml:space="preserve"><value>，8 位</value></data>
+  <data name="Wizard_AlsoDecodesAv1" xml:space="preserve"><value>；头显也能解码 AV1（AirFrameXR 编码为 HEVC）</value></data>
+  <data name="Wizard_Colour" xml:space="preserve"><value>颜色</value></data>
+  <data name="Wizard_ColourValue" xml:space="preserve"><value>{0}，编码伽马 {1:0.00}{2}</value></data>
+  <data name="Wizard_FullRange" xml:space="preserve"><value>全范围</value></data>
+  <data name="Wizard_LimitedRange" xml:space="preserve"><value>有限范围</value></data>
+  <data name="Wizard_HdrPreferred" xml:space="preserve"><value>，首选 HDR</value></data>
+  <data name="Wizard_Microphone" xml:space="preserve"><value>麦克风</value></data>
+  <data name="Wizard_NoneAdvertised" xml:space="preserve"><value>未声明</value></data>
+  <data name="Wizard_ChooseSetup" xml:space="preserve"><value>选择配置方式</value></data>
+  <data name="Wizard_HowConfigure" xml:space="preserve"><value>如何配置串流？</value></data>
+  <data name="Wizard_CommunityProfile" xml:space="preserve"><value>社区配置文件</value></data>
+  <data name="Wizard_ManualConfiguration" xml:space="preserve"><value>手动配置（已预填）</value></data>
+  <data name="Wizard_ExistingAlvrConfiguration" xml:space="preserve"><value>我已有 ALVR 配置</value></data>
+  <data name="Wizard_Recommended" xml:space="preserve"><value>推荐： </value></data>
+  <data name="Wizard_RecCommunityProfile" xml:space="preserve"><value>适用于此头显的社区配置文件</value></data>
+  <data name="Wizard_RecManual" xml:space="preserve"><value>根据头显信息预填的手动配置</value></data>
+  <data name="Wizard_OtherWays" xml:space="preserve"><value>其他配置方式</value></data>
+  <data name="Wizard_RunTheTests" xml:space="preserve"><value>运行测试 &gt;</value></data>
+  <data name="Wizard_ProfileReady" xml:space="preserve"><value>{0}{1}（{2}）：适用于此头显的现成配置。测试会在此电脑上检查它；不进行搜索。</value></data>
+  <data name="Wizard_CommaBy" xml:space="preserve"><value>，作者 </value></data>
+  <data name="Wizard_Note" xml:space="preserve"><value>备注： </value></data>
+  <data name="Wizard_Verified" xml:space="preserve"><value>已验证： </value></data>
+  <data name="Wizard_YourNetwork" xml:space="preserve"><value>网络环境：</value></data>
+  <data name="Wizard_BitrateDependsOnIt" xml:space="preserve"><value>码率取决于网络：选择最符合 Wi-Fi 情况的选项（最后还可以更改数值）。</value></data>
+  <data name="Wizard_NoProfileMatches" xml:space="preserve"><value>目前没有匹配此头显的配置文件。可导入其他用户分享的配置（参见 docs\HMD_PROFILES.md 或 AirFrameXR Discord），也可选择手动配置。</value></data>
+  <data name="Wizard_ImportAnotherProfile" xml:space="preserve"><value>导入其他配置文件...</value></data>
+  <data name="Wizard_ImportAProfile" xml:space="preserve"><value>导入配置文件...</value></data>
+  <data name="Wizard_CurrentSettingsUsed" xml:space="preserve"><value>将原样使用当前设置（config\session.base.json 和 airframexr.json）：测试会在此电脑和网络链路上检查它们，不会更改或搜索任何设置。</value></data>
+  <data name="Wizard_NowSettings" xml:space="preserve"><value>当前：{0} Hz，{1}，编码配置“{2}”。测试结束后仍可修改所有设置。</value></data>
+  <data name="Wizard_NoBitrateSet" xml:space="preserve"><value>未设置码率</value></data>
+  <data name="Wizard_ImportAlvrSession" xml:space="preserve"><value>导入正在使用的 ALVR session.json...</value></data>
+  <data name="Wizard_ValuesProposed" xml:space="preserve"><value>以下数值根据头显报告生成。可自行修改：测试会测量此电脑和网络链路，最后的推荐配置会调整无法维持的项。</value></data>
+  <data name="Wizard_TheHeadsetSupports" xml:space="preserve"><value>头显支持 </value></data>
+  <data name="Wizard_HzNotAmongThem" xml:space="preserve"><value> Hz 不在其中：头显可能拒绝，届时请选择列表中的刷新率</value></data>
+  <data name="Wizard_RefreshRate" xml:space="preserve"><value>刷新率</value></data>
+  <data name="Wizard_ResolutionScale" xml:space="preserve"><value>分辨率比例（%）</value></data>
+  <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% 表示面板原生分辨率；降低比例会减少渲染和串流像素</value></data>
+  <data name="Wizard_UseIt" xml:space="preserve"><value>启用</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>边缘像素更少；不勾选则为“全帧”：保留每个像素，中心分配更多码率（需要 2 个以上 NVENC 引擎）</value></data>
+  <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>头显未声明支持</value></data>
+  <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>导入头显配置文件</value></data>
+  <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>AirFrameXR 配置文件 (*.json)|*.json|所有文件 (*.*)|*.*</value></data>
+  <data name="Wizard_ImportProfileCaption" xml:space="preserve"><value>导入配置文件</value></data>
+  <data name="Wizard_CalibrationSummary" xml:space="preserve"><value>校准：{0}
+告知游戏的视场角（外侧 / 内侧 / 上侧 / 下侧）：{1}，渲染画质 {2:0} %
+</value></data>
+  <data name="Wizard_YourHeadsetAsAlvrNl" xml:space="preserve"><value>
+头显（ALVR 报告）：
+</value></data>
+  <data name="Wizard_PossibleMismatchShort" xml:space="preserve"><value>
+
+可能不匹配：
+ - </value></data>
+  <data name="Wizard_AddToFovProfiles" xml:space="preserve"><value>
+
+是否添加到视场角配置文件？串流设置不受影响；可在“视场角”步骤或启动器中选择它。</value></data>
+  <data name="Wizard_ImportCalibrationCaption" xml:space="preserve"><value>导入校准数据</value></data>
+  <data name="Wizard_AddedToFovProfiles" xml:space="preserve"><value>已添加到视场角配置文件。可在配置之后的“视场角”步骤中选择。</value></data>
+  <data name="Wizard_CannotImportCalibration" xml:space="preserve"><value>无法导入校准： </value></data>
+  <data name="Wizard_MeasuredFovInProfile" xml:space="preserve"><value>配置文件中包含测量的视场角：会在向导最后的“视场角”步骤中提供。</value></data>
+  <data name="Wizard_ClientSliderRecommended" xml:space="preserve"><value> 为推荐的客户端滑块值（手动设置）。</value></data>
+  <data name="Wizard_ProfileSummary" xml:space="preserve"><value>配置文件：{0}{1}
+单眼 {2} x {3}，{4:0} fps，{5} {6} 位， </value></data>
+  <data name="Wizard_SpaceBy" xml:space="preserve"><value> 作者 </value></data>
+  <data name="Wizard_ProfileSummary2" xml:space="preserve"><value>{0}，分片编码 {1}，{2:0} Mbps，{3} 项 ALVR 设置
+{4}
+</value></data>
+  <data name="Wizard_FoveatedLower" xml:space="preserve"><value>注视点编码</value></data>
+  <data name="Wizard_FullFrameLower" xml:space="preserve"><value>全帧</value></data>
+  <data name="Wizard_YourHeadsetAsAlvr" xml:space="preserve"><value>头显（ALVR 报告）：
+{0}
+
+</value></data>
+  <data name="Wizard_PossibleMismatch" xml:space="preserve"><value>可能不匹配（该配置文件可能不适合此头显，但仍可使用）：
+ - </value></data>
+  <data name="Wizard_ImportAnyway" xml:space="preserve"><value>
+
+仍要导入吗？</value></data>
+  <data name="Wizard_HeadsetMatchesProfile" xml:space="preserve"><value>此头显与配置文件匹配。是否导入？</value></data>
+  <data name="Wizard_CannotCopyProfile" xml:space="preserve"><value>无法将配置文件复制到 config\profiles： </value></data>
+  <data name="Wizard_TestingYourSetup" xml:space="preserve"><value>正在测试配置</value></data>
+  <data name="Wizard_EachTestTicked" xml:space="preserve"><value>每项测试完成后会标记。整个过程需要几分钟；涉及头显的测试需要在头显上打开应用。</value></data>
+  <data name="Wizard_CancelTests" xml:space="preserve"><value>取消测试</value></data>
+  <data name="Wizard_SceneMusicQuestion" xml:space="preserve"><value>在场景中时播放了音乐（Sakura Breeze）。
+
+在头显中听到了吗？</value></data>
+  <data name="Wizard_TitleAudioTest" xml:space="preserve"><value>AirFrameXR – 音频测试</value></data>
+  <data name="Wizard_Done" xml:space="preserve"><value>完成。</value></data>
+  <data name="Wizard_DoneFailed" xml:space="preserve"><value>完成：{0} 项测试失败（详情见 logs\AirFrameXR.log）；缺少测量数据的项目将采用默认建议。</value></data>
+  <data name="Wizard_HowSetupPerforms" xml:space="preserve"><value>配置表现</value></data>
+  <data name="Wizard_YourConfiguration" xml:space="preserve"><value>配置</value></data>
+  <data name="Wizard_ProposedFromHeadset" xml:space="preserve"><value>根据头显信息和测试结果生成，每个数值旁附有原因。可自行修改任何项。</value></data>
+  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>当前设置（来自 config\session.json 和 airframexr.json）。可自行修改任何项。</value></data>
+  <data name="Wizard_ExportProfileButton" xml:space="preserve"><value>导出配置...</value></data>
+  <data name="Wizard_YourName" xml:space="preserve"><value>作者名称：</value></data>
+  <data name="Wizard_YourNetworkExample" xml:space="preserve"><value>网络环境（例如 Wi-Fi 6E 6 GHz，同一房间）：</value></data>
+  <data name="Wizard_CannotSaveSettingsFirst" xml:space="preserve"><value>无法先保存设置。</value></data>
+  <data name="Wizard_ExportProfileCaption" xml:space="preserve"><value>导出配置文件</value></data>
+  <data name="Wizard_ExportConfigurationTitle" xml:space="preserve"><value>将此配置导出为配置文件</value></data>
+  <data name="Wizard_FilterProfile" xml:space="preserve"><value>AirFrameXR 配置文件 (*.json)|*.json</value></data>
+  <data name="Wizard_CannotWriteFile" xml:space="preserve"><value>无法写入文件： </value></data>
+  <data name="Wizard_SavedShare" xml:space="preserve"><value>已保存：{0}
+
+分享此文件（例如在 AirFrameXR Discord 上）。导入者会看到 ALVR 对此头显声明的信息，如果其头显不同会收到警告。</value></data>
+  <data name="Wizard_QuestOwnFov" xml:space="preserve"><value>Quest 使用自身的视场角：由 Meta 校准，游戏会渲染其声明的全部范围。</value></data>
+  <data name="Wizard_HeadsetOwnFov" xml:space="preserve"><value>此头显使用自身的视场角：游戏会渲染其声明的全部范围。</value></data>
+  <data name="Wizard_FovRestrictionForAvp" xml:space="preserve"><value> 视场角限制及其配置文件仅适用于 Apple Vision Pro。</value></data>
+  <data name="Wizard_FovIntro" xml:space="preserve"><value>头显可能无法显示游戏渲染的所有内容，而游戏可以跳过渲染看不到的部分：像素更少，游戏更快。请选择告知游戏的视场角。默认为厂商默认视场角。对于 Vision Pro，AVP optimized 是在真实头显上测得的窗口；也可以在一分钟内自行校准（需佩戴头显），或手动输入数值。此处的选择即实际使用的设置：可随时在启动器中更改（视场角限制）。</value></data>
+  <data name="Wizard_StockVendorView" xml:space="preserve"><value>厂商默认视场角（Apple、Meta）：游戏渲染头显声明的全部范围</value></data>
+  <data name="Wizard_NoRestriction" xml:space="preserve"><value>不限制</value></data>
+  <data name="Wizard_FovRestrictionProfile" xml:space="preserve"><value>视场角限制：告知游戏下方所选的配置文件（AVP optimized 或自定义）</value></data>
+  <data name="Wizard_RestrictToProfile" xml:space="preserve"><value>限制为配置文件</value></data>
+  <data name="Wizard_DemoGpu" xml:space="preserve"><value>NVIDIA GeForce RTX 5090 (Blackwell), 驱动 617.42, 32 GB, NVENC API 13.0</value></data>
+  <data name="Wizard_DemoEncoded" xml:space="preserve"><value>已编码 3552x3200：p50 3.1 ms，p95 3.6 ms（每帧 11.1 ms）；3 个 NVENC 引擎</value></data>
+  <data name="Wizard_DemoQuality" xml:space="preserve"><value>推荐：P3 foveated（47.1 dB，编码 p95 3.6 ms）</value></data>
+  <data name="Wizard_DemoNetwork" xml:space="preserve"><value>直到 300 Mbps 每档都稳定：270 Mbps 是此串流可用的最大值，在当前链路上安全</value></data>
+  <data name="Wizard_DemoScene" xml:space="preserve"><value>头部姿态已到达场景（90/s；转动 62 度）；串流 90 fps，1% 头部采样重复；延迟 52.0 ms，显示 89 fps；帧生成 x2（neural，1.3 ms/次）：串流 90 / 90 fps，游戏 45 fps，延迟 61.0 ms（+9.0 ms）</value></data>
+  <data name="Wizard_DemoSplit" xml:space="preserve"><value>已启用：每帧 3 个条带，3 个 NVENC 引擎</value></data>
+  <data name="Wizard_TestSystemCheck" xml:space="preserve"><value>系统检查（GPU、驱动程序、硬件编码器）</value></data>
+  <data name="Wizard_TestEncoderSpeed" xml:space="preserve"><value>所选分辨率和刷新率下的编码器速度</value></data>
+  <data name="Wizard_TestQualityBenchmark" xml:space="preserve"><value>画质基准测试（约 1.5 分钟）</value></data>
+  <data name="Wizard_TestNetwork" xml:space="preserve"><value>头显网络测试</value></data>
+  <data name="Wizard_TestScene" xml:space="preserve"><value>场景测试：Littlest Tokyo 通过真实处理流程（头部跟踪、帧、延迟），然后开启帧生成运行 30 秒</value></data>
+  <data name="Wizard_TestSplitEncoding" xml:space="preserve"><value>分片编码（将一帧切成条带，每个 NVENC 引擎处理一条）</value></data>
+  <data name="Wizard_TestAudioOutput" xml:space="preserve"><value>音频输出</value></data>
+  <data name="Wizard_ChromaYes" xml:space="preserve"><value>是：在画面为绿色的区域显示房间（色键透视）</value></data>
+  <data name="Wizard_ChromaNo" xml:space="preserve"><value>否：不使用透视（游戏间隙改为显示桌面镜像）</value></data>
+  <data name="Wizard_TitlePassthrough" xml:space="preserve"><value>AirFrameXR – 透视</value></data>
+  <data name="Wizard_TransparentBackground" xml:space="preserve"><value>透明背景（透视）？</value></data>
+  <data name="Wizard_ChromaExplain1" xml:space="preserve"><value>在游戏间隙以及会绘制纯绿色的游戏中，串流器的纯绿色（#00FF00）可以变为透明：头显会在那里显示房间。 </value></data>
+  <data name="Wizard_ChromaExplain2" xml:space="preserve"><value>推荐使用 #00FF00；这是游戏和模组最不容易意外用到的颜色。此功能可选：不使用时，游戏间隙会在悬浮屏幕上镜像 Windows 桌面。</value></data>
+  <data name="Wizard_KeyColour" xml:space="preserve"><value>键控色</value></data>
+  <data name="Wizard_RecommendedGreen" xml:space="preserve"><value>推荐（#00FF00）</value></data>
+  <data name="Wizard_Continue" xml:space="preserve"><value>继续</value></data>
+  <data name="WizModel_Unknown" xml:space="preserve"><value>未知</value></data>
+  <data name="WizModel_UnknownHeadset" xml:space="preserve"><value>未知头显</value></data>
+  <data name="WizModel_CodecHevc10Bit" xml:space="preserve"><value>HEVC (H.265) 10 位</value></data>
+  <data name="WizModel_WifiGeneric" xml:space="preserve"><value>5 GHz 或 6 GHz Wi-Fi，宽信道，电脑使用以太网</value></data>
+  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10 位。此头显也能解码 AV1（较新的芯片）：AirFrameXR 目前编码 HEVC。从不推荐 H.264。</value></data>
+  <data name="WizModel_CodecAvpM2" xml:space="preserve"><value>HEVC 10 位（强烈推荐用于 M2 Vision Pro；它没有 AV1 解码器；从不推荐 H.264）</value></data>
+  <data name="WizModel_WifiAvp" xml:space="preserve"><value>第一代 Vision Pro（M2）仅支持 5 GHz 的 Wi-Fi 6（不支持 6 GHz）：使用 5 GHz、160 MHz 信道的 Wi-Fi 6 路由器，靠近头显，电脑使用以太网；较新的型号也可使用 6 GHz</value></data>
+  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10 位（Quest 3 搭配 RTX 40 GPU 也可使用 AV1：AirFrameXR 目前编码 HEVC；H.264 需要 3-4 倍码率）</value></data>
+  <data name="WizModel_WifiQuest3" xml:space="preserve"><value>6 GHz 频段的 Wi-Fi 6E，靠近头显，电脑使用以太网</value></data>
+  <data name="WizModel_CodecQuest2" xml:space="preserve"><value>HEVC 10 位（此头显不支持 AV1；H.264 需要 3-4 倍码率）</value></data>
+  <data name="WizModel_WifiQuest2" xml:space="preserve"><value>Wi-Fi 6 或 5 GHz Wi-Fi 5，80-160 MHz 信道，靠近头显，电脑使用以太网</value></data>
+  <data name="WizModel_ProfileQuoted" xml:space="preserve"><value>配置文件“{0}”</value></data>
+  <data name="WizModel_TheProfile" xml:space="preserve"><value>依据{0}</value></data>
+  <data name="WizModel_YourChoiceProfileUses" xml:space="preserve"><value>自选（{0}使用 {1:0} Hz）</value></data>
+  <data name="WizModel_PerEyeTheProfile" xml:space="preserve"><value>单眼 {0} x {1}：依据{2}</value></data>
+  <data name="WizModel_ScaledOfProfile" xml:space="preserve"><value>{0} x {1}：{3}（{4} x {5}）的 {2:0}%</value></data>
+  <data name="WizModel_PerEyeHeadsetDefault" xml:space="preserve"><value>单眼 {0} x {1}：头显自身的默认值（{2}将分辨率交给 ALVR 决定）</value></data>
+  <data name="WizModel_ScaledTo" xml:space="preserve"><value>，缩放到 {0:0}%</value></data>
+  <data name="WizModel_BitrateProfileNetwork" xml:space="preserve"><value>{0:0} Mbps：依据{1}，网络“{2}”。测试会在当前链路上检查此值；不进行搜索。</value></data>
+  <data name="WizModel_FoveatedYourChoice" xml:space="preserve"><value>注视点（自选）</value></data>
+  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>全帧（自选）：保留每个像素，编码器给中心分配更多码率</value></data>
+  <data name="WizModel_TheProfileSpace" xml:space="preserve"><value>；{0} </value></data>
+  <data name="WizModel_UsesFoveation" xml:space="preserve"><value>使用注视点编码</value></data>
+  <data name="WizModel_UsesFullFrame" xml:space="preserve"><value>使用全帧</value></data>
+  <data name="WizModel_GameAudio" xml:space="preserve"><value>游戏音频传到头显</value></data>
+  <data name="WizModel_RateYouChose" xml:space="preserve"><value>自选的刷新率，头显支持 </value></data>
+  <data name="WizModel_Default" xml:space="preserve"><value>默认</value></data>
+  <data name="WizModel_EncoderNeedsMore" xml:space="preserve"><value>{0:0} Hz：编码器每帧需要 {1:0.0} ms，超出 {2:0} Hz 允许的时间</value></data>
+  <data name="WizModel_QualityBenchmarkPick" xml:space="preserve"><value>单眼 {0} x {1}（面板的 {2:0}%）：画质基准测试的选择“{3}”，是此 GPU 上能实时编码的最佳画质（p95 {4:0.0} ms / {5:0.0} ms）</value></data>
+  <data name="WizModel_PanelResolutionKeepsUp" xml:space="preserve"><value>头显的面板分辨率（单眼 {0} x {1}）：编码器能跟上（{2:0.0} ms / {3:0.0} ms）</value></data>
+  <data name="WizModel_ScaledToOfPanel" xml:space="preserve"><value>缩放到面板的 {0:0}%：全尺寸时编码器需要 {1:0.0} ms，而帧时间为 {2:0.0} ms（估算：编码时间与像素数成正比）</value></data>
+  <data name="WizModel_BitrateTwiceRoom" xml:space="preserve"><value>{0:0} Mbps = 约为经验目标值的两倍（{2}x{3}、{4:0} Hz 时为 {1:0} Mbps）；当前链路稳定承载了 {5:0} Mbps，如出现压缩痕迹，仍有提高的余地</value></data>
+  <data name="WizModel_BitrateAllLinkCarried" xml:space="preserve"><value>{0:0} Mbps：网络测试中当前链路稳定承载的全部码率（经验目标值为 {2}x{3}、{4:0} Hz 时 {1:0} Mbps）</value></data>
+  <data name="WizModel_BitrateTwiceNoTest" xml:space="preserve"><value>{0:0} Mbps = 约为经验目标值的两倍（{2}x{3}、{4:0} Hz 时为 {1:0} Mbps）；网络测试未运行或没有通过的档位</value></data>
+  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>头显未声明支持注视点编码：全帧（保留每个像素，中心分配更多码率；需要 2 个或以上 NVENC 引擎和强劲的链路）</value></data>
+  <data name="WizModel_FovRecommended" xml:space="preserve"><value>推荐：适合所有 GPU</value></data>
+  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>全帧（自选）：保留每个像素，编码器给中心分配更多码率；需要 2 个或以上 NVENC 引擎</value></data>
+  <data name="WizModel_GameAudioMic" xml:space="preserve"><value>游戏音频传到头显（头显声明了 {0} Hz 的麦克风通道）</value></data>
+  <data name="Calib_Title" xml:space="preserve"><value>AirFrameXR – 校准视场角</value></data>
+  <data name="Calib_Step3Running" xml:space="preserve"><value>第 3 步（共 3 步）：场景正在运行。</value></data>
+  <data name="Calib_Gesture1" xml:space="preserve"><value>移动鼠标：头显中会有一个白色圆环随之移动。将它指向一条线：该线会变白。</value></data>
+  <data name="Calib_Gesture2" xml:space="preserve"><value>按住左键（或单击一次）：线和圆环变绿，线会跟随圆环。将线向外推，直到它刚好消失在镜片边缘后面，再往回拉到刚好能看见。松开按键（或再次单击）。</value></data>
+  <data name="Calib_Gesture3" xml:space="preserve"><value>有条线跑到镜片后面看不见了？指向它并单击右键：它会回到可见的位置。</value></data>
+  <data name="Calib_Gesture4" xml:space="preserve"><value>这只眼睛的八条线都完成后：按 SPACE 或 ENTER。先校准左眼，然后是右眼，完成后保存。</value></data>
+  <data name="Calib_FitPictureToEyes" xml:space="preserve"><value>让画面适配眼睛</value></data>
+  <data name="Calib_IntroAbout" xml:space="preserve"><value>佩戴头显约两分钟，每次一只眼睛。测试会在画面边缘显示四条黄线，并在四个角显示四条蓝色虚线，都位于可见范围内侧。用鼠标将每条线移到可见范围的边缘。头显中不会显示任何文字：说明都在这里。</value></data>
+  <data name="Calib_InHeadsetWithMouse" xml:space="preserve"><value>在头显中，使用鼠标：</value></data>
+  <data name="Calib_IntroScreenBlack" xml:space="preserve"><value>测试运行期间，此电脑的屏幕会变黑，鼠标只移动圆环：电脑上的任何内容都无法点击。按 Esc 停止测试。</value></data>
+  <data name="Calib_LightSealLabel" xml:space="preserve"><value>佩戴的遮光罩（可选，可解释为何两个人的贴合效果不同）：</value></data>
+  <data name="Calib_LightSealName" xml:space="preserve"><value>遮光罩</value></data>
+  <data name="Calib_IDontKnow" xml:space="preserve"><value>不知道</value></data>
+  <data name="Calib_Other" xml:space="preserve"><value>其他</value></data>
+  <data name="Calib_NoHeadsetKnown" xml:space="preserve"><value>尚无已知头显：请通过串流器连接一次。</value></data>
+  <data name="Calib_ProbeMissing" xml:space="preserve"><value>此软件包中缺少 bench\xr_probe.exe。</value></data>
+  <data name="Calib_HeadsetIs" xml:space="preserve"><value>头显：{0}。</value></data>
+  <data name="Calib_NoneSeenYet" xml:space="preserve"><value>尚未检测到</value></data>
+  <data name="Calib_Start" xml:space="preserve"><value>开始</value></data>
+  <data name="Calib_Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="Calib_StreamerDidNotStart" xml:space="preserve"><value>串流器未启动</value></data>
+  <data name="Calib_SeeLogStartFromStreamer" xml:space="preserve"><value>请查看日志。从“串流”页面启动串流器，然后重试。</value></data>
+  <data name="Calib_Retry" xml:space="preserve"><value>重试</value></data>
+  <data name="Calib_Step3StartingScene" xml:space="preserve"><value>第 3 步（共 3 步）：正在启动场景...</value></data>
+  <data name="Calib_Step2Waiting" xml:space="preserve"><value>第 2 步（共 3 步）：正在等待头显连接。请在头显上打开 AirFrameXR 应用。</value></data>
+  <data name="Calib_Step2WaitingRestarted" xml:space="preserve"><value>第 2 步（共 3 步）：正在等待头显连接（{0} 秒）。请保持头显上的 AirFrameXR 应用打开：它会自动连接到重启后的串流器。</value></data>
+  <data name="Calib_HeadsetDidNotConnect" xml:space="preserve"><value>头显未连接</value></data>
+  <data name="Calib_HeadsetDidNotConnectBody" xml:space="preserve"><value>串流器已重启，但头显应用在两分钟内未连接。请在头显上打开 AirFrameXR 应用，然后重试。</value></data>
+  <data name="Calib_HeadsetNotConnectedWaiting" xml:space="preserve"><value>头显未连接。正在等待：已调整的线会保留。</value></data>
+  <data name="Calib_HeadsetComeBackHint" xml:space="preserve"><value>如果它没有自动恢复，请在头显上打开 AirFrameXR 应用。按 Esc 停止测试。</value></data>
+  <data name="Calib_RunningIntro" xml:space="preserve"><value>场景运行后再戴上头显（下方状态会提示）。测试运行期间此电脑屏幕会变黑：鼠标归头显使用。</value></data>
+  <data name="Calib_Step1Preparing" xml:space="preserve"><value>第 1 步（共 3 步）：正在准备...</value></data>
+  <data name="Calib_EscStop" xml:space="preserve"><value> Esc：停止。</value></data>
+  <data name="Calib_Stop" xml:space="preserve"><value>停止</value></data>
+  <data name="Calib_DemoNothingStarted" xml:space="preserve"><value>演示窗口：未启动任何内容。</value></data>
+  <data name="Calib_Step1RestartingNoFov" xml:space="preserve"><value>第 1 步（共 3 步）：正在不带当前视场角重启串流器（几秒钟）...</value></data>
+  <data name="Calib_Step1StartingStreamer" xml:space="preserve"><value>第 1 步（共 3 步）：正在启动串流器（几秒钟）...</value></data>
+  <data name="Calib_HeadsetNotConnectedTitle" xml:space="preserve"><value>头显未连接</value></data>
+  <data name="Calib_HeadsetNotConnectedBody" xml:space="preserve"><value>串流器正在运行，但头显在两分钟内未连接。请在头显上打开 AirFrameXR 应用（会自动连接），然后再次点击“开始”。</value></data>
+  <data name="Calib_Step2WaitingSeconds" xml:space="preserve"><value>第 2 步（共 3 步）：正在等待头显连接（{0} 秒）。请在头显上打开 AirFrameXR 应用。</value></data>
+  <data name="Calib_Step3SceneStarting" xml:space="preserve"><value>第 3 步（共 3 步）：场景正在启动。请戴上头显。</value></data>
+  <data name="Calib_SceneDidNotStart" xml:space="preserve"><value>场景未启动</value></data>
+  <data name="Calib_LeftWithoutSaving" xml:space="preserve"><value>已退出，未保存。</value></data>
+  <data name="Calib_SceneEndedWithoutSaving" xml:space="preserve"><value>场景结束但未保存（头显是否已连接，游戏运行时是否为 AirFrameXR？请查看日志）。</value></data>
+  <data name="Calib_LeftEyeCloseRight" xml:space="preserve"><value>左眼：请闭上右眼。</value></data>
+  <data name="Calib_RightEyeCloseLeft" xml:space="preserve"><value>右眼：请闭上左眼。</value></data>
+  <data name="Calib_EyeDetail" xml:space="preserve"><value>将圆环指向一条线（白色），按住左键或单击（绿色），向外移动直到刚好消失，再拉回到刚好能看见。找不到线时：指向它并单击右键。八条线都完成后：SPACE 或 ENTER</value></data>
+  <data name="Calib_FullStop" xml:space="preserve"><value>。</value></data>
+  <data name="Calib_EyeDetailSaves" xml:space="preserve"><value> 保存。</value></data>
+  <data name="Calib_RingInMiddle" xml:space="preserve"><value>圆环在中间：请将它指向一条线。</value></data>
+  <data name="Calib_HoldingCorner" xml:space="preserve"><value>正在拖动 {0}：位于该角的 {1}</value></data>
+  <data name="Calib_HoldingEdge" xml:space="preserve"><value>正在拖动 {0}：头显可显示范围的 {1}</value></data>
+  <data name="Calib_PointingCorner" xml:space="preserve"><value>正在指向 {0}：位于该角的 {1}</value></data>
+  <data name="Calib_PointingEdge" xml:space="preserve"><value>正在指向 {0}：头显可显示范围的 {1}</value></data>
+  <data name="Calib_LeftEyePrefix" xml:space="preserve"><value>左眼： </value></data>
+  <data name="Calib_RightEyePrefix" xml:space="preserve"><value>右眼： </value></data>
+  <data name="Calib_EdgesOfPanel" xml:space="preserve"><value>外侧 {0}，内侧 {1}，上 {2}，下 {3}（占头显可显示范围）</value></data>
+  <data name="Calib_CornerLinesOfCorners" xml:space="preserve"><value>；角线 {0}（占各自的角）</value></data>
+  <data name="Calib_CouldNotSave" xml:space="preserve"><value>无法保存</value></data>
+  <data name="Calib_FitSaved" xml:space="preserve"><value>贴合结果已保存</value></data>
+  <data name="Calib_KeptAs" xml:space="preserve"><value>已作为“{0}”保存到配置文件并选中：游戏将获得此视场角。</value></data>
+  <data name="Calib_ShareOfPanel" xml:space="preserve"><value>占头显可显示范围：外侧 {0}，内侧 {1}，上 {2}，下 {3}（每条边取两眼中较大者）。</value></data>
+  <data name="Calib_CornerLinesLeaveOut" xml:space="preserve"><value>角线排除了左眼画面的 {0:0} % 和右眼画面的 {1:0} %：串流器在那里几乎不消耗码率。</value></data>
+  <data name="Calib_RestartsBySelf" xml:space="preserve"><value>场景关闭时串流器会自动重启，下一个游戏即可使用（已在运行的游戏会保持其视野，直到重启）。如果游戏某侧边缘出现黑边，请重新校准并将该线再向外推一点。</value></data>
+  <data name="Calib_Tangents" xml:space="preserve"><value>正切值：外侧 {0:0.00}，内侧 {1:0.00}，上侧 {2:0.00}，下侧 {3:0.00}</value></data>
+  <data name="Calib_LightSealIs" xml:space="preserve"><value>；遮光罩 {0}。</value></data>
+  <data name="Calib_CalibrateAgain" xml:space="preserve"><value>重新校准</value></data>
+  <data name="Calib_StartingStreamer" xml:space="preserve"><value>正在启动串流器...</value></data>
+  <data name="Calib_OpenHeadsetApp" xml:space="preserve"><value>请打开头显应用。串流器启动后此页面会自动继续。</value></data>
+  <data name="Calib_SeeLogFile" xml:space="preserve"><value>请查看 logs\AirFrameXR.log。</value></data>
+  <data name="Calib_TryAgain" xml:space="preserve"><value>重试</value></data>
+  <data name="Calib_NotWithin30s" xml:space="preserve"><value>30 秒内未出现。请从主菜单启动它，然后返回。</value></data>
+  <data name="Calib_CheckAgain" xml:space="preserve"><value>再次检查</value></data>
+  <data name="Calib_NotUsable" xml:space="preserve"><value>测量结果不可用</value></data>
+  <data name="Calib_YourFov" xml:space="preserve"><value>测得的视场角</value></data>
+  <data name="Calib_Back" xml:space="preserve"><value>返回</value></data>
+  <data name="Calib_BlueIsFov" xml:space="preserve"><value>蓝色为告知游戏的视场角；深色轮廓为头显显示的范围。</value></data>
+  <data name="Calib_TangentsAndAngles" xml:space="preserve"><value>外侧 {0:0.00}   内侧 {1:0.00}   上侧 {2:0.00}   下侧 {3:0.00}   （正切值；角度为 {4:0.#} / {5:0.#} / {6:0.#} / {7:0.#} 度）</value></data>
+  <data name="Calib_CoversPercent" xml:space="preserve"><value>此矩形覆盖了所见范围的 {0:0.0} %，来自 {1} 次运行。它比包围整个窗口的方框小 {2:0.0} %，因此游戏少渲染这么多。</value></data>
+  <data name="Calib_Note" xml:space="preserve"><value>注意： </value></data>
+  <data name="Calib_CoverageName" xml:space="preserve"><value>覆盖范围</value></data>
+  <data name="Calib_Cov99" xml:space="preserve"><value>窗口的 99 %（推荐：仅最远角落为黑色）</value></data>
+  <data name="Calib_Cov100" xml:space="preserve"><value>窗口的 100 %（无黑边，渲染略多）</value></data>
+  <data name="Calib_Cov97" xml:space="preserve"><value>窗口的 97 %（像素更少，角落黑色更多）</value></data>
+  <data name="Calib_NeedsRestartHint" xml:space="preserve"><value>需重启串流器。如果游戏某侧边缘出现黑边，请选择 100 % 或重新测试；“高级 &gt; 视场角”可查看和更改配置文件。</value></data>
+  <data name="Calib_UseThisFov" xml:space="preserve"><value>使用此视场角</value></data>
+  <data name="Calib_SaveCopy" xml:space="preserve"><value>保存副本...</value></data>
+  <data name="Calib_SavedNeedsRestart" xml:space="preserve"><value>已保存。需要重启串流器：重启后游戏将获得测得的视场角。</value></data>
+  <data name="Calib_InstalledNotSaved" xml:space="preserve"><value>配置文件已安装，但无法保存设置：请查看日志。</value></data>
+  <data name="Calib_Caption" xml:space="preserve"><value>校准</value></data>
+  <data name="Calib_CouldNotApply" xml:space="preserve"><value>无法应用校准： </value></data>
+  <data name="Calib_SaveProfileTitle" xml:space="preserve"><value>保存校准配置文件</value></data>
+  <data name="Calib_FilterProfile" xml:space="preserve"><value>AirFrameXR 配置文件 (*.json)|*.json</value></data>
+  <data name="Calib_CannotSave" xml:space="preserve"><value>无法保存： </value></data>
+  <data name="Calib_CaptureTitle" xml:space="preserve"><value>AirFrameXR – 正在校准</value></data>
+  <data name="Calib_CaptureName" xml:space="preserve"><value>正在校准</value></data>
+  <data name="Calib_CaptureFooter" xml:space="preserve"><value>鼠标移动头显中的圆环；此电脑上的任何内容都无法点击。按 Esc 停止测试。</value></data>
+  <data name="FovPanel_TheFieldOfView" xml:space="preserve"><value>视场角</value></data>
 </root>

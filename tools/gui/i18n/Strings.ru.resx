@@ -6,7 +6,1505 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="Lang_Ask" xml:space="preserve"><value>Использовать AirFrameXR на русском?</value></data>
-  <data name="Lang_AskNote" xml:space="preserve"><value>Windows на русском языке. Язык можно сменить позже в настройках.</value></data>
+  <data name="Lang_AskNote" xml:space="preserve"><value>Windows на русском языке. Язык можно сменить позже в «Настройках».</value></data>
   <data name="Lang_Row" xml:space="preserve"><value>Язык</value></data>
-  <data name="Lang_Note" xml:space="preserve"><value>Применится после перезапуска AirFrameXR.</value></data>
+  <data name="Lang_Note" xml:space="preserve"><value>Нужен перезапуск AirFrameXR.</value></data>
+  <data name="Advanced_SetOutsideThisWindow" xml:space="preserve"><value>Задано вне этого окна</value></data>
+  <data name="Advanced_OpenXrAndOpenVr" xml:space="preserve"><value>OpenXR и OpenVR</value></data>
+  <data name="Advanced_Title" xml:space="preserve"><value>AirFrameXR – Расширенные настройки</value></data>
+  <data name="Advanced_FrameRateAndFrameGen" xml:space="preserve"><value>FPS и генерация кадров</value></data>
+  <data name="Advanced_GameCompatibility" xml:space="preserve"><value>Совместимость</value></data>
+  <data name="Advanced_GameFpsLock" xml:space="preserve"><value>Лимит FPS игры</value></data>
+  <data name="Advanced_GameFpsLockDesc" xml:space="preserve"><value>0 = без лимита. Игра выдаёт не больше этого числа кадров в секунду, с генерацией кадров или без. Для игры с прыгающей частотой (ролики с лимитом 30, рендер рывками) или игры, упирающейся в GPU и копящей очередь кадров: лимит чуть ниже достигаемого выравнивает частоту и снижает задержку. Берите делитель частоты шлема (45 или 30 при 90 Hz, 50 или 25 при 100 Hz); иначе повторы кадров неравномерны. Наведите курсор, чтобы увидеть цифры.</value></data>
+  <data name="Advanced_Synthesis" xml:space="preserve"><value>Синтез кадров</value></data>
+  <data name="Advanced_SynthesisDesc" xml:space="preserve"><value>Как генерация кадров рисует промежуточные кадры. neural (по умолчанию): нейросеть (RIFE 4.4) находит, куда сместилась каждая часть картинки между двумя кадрами игры: меньше двоений и рваных контуров у движущихся объектов; около 1.8 ms GPU на пару кадров игры на RTX 5090 при размере потока Vision Pro; нужна RTX 30 или новее (старые GPU сами получают edge). edge: строится по оптическому потоку GPU, легче; где движение неясно, показывает реальный кадр (небольшое местное дрожание) вместо двоения. Мастер настройки ставит edge, если neural не держит частоту обновления на этом ПК. Наведите курсор, чтобы увидеть цифры.</value></data>
+  <data name="Advanced_CompatMode" xml:space="preserve"><value>Макс. совместимость OpenXR (игры, отправляющие кадр несколько раз)</value></data>
+  <data name="Advanced_CompatModeDesc" xml:space="preserve"><value>Для игры или VR-мода, отправляющего одну картинку дважды и более за кадр (некоторые моды ещё и из обычного Present игры), отчего игра идёт на половине частоты кадров. Вкл.: заметив это, AirFrameXR сразу возвращает ожидания после настоящей картинки, и игра тактируется раз на картинку; каждая отправка всё равно компонуется и передаётся. Игры без этой особенности не затрагиваются. VR-страж предлагает режим после игры, где её заметил. Если мод всё ещё идёт на половине частоты, проверьте, что NVIDIA Smooth Motion для игры выключен.</value></data>
+  <data name="Advanced_TipFpsLockTitle" xml:space="preserve"><value>Лимит FPS игры&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockEveryMode" xml:space="preserve"><value>В любом режиме (генерация кадров выкл., x2, x3) прослойка не отпускает игру раньше, чем через 1/лимит после предыдущего раза.&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockDivide" xml:space="preserve"><value>Выбирайте делитель частоты обновления: при 100 Hz лимит 45 даёт неравномерные повторы 2-2-2-2-3; при 90 Hz — ровные 2.&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockMeasured" xml:space="preserve"><value>Замеры (RTX 5090, Vision Pro на 100 Hz, 2026-10-15/16, генерация кадров того времени), без лимита против лимита 70 fps:&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockDeadSpace" xml:space="preserve"><value>   Dead Space:  80 fps, задержка 62 ms  -&gt;  67 fps, задержка 31-41 ms&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockCyberpunk" xml:space="preserve"><value>   Cyberpunk:   89 fps, задержка 61 ms  -&gt;  67 fps, задержка 33 ms&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockAvatar" xml:space="preserve"><value>   Avatar:      98 fps, задержка 22-61 ms  -&gt;  67 fps, задержка 30 ms&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockGames40" xml:space="preserve"><value>   Игры около 40 fps: лимит 70 ничего не менял; им нужен был лимит около 37.&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockSinceThen" xml:space="preserve"><value>С тех пор среда выполнения удерживает игру в начале кадра, так что очередь и так короче: сегодня выигрыш может быть меньше.&#xD;
+</value></data>
+  <data name="Advanced_TipFpsLockPickNumber" xml:space="preserve"><value>Число берите из строки 'frame generation perf' в logs\AirFrameXR.log (FPS игры).</value></data>
+  <data name="Advanced_TipSynthTitle" xml:space="preserve"><value>Синтез кадров: что подтверждает что&#xD;
+</value></data>
+  <data name="Advanced_TipSynthNeural" xml:space="preserve"><value>neural (2026-11-22, RTX 5090): лабораторный судья (бенчмарк-сцена, отрендеренная в два момента и в момент между ними; сгенерированный кадр сравнивается с настоящим), 60 случаев: neural против edge +0.91 dB на границах движения, +2.3…+3.9 dB при ходьбе, +1.04 dB при размере потока Vision Pro (1920 x 2368 на глаз); на 1/3 и 2/3 режима x3 +0.89 и +0.71 dB. Меньше двоений, чуть мягче. В играх (Hellraiser, Gears of War E-Day): «заметно лучше», «чётче».&#xD;
+</value></data>
+  <data name="Advanced_TipSynthCost" xml:space="preserve"><value>Цена: около 1.8 ms GPU на прогон сети при 1920 x 2368 на глаз (один на кадр игры при x2, два при x3). С версии 2.0 оптический поток при neural не работает: поворот камеры измеряется по собственным полям сети.&#xD;
+</value></data>
+  <data name="Advanced_TipSynthEdge" xml:space="preserve"><value>edge (по умолчанию с 0.6.1 по 1.4.1): против старого кроссфейда PSNR всего кадра +2.0 dB (52 из 63 случаев), чётче на границах движения в 63 из 63, и заметно лучше при сравнении бок о бок в шлеме.&#xD;
+</value></data>
+  <data name="Advanced_TipSynthLimits" xml:space="preserve"><value>Ограничения: одна сцена, один GPU; PSNR — не то, что видит глаз, и судья не видит дрожание во времени.</value></data>
+  <data name="Advanced_IntroSwitches" xml:space="preserve"><value>Переключатели сверх страницы «Настройки»; стандартные значения подходят большинству игр. Каждый помечен: сразу = стример применит за секунды; перезапуск стримера = полоса вверху окна предложит перезапуск. </value></data>
+  <data name="Advanced_IntroDefaultRemoved" xml:space="preserve"><value>Переключатель со значением по умолчанию удаляется из config\airframexr.json. Как оценить изменение: отчёт VR-стража после каждой игры и строка 'frame generation perf' в logs\AirFrameXR.log каждые 10 с.</value></data>
+  <data name="Advanced_FieldOfViewSection" xml:space="preserve"><value>Поле зрения (что рендерит игра)</value></data>
+  <data name="Advanced_FieldOfView" xml:space="preserve"><value>Поле зрения</value></data>
+  <data name="Advanced_QuestOwnFov" xml:space="preserve"><value>Quest использует своё поле зрения: его калибрует Meta, и игры рендерят всё, что он заявляет.</value></data>
+  <data name="Advanced_HeadsetOwnFov" xml:space="preserve"><value>Этот шлем использует своё поле зрения: игры рендерят всё, что он заявляет.</value></data>
+  <data name="Advanced_RestrictionForVisionPro" xml:space="preserve"><value> Ограничение, его профили и калибровка — для Apple Vision Pro (ограничение, сделанное для него, за ним и сохраняется).</value></data>
+  <data name="Advanced_HintFrameRate" xml:space="preserve"><value>Для игры с фиксированной или неровной частотой кадров или чтобы выбрать, как рисуются промежуточные кадры.</value></data>
+  <data name="Advanced_HintCompat" xml:space="preserve"><value>Только если игра или VR-мод идёт на половине своей частоты кадров.</value></data>
+  <data name="Advanced_PictureLive" xml:space="preserve"><value>Картинка</value></data>
+  <data name="Advanced_HintPicture" xml:space="preserve"><value>Сразу применяется к потоку. Гамма и резкость — на странице «Стример»; «Сбросить» там сбрасывает и это.</value></data>
+  <data name="Advanced_HintRuntimes" xml:space="preserve"><value>Среда выполнения для ваших VR-игр. Игры OpenXR требуют AirFrameXR средой OpenXR в Windows; игры OpenVR (SteamVR) идут на нём через OpenComposite.</value></data>
+  <data name="Advanced_PutThemBack" xml:space="preserve"><value>Вернуть по умолчанию</value></data>
+  <data name="Advanced_BackToDefaults" xml:space="preserve"><value>По умолчанию</value></data>
+  <data name="Advanced_EverythingElse" xml:space="preserve"><value>Всё остальное от ALVR — в config\session.base.json. Переключатели задержки, равномерности кадров и карта QP ушли из окна в 2.0: их значения измерены и подходят всем проверенным играм (docs/EXPERIMENTAL_SWITCHES.md перечисляет их для лабораторных сравнений).</value></data>
+  <data name="Advanced_RuntimeAirFrameXr" xml:space="preserve"><value>Среда выполнения OpenXR: AirFrameXR</value></data>
+  <data name="Advanced_OffGamesUseAgain" xml:space="preserve"><value>Выкл.: ваши VR-игры снова используют {0}.</value></data>
+  <data name="Advanced_OnlyRuntime" xml:space="preserve"><value>AirFrameXR — единственная установленная среда выполнения OpenXR: возвращаться не к чему.</value></data>
+  <data name="Advanced_RuntimeOther" xml:space="preserve"><value>Среда выполнения OpenXR: {0} (ваши игры OpenXR не используют AirFrameXR)</value></data>
+  <data name="Advanced_OnGamesUseAirFrameXr" xml:space="preserve"><value>Вкл.: ваши VR-игры используют AirFrameXR (нужны права администратора).</value></data>
+  <data name="Advanced_LayerMayTakeControllers" xml:space="preserve"><value>Слой OpenXR может перехватить ваши контроллеры раньше, чем их увидит игра.</value></data>
+  <data name="Advanced_LayersMayTakeControllers" xml:space="preserve"><value> слоя OpenXR могут перехватить ваши контроллеры раньше, чем их увидит игра.</value></data>
+  <data name="Advanced_Review" xml:space="preserve"><value>Обзор...</value></data>
+  <data name="Advanced_OpenVrOpenComposite" xml:space="preserve"><value>Игры OpenVR: OpenComposite (перевод в OpenXR, на AirFrameXR)</value></data>
+  <data name="Advanced_OpenVrSteamVr" xml:space="preserve"><value>Игры OpenVR: SteamVR</value></data>
+  <data name="Advanced_OpenVrTip" xml:space="preserve"><value>Вкл.: игры OpenVR загружают OpenComposite, который переводит их на OpenXR, чтобы они работали на AirFrameXR без SteamVR. Выкл.: они снова используют SteamVR. Вступает в силу при следующем запуске игры.</value></data>
+  <data name="Advanced_SwitchNotTaken" xml:space="preserve"><value>Переключение не сработало (отказано в правах администратора?).</value></data>
+  <data name="Advanced_AlsoSwitchBackLayers" xml:space="preserve"><value>Снова включить и слои OpenXR, которые AirFrameXR отключил ({0})?</value></data>
+  <data name="Advanced_Live" xml:space="preserve"><value>сразу</value></data>
+  <data name="Advanced_NeedsRestart" xml:space="preserve"><value>перезапуск стримера</value></data>
+  <data name="Advanced_DefaultValue" xml:space="preserve"><value>  По умолчанию: {0}.</value></data>
+  <data name="Advanced_On" xml:space="preserve"><value>да</value></data>
+  <data name="Advanced_Off" xml:space="preserve"><value>нет</value></data>
+  <data name="Advanced_NoneSuffix" xml:space="preserve"><value> (нет)</value></data>
+  <data name="Advanced_CannotWriteSettings" xml:space="preserve"><value>Не удалось записать config\airframexr.json: </value></data>
+  <data name="Advanced_SavedWhat" xml:space="preserve"><value>Сохранено: {0}. </value></data>
+  <data name="Advanced_RunningTakesIt" xml:space="preserve"><value>Работающий стример применит это за пару секунд.</value></data>
+  <data name="Advanced_EffectAtStart" xml:space="preserve"><value>Вступит в силу при запуске стримера.</value></data>
+  <data name="Advanced_EffectAtRestart" xml:space="preserve"><value>Вступит в силу при перезапуске стримера (полоса вверху).</value></data>
+  <data name="Advanced_AllSwitchesBack" xml:space="preserve"><value>все переключатели сброшены к значениям по умолчанию</value></data>
+  <data name="Advanced_GateOffRegistry" xml:space="preserve"><value>шлюз начала кадра выключен (значение реестра {0} = 1)</value></data>
+  <data name="Advanced_SetOutsideList" xml:space="preserve"><value>Задано вне окна (старой версией или вручную): {0}. 2.0 использует измеренные стандартные значения; верните их, если не сравниваете нарочно.</value></data>
+  <data name="Advanced_OutsideSwitchesBack" xml:space="preserve"><value>переключатели, заданные вне этого окна, сброшены к значениям по умолчанию</value></data>
+  <data name="Advanced_GateOn" xml:space="preserve"><value>Шлюз начала кадра включён: вступит в силу при следующем запуске игры.</value></data>
+  <data name="Advanced_RegistryNotChanged" xml:space="preserve"><value>Реестр не изменён (запрос прав администратора отклонён).</value></data>
+  <data name="Advice_FromYourLogs" xml:space="preserve"><value>по вашим журналам (отладочная сессия {0}, окон трансляции: {1})</value></data>
+  <data name="Advice_FromEncoderTest" xml:space="preserve"><value>по тесту кодировщика в мастере</value></data>
+  <data name="Advice_KnobNvencPreset" xml:space="preserve"><value>пресет NVENC / разрешение</value></data>
+  <data name="Advice_EncoderLittleRoom" xml:space="preserve"><value>Кодировщик оставляет мало запаса для генерации кадров</value></data>
+  <data name="Advice_EncoderMeasured" xml:space="preserve"><value>кодирование p95 {0} ms при периоде {1} ms ({2} %); генератор добавляет около 1-3 ms на каждый выходной кадр</value></data>
+  <data name="Advice_EncoderDo" xml:space="preserve"><value>оставьте пресет P2/P3 с низкой задержкой и фовеальное кодирование; с генерацией кадров запас даст меньшее разрешение на глаз</value></data>
+  <data name="Advice_FromSceneTest" xml:space="preserve"><value>по тесту сцены в мастере</value></data>
+  <data name="Advice_KnobWirelessLink" xml:space="preserve"><value>беспроводное соединение</value></data>
+  <data name="Advice_TrackingBursts" xml:space="preserve"><value>Трекинг шлема приходит пачками</value></data>
+  <data name="Advice_TrackingGapsP95" xml:space="preserve"><value>пропуски трекинга p95 {0} ms (у ровного потока меньше 12) </value></data>
+  <data name="Advice_GapsOver15Ms" xml:space="preserve"><value>{0} % пропусков дольше 15 ms </value></data>
+  <data name="Advice_SamplesAgainstHz" xml:space="preserve"><value>сэмплов/с: {0} при {1} Hz</value></data>
+  <data name="Advice_WifiDo" xml:space="preserve"><value>это Wi-Fi: канал 5 GHz или 6 GHz без соседей (сеть соседа однажды стоила целой ночи плавности; канал 149 это вылечил), ПК по Ethernet, роутер в той же комнате</value></data>
+  <data name="Advice_KnobTrackingStamps" xml:space="preserve"><value>метки времени трекинга шлема</value></data>
+  <data name="Advice_SameHeadSample" xml:space="preserve"><value>Некоторые кадры несут то же положение головы, что и предыдущий</value></data>
+  <data name="Advice_SameSampleMeasured" xml:space="preserve"><value>{0} % кадров имеют ту же метку времени трекинга, что и предыдущий</value></data>
+  <data name="Advice_SameSampleDo" xml:space="preserve"><value>шлем их пропускает (показанный FPS чуть ниже, чем на хосте). Замечено на Vision Pro в тяжёлых играх: игра считывает позу рывками; настраивать здесь нечего</value></data>
+  <data name="Advice_GpuLowPower" xml:space="preserve"><value>GPU во время трансляции сидит в режиме пониженного питания</value></data>
+  <data name="Advice_GpuMeasured" xml:space="preserve"><value>режим питания {0}, частота видеоблока {1} MHz, загрузка GPU {2} % (ноутбук в P8 кодировал 30 ms то, что в P0 занимает 9)</value></data>
+  <data name="Advice_GpuDo" xml:space="preserve"><value>небольшая нагрузка (90 % времени) не даёт GPU простаивать: кнопка включает её со следующего запуска стримера (video.gpu_keepalive); или выставьте режим питания Windows и питание NVIDIA на макс. производительность</value></data>
+  <data name="Advice_KeepGpuAwake" xml:space="preserve"><value>Будить GPU (со след. запуска)</value></data>
+  <data name="Advice_KnobRefreshRate" xml:space="preserve"><value>частота обновления дисплея</value></data>
+  <data name="Advice_FromHandshake" xml:space="preserve"><value>по данным подключения шлема</value></data>
+  <data name="Advice_HeadsetCanRunAt" xml:space="preserve"><value>Шлем может работать на {0} Hz</value></data>
+  <data name="Advice_RateVisionPro" xml:space="preserve"><value>Vision Pro переключается между 90 и 100 Hz по решению visionOS (100 при освещении 50 Hz); </value></data>
+  <data name="Advice_RateInForce" xml:space="preserve"><value>действует частота, заданная шлемом или его приложением; </value></data>
+  <data name="Advice_RateCapsMove" xml:space="preserve"><value>пороги генерации меняются вместе с ней (30 fps при 90 Hz, 33 при 100)</value></data>
+  <data name="Advice_RateDoVisionPro" xml:space="preserve"><value>выбирать нечего: если игра то чистая, то с артефактами в зависимости от освещения комнаты, причина в этом</value></data>
+  <data name="Advice_RateDoOther" xml:space="preserve"><value>здесь выбирать нечего: частота задаётся в шлеме или его приложении</value></data>
+  <data name="Advice_KnobDebugLogging" xml:space="preserve"><value>Отладка</value></data>
+  <data name="Advice_YourSettings" xml:space="preserve"><value>ваши настройки</value></data>
+  <data name="Advice_DebugLoggingOn" xml:space="preserve"><value>Журнал отладки включён</value></data>
+  <data name="Advice_DebugMeasured" xml:space="preserve"><value>на эталонном ПК он стоил 4.6 ms задержки отправки на кадр (кодирование p95 4.3 -&gt; 9.0 ms); отладочные сессии на этой странице есть потому, что он был включён</value></data>
+  <data name="Advice_DebugDo" xml:space="preserve"><value>держите его включённым только на время поиска проблемы, потом выключите</value></data>
+  <data name="Advice_TurnDebugOff" xml:space="preserve"><value>Выкл. журнал отладки</value></data>
+  <data name="Advice_FromYourRecords" xml:space="preserve"><value>по вашим записям, последняя сессия {0} на {1}</value></data>
+  <data name="Advice_KnobFrameGen" xml:space="preserve"><value>Генерация кадров</value></data>
+  <data name="Advice_FrameGenWouldHelp" xml:space="preserve"><value>{0}: генерация кадров, вероятно, поможет</value></data>
+  <data name="Advice_FrameGenMeasured" xml:space="preserve"><value>игра шла на {0} fps на панели {1} Hz, и шлем повторил {2} % обновлений</value></data>
+  <data name="Advice_FrameGenDo" xml:space="preserve"><value>включите «Генерация кадров» в окне стримера и оставьте «авто»; некоторые игры лучше выглядят без неё (игру на 56 fps предпочли сгенерированным кадрам), так что это дело вкуса, а не правило</value></data>
+  <data name="Advice_TurnFrameGenOn" xml:space="preserve"><value>Вкл. генерацию кадров (авто)</value></data>
+  <data name="Advice_KnobFrameGenRate" xml:space="preserve"><value>Кратность генерации кадров</value></data>
+  <data name="Advice_GameCouldNotKeepUp" xml:space="preserve"><value>{0}: игра не успевала за своей кратностью ({1})</value></data>
+  <data name="Advice_ReSentMeasured" xml:space="preserve"><value>стример повторно отправил {0} % кадров: игра не выдала новые (застывшая картинка, которую шлем считает показанной); сам шлем повторил {1} %</value></data>
+  <data name="Advice_LowerRateDo" xml:space="preserve"><value>берите кратность ниже (x3 вместо x2): «авто» сделает это ещё через запуск</value></data>
+  <data name="Advice_UseX3" xml:space="preserve"><value>На x3</value></data>
+  <data name="Advice_KnobArrivalWifi" xml:space="preserve"><value>Доставка / Wi-Fi</value></data>
+  <data name="Advice_StillRepeated" xml:space="preserve"><value>{0}: шлем всё ещё повторял {1} % обновлений при {2}</value></data>
+  <data name="Advice_RepeatsMeasured" xml:space="preserve"><value>обычное окно {0} %, тяжёлые участки {1} %, повторы хоста {2} %</value></data>
+  <data name="Advice_KeepingUpDo" xml:space="preserve"><value>игра успевает, так что смотрите на беспроводное соединение: канал 5 GHz или 6 GHz без соседей, ПК по Ethernet, роутер в той же комнате</value></data>
+  <data name="Advice_Suggestions" xml:space="preserve"><value>Советы</value></data>
+  <data name="Advice_PanelNote" xml:space="preserve"><value>Из docs\PERFORMANCE_KNOBS.md, по замерам этого ПК: тесты мастера в этом запуске и, если есть, ваши журналы и записи игр. У каждого совета указано, что измерено; ничего не меняется, пока вы не нажмёте кнопку.</value></data>
+  <data name="Advice_NothingToSuggest" xml:space="preserve"><value>Советов нет: ни один замер не указывает на параметр, который стоит менять.</value></data>
+  <data name="Advice_Measured" xml:space="preserve"><value>Измерено: </value></data>
+  <data name="Advice_WhatToDo" xml:space="preserve"><value>Что делать: </value></data>
+  <data name="Advice_Knob" xml:space="preserve"><value>   ·   параметр: </value></data>
+  <data name="Advice_Apply" xml:space="preserve"><value>Применить</value></data>
+  <data name="Advice_Done" xml:space="preserve"><value>Готово</value></data>
+  <data name="Advice_MoreSuggestions" xml:space="preserve"><value>Ещё советы (</value></data>
+  <data name="Streamer_HeadsetCaption" xml:space="preserve"><value>Шлем:</value></data>
+  <data name="Streamer_FindHeadset" xml:space="preserve"><value>Найти шлем...</value></data>
+  <data name="Streamer_AllowFirewall" xml:space="preserve"><value>Разрешить доступ</value></data>
+  <data name="Streamer_GameCaption" xml:space="preserve"><value>Игра:</value></data>
+  <data name="Streamer_None" xml:space="preserve"><value>нет</value></data>
+  <data name="Streamer_TileGame" xml:space="preserve"><value>Игра</value></data>
+  <data name="Streamer_TileStreamed" xml:space="preserve"><value>Поток</value></data>
+  <data name="Streamer_TileHeadsetShows" xml:space="preserve"><value>В шлеме</value></data>
+  <data name="Streamer_TileBitrate" xml:space="preserve"><value>Битрейт</value></data>
+  <data name="Streamer_TileLatency" xml:space="preserve"><value>Задержка</value></data>
+  <data name="Streamer_TileLoss" xml:space="preserve"><value>Потери</value></data>
+  <data name="Streamer_WaitingFirstStats" xml:space="preserve"><value>Ожидание первой статистики (каждые 10 с)...</value></data>
+  <data name="Streamer_StreamedLine" xml:space="preserve"><value>Поток {0}  ·  {1}  ·  потеряно пак.: {2}</value></data>
+  <data name="Streamer_UpdatedEvery10s" xml:space="preserve"><value>Обновл. раз в 10 с</value></data>
+  <data name="Streamer_DebugLogging" xml:space="preserve"><value>Отладка</value></data>
+  <data name="Streamer_FrameGeneration" xml:space="preserve"><value>Генерация кадров</value></data>
+  <data name="Streamer_MirrorAccessible" xml:space="preserve"><value>Показывать рабочий стол Windows между сессиями</value></data>
+  <data name="Streamer_FgX2Tip" xml:space="preserve"><value>x2 (игра рендерит 1 из каждых 2 кадров): один сгенерированный кадр на каждый отрендеренный (по умолчанию).</value></data>
+  <data name="Streamer_FgX3Tip" xml:space="preserve"><value>x3 (игра рендерит 1 из каждых 3 кадров): два сгенерированных кадра на каждый отрендеренный (для игр на 34-49 fps).</value></data>
+  <data name="Streamer_FgMultiplier" xml:space="preserve"><value>Кратность генерации кадров</value></data>
+  <data name="Streamer_Auto" xml:space="preserve"><value>авто</value></data>
+  <data name="Streamer_Manual" xml:space="preserve"><value>ручной</value></data>
+  <data name="Streamer_EyeHeightMode" xml:space="preserve"><value>Режим высоты глаз</value></data>
+  <data name="Streamer_EyeHeightMetres" xml:space="preserve"><value>Высота глаз в метрах</value></data>
+  <data name="Streamer_OpenFolder" xml:space="preserve"><value>Открыть папку</value></data>
+  <data name="Streamer_AutoAccessible" xml:space="preserve"><value>Выбирать кратность автоматически по записанным запускам этой игры</value></data>
+  <data name="Streamer_Recenter" xml:space="preserve"><value>В центр</value></data>
+  <data name="Streamer_GuardChecksEveryGame" xml:space="preserve"><value>Проверка после каждой игры.</value></data>
+  <data name="Streamer_GuardIntro" xml:space="preserve"><value>Игра, генерация кадров, кодировщик, сеть и шлем, этап за этапом: страж скажет, что изменить, и даст кнопку «Применить», если стример может сделать это сам.</value></data>
+  <data name="Streamer_OpenReport" xml:space="preserve"><value>Открыть отчёт...</value></data>
+  <data name="Streamer_StreamerStopped" xml:space="preserve"><value>Стример выкл.</value></data>
+  <data name="Streamer_StreamerStoppedDot" xml:space="preserve"><value>Стример остановлен.</value></data>
+  <data name="Streamer_GpuDriver" xml:space="preserve"><value>GPU: {0} (драйвер {1})   ·   </value></data>
+  <data name="Streamer_OpenXrRuntime" xml:space="preserve"><value>Среда выполнения OpenXR: {0}</value></data>
+  <data name="Streamer_NotAirFrameXR" xml:space="preserve"><value>НЕ AirFrameXR (Эксперт, OpenXR и OpenVR)</value></data>
+  <data name="Streamer_FindTip" xml:space="preserve"><value>Нет подключения? Найдите шлем в сети.</value></data>
+  <data name="Streamer_TileHeadset" xml:space="preserve"><value>Шлем</value></data>
+  <data name="Streamer_DesktopMirror" xml:space="preserve"><value>Рабочий стол</value></data>
+  <data name="Streamer_Position" xml:space="preserve"><value>Позиция</value></data>
+  <data name="Streamer_EyeHeight" xml:space="preserve"><value>Выс. глаз:</value></data>
+  <data name="Streamer_Gamma" xml:space="preserve"><value>Гамма</value></data>
+  <data name="Streamer_GammaTip" xml:space="preserve"><value>Больше 1 — ярче.</value></data>
+  <data name="Streamer_Sharpening" xml:space="preserve"><value>Резкость</value></data>
+  <data name="Streamer_Brightness" xml:space="preserve"><value>Яркость</value></data>
+  <data name="Streamer_Contrast" xml:space="preserve"><value>Контраст</value></data>
+  <data name="Streamer_Saturation" xml:space="preserve"><value>Насыщ.</value></data>
+  <data name="Streamer_SaturationTip" xml:space="preserve"><value>Меньше 0 — бледнее.</value></data>
+  <data name="Streamer_ResetPicture" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="Streamer_ResetPictureTip" xml:space="preserve"><value>Гамма 1.2, остальное нейтрально (яркость, контраст и насыщенность — на странице «Эксперт»).</value></data>
+  <data name="Streamer_Picture" xml:space="preserve"><value>Картинка</value></data>
+  <data name="Streamer_VrGuard" xml:space="preserve"><value>VR-страж</value></data>
+  <data name="Streamer_MirrorTip" xml:space="preserve"><value>Между играми шлем показывает рабочий стол Windows на парящем экране; ваша рука — мышь (щипок = щелчок). По умолчанию выкл.</value></data>
+  <data name="Streamer_AutoTip" xml:space="preserve"><value>Авто: кратность берётся по записанным запускам этой игры на этом шлеме — самая быстрая из тех, что прошли чисто. Выберите x2 или x3 сами, чтобы выйти из «авто».</value></data>
+  <data name="Streamer_RecenterTip" xml:space="preserve"><value>Направление взгляда становится «вперёд», а ваша позиция — началом координат. Выполняется при каждом запуске игры; клавиша центрирования (по умолчанию End) делает то же во время игры.</value></data>
+  <data name="Streamer_HeightModeTip" xml:space="preserve"><value>Авто: собственная оценка пола от шлема, сделанная, когда он увидел комнату (начинайте стоя). Ручной: введённое вами значение (сидя около 1.30 m).</value></data>
+  <data name="Streamer_HeightBoxTip" xml:space="preserve"><value>Высота глаз над полом, 0.5-2.2 m.</value></data>
+  <data name="Streamer_ExportLogs" xml:space="preserve"><value>Экспорт журналов...</value></data>
+  <data name="Streamer_OpenLogsFolder" xml:space="preserve"><value>Папка журналов</value></data>
+  <data name="Streamer_DebugTip" xml:space="preserve"><value>Пишет файлы в logs\debug\ (стоит около 4.6 ms на кадр): включите, чтобы сообщить о проблеме, потом выключите.</value></data>
+  <data name="Streamer_Stopping" xml:space="preserve"><value>Остановка стримера...</value></data>
+  <data name="Streamer_NonePaired" xml:space="preserve"><value>нет</value></data>
+  <data name="Streamer_Connecting" xml:space="preserve"><value>Подключение{0}...</value></data>
+  <data name="Streamer_NotFoundSearching" xml:space="preserve"><value>Не найден, поиск{0}...</value></data>
+  <data name="Streamer_MirrorMissing" xml:space="preserve"><value>Нет bin\mirrordesktop.exe: зеркало рабочего стола не может запуститься.</value></data>
+  <data name="Streamer_MirrorCannotCapture" xml:space="preserve"><value>Зеркало рабочего стола не может захватить экран (экран заблокирован или защищён): см. logs\mirrordesktop.log.</value></data>
+  <data name="Streamer_FirewallBlocks" xml:space="preserve"><value>Брандмауэр Windows блокирует alvr_host.exe: шлем не сможет подключиться.</value></data>
+  <data name="Streamer_FirewallNoRule" xml:space="preserve"><value>Нет правила брандмауэра для alvr_host.exe в папке: шлем может не подключиться.</value></data>
+  <data name="Streamer_ValueSuffix" xml:space="preserve"><value> значение</value></data>
+  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}: последний запуск {1:0} fps{2}, шлем повторял обычно {3:0.0} % ({4:0.0} % в тяжёлых участках), повторы хоста {5:0.0} %</value></data>
+  <data name="Streamer_RecSlowestTenth" xml:space="preserve"><value>, {0:0} в самой медленной десятой части</value></data>
+  <data name="Streamer_RecToTry" xml:space="preserve"><value>Стоит попробовать {0}: {1} прошёл чисто и упёрся в свой потолок ({2:0} fps)</value></data>
+  <data name="Streamer_NoRunYet" xml:space="preserve"><value>Для {0} на {1} запусков ещё нет.</value></data>
+  <data name="Streamer_AutoFor" xml:space="preserve"><value>Авто для {0}: {1}</value></data>
+  <data name="Streamer_RecordedFor" xml:space="preserve"><value>Записано для {0}: {1}</value></data>
+  <data name="Streamer_HeadsetReports" xml:space="preserve"><value>Шлем: </value></data>
+  <data name="Streamer_ClickFindHeadset" xml:space="preserve"><value>Найдите шлем</value></data>
+  <data name="Streamer_NotFoundSearchingIp" xml:space="preserve"><value>Не найден, поиск ({0})...</value></data>
+  <data name="Streamer_RunningOpenApp" xml:space="preserve"><value>Стример запущен. Откройте приложение на шлеме.</value></data>
+  <data name="Streamer_FovMatches" xml:space="preserve"><value>Шлем заявляет то поле зрения, под которое рассчитан поток.</value></data>
+  <data name="Streamer_FovNotTaken" xml:space="preserve"><value>Приложение на шлеме не приняло FOV стримера: обновите его до 1.4 (или выставьте ползунки FoV по карточке FOV).</value></data>
+  <data name="Streamer_FovDiffers" xml:space="preserve"><value>Поле зрения шлема отличается от того, под которое рассчитан поток: перезапустите стример, чтобы применить его.</value></data>
+  <data name="Streamer_StreamFit" xml:space="preserve"><value>Поток под окно шлема: {0} × {1} на глаз. Перезапустите стример, чтобы применить.</value></data>
+  <data name="Streamer_GameRunningSearch" xml:space="preserve"><value>Запущена игра. Поиск перезапускает стример: игра потеряет шлем на несколько секунд. Продолжить?</value></data>
+  <data name="Streamer_SearchingNetwork" xml:space="preserve"><value>Поиск в сети...</value></data>
+  <data name="Streamer_StoppedSeeLogs" xml:space="preserve"><value>Стример выкл. (см. журнал)</value></data>
+  <data name="Streamer_SetupProblem" xml:space="preserve"><value>Ошибка установки: стример не стартует</value></data>
+  <data name="Streamer_SetupProblemCheckLogs" xml:space="preserve"><value>Стример сообщил об ошибке установки. Проверьте logs\AirFrameXR.log.</value></data>
+  <data name="Streamer_ExitedRestarting" xml:space="preserve"><value>Стример завершился (код {0}); перезапуск ({1}/3)...</value></data>
+  <data name="Streamer_ExitedSeveral" xml:space="preserve"><value>Стример завершился (код {0}) несколько раз{1}. Проверьте logs\AirFrameXR.log.</value></data>
+  <data name="Streamer_Saying" xml:space="preserve"><value>, с сообщением: {0}</value></data>
+  <data name="Streamer_Connected" xml:space="preserve"><value>На связи ({0})</value></data>
+  <data name="Streamer_DisconnectedSearching" xml:space="preserve"><value>Отключён, поиск ({0})...</value></data>
+  <data name="Streamer_DetectedWaiting" xml:space="preserve"><value>Найден: {0}, ждёт подключения</value></data>
+  <data name="Streamer_DetectedNotPaired" xml:space="preserve"><value>Найден: {0}, не сопряжён</value></data>
+  <data name="Streamer_LiveUpdated" xml:space="preserve"><value>Текущие, раз в 10 с</value></data>
+  <data name="Streamer_NoneLast" xml:space="preserve"><value>нет (была {0}, {1} мин)</value></data>
+  <data name="Streamer_LastSession" xml:space="preserve"><value>Прошлая: {0}, {1} мин, {2}</value></data>
+  <data name="Streamer_SlowestTenth" xml:space="preserve"><value>Мин. 10 %: {0}</value></data>
+  <data name="Streamer_MinAt" xml:space="preserve"><value>{0} мин, {1}</value></data>
+  <data name="Streamer_RepeatedPeriods" xml:space="preserve"><value>Повторы {0} %{1}, по меткам времени {2}</value></data>
+  <data name="Streamer_Resubmits" xml:space="preserve"><value> ({0} % дублей)</value></data>
+  <data name="Streamer_Average" xml:space="preserve"><value>среднее</value></data>
+  <data name="Streamer_NA" xml:space="preserve"><value>n/a</value></data>
+  <data name="Streamer_NotMeasured" xml:space="preserve"><value>не измерено</value></data>
+  <data name="Streamer_P95Streamer" xml:space="preserve"><value>P95 {0} ms, стример {1}</value></data>
+  <data name="Streamer_ThisRun" xml:space="preserve"><value>  Этот запуск: </value></data>
+  <data name="Streamer_PacketsLost" xml:space="preserve"><value>потеряно</value></data>
+  <data name="Streamer_HostRepeats" xml:space="preserve"><value>Повторы хоста {0} %, пропущено {1} %.</value></data>
+  <data name="Streamer_NextTime" xml:space="preserve"><value>  В следующий раз: {0}.</value></data>
+  <data name="Streamer_NotStreamed" xml:space="preserve"><value>пропущено </value></data>
+  <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>Кодир. {0} / Сеть {1} / Декод. {2} ms</value></data>
+  <data name="Streamer_EncodeError" xml:space="preserve"><value>Ошибка кодирования: </value></data>
+  <data name="Streamer_TheLastGame" xml:space="preserve"><value>без имени</value></data>
+  <data name="Streamer_LastGameNothing" xml:space="preserve"><value>Игра {0}: менять нечего.</value></data>
+  <data name="Streamer_LastGameOneFinding" xml:space="preserve"><value>Игра {0}: {1} проблема.</value></data>
+  <data name="Streamer_LastGameFindings" xml:space="preserve"><value>Игра {0}, проблем: {1}.</value></data>
+  <data name="Streamer_VrGuardExe" xml:space="preserve"><value>VR-страж: {0}</value></data>
+  <data name="Streamer_AppliedFgOn" xml:space="preserve"><value>Применено: генерация кадров включена.</value></data>
+  <data name="Streamer_AppliedFgOff" xml:space="preserve"><value>Применено: генерация кадров выключена.</value></data>
+  <data name="Streamer_AppliedFgRate" xml:space="preserve"><value>Применено: генерация кадров {0}.</value></data>
+  <data name="Streamer_SavedMbps" xml:space="preserve"><value>Сохранено: {0} Mbps со следующего запуска стримера.</value></data>
+  <data name="Streamer_MbpsVrGuard" xml:space="preserve"><value>{0} Mbps (VR-страж)</value></data>
+  <data name="Streamer_SavedHz" xml:space="preserve"><value>Сохранено: {0} Hz со следующего запуска стримера.</value></data>
+  <data name="Streamer_HzVrGuard" xml:space="preserve"><value>{0} Hz (VR-страж)</value></data>
+  <data name="Streamer_SavedEye" xml:space="preserve"><value>Сохранено: {0} x {1} на глаз со следующего запуска стримера.</value></data>
+  <data name="Streamer_EyeVrGuard" xml:space="preserve"><value>{0} x {1} на глаз (VR-страж)</value></data>
+  <data name="Streamer_SavedNextStart" xml:space="preserve"><value>Сохранено: вступит в силу при следующем запуске стримера.</value></data>
+  <data name="Streamer_VrGuardSuffix" xml:space="preserve"><value> (VR-страж)</value></data>
+  <data name="Streamer_NotifyTitle" xml:space="preserve"><value>VR-страж AirFrameXR</value></data>
+  <data name="Audio_Title" xml:space="preserve"><value>AirFrameXR – Виртуальный аудиокабель</value></data>
+  <data name="Audio_MicNeedsCable" xml:space="preserve"><value>Микрофону нужен виртуальный кабель</value></data>
+  <data name="Audio_NoCableFound" xml:space="preserve"><value>Нет виртуального кабеля</value></data>
+  <data name="Audio_MicBody1" xml:space="preserve"><value>Ваш голос с микрофона шлема попадает в игры (VRChat, чат) через виртуальное аудиоустройство: AirFrameXR воспроизводит его в кабель и на время трансляции делает записывающую сторону кабеля микрофоном Windows по умолчанию (прежний вернётся при закрытии). </value></data>
+  <data name="Audio_MicBody2" xml:space="preserve"><value>Без него игры не слышат микрофон шлема.
+
+</value></data>
+  <data name="Audio_SoundBody1" xml:space="preserve"><value>Звук игры попадает в шлем через виртуальное аудиоустройство: на время трансляции AirFrameXR делает его выходом Windows, глушит динамики и при закрытии всё возвращает. </value></data>
+  <data name="Audio_SoundBody2" xml:space="preserve"><value>Без него в шлеме нет звука игры.
+
+</value></data>
+  <data name="Audio_InstallVbCable" xml:space="preserve"><value>VB-CABLE (VB-Audio) — бесплатный кабель. Нажмите «Перейти к загрузке», установите (права админа, возможна перезагрузка), затем снова запустите стример.
+
+</value></data>
+  <data name="Audio_Disclaimer1" xml:space="preserve"><value>VB-CABLE — отдельный продукт VB-Audio Software, не часть AirFrameXR. AirFrameXR не распространяет, не контролирует и не поддерживает его и не несёт за него ответственности: </value></data>
+  <data name="Audio_Disclaimer2" xml:space="preserve"><value>прочитайте его лицензию и устанавливайте на свой риск.</value></data>
+  <data name="Audio_OpenDownloadPage" xml:space="preserve"><value>Перейти к загрузке</value></data>
+  <data name="Audio_ContinueNoMic" xml:space="preserve"><value>Продолжить без микрофона</value></data>
+  <data name="Audio_ContinueNoSound" xml:space="preserve"><value>Продолжить без звука игры</value></data>
+  <data name="Audio_ActivationTimedOut" xml:space="preserve"><value>истекло время активации</value></data>
+  <data name="Audio_ActivationRefused" xml:space="preserve"><value>активация отклонена (0x{0:X8})</value></data>
+  <data name="Audio_InitializeFailed" xml:space="preserve"><value>сбой Initialize (0x{0:X8})</value></data>
+  <data name="Audio_GetServiceFailed" xml:space="preserve"><value>сбой GetService (0x{0:X8})</value></data>
+  <data name="Configure_ShowMyRoom" xml:space="preserve"><value>Показывать комнату на месте этого цвета</value></data>
+  <data name="Configure_StreamGameAudio" xml:space="preserve"><value>Передавать звук игры (выход Windows)</value></data>
+  <data name="Configure_MuteSpeakers" xml:space="preserve"><value>Выкл. динамики ПК при трансляции</value></data>
+  <data name="Configure_HeadsetMicrophone" xml:space="preserve"><value>Микрофон шлема для игр (голос VRChat; нужен VB-CABLE)</value></data>
+  <data name="Configure_UseRecommendedBitrate" xml:space="preserve"><value>Рекомендуемый битрейт</value></data>
+  <data name="Configure_Title" xml:space="preserve"><value>AirFrameXR – Настройки</value></data>
+  <data name="Configure_RunSetupWizard" xml:space="preserve"><value>Мастер настройки</value></data>
+  <data name="Configure_CheckMySetup" xml:space="preserve"><value>Проверить всё</value></data>
+  <data name="Configure_WizardNote" xml:space="preserve"><value>Мастер подключает шлем, а его тесты предлагают настройки ниже; «Проверить всё» запускает те же тесты на текущих настройках. Обоим нужно открытое приложение на шлеме; на время тестов стример приостанавливается.</value></data>
+  <data name="Configure_SaveSettings" xml:space="preserve"><value>Сохранить</value></data>
+  <data name="Configure_ImportAlvrSettings" xml:space="preserve"><value>Импорт из ALVR...</value></data>
+  <data name="Configure_Imported" xml:space="preserve"><value>Импортировано: настройки показывают, что из него прочитано.</value></data>
+  <data name="Configure_ImportedAlvrSettings" xml:space="preserve"><value>импортированные настройки ALVR</value></data>
+  <data name="Configure_SingleTests" xml:space="preserve"><value>Тесты: кодировщик, качество, сеть</value></data>
+  <data name="Configure_Headset" xml:space="preserve"><value>Шлем</value></data>
+  <data name="Configure_PairedHeadset" xml:space="preserve"><value>Мой шлем</value></data>
+  <data name="Configure_IpAddress" xml:space="preserve"><value>IP-адрес</value></data>
+  <data name="Configure_IpNote" xml:space="preserve"><value>Введите его, если шлем не находится сам (другая сеть, VPN, Quest по USB: 127.0.0.1). Приложение на шлеме должно быть открыто.</value></data>
+  <data name="Configure_Video" xml:space="preserve"><value>Видео</value></data>
+  <data name="Configure_ResolutionPerEye" xml:space="preserve"><value>Разреш. на глаз</value></data>
+  <data name="Configure_AtMostWide" xml:space="preserve"><value>Ширина не больше {0}: предел кодировщика.</value></data>
+  <data name="Configure_VisionProDefaultSize" xml:space="preserve"><value>Vision Pro: 3648 x 3200 (панель Apple); ширина до {0}: предел кодировщика.</value></data>
+  <data name="Configure_RefreshRate" xml:space="preserve"><value>Частота (Hz)</value></data>
+  <data name="Configure_Bitrate" xml:space="preserve"><value>Битрейт</value></data>
+  <data name="Configure_BitrateNote" xml:space="preserve"><value>Mbps, постоянный; тест ниже подберёт ваш</value></data>
+  <data name="Configure_Encoding" xml:space="preserve"><value>Кодир.</value></data>
+  <data name="Configure_FoveationCenterSize" xml:space="preserve"><value>Фовеация: размер</value></data>
+  <data name="Configure_FoveationCenterShift" xml:space="preserve"><value>Фовеация: сдвиг</value></data>
+  <data name="Configure_FoveationEdgeRatio" xml:space="preserve"><value>Фовеация: края</value></data>
+  <data name="Configure_RecommendedGreen" xml:space="preserve"><value>Вернуть #00FF00</value></data>
+  <data name="Configure_ChromaKeyPassthrough" xml:space="preserve"><value>Passthrough (хромакей)</value></data>
+  <data name="Configure_KeyColour" xml:space="preserve"><value>Цвет ключа = экран ожидания</value></data>
+  <data name="Configure_ChromaNote" xml:space="preserve"><value>Необязательно, по умолчанию выкл. (между играми показывается зеркало рабочего стола). Рекомендуется #00FF00. Приложение на шлеме берёт цвет у стримера (клиенты AirFrameXR и ALVR для Quest), кроме стандартного ALVR на Vision Pro (App Store) с фиксированным ключом: там не включайте, если не задали этот же цвет в ALVR с выбором цвета.</value></data>
+  <data name="Configure_Audio" xml:space="preserve"><value>Звук</value></data>
+  <data name="Configure_ProcessLoopback" xml:space="preserve"><value>Захват процесса (без вирт. кабеля)</value></data>
+  <data name="Configure_VirtualCable" xml:space="preserve"><value>Кабель (VB-CABLE)</value></data>
+  <data name="Configure_GameAudioCapture" xml:space="preserve"><value>Захват звука игры</value></data>
+  <data name="Configure_System" xml:space="preserve"><value>ПК</value></data>
+  <data name="Configure_PowerPlan" xml:space="preserve"><value>Схема питания при трансляции</value></data>
+  <data name="Configure_PowerPlanNote" xml:space="preserve"><value>Стример переключается на эту схему при запуске и возвращает прежнюю при закрытии.</value></data>
+  <data name="Configure_NetworkAndControllers" xml:space="preserve"><value>Сеть и контроллеры</value></data>
+  <data name="Configure_StreamProtocol" xml:space="preserve"><value>Протокол</value></data>
+  <data name="Configure_UdpNote" xml:space="preserve"><value>шлем обычно использует UDP</value></data>
+  <data name="Configure_PacketSize" xml:space="preserve"><value>Пакет (байт)</value></data>
+  <data name="Configure_HapticsStrength" xml:space="preserve"><value>Сила вибрации</value></data>
+  <data name="Configure_EverythingElse" xml:space="preserve"><value>Прочие параметры ALVR — в config\session.base.json.</value></data>
+  <data name="Configure_Automatic" xml:space="preserve"><value>Авто</value></data>
+  <data name="Configure_StreamSizeFromBitrate" xml:space="preserve"><value>Размер потока по битрейту</value></data>
+  <data name="Configure_SizeTyped" xml:space="preserve"><value>Вручную: размер сохраняется при любом битрейте, фовеация считается под него. «Авто» даёт размер по битрейту.</value></data>
+  <data name="Configure_SizeAutomatic" xml:space="preserve"><value>Авто: размер по битрейту (Vision Pro). Введённый здесь другой размер сохранится.</value></data>
+  <data name="Configure_HeadsetIpAddress" xml:space="preserve"><value>IP-адрес шлема</value></data>
+  <data name="Configure_None" xml:space="preserve"><value>нет</value></data>
+  <data name="Configure_SavedRestart" xml:space="preserve"><value>Сохранено. Вступит в силу при перезапуске стримера.</value></data>
+  <data name="Configure_SavedStart" xml:space="preserve"><value>Сохранено. Вступит в силу при запуске стримера.</value></data>
+  <data name="Configure_TheSettings" xml:space="preserve"><value>настройки</value></data>
+  <data name="Configure_EncoderTestTitle" xml:space="preserve"><value>Тест NVENC (шлем не нужен): сколько NVENC тратит на кадр при каждом кодировании.</value></data>
+  <data name="Configure_RunEncoderTest" xml:space="preserve"><value>Тест NVENC</value></data>
+  <data name="Configure_QualityBenchmarkTitle" xml:space="preserve"><value>Бенчмарк качества (без шлема, ~1.5 мин): сцена через фовеацию + NVENC на ~30 настройках, картинка против времени.</value></data>
+  <data name="Configure_RunQualityBenchmark" xml:space="preserve"><value>Бенчмарк качества</value></data>
+  <data name="Configure_SceneCredit" xml:space="preserve"><value>Сцена: «Littlest Tokyo», Glen Fox (glenatron), CC-BY-4.0, в комнате, облицованной её же текстурой (см. README.txt).</value></data>
+  <data name="Configure_NetworkTestTitle" xml:space="preserve"><value>Сетевой тест (шлем сопряжён, приложение открыто): случайные кадры с растущим битрейтом; шлем показывает шум.</value></data>
+  <data name="Configure_BitratesMbps" xml:space="preserve"><value>Битрейты (Mbps):</value></data>
+  <data name="Configure_SecondsPerStep" xml:space="preserve"><value>секунд на шаг:</value></data>
+  <data name="Configure_RunNetworkTest" xml:space="preserve"><value>Сетевой тест</value></data>
+  <data name="Configure_ColTest" xml:space="preserve"><value>Тест</value></data>
+  <data name="Configure_ColLostPerS" xml:space="preserve"><value>пот./с</value></data>
+  <data name="Configure_ColTotalMs" xml:space="preserve"><value>итог ms</value></data>
+  <data name="Configure_ColEncodeMs" xml:space="preserve"><value>кодир. ms</value></data>
+  <data name="Configure_ColNetworkMs" xml:space="preserve"><value>сеть ms</value></data>
+  <data name="Configure_ColDecodeMs" xml:space="preserve"><value>декод. ms</value></data>
+  <data name="Configure_ColResult" xml:space="preserve"><value>итог</value></data>
+  <data name="Configure_BitrateSet" xml:space="preserve"><value>Битрейт {0} Mbps установлен и сохранён.</value></data>
+  <data name="Configure_LatencyHelp" xml:space="preserve"><value>Задержка (замер ALVR): всего (трекинг -&gt; показ кадра) = игра + кодирование + сеть + декодирование + очереди шлема.</value></data>
+  <data name="Configure_TestAlreadyRunning" xml:space="preserve"><value>Тест уже выполняется.</value></data>
+  <data name="Configure_EncoderTestRunning" xml:space="preserve"><value>Тест NVENC выполняется...</value></data>
+  <data name="Configure_EncoderTestDone" xml:space="preserve"><value>Тест NVENC завершён. «ок» = p95 меньше 90% времени кадра.</value></data>
+  <data name="Configure_EncoderTestFailed" xml:space="preserve"><value>Тест NVENC не удался: {0}</value></data>
+  <data name="Configure_EncoderRow" xml:space="preserve"><value>кодир. {0} {1}x{2}</value></data>
+  <data name="Configure_Fits" xml:space="preserve"><value>ок</value></data>
+  <data name="Configure_TooSlow" xml:space="preserve"><value>долго</value></data>
+  <data name="Configure_SceneMissing" xml:space="preserve"><value>В этой папке нет bench\littlest_tokyo.vab.</value></data>
+  <data name="Configure_QualityStarting" xml:space="preserve"><value>Бенчмарк качества: запуск...</value></data>
+  <data name="Configure_QualityOn" xml:space="preserve"><value>Бенчмарк качества на {0} при {1} Mbps...</value></data>
+  <data name="Configure_RealTime" xml:space="preserve"><value>успевает</value></data>
+  <data name="Configure_NotSupported" xml:space="preserve"><value>недоступно</value></data>
+  <data name="Configure_QualityMeasured" xml:space="preserve"><value>Бенчмарк качества: измерено конфигураций: {0}...</value></data>
+  <data name="Configure_ProposalNone" xml:space="preserve"><value>{0}: нет</value></data>
+  <data name="Configure_Proposal" xml:space="preserve"><value>{0}: {1} ({2} dB, кодирование {3} ms)</value></data>
+  <data name="Configure_LowestLatency" xml:space="preserve"><value>Минимальная задержка</value></data>
+  <data name="Configure_Recommended" xml:space="preserve"><value>Рекомендуемая</value></data>
+  <data name="Configure_BestQuality" xml:space="preserve"><value>Лучшее качество</value></data>
+  <data name="Configure_BenchmarkSaved" xml:space="preserve"><value>Сохранено в config\benchmark_quality.json. Ничего не изменено: рекомендуемую применяет мастер настройки.</value></data>
+  <data name="Configure_GpuClockChanged" xml:space="preserve"><value>ВНИМАНИЕ: частота GPU менялась во время теста (ноутбук от батареи? другое GPU-приложение?): запустите тест снова.</value></data>
+  <data name="Configure_QualityFailed" xml:space="preserve"><value>Бенчмарк качества не удался: {0}</value></data>
+  <data name="Configure_QualityEnded" xml:space="preserve"><value>Бенчмарк качества завершён (код {0}) - см. журналы</value></data>
+  <data name="Configure_PairFirst" xml:space="preserve"><value>Сначала выполните сопряжение со шлемом («Мастер настройки»).</value></data>
+  <data name="Configure_EnterBitrates" xml:space="preserve"><value>Введите битрейты в Mbps, например 100,200,300</value></data>
+  <data name="Configure_GameRunningContinue" xml:space="preserve"><value>Запущена игра. Сетевому тесту нужен шлем: игра потеряет его до конца теста. Продолжить?</value></data>
+  <data name="Configure_WaitingForHeadset" xml:space="preserve"><value>Ожидание шлема (откройте приложение на шлеме)...</value></data>
+  <data name="Configure_HeadsetConnectedTesting" xml:space="preserve"><value>Шлем подключён; тестирование...</value></data>
+  <data name="Configure_NetworkFailed" xml:space="preserve"><value>Сетевой тест не удался: {0}</value></data>
+  <data name="Configure_TestingStep" xml:space="preserve"><value>Тест {0} Mbps (шаг {1})...</value></data>
+  <data name="Configure_NetworkRow" xml:space="preserve"><value>сеть {0} Mbps</value></data>
+  <data name="Configure_Ok" xml:space="preserve"><value>ок</value></data>
+  <data name="Configure_RecommendedBitrate" xml:space="preserve"><value>Рекомендуемый битрейт: {0} Mbps (самый высокий чистый шаг минус 10%).</value></data>
+  <data name="Configure_NoStepPassed" xml:space="preserve"><value>Ни один шаг не прошёл: </value></data>
+  <data name="Configure_NetworkEnded" xml:space="preserve"><value>Сетевой тест завершён (код {0}) - см. журналы</value></data>
+  <data name="Configure_NotAnAlvrSession" xml:space="preserve"><value>Этот файл не является сессией ALVR (в нём нет session_settings).</value></data>
+  <data name="Configure_CannotImport" xml:space="preserve"><value>Не удалось импортировать: </value></data>
+  <data name="Configure_ChooseAlvrFolder" xml:space="preserve"><value>Выберите папку ALVR (куда установлен ALVR, или любую папку с рабочим для вас session.json).</value></data>
+  <data name="Configure_NoSessionFound" xml:space="preserve"><value>В этой папке и уровнем ниже session.json не найден.
+Если знаете, где файл, выберите его прямо в следующем окне.</value></data>
+  <data name="Configure_ImportCaption" xml:space="preserve"><value>Импорт настроек ALVR</value></data>
+  <data name="Configure_ChooseSessionJson" xml:space="preserve"><value>Выберите session.json</value></data>
+  <data name="Configure_SeveralFound" xml:space="preserve"><value>Найдено несколько файлов session.json:
+
+</value></data>
+  <data name="Configure_UseMostRecent" xml:space="preserve"><value>
+
+Использовать самый новый?
+</value></data>
+  <data name="Configure_ImportThese" xml:space="preserve"><value>Импортировать эти настройки ALVR?
+
+</value></data>
+  <data name="Configure_KeptAsBackup" xml:space="preserve"><value>
+
+Текущий config\session.json сохранится рядом как резервная копия.</value></data>
+  <data name="Find_AllowFirewall" xml:space="preserve"><value>Разрешить AirFrameXR в брандмауэре (запрос прав)</value></data>
+  <data name="Find_UseSelected" xml:space="preserve"><value>Выбрать этот шлем</value></data>
+  <data name="Find_Title" xml:space="preserve"><value>AirFrameXR – Поиск шлема</value></data>
+  <data name="Find_Heading" xml:space="preserve"><value>Поиск шлема в сети</value></data>
+  <data name="Find_Intro1" xml:space="preserve"><value>Откройте приложение на шлеме (в той же сети, что и этот ПК). Шлем появится ниже через несколько секунд; ранее сопряжённый показывается сразу. </value></data>
+  <data name="Find_Intro2" xml:space="preserve"><value>Обычно AirFrameXR сам набирает сохранённый адрес и снова находит сопряжённый шлем по имени: используйте это окно, если так не вышло.</value></data>
+  <data name="Find_ColName" xml:space="preserve"><value>Имя (хост)</value></data>
+  <data name="Find_ColIp" xml:space="preserve"><value>IP-адрес</value></data>
+  <data name="Find_ColStatus" xml:space="preserve"><value>Статус</value></data>
+  <data name="Find_ChangeAddress" xml:space="preserve"><value>Сменить адрес шлема</value></data>
+  <data name="Find_AddIp" xml:space="preserve"><value>Добавить IP-адрес</value></data>
+  <data name="Find_FixedAddress" xml:space="preserve"><value>Фиксированный адрес:</value></data>
+  <data name="Find_Cancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="Find_SearchAgain" xml:space="preserve"><value>Искать ещё</value></data>
+  <data name="Find_PairedSaved" xml:space="preserve"><value>сопряжён - сохр. адрес</value></data>
+  <data name="Find_Incompatible" xml:space="preserve"><value>НЕСОВМЕСТИМ (ALVR {0}, стример {1}): обновите приложение на шлеме</value></data>
+  <data name="Find_NewAddress" xml:space="preserve"><value>найден по НОВОМУ адресу (был: {0})</value></data>
+  <data name="Find_PairedDetected" xml:space="preserve"><value>сопряжён - найден в сети</value></data>
+  <data name="Find_Detected" xml:space="preserve"><value>найден в сети</value></data>
+  <data name="Find_DiscoveryFailed" xml:space="preserve"><value>Поиск не удался: </value></data>
+  <data name="Find_Looking" xml:space="preserve"><value>Поиск шлемов (Bonjour/mDNS и UDP 9943)...</value></data>
+  <data name="Find_AnswersPing" xml:space="preserve"><value>пингуется</value></data>
+  <data name="Find_NoPing" xml:space="preserve"><value>не пингуется</value></data>
+  <data name="Find_NotChecked" xml:space="preserve"><value>без пинга</value></data>
+  <data name="Find_NotAnIp" xml:space="preserve"><value>Это не IP-адрес (вида 192.168.1.50).</value></data>
+  <data name="Find_NeverPaired1" xml:space="preserve"><value>Шлем, который ни разу не был сопряжён, сначала нужно найти в сети (откройте на нём приложение): для сопряжения нужно его имя. </value></data>
+  <data name="Find_NeverPaired2" xml:space="preserve"><value>Один только адрес лишь меняет, по какому адресу вызывается сопряжённый шлем.</value></data>
+  <data name="Find_ByHand" xml:space="preserve"><value>адрес введён вручную</value></data>
+  <data name="Find_FwAllowed" xml:space="preserve"><value>Брандмауэр Windows: alvr_host.exe из этой папки разрешён.</value></data>
+  <data name="Find_FwBlocks" xml:space="preserve"><value>Брандмауэр Windows БЛОКИРУЕТ alvr_host.exe в этой папке: шлем не найдётся.</value></data>
+  <data name="Find_FwNoRule" xml:space="preserve"><value>В брандмауэре Windows нет правила для alvr_host.exe из этой папки: ничего не найдётся, пока он не разрешён.</value></data>
+  <data name="Find_FwUnknown" xml:space="preserve"><value>Брандмауэр Windows: состояние неизвестно.</value></data>
+  <data name="Firewall_CouldNotRead" xml:space="preserve"><value>Не удалось прочитать правила брандмауэра.</value></data>
+  <data name="Firewall_BlocksThisFolder" xml:space="preserve"><value>БЛОКИРУЕТ папку</value></data>
+  <data name="Firewall_SwitchedOff" xml:space="preserve"><value>эта папка, выключено</value></data>
+  <data name="Firewall_NotCurrentNetwork" xml:space="preserve"><value>эта папка, но не для текущей сети (</value></data>
+  <data name="Firewall_InPlace" xml:space="preserve"><value>действует: пускает папку</value></data>
+  <data name="Firewall_Redundant" xml:space="preserve"><value>лишнее: правило выше покрывает все протоколы</value></data>
+  <data name="Firewall_DuplicateOf" xml:space="preserve"><value>дубль прежнего правила {0}</value></data>
+  <data name="Firewall_ThisFolderProto" xml:space="preserve"><value>эта папка (</value></data>
+  <data name="Firewall_Stale" xml:space="preserve"><value>старое: файла нет (</value></data>
+  <data name="Firewall_OtherCopy" xml:space="preserve"><value>другая копия alvr_host.exe (не трогаем)</value></data>
+  <data name="Firewall_AllowedClean" xml:space="preserve"><value>Брандмауэр Windows пропускает alvr_host.exe из этой папки. Чистить нечего.</value></data>
+  <data name="Firewall_AllowedClutter" xml:space="preserve"><value>Брандмауэр пропускает alvr_host.exe из этой папки. Лишних правил к удалению: {0}.</value></data>
+  <data name="Firewall_Blocked" xml:space="preserve"><value>Брандмауэр Windows БЛОКИРУЕТ alvr_host.exe из этой папки: шлем не будет найден и не сможет подключиться.</value></data>
+  <data name="Firewall_Missing" xml:space="preserve"><value>В брандмауэре Windows нет правила для alvr_host.exe из этой папки (правило привязано к точной папке): поиск ничего не найдёт, пока он не разрешён.</value></data>
+  <data name="Firewall_CleanUp" xml:space="preserve"><value>Очистить</value></data>
+  <data name="Firewall_RemoveTicked" xml:space="preserve"><value>Удалить лишь отмеченные</value></data>
+  <data name="Firewall_Title" xml:space="preserve"><value>AirFrameXR – Правила брандмауэра</value></data>
+  <data name="Firewall_Heading" xml:space="preserve"><value>Брандмауэр и alvr_host.exe</value></data>
+  <data name="Firewall_Intro1" xml:space="preserve"><value>Правило пускает один конкретный alvr_host.exe. Перенесли папку — нужно новое, а старые Windows хранит (и добавляет правила TCP и UDP при каждом «Разрешить»). </value></data>
+  <data name="Firewall_Intro2" xml:space="preserve"><value>Отмеченные — остатки: файлов уже нет, дубли, блокирующие правила. Правила других существующих копий не трогаются.</value></data>
+  <data name="Firewall_ColRule" xml:space="preserve"><value>Правило</value></data>
+  <data name="Firewall_ColAction" xml:space="preserve"><value>Действие</value></data>
+  <data name="Firewall_ColProtocol" xml:space="preserve"><value>Протокол</value></data>
+  <data name="Firewall_ColNetwork" xml:space="preserve"><value>Сеть</value></data>
+  <data name="Firewall_ColOn" xml:space="preserve"><value>Вкл</value></data>
+  <data name="Firewall_ColWhat" xml:space="preserve"><value>Что это</value></data>
+  <data name="Firewall_Refresh" xml:space="preserve"><value>Обновить</value></data>
+  <data name="Firewall_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Firewall_Details" xml:space="preserve"><value>Список правил</value></data>
+  <data name="Firewall_Reading" xml:space="preserve"><value>Чтение правил брандмауэра...</value></data>
+  <data name="Firewall_Yes" xml:space="preserve"><value>да</value></data>
+  <data name="Firewall_No" xml:space="preserve"><value>нет</value></data>
+  <data name="FovCard_MapName" xml:space="preserve"><value>Карта поля зрения</value></data>
+  <data name="FovCard_ResultMapName" xml:space="preserve"><value>Ваше видимое окно с измеренными лучами</value></data>
+  <data name="FovCard_MapNose" xml:space="preserve"><value>нос</value></data>
+  <data name="FovCard_MapOuter" xml:space="preserve"><value>висок</value></data>
+  <data name="FovCard_Up" xml:space="preserve"><value>верх</value></data>
+  <data name="FovCard_Down" xml:space="preserve"><value>низ</value></data>
+  <data name="FovCard_ListName" xml:space="preserve"><value>Мои профили поля зрения</value></data>
+  <data name="FovCard_Delete" xml:space="preserve"><value>Удалить</value></data>
+  <data name="FovCard_Rename" xml:space="preserve"><value>Переименовать...</value></data>
+  <data name="FovCard_AddToMyProfiles" xml:space="preserve"><value>В мои профили</value></data>
+  <data name="FovCard_CalibrateButton" xml:space="preserve"><value>Калибровка (1 мин, шлем)...</value></data>
+  <data name="FovCard_ImportFile" xml:space="preserve"><value>Импорт...</value></data>
+  <data name="FovCard_CheckWithFovgrid" xml:space="preserve"><value>Проверка fovgrid...</value></data>
+  <data name="FovCard_UnitName" xml:space="preserve"><value>Единицы введённых значений</value></data>
+  <data name="FovCard_NewProfileName" xml:space="preserve"><value>Имя нового профиля</value></data>
+  <data name="FovCard_MyProfiles" xml:space="preserve"><value>Мои профили</value></data>
+  <data name="FovCard_EnterByHand" xml:space="preserve"><value>Ввод вручную</value></data>
+  <data name="FovCard_Tangents" xml:space="preserve"><value>Тангенсы</value></data>
+  <data name="FovCard_Degrees" xml:space="preserve"><value>Градусы</value></data>
+  <data name="FovCard_Unit" xml:space="preserve"><value>Ед.</value></data>
+  <data name="FovCard_Outer" xml:space="preserve"><value>Висок</value></data>
+  <data name="FovCard_Inner" xml:space="preserve"><value>Нос</value></data>
+  <data name="FovCard_Upper" xml:space="preserve"><value>Верх</value></data>
+  <data name="FovCard_Lower" xml:space="preserve"><value>Низ</value></data>
+  <data name="FovCard_SideAwayFromNose" xml:space="preserve"><value>сторона от носа</value></data>
+  <data name="FovCard_SideTowardsNose" xml:space="preserve"><value>сторона к носу</value></data>
+  <data name="FovCard_EdgeTipRest" xml:space="preserve"><value>. Тангенсы (их используют страница «Эксперт» и профили) или градусы от оси взгляда, как выбрано в «Ед.». Никогда не больше, чем показывает шлем.</value></data>
+  <data name="FovCard_CalibrateTip" xml:space="preserve"><value>Четыре яркие линии в шлеме: отодвигайте каждый край, пока его не обрежет линза, по одному глазу (около минуты). Результат сохраняется здесь как новый профиль. Любой шлем.</value></data>
+  <data name="FovCard_GridTip" xml:space="preserve"><value>При необходимости запускает стример и рисует выбранный прямоугольник на градусной сетке в шлеме (bench\fovgrid.exe): контур должен лежать сразу за видимой картинкой.</value></data>
+  <data name="FovCard_ImportTip" xml:space="preserve"><value>Файл калибровки, которым кто-то поделился, или записанный fov_profile.exe (.profile.json с измеренным полем зрения): он добавляется в ваши профили.</value></data>
+  <data name="FovCard_NoProfileYet" xml:space="preserve"><value>Профилей ещё нет: откалибруйте или введите значения ниже.</value></data>
+  <data name="FovCard_Calibrated" xml:space="preserve"><value>Откалибровано</value></data>
+  <data name="FovCard_EnteredByHand" xml:space="preserve"><value>Введено вручную</value></data>
+  <data name="FovCard_OnDate" xml:space="preserve"><value> </value></data>
+  <data name="FovCard_ForHeadset" xml:space="preserve"><value> для </value></data>
+  <data name="FovCard_Summary" xml:space="preserve"><value>Висок {0}  Нос {1}  Верх {2}  Низ {3} (тангенсы) = {4} / {5} / {6} / {7} градусов, всего {8} x {9}</value></data>
+  <data name="FovCard_GameRendersShare" xml:space="preserve"><value>; игра рендерит {0} % пикселей собственного обзора шлема.</value></data>
+  <data name="FovCard_DeleteAsk" xml:space="preserve"><value>Удалить «{0}»?</value></data>
+  <data name="FovCard_DeleteInUse" xml:space="preserve"><value>
+
+Это поле зрения используется сейчас: ограничение выключится (применится после перезапуска стримера).</value></data>
+  <data name="FovCard_Caption" xml:space="preserve"><value>Профили поля зрения</value></data>
+  <data name="FovCard_RenameTitle" xml:space="preserve"><value>Переименовать профиль</value></data>
+  <data name="FovCard_Ok" xml:space="preserve"><value>ОК</value></data>
+  <data name="FovCard_Cancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="FovCard_ImportTitle" xml:space="preserve"><value>Импорт файла калибровки</value></data>
+  <data name="FovCard_ImportFilter" xml:space="preserve"><value>Профиль AirFrameXR (*.json)|*.json|Все файлы (*.*)|*.*</value></data>
+  <data name="FovCard_NoMeasuredFov" xml:space="preserve"><value>В этом файле нет измеренного поля зрения. Выберите .profile.json, записанный fov_profile.exe.</value></data>
+  <data name="FovCard_OtherHeadset" xml:space="preserve"><value>Эта калибровка сделана для шлема с именем вроде «{0}», а ваш — «{1}». Всё равно добавить?</value></data>
+  <data name="FovCard_CouldNotStartCalibration" xml:space="preserve"><value>Не удалось запустить калибровку: </value></data>
+  <data name="FovCard_SelectFirst" xml:space="preserve"><value>Сначала выберите профиль или введите четыре годных значения.</value></data>
+  <data name="FovCard_FovgridMissing" xml:space="preserve"><value>В этом пакете нет bench\fovgrid.bat.</value></data>
+  <data name="FovCard_RestrictionOnGrid" xml:space="preserve"><value>Ограничение поля зрения включено. Контур читается, только когда оно выключено (при включённом обзор игры и есть этот прямоугольник, и контур ложится на край картинки): сначала снимите флажок в главном окне и перезапустите стример.
+
+Всё равно показать сетку?</value></data>
+  <data name="FovCard_GridStarted" xml:space="preserve"><value>Откройте приложение на шлеме: сетка запустится в нём после подключения. Белый контур — прямоугольник {0}; закончив, закройте консольное окно сетки.</value></data>
+  <data name="FovCard_CouldNotStartGrid" xml:space="preserve"><value>Не удалось запустить сетку: </value></data>
+  <data name="FovCard_ManagerTitle" xml:space="preserve"><value>AirFrameXR – Профили поля зрения</value></data>
+  <data name="FovCard_ManagerHead" xml:space="preserve"><value>Ваши профили поля зрения</value></data>
+  <data name="FovCard_ManagerIntro" xml:space="preserve"><value>Здесь хранятся все ваши калибровки и введённые значения, отдельно от настроек: обновление их не потеряет. Какой профиль получают игры, выбирается в главном окне («Огранич. FOV»); он применяется после перезапуска стримера.</value></data>
+  <data name="FovCard_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="FovCard_Name" xml:space="preserve"><value>Имя</value></data>
+  <data name="FovPanel_NeedsStreamerRestart" xml:space="preserve"><value>Нужен перезапуск стримера.</value></data>
+  <data name="FovPanel_StockVendorView" xml:space="preserve"><value>Обзор производителя (Apple, Meta): игра рендерит всё, что заявляет шлем</value></data>
+  <data name="FovPanel_StockVendorViewName" xml:space="preserve"><value>Обзор производителя</value></data>
+  <data name="FovPanel_FovRestriction" xml:space="preserve"><value>Огранич. FOV:</value></data>
+  <data name="FovPanel_FovRestrictionName" xml:space="preserve"><value>Ограничение FOV</value></data>
+  <data name="FovPanel_FovProfileName" xml:space="preserve"><value>Профиль поля зрения</value></data>
+  <data name="FovPanel_StreamerWillBeClosed" xml:space="preserve"><value>⚠ стример будет закрыт</value></data>
+  <data name="FovPanel_StockTip" xml:space="preserve"><value>По умолчанию: игре сообщается весь обзор, заявленный шлемом (фрустум компоновщика Apple, окно линз Quest).</value></data>
+  <data name="FovPanel_ProfileListTip" xml:space="preserve"><value>AVP optimized и откалиброванные или введённые вами профили. Игре сообщается этот прямоугольник, не больше того, что показывает шлем. перезапуск стримера.</value></data>
+  <data name="FovPanel_SpendSavings" xml:space="preserve"><value>Экономию — в качество:</value></data>
+  <data name="FovPanel_SpendSavingsName" xml:space="preserve"><value>Потратить экономию на качество</value></data>
+  <data name="FovPanel_SharePixelName" xml:space="preserve"><value>Доля от «пиксель в пиксель», процентов</value></data>
+  <data name="FovPanel_AllowAbove100" xml:space="preserve"><value>выше 100 % (суперсэмплинг)</value></data>
+  <data name="FovPanel_AllowAbove100Name" xml:space="preserve"><value>Разрешить выше 100 процентов</value></data>
+  <data name="FovPanel_PctOfPixelForPixel" xml:space="preserve"><value>% от 1:1</value></data>
+  <data name="FovPanel_PictureVisionPro" xml:space="preserve"><value>Картинка (Vision Pro)</value></data>
+  <data name="FovPanel_PerformanceChoice" xml:space="preserve"><value>Производительность: 3/4 стандартной чёткости, легче для игры</value></data>
+  <data name="FovPanel_PerformanceName" xml:space="preserve"><value>Производительность</value></data>
+  <data name="FovPanel_BalancedChoice" xml:space="preserve"><value>Баланс: стандартная чёткость (рекомендуется)</value></data>
+  <data name="FovPanel_BalancedName" xml:space="preserve"><value>Баланс</value></data>
+  <data name="FovPanel_SharpChoice" xml:space="preserve"><value>Чёткость: пиксели стандартного разрешения на ваш FOV</value></data>
+  <data name="FovPanel_SharpName" xml:space="preserve"><value>Чёткость</value></data>
+  <data name="FovPanel_SharpenInHeadset" xml:space="preserve"><value>Резкость в шлеме (приложение 1.4, AMD FidelityFX CAS)</value></data>
+  <data name="FovPanel_SharpenInHeadsetName" xml:space="preserve"><value>Резкость в шлеме</value></data>
+  <data name="FovPanel_SharpenTip" xml:space="preserve"><value>Шлем увеличивает поток до собственной чёткости (примерно до 40 px/deg в центре). Вкл.: приложение на шлеме 1.4 повышает резкость увеличенной картинки (AMD FidelityFX CAS, адаптивно к контрасту: слабее там, где края уже резкие). Нагружает только GPU шлема: на ПК и в сети ничего не меняется. Применяется сразу, в том числе во время игры.</value></data>
+  <data name="FovPanel_AboveTip" xml:space="preserve"><value>Выше 100 % игра рендерит больше пикселей, чем дало бы той же рамке заявленное разрешение шлема: суперсэмплинг с понижением до размера потока. Стоит времени GPU и не добавляет деталей, которые может нести поток (около тысячи пикселей на тангенс при 275 Mbps), зато края чище. Не больше собственного размера потока.</value></data>
+  <data name="FovPanel_ManageProfiles" xml:space="preserve"><value>Профили и калибровка...</value></data>
+  <data name="FovPanel_ManageProfilesName" xml:space="preserve"><value>Профили и калибровка</value></data>
+  <data name="FovPanel_ManageTip" xml:space="preserve"><value>Ваши профили: калибровка (одна минута, шлем надет, достаточно одного раза), ввод значений вручную, проверка по сетке FoV, переименование, удаление.</value></data>
+  <data name="FovPanel_FitStream" xml:space="preserve"><value>Подогнать поток к окну шлема (плотность пикселей та же)</value></data>
+  <data name="FovPanel_FitStreamName" xml:space="preserve"><value>Подогнать поток к окну шлема</value></data>
+  <data name="FovPanel_PipelineTitle" xml:space="preserve"><value>Что конвейер сделает с этими настройками</value></data>
+  <data name="FovPanel_StreamFitFold" xml:space="preserve"><value>Подгонка потока и конвейер</value></data>
+  <data name="FovPanel_CouldNotOpenManager" xml:space="preserve"><value>Не удалось открыть менеджер профилей: </value></data>
+  <data name="FovPanel_CannotWriteSettings" xml:space="preserve"><value>Не удалось записать config\airframexr.json: </value></data>
+  <data name="FovPanel_Saved" xml:space="preserve"><value>Сохранено. </value></data>
+  <data name="FovPanel_AppliedToHeadsetNow" xml:space="preserve"><value>Сразу применено к шлему.</value></data>
+  <data name="FovPanel_TakenAtNextStart" xml:space="preserve"><value>Вступит в силу при следующем запуске стримера.</value></data>
+  <data name="FovPanel_NotComputed" xml:space="preserve"><value>Не рассчитано: </value></data>
+  <data name="FovPanel_ProfileMissing" xml:space="preserve"><value>Нет профиля Vision Pro (profiles\apple-vision-pro.profile.json): нечего рассчитывать.</value></data>
+  <data name="FovPanel_StreamSizeNotKnown" xml:space="preserve"><value>Пока неизвестно: размер потока рассчитывается после подключения шлема и сохранения разрешения.</value></data>
+  <data name="FovPanel_NextStartDensity" xml:space="preserve"><value>Следующий запуск, центр обзора: поток {0} на глаз = {1} px/deg{2}; шлем показывает до {3}. Кодируется {4} ({5} Mpx), {6} бит на пиксель при {7} Mbps / {8} Hz.</value></data>
+  <data name="FovPanel_TheGameDensity" xml:space="preserve"><value>, игра {0} = {1} px/deg</value></data>
+  <data name="FovPanel_BoxNotSavedYet" xml:space="preserve"><value> Рамка шлема не сохранена: подключите его раз, затем перезапустите стример.</value></data>
+  <data name="FovPanel_BelowBpp" xml:space="preserve"><value> Ниже 0.15 бит/пиксель видно сжатие (выше битрейт или «Производительность»).</value></data>
+  <data name="FovPanel_MorePixelsThanMeasured" xml:space="preserve"><value> Пикселей больше, чем на этой цепочке когда-либо измерялось (22.7 Mpx).</value></data>
+  <data name="FovPanel_OneEncoderEngine" xml:space="preserve"><value> У этого GPU один кодировщик: около {0} ms на кодирование кадра.</value></data>
+  <data name="FovPanel_SharpAsksMost" xml:space="preserve"><value> «Чёткость» требует от игры больше всего пикселей: в тяжёлой для GPU игре включите генерацию кадров (окно стримера), чтобы движение было плавным.</value></data>
+  <data name="FovPanel_OlderAppSliders" xml:space="preserve"><value>Приложение 1.4 берёт это поле зрения у стримера (без ползунков). Со старым (1.3.x) поставьте ползунки FoV на {0}, подключитесь и перезапустите стример.</value></data>
+  <data name="FovPanel_DensityTip" xml:space="preserve"><value>Картинка (Vision Pro)&#xD;
+&#xD;
+Насколько чёткая картинка в центре обзора, в пикселях на градус; сам Vision Pro показывает там примерно до 40. Игра рендерит с той же чёткостью по всему вашему полю зрения, так что более чёткая картинка сильнее нагружает GPU игры.&#xD;
+Производительность: три четверти стандартной чёткости (около 17 x 19 px/deg). Замер в одной тяжёлой для GPU игре на RTX 5090: около 93 fps.&#xD;
+Баланс (рекомендуется): чёткость стандартного разрешения (3648 x 3200 на весь обзор Vision Pro, около 23 x 25 px/deg). Та же игра: около 76 fps.&#xD;
+Чёткость: пиксели стандартного разрешения на поле зрения, заявленное шлемом; с ползунками FoV приложения на шлеме, подрезанными под ваш профиль, около 28 x 33 px/deg. Та же игра: около 52 fps (включите генерацию кадров).&#xD;
+&#xD;
+Битрейт остаётся вашим: показано, сколько бит на пиксель он оставляет; ниже примерно 0.15 может быть видно сжатие. НУЖЕН ПЕРЕЗАПУСК СТРИМЕРА. Поток рассчитывается под рамку, которую шлем заявил при последнем подключении: после сдвига ползунков подключитесь один раз и перезапустите стример (окно стримера об этом скажет).</value></data>
+  <data name="FovPanel_ScaleRecommended" xml:space="preserve"><value> — рекомендуемый FoV Scale в приложении на шлеме (ставится вручную); отметьте ниже «Подогнать поток к окну шлема», чтобы сохранить плотность пикселей.</value></data>
+  <data name="FovPanel_OnNoHeadsetYet" xml:space="preserve"><value>Вкл.: игре сообщается выбранное окно (шлем ещё не подключался: после подключения окно ограничится рамкой шлема). </value></data>
+  <data name="FovPanel_OffHeadsetUnknown" xml:space="preserve"><value>Выкл.: обзор производителя. Собственное поле зрения шлема пока неизвестно: подключите его один раз со стримером (оно сохраняется при подключении).</value></data>
+  <data name="FovPanel_NoProfileYet" xml:space="preserve"><value>Профилей нет: откалибруйте (минута, шлем надет) или введите значения вручную.</value></data>
+  <data name="FovPanel_OffHeadsetOwn" xml:space="preserve"><value>Выкл.: игра получает собственное поле зрения шлема. </value></data>
+  <data name="FovPanel_RestrictionOtherHeadset" xml:space="preserve"><value>Ограничение для шлема с другим полем зрения к этому не применяется; отметьте, чтобы взять выбранный профиль. </value></data>
+  <data name="FovPanel_OnToldDegrees" xml:space="preserve"><value>Вкл.: игре сообщается {0} градусов (висок / нос / верх / низ), не больше, чем у шлема. </value></data>
+  <data name="FovPanel_MaskHidden" xml:space="preserve"><value> Маска: {0} % (левый глаз) и {1} % (правый глаз) картинки лежат вне окна линз, по углам</value></data>
+  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value>: кодировщик почти не тратит туда битов (Настройки, Кодир.: {0}).</value></data>
+  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>Полный кадр с маской</value></data>
+  <data name="FovPanel_FoveatedFromMask" xml:space="preserve"><value>Фовеация по маске</value></data>
+  <data name="FovPanel_EncoderSpendsLab" xml:space="preserve"><value>: кодировщик почти не тратит туда битов (лабораторный профиль {0}).</value></data>
+  <data name="FovPanel_GameRendersShare" xml:space="preserve"><value>Игра рендерит {0} % пикселей от полного обзора шлема.</value></data>
+  <data name="FovPanel_SavedAtRestart" xml:space="preserve"><value>Сохранено. Вступит в силу после перезапуска стримера (полоса вверху) и нового запуска игры.</value></data>
+  <data name="FovPanel_FovTip" xml:space="preserve"><value>Поле зрения, сообщаемое игре&#xD;
+&#xD;
+Что это: поле зрения, которое сообщается игре как её собственное, из одного из ваших профилей (ваша калибровка или введённые значения: «Профили и калибровка»). Без флажка игра получает собственное поле зрения шлема, как он его сообщил. С флажком — окно профиля, никогда не больше того, что показывает шлем.&#xD;
+Что это даёт: игра рендерит меньший обзор с пропорционально меньшим числом пикселей, так что игра, упирающаяся в GPU, работает быстрее; вы теряете то, что было в обрезанных полях. Края обзора шлема оптически слабее центра, так что небольшая обрезка краёв почти не заметна. Как ползунки поля зрения в SteamVR (Video &gt; Field of View), но в абсолютных значениях.&#xD;
+Что не меняется: поток. Кадр по-прежнему покрывает весь обзор шлема (шлем натягивает его на заявленное поле зрения), обрезанные поля чёрные, затраты на кодирование, декодирование и сеть те же, генерация кадров и клиент не затронуты. Экономится работа GPU игры. Если в собственном приложении шлема тоже есть масштаб FoV, они перемножаются: показанные здесь значения шлема его уже учитывают.&#xD;
+&#xD;
+Как игры его получают: через рукопожатие OpenXR. xrLocateViews возвращает четыре угла на глаз, а xrEnumerateViewConfigurationViews — рекомендуемый размер изображения; AirFrameXR возвращает урезанные углы и размер, уменьшенный пропорционально площади. UEVR при запуске читает именно их (четыре угла на глаз для своей проекции и рекомендуемый размер первого вида, масштабированный своим ползунком разрешения), так что рендерит более узкий обзор. Другие игры OpenXR, как ожидается, ведут себя так же (здесь не проверялось).&#xD;
+Когда применяется: НУЖЕН ПЕРЕЗАПУСК СТРИМЕРА (при изменении окно закрывает стример; запустите его снова, когда закончите). Среда выполнения читает поле зрения один раз при запуске игры, а UEVR его не перечитывает, так что уже запущенная игра сохраняет то, с чем начала, и до перезапуска стримера вы можете видеть старую картинку (например, чёрные поля, с которых вы только что сняли флажок).&#xD;
+&#xD;
+Поле зрения Vision Pro по данным visionOS (левый глаз): тангенсы 1.78 висок, 1.02 нос, 1.22 верх, 1.02 низ = 60.7, 45.5, 50.6, 45.5 градуса (около 106 x 96 градусов). Доля пикселей, которые рендерит игра, например: висок 1.60 и верх 1.10 -&gt; 88.5 %; каждый край 90 % от шлема -&gt; 81 %; 85 % -&gt; 72 %. Полям нужны значения шлема: подключите шлем один раз (они сохраняются при подключении).</value></data>
+  <data name="FovPanel_FitTip" xml:space="preserve"><value>Подогнать поток к окну шлема&#xD;
+&#xD;
+Что это: размер потока на глаз следует за рамкой, которую заявляет шлем, при выбранной вами плотности пикселей. Эталон плотности — разрешение в «Настройках» (например, 3552 x 3200) по рамке, которую шлем заявлял при сохранении; он хранится в config\airframexr.json (stream_reference_eye / stream_reference_fov). Когда шлем заявляет меньшую рамку (клиент AirFrameXR заявляет откалиброванное окно вместо всего фрустума), поток уменьшается в той же пропорции: 3552 x 3200 по 0.94 / 0.93 / 0.90 / 0.76 становится 3168 x 2496 по 0.96 / 0.71 / 0.69 / 0.61.&#xD;
+Что это даёт: каждый этап после игры обрабатывает меньше пикселей при той же чёткости: проход компоновки, генерация кадров, кодировщик, сеть при том же числе бит на пиксель, декодер шлема. Замер на лабораторном GPU: время кодирования -25 % при -30 % пикселей, генерация кадров -30 %. С профилем кодирования полного кадра сам закодированный кадр на 30 % меньше.&#xD;
+Что не меняется: то, что вы видите (шлем показывает то же окно), собственная нагрузка игры (она и так рендерит только сообщённое ей окно).&#xD;
+Когда применяется: размер записывается в config\session.json при подключении шлема (тогда приходит его заявленная рамка) и берётся при следующем запуске стримера; окно стримера сообщает об этом внизу.&#xD;
+Выбор рендера игры («Экономию — в качество») — процент от «пиксель в пиксель» при разрешении из «Настроек»; собственный размер потока — его верхний предел.</value></data>
+  <data name="FovPanel_PipelineNotKnown" xml:space="preserve"><value>Пока неизвестно: подключите шлем один раз со стримером (тогда сохранятся его поле зрения и размер потока).</value></data>
+  <data name="FovPanel_FitOffWithReference" xml:space="preserve"><value>Выкл.: поток {0} × {1} на глаз при любой рамке шлема. С флажком размер считается от {2} × {3} по рамке, которую шлем заявлял при сохранении.</value></data>
+  <data name="FovPanel_FitOffNoReference" xml:space="preserve"><value>Выкл. С флажком текущие {0} × {1} по текущей рамке шлема сохранятся как плотность, которую нужно держать.</value></data>
+  <data name="FovPanel_FitOn" xml:space="preserve"><value>Вкл.: {0} × {1} на глаз по рамке шлема ({2}), от {3} × {4} по {5}. Вступит в силу при следующем запуске стримера.</value></data>
+  <data name="FovPanel_FitOnNoReference" xml:space="preserve"><value>Вкл., но эталон плотности ещё не сохранён: сохраните разрешение в «Настройках» или снимите и снова поставьте флажок.</value></data>
+  <data name="FovPanel_SavingsShownLater" xml:space="preserve"><value>Экономия появится, когда известны размер потока и ваше разрешение (Vision Pro: при первом запуске; другой шлем: сохраните разрешение в «Настройках»).</value></data>
+  <data name="FovPanel_SavingSummary" xml:space="preserve"><value>Без ограничения игра рендерила бы {0} на глаз ({1} Mpx). С ним: {2} ({3} Mpx), экономия {4} %.</value></data>
+  <data name="FovPanel_NothingToChoose" xml:space="preserve"><value>Выбирать нечего: собственный размер потока и «пиксель в пиксель» при {0} совпадают ({1}).</value></data>
+  <data name="FovPanel_NowTheMinimum" xml:space="preserve"><value>Сейчас минимум: собственная плотность пикселей потока по рамке. </value></data>
+  <data name="FovPanel_SpendRange" xml:space="preserve"><value>От {0} % (этот минимум) до {1} % ({2}). 100 % — это {3}.</value></data>
+  <data name="FovPanel_StreamOwnSize" xml:space="preserve"><value>собственный размер потока: </value></data>
+  <data name="FovPanel_PixelForPixelWith" xml:space="preserve"><value>пиксель в пиксель при {0}: {1}</value></data>
+  <data name="FovPanel_SpendTip" xml:space="preserve"><value>Экономию — в качество&#xD;
+&#xD;
+Ограничение заставляет игру рендерить меньше пикселей. Без флажка она рендерит минимум, соответствующий собственной плотности пикселей потока (наибольшая экономия). С флажком вы выбираете, сколько пикселей она рендерит, в процентах от той же рамки при заявленном вами разрешении: 100 % — пиксель в пиксель.&#xD;
+&#xD;
+Игра берёт значение при запуске. Изменение закрывает стример (запустите его снова, когда закончите); применяется один раз, через мгновение после окончания ввода, по Enter или при выходе из поля.</value></data>
+  <data name="Records_SavedTo" xml:space="preserve"><value>Сохранено в </value></data>
+  <data name="Records_ExportFailed" xml:space="preserve"><value>Экспорт не удался: </value></data>
+  <data name="Records_ResubmitWhy" xml:space="preserve"><value>Эта игра снова отправляет последнюю картинку, когда новой нет (часы игры медленнее частоты шлема, например 60 fps при 100 Hz). Шлем считает их кадрами; «показано» и «повторы» учитывают только новые картинки, как у игры, которая оставляет обновление пустым. Генерация кадров их заполняет.</value></data>
+  <data name="Records_LatencyWhy" xml:space="preserve"><value>n/a: сэмплы задержки шлема непригодны (длительность с переполнением или слишком много пропусков). Остальные числа в порядке.</value></data>
+  <data name="Records_LatencyMeaning" xml:space="preserve"><value>Итог ALVR: от позы головы, отправленной шлемом, до показанной на нём картинки. Собственная доля стримера (кодирование + сеть + декодирование) мала; остальное — время игры от этой позы до её кадра (очередь рендера, удержание генерации кадров) и очереди шлема. Низкая доля стримера при высоком итоге значит, что время уходит до кодировщика, а не в потоке.</value></data>
+  <data name="Records_LatencySplit" xml:space="preserve"><value>кодир. {0} + сеть {1} + декод. {2} + игра и очереди {3}</value></data>
+  <data name="Stats_DeleteUninstalledRecords" xml:space="preserve"><value>Удалять записи игр, которых больше нет</value></data>
+  <data name="Stats_NoGameRecorded" xml:space="preserve"><value>Ни одна игра ещё не записана. Сыграйте с запущенным стримером (запуск от 20 секунд записывается при выходе из игры).</value></data>
+  <data name="Stats_NoSessionStored" xml:space="preserve"><value>Для этой игры ещё нет сохранённой сессии (перенесено из старой версии: следующий запуск это заполнит).</value></data>
+  <data name="Stats_LastSession" xml:space="preserve"><value>Прошлая: {0}, {1} мин на {2}, {3}</value></data>
+  <data name="Stats_TrendsOverLast" xml:space="preserve"><value>Тренды: последние сессии ({0})</value></data>
+  <data name="Stats_LastRunOverTime" xml:space="preserve"><value>Последний запуск по времени (журнал запуска: logs\games\&lt;game&gt;\)</value></data>
+  <data name="Stats_SessionsLastNewest" xml:space="preserve"><value>Сессии (посл. {0}, новые сверху)</value></data>
+  <data name="Stats_ExportLog" xml:space="preserve"><value>Экспорт журнала...</value></data>
+  <data name="Stats_OpenFolder" xml:space="preserve"><value>Открыть папку</value></data>
+  <data name="Stats_ForgetGame" xml:space="preserve"><value>Забыть игру</value></data>
+  <data name="Stats_ConfirmForget" xml:space="preserve"><value>Удалить сохранённую запись игры {0}? (Сама игра не затрагивается.)</value></data>
+  <data name="Stats_SplitNotAvailable" xml:space="preserve"><value>Раздельное кодирование: недоступно, у этого GPU один блок NVENC (каждый кадр кодируется целиком).</value></data>
+  <data name="Stats_SplitEngaged" xml:space="preserve"><value>Раздельное кодирование работает: кадр в {0} полосы на {1} блоках NVENC.</value></data>
+  <data name="Stats_SplitWhyOff" xml:space="preserve"><value> Раздельное кодирование выключено (video.split_encode в airframexr.json).</value></data>
+  <data name="Stats_SplitWhyFeature" xml:space="preserve"><value> Включена функция, недопустимая у NVIDIA при раздельном кодировании.</value></data>
+  <data name="Stats_SplitWhyDriver" xml:space="preserve"><value> Стример его запросил, но драйвер не разделил кадр.</value></data>
+  <data name="Stats_SplitDidNotEngage" xml:space="preserve"><value>Раздельное кодирование не включилось: полос на кадр — {0}, хотя у GPU блоков NVENC: {1} (ожидалось {2}).{3}</value></data>
+  <data name="Stats_TheStream" xml:space="preserve"><value>поток</value></data>
+  <data name="Stats_TheGame" xml:space="preserve"><value>игра</value></data>
+  <data name="Stats_TheHeadsetLimit" xml:space="preserve"><value>предел {0}</value></data>
+  <data name="Stats_TheHeadsetDisplay" xml:space="preserve"><value>дисплей {0}</value></data>
+  <data name="Stats_And" xml:space="preserve"><value> и </value></data>
+  <data name="Stats_SharpnessCentre" xml:space="preserve"><value>Чёткость в центре обзора: {0} пикселей на градус (PPD) по ширине; задаёт {1} ({2}).</value></data>
+  <data name="Stats_SharpnessView" xml:space="preserve"><value>Чёткость: {0} пикселей на градус (PPD) по ширине обзора; задаёт {1} ({2}).</value></data>
+  <data name="Stats_GenerationOff" xml:space="preserve"><value>без генерации</value></data>
+  <data name="Stats_Generation" xml:space="preserve"><value>генерация </value></data>
+  <data name="Stats_Game" xml:space="preserve"><value>Игра</value></data>
+  <data name="Stats_SlowestTenth" xml:space="preserve"><value>мин. 10 % </value></data>
+  <data name="Stats_PerEyeSuffix" xml:space="preserve"><value> на глаз</value></data>
+  <data name="Stats_GenerationTitle" xml:space="preserve"><value>Генерация</value></data>
+  <data name="Stats_Off" xml:space="preserve"><value>выкл.</value></data>
+  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>, повт. хоста </value></data>
+  <data name="Stats_Encode" xml:space="preserve"><value>Кодир.</value></data>
+  <data name="Stats_SplitNoteNotEngaged" xml:space="preserve"><value>раздельное кодир. не сработало: полос {0} из {1}</value></data>
+  <data name="Stats_FoveatedSuffix" xml:space="preserve"><value> фовеально</value></data>
+  <data name="Stats_FullFrame" xml:space="preserve"><value>полный кадр</value></data>
+  <data name="Stats_Network" xml:space="preserve"><value>Сеть</value></data>
+  <data name="Stats_MsPacketsLost" xml:space="preserve"><value>{0} ms, потеряно: {1}</value></data>
+  <data name="Stats_Decode" xml:space="preserve"><value>Декод.</value></data>
+  <data name="Stats_OnTheHeadset" xml:space="preserve"><value>на шлеме</value></data>
+  <data name="Stats_Headset" xml:space="preserve"><value>Шлем</value></data>
+  <data name="Stats_ShownRepeatedPeriods" xml:space="preserve"><value>показано, повторов </value></data>
+  <data name="Stats_PctResubmits" xml:space="preserve"><value> % дублей)</value></data>
+  <data name="Stats_ReportedByTimestamp" xml:space="preserve"><value> по меткам времени</value></data>
+  <data name="Stats_Streamed" xml:space="preserve"><value>Поток</value></data>
+  <data name="Stats_DisplaySpace" xml:space="preserve"><value>экран </value></data>
+  <data name="Stats_HostRepeats" xml:space="preserve"><value>Повт. хоста</value></data>
+  <data name="Stats_OfItsOutputs" xml:space="preserve"><value>от выхода</value></data>
+  <data name="Stats_Bitrate" xml:space="preserve"><value>Битрейт</value></data>
+  <data name="Stats_Sent" xml:space="preserve"><value>отпр. </value></data>
+  <data name="Stats_PacketsLost" xml:space="preserve"><value>Потери</value></data>
+  <data name="Stats_DuringSession" xml:space="preserve"><value>за сессию</value></data>
+  <data name="Stats_LatencyP95" xml:space="preserve"><value>Задержка p95</value></data>
+  <data name="Stats_SlowestTwentieth" xml:space="preserve"><value>мин. 5 %</value></data>
+  <data name="Stats_FramePipelineDetails" xml:space="preserve"><value>Конвейер кадров: размеры и настройки</value></data>
+  <data name="Stats_MoreNumbers" xml:space="preserve"><value>Больше чисел</value></data>
+  <data name="Stats_FramesPerSecond" xml:space="preserve"><value>Кадры в секунду</value></data>
+  <data name="Stats_SeriesGame" xml:space="preserve"><value>игра</value></data>
+  <data name="Stats_SeriesStreamed" xml:space="preserve"><value>поток</value></data>
+  <data name="Stats_GpuMemoryInUse" xml:space="preserve"><value>Память GPU (MB)</value></data>
+  <data name="Stats_SeriesUsed" xml:space="preserve"><value>занято</value></data>
+  <data name="Stats_NoGeneration" xml:space="preserve"><value>без генерации</value></data>
+  <data name="Stats_SeriesHeadsetShows" xml:space="preserve"><value>в шлеме</value></data>
+  <data name="Stats_LatencyMs" xml:space="preserve"><value>Задержка (ms)</value></data>
+  <data name="Stats_SeriesTotal" xml:space="preserve"><value>итог</value></data>
+  <data name="Stats_SeriesEncNetDec" xml:space="preserve"><value>К + С + Д</value></data>
+  <data name="Stats_RepeatedFrames" xml:space="preserve"><value>Повторы кадров, %</value></data>
+  <data name="Stats_SeriesHeadset" xml:space="preserve"><value>шлем</value></data>
+  <data name="Stats_SeriesHost" xml:space="preserve"><value>хост</value></data>
+  <data name="Stats_PerEye" xml:space="preserve"><value>на глаз</value></data>
+  <data name="Stats_QualitySuffix" xml:space="preserve"><value>, кач. </value></data>
+  <data name="Stats_Frame" xml:space="preserve"><value>Кадр</value></data>
+  <data name="Stats_StreamOverBox" xml:space="preserve"><value>поток по рамке шлема</value></data>
+  <data name="Stats_On" xml:space="preserve"><value>вкл.</value></data>
+  <data name="Stats_FlowSpace" xml:space="preserve"><value>опт. поток </value></data>
+  <data name="Stats_Foveation" xml:space="preserve"><value>Фовеация</value></data>
+  <data name="Stats_Encoder" xml:space="preserve"><value>NVENC</value></data>
+  <data name="Stats_EncoderNote" xml:space="preserve"><value>p95 {0} ms, полос: {1}, ожидалось {2}</value></data>
+  <data name="Stats_DecodeSpace" xml:space="preserve"><value>декод. </value></data>
+  <data name="Stats_RepeatedSpace" xml:space="preserve"><value>повторы </value></data>
+  <data name="Stats_ColDate" xml:space="preserve"><value>Дата</value></data>
+  <data name="Stats_ColGen" xml:space="preserve"><value>Ген.</value></data>
+  <data name="Stats_ColMin" xml:space="preserve"><value>Мин</value></data>
+  <data name="Stats_ColGameFps" xml:space="preserve"><value>FPS игры</value></data>
+  <data name="Stats_ColShownFps" xml:space="preserve"><value>В шлеме</value></data>
+  <data name="Stats_ColRepeatPct" xml:space="preserve"><value>Повт. %</value></data>
+  <data name="Stats_ColLatMs" xml:space="preserve"><value>Зад. ms</value></data>
+  <data name="Stats_ColEndMs" xml:space="preserve"><value>К+С+Д ms</value></data>
+  <data name="Host_MissingFrom" xml:space="preserve"><value>alvr_host.exe отсутствует в </value></data>
+  <data name="Host_CannotStart" xml:space="preserve"><value>не удаётся запустить alvr_host.exe: </value></data>
+  <data name="Host_QuestOnUsbCable" xml:space="preserve"><value>Meta Quest через USB?</value></data>
+  <data name="Host_QuestOverUsbTitle" xml:space="preserve"><value>AirFrameXR – Meta Quest через USB</value></data>
+  <data name="Host_QuestOverUsbCable" xml:space="preserve"><value>Meta Quest через USB-кабель</value></data>
+  <data name="Host_QuestNotOnNetwork" xml:space="preserve"><value>Quest на USB-кабеле не в сети, поэтому сам не находится. Два способа:</value></data>
+  <data name="Host_UsbTethering" xml:space="preserve"><value>1. USB-модем (Quest: Settings, Network). Тогда у шлема есть сетевой адрес, как у любого другого: нажмите «Искать ещё».</value></data>
+  <data name="Host_AdbForwarder" xml:space="preserve"><value>2. ADBForwarder (небольшая программа проекта ALVR): скачайте её, запустите при подключённом Quest с включённым Developer Mode, откройте приложение на шлеме и укажите {0} как адрес шлема (кнопка ниже).</value></data>
+  <data name="Host_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Host_UseAddress" xml:space="preserve"><value>Указать {0} адресом шлема</value></data>
+  <data name="Main_Selected" xml:space="preserve"><value>выбрано</value></data>
+  <data name="Main_Notice" xml:space="preserve"><value>Уведомление</value></data>
+  <data name="Main_RestartTheStreamer" xml:space="preserve"><value>Перезапустить</value></data>
+  <data name="Main_Later" xml:space="preserve"><value>Позже</value></data>
+  <data name="Main_Streamer" xml:space="preserve"><value>Стример</value></data>
+  <data name="Main_Statistics" xml:space="preserve"><value>Статистика</value></data>
+  <data name="Main_Settings" xml:space="preserve"><value>Настройки</value></data>
+  <data name="Main_Advanced" xml:space="preserve"><value>Эксперт</value></data>
+  <data name="Main_Help" xml:space="preserve"><value>?</value></data>
+  <data name="Main_ReadmeMissing" xml:space="preserve"><value>В этой папке нет docs\README.txt.</value></data>
+  <data name="Main_AndMore" xml:space="preserve"><value> (и ещё {0})</value></data>
+  <data name="Main_SavedAfterGame" xml:space="preserve"><value>Сохранено: {0}. Вступит в силу при перезапуске стримера: после игры.</value></data>
+  <data name="Main_SavedRestart" xml:space="preserve"><value>Сохранено: {0}. Вступит в силу при перезапуске стримера.</value></data>
+  <data name="Main_GameRunningSetupTests" xml:space="preserve"><value>Запущена игра. Тестам настройки нужен шлем: игра потеряет его до их окончания. Продолжить?</value></data>
+  <data name="Main_WizardFailed" xml:space="preserve"><value>Сбой мастера настройки: </value></data>
+  <data name="Main_HostNotFound" xml:space="preserve"><value>bin\alvr_host.exe не найден. Распакуйте всю папку AirFrameXR и запускайте AirFrameXR.exe из неё.</value></data>
+  <data name="Main_SystemCheckFailed" xml:space="preserve"><value>проверка системы не пройдена (см. журналы)</value></data>
+  <data name="Main_CannotRunOnPc" xml:space="preserve"><value>AirFrameXR не может работать на этом ПК: </value></data>
+  <data name="Main_NeedsNvidia" xml:space="preserve"><value>
+
+AirFrameXR транслирует с помощью аппаратного видеокодировщика NVIDIA (NVENC): нужна видеокарта NVIDIA и свежий драйвер.</value></data>
+  <data name="Main_NotTheRuntime" xml:space="preserve"><value>AirFrameXR не является средой выполнения OpenXR в Windows (сейчас: {0}).
+
+</value></data>
+  <data name="Main_None" xml:space="preserve"><value>нет</value></data>
+  <data name="Main_RegisterNow" xml:space="preserve"><value>Зарегистрировать эту папку сейчас? (нужны права администратора; «Эксперт», «OpenXR и OpenVR» вернёт прежнюю)</value></data>
+  <data name="Main_RegistrationFailed" xml:space="preserve"><value>Регистрация не сработала. Попробуйте снова: «Эксперт», «OpenXR и OpenVR».</value></data>
+  <data name="OC_NoOpenComposite" xml:space="preserve"><value>В этой папке нет OpenComposite (отсутствует opencomposite\bin\).</value></data>
+  <data name="OC_CouldNotChange" xml:space="preserve"><value>Не удалось сменить среду выполнения OpenVR: </value></data>
+  <data name="OC_NoEarlierRuntime" xml:space="preserve"><value>Нет прежней среды выполнения OpenVR для возврата: запустите SteamVR один раз из Steam, и она зарегистрируется.</value></data>
+  <data name="OpenXr_None" xml:space="preserve"><value>нет</value></data>
+  <data name="OpenXr_LayerWhere" xml:space="preserve"><value>{0} {1}-bit, {2}</value></data>
+  <data name="OpenXr_Title" xml:space="preserve"><value>AirFrameXR – Слои OpenXR</value></data>
+  <data name="OpenXr_LayersOnThisPc" xml:space="preserve"><value>Слои OpenXR в системе</value></data>
+  <data name="OpenXr_LayersIntro1" xml:space="preserve"><value>Включённый неявный слой грузится в каждую игру OpenXR. Некоторые перехватывают или переназначают контроллеры до среды выполнения (и нашей): </value></data>
+  <data name="OpenXr_LayersIntro2" xml:space="preserve"><value>тогда руки и контроллеры в игре не работают. Отметьте, какие отключить; меняется лишь флаг в реестре, ничего не удаляется, «Включить» вернёт его.</value></data>
+  <data name="OpenXr_ColLayer" xml:space="preserve"><value>Слой</value></data>
+  <data name="OpenXr_ColLoads" xml:space="preserve"><value>Когда</value></data>
+  <data name="OpenXr_ColWhere" xml:space="preserve"><value>Где</value></data>
+  <data name="OpenXr_ColNote" xml:space="preserve"><value>Примечание</value></data>
+  <data name="OpenXr_DisableTicked" xml:space="preserve"><value>Отключить</value></data>
+  <data name="OpenXr_EnableTicked" xml:space="preserve"><value>Включить</value></data>
+  <data name="OpenXr_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="OpenXr_LoadsEveryGame" xml:space="preserve"><value>всегда</value></data>
+  <data name="OpenXr_LoadsIfAsked" xml:space="preserve"><value>по запросу</value></data>
+  <data name="OpenXr_LoadsNo" xml:space="preserve"><value>нет</value></data>
+  <data name="OpenXr_MayCaptureInput" xml:space="preserve"><value>может перехватить ввод</value></data>
+  <data name="OpenXr_LoadsIntoEveryGame" xml:space="preserve"><value>грузится во все игры</value></data>
+  <data name="OpenXr_NoLayer" xml:space="preserve"><value>Ни один слой API OpenXR не зарегистрирован.</value></data>
+  <data name="OpenXr_LayersEnabled" xml:space="preserve"><value>Включено неявных слоёв: {0}. Из них могут перехватывать ввод: {1}.</value></data>
+  <data name="OpenXr_TickFirst" xml:space="preserve"><value>Сначала отметьте слои.</value></data>
+  <data name="OpenXr_Enabled" xml:space="preserve"><value>Включено. </value></data>
+  <data name="OpenXr_Disabled" xml:space="preserve"><value>Отключено. </value></data>
+  <data name="OpenXr_NotChanged" xml:space="preserve"><value>Не изменено (отказано в правах администратора?). </value></data>
+  <data name="Pipeline_OneEngine" xml:space="preserve"><value>один блок NVENC: без разделения</value></data>
+  <data name="Pipeline_SplitOff" xml:space="preserve"><value>разделение выключено</value></data>
+  <data name="Pipeline_ForcedStrips" xml:space="preserve"><value>принудительно {0} полосы</value></data>
+  <data name="Pipeline_CappedByEngines" xml:space="preserve"><value> (ограничено блоками: {0})</value></data>
+  <data name="Pipeline_AutoForced" xml:space="preserve"><value>авто-принудительно: число полос выбирает драйвер</value></data>
+  <data name="Pipeline_AutoTooLow" xml:space="preserve"><value>авторежим делит только кадры высотой от {0} ({1}); этот — {2}</value></data>
+  <data name="Pipeline_AutoPreset" xml:space="preserve"><value>авторежим не делит при P{0} {1}: только P1-P2 high quality или P1-P4 low latency</value></data>
+  <data name="Pipeline_AutoAllowed" xml:space="preserve"><value>авторежим: высота и пресет позволяют, число полос выбирает драйвер</value></data>
+  <data name="Pipeline_TooLargeCapped" xml:space="preserve"><value>Поток {0} x {1} на глаз больше, чем кодирует NVENC ({2} в ширину бок о бок, {3} в высоту): ограничен.</value></data>
+  <data name="Pipeline_TooLarge" xml:space="preserve"><value>Поток {0} x {1} на глаз больше, чем кодирует NVENC ({2} в ширину бок о бок, {3} в высоту).</value></data>
+  <data name="Pipeline_EnginesUnknown" xml:space="preserve"><value>число блоков NVENC у GPU пока неизвестно</value></data>
+  <data name="Pipeline_EnginesUnknownRun" xml:space="preserve"><value>Число блоков NVENC у GPU пока неизвестно: запустите стример один раз.</value></data>
+  <data name="Pipeline_SplitExpected" xml:space="preserve"><value>Полос ожидается: {0} ({1}); принудительный режим делит всегда.</value></data>
+  <data name="Pipeline_NoQualityRoom" xml:space="preserve"><value>Ползунку качества рендера некуда двигаться: размер игры и его потолок совпадают (задайте разрешение больше).</value></data>
+  <data name="Pipeline_StripsCount" xml:space="preserve"><value>полос NVENC: {0}{1} ({2})</value></data>
+  <data name="Pipeline_PluralS" xml:space="preserve"><value> шт.</value></data>
+  <data name="Pipeline_StripsUnknown" xml:space="preserve"><value>полосы NVENC: </value></data>
+  <data name="Pipeline_Summary" xml:space="preserve"><value>Игра рендерит {0} на глаз -&gt; кадр {1} -&gt; закодировано {2} ({3}) -&gt; {4}.</value></data>
+  <data name="Pipeline_Foveated" xml:space="preserve"><value>фовеально</value></data>
+  <data name="Pipeline_FullFrame" xml:space="preserve"><value>полный кадр</value></data>
+  <data name="Pipeline_Band" xml:space="preserve"><value>Фовеация сохраняет полную детализацию от {0}° наружу до {1}° к носу и от {2}° вниз до {3}° вверх; остальной кадр сжимается.</value></data>
+  <data name="Profiles_DescribePanel" xml:space="preserve"><value>{0} ({1}): панель {2} x {3} на глаз, частоты {4} Hz, </value></data>
+  <data name="Profiles_DescribeEncoding" xml:space="preserve"><value>фовеальное кодирование: {0}, 10 бит: {1}, предпочтительная гамма {2:0.0#}</value></data>
+  <data name="Profiles_Yes" xml:space="preserve"><value>да</value></data>
+  <data name="Profiles_No" xml:space="preserve"><value>нет</value></data>
+  <data name="Profiles_NamedLike" xml:space="preserve"><value>профиль для шлема с именем вроде «{0}», а этот сообщает «{1}»</value></data>
+  <data name="Profiles_ExpectsPanel" xml:space="preserve"><value>профиль ожидает панель {0}, а этот шлем сообщает {1} x {2}</value></data>
+  <data name="Profiles_Or" xml:space="preserve"><value> или </value></data>
+  <data name="Profiles_ExpectsRates" xml:space="preserve"><value>профиль ожидает частоту {0} Hz, которой у этого шлема нет</value></data>
+  <data name="Profiles_StreamsAt" xml:space="preserve"><value>профиль транслирует на {0:0} fps, а такой частоты обновления у этого шлема нет</value></data>
+  <data name="Profiles_StreamLarger" xml:space="preserve"><value>поток профиля {0} x {1} больше панели этого шлема</value></data>
+  <data name="Profiles_No10Bit" xml:space="preserve"><value>профиль использует 10-битное видео, а этот шлем не заявил декодирование 10 бит</value></data>
+  <data name="Profiles_NoFoveation" xml:space="preserve"><value>профиль использует фовеальное кодирование, а этот шлем его не заявил</value></data>
+  <data name="Profiles_NotAProfile" xml:space="preserve"><value>этот файл не профиль шлема AirFrameXR (нужны id, секция stream и хотя бы один сетевой вариант; см. profiles\template.profile.json)</value></data>
+  <data name="Settings_EyeTooBig" xml:space="preserve"><value>{0} x {1} на глаз — больше предела аппаратного кодировщика: HEVC берёт не больше {2} пикселей в ширину, то есть {3} на глаз бок о бок (и {4} в высоту).</value></data>
+  <data name="SetPanel_FrameGenAlsoInStreamer" xml:space="preserve"><value>Генерация кадров (также в окне стримера)</value></data>
+  <data name="SetPanel_ShowMyRoom" xml:space="preserve"><value>Показывать комнату на месте этого цвета</value></data>
+  <data name="SetPanel_StreamGameAudio" xml:space="preserve"><value>Передавать звук игры (выход Windows)</value></data>
+  <data name="SetPanel_MuteSpeakers" xml:space="preserve"><value>Выкл. динамики ПК при трансляции</value></data>
+  <data name="SetPanel_HeadsetMicrophone" xml:space="preserve"><value>Микрофон шлема для игр (голос VRChat; нужен VB-CABLE)</value></data>
+  <data name="SetPanel_Video" xml:space="preserve"><value>Видео</value></data>
+  <data name="SetPanel_ResolutionPerEye" xml:space="preserve"><value>Разреш. на глаз</value></data>
+  <data name="SetPanel_AtMostPixelsPerEye" xml:space="preserve"><value>Не больше {0} пикселей на глаз в ширину: аппаратный кодировщик берёт {1} на оба глаза бок о бок.</value></data>
+  <data name="SetPanel_RefreshRate" xml:space="preserve"><value>Частота (Hz)</value></data>
+  <data name="SetPanel_Bitrate" xml:space="preserve"><value>Битрейт (Mbps)</value></data>
+  <data name="SetPanel_Encoding" xml:space="preserve"><value>Кодир.</value></data>
+  <data name="SetPanel_FrameGeneration" xml:space="preserve"><value>Генерация кадров</value></data>
+  <data name="SetPanel_FoveationCenterSize" xml:space="preserve"><value>Фовеация: размер</value></data>
+  <data name="SetPanel_FoveationCenterShift" xml:space="preserve"><value>Фовеация: сдвиг</value></data>
+  <data name="SetPanel_FoveationEdgeRatio" xml:space="preserve"><value>Фовеация: края</value></data>
+  <data name="SetPanel_RecommendedGreen" xml:space="preserve"><value>Вернуть #00FF00</value></data>
+  <data name="SetPanel_ChromaKeyPassthrough" xml:space="preserve"><value>Passthrough (хромакей)</value></data>
+  <data name="SetPanel_KeyColour" xml:space="preserve"><value>Цвет ключа = экран ожидания</value></data>
+  <data name="SetPanel_ChromaNote" xml:space="preserve"><value>Необязательно, по умолчанию выкл. (между играми показывается зеркало рабочего стола). Рекомендуется #00FF00. Приложение на шлеме берёт цвет у стримера (клиенты AirFrameXR и ALVR для Quest), кроме стандартного ALVR на Vision Pro (App Store) с фиксированным ключом: там не включайте, если не задали этот же цвет в ALVR с выбором цвета.</value></data>
+  <data name="SetPanel_Audio" xml:space="preserve"><value>Звук</value></data>
+  <data name="SetPanel_ProcessLoopback" xml:space="preserve"><value>Захват процесса (без вирт. кабеля)</value></data>
+  <data name="SetPanel_VirtualCable" xml:space="preserve"><value>Кабель (VB-CABLE)</value></data>
+  <data name="SetPanel_GameAudioCapture" xml:space="preserve"><value>Захват звука игры</value></data>
+  <data name="SetPanel_NetworkAndControllers" xml:space="preserve"><value>Сеть и контроллеры</value></data>
+  <data name="SetPanel_StreamProtocol" xml:space="preserve"><value>Протокол</value></data>
+  <data name="SetPanel_UdpNote" xml:space="preserve"><value>шлем обычно использует UDP</value></data>
+  <data name="SetPanel_PacketSize" xml:space="preserve"><value>Пакет (байт)</value></data>
+  <data name="SetPanel_HapticsStrength" xml:space="preserve"><value>Сила вибрации</value></data>
+  <data name="SetPanel_RecenterKey" xml:space="preserve"><value>Клавиша центрирования (в игре)</value></data>
+  <data name="SetPanel_RecenterKeyNote" xml:space="preserve"><value>Разворачивает трекинг так, чтобы вы смотрели вперёд с текущего места, в любой игре. End не занят ни в одном известном нам моде (UEVR — Insert, Luke — Pause, Mutar — F11). Можно ввести другую клавишу (F1-F24, букву, Ctrl+Alt+R) или off.</value></data>
+  <data name="SetPanel_System" xml:space="preserve"><value>ПК</value></data>
+  <data name="SetPanel_PowerPlan" xml:space="preserve"><value>Схема питания при трансляции</value></data>
+  <data name="SetPanel_PowerPlanNote" xml:space="preserve"><value>Стример переключается на эту схему при запуске и возвращает прежнюю при закрытии.</value></data>
+  <data name="SetPanel_EverythingElse" xml:space="preserve"><value>Прочие параметры ALVR — в config\session.base.json.</value></data>
+  <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>«{0}» — не IP-адрес (например, 192.168.1.30).</value></data>
+  <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>Не удалось записать config\session.base.json: </value></data>
+  <data name="SetValues_MaskReason" xml:space="preserve"><value>Скрытые маской углы получают макс. квантователь (почти без битов); биты идут видимой картинке.</value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>Фовеальное: меньше пикселей по краям (реком.)</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>Полный кадр: все пиксели, больше битов в центр (нужно 2+ блока NVENC)</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Оба отдают больше битрейта туда, куда вы смотрите. Фовеальное ещё и ужимает края до кодирования (меньше пикселей кодировать, передавать, декодировать). </value></data>
+  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Полный кадр сохраняет все пиксели в полном разрешении и лишь даёт краям меньше битов (карта QP кодировщика): края чётче, но кодирование дольше.</value></data>
+  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(только фовеальное: больше = беднее края)</value></data>
+  <data name="SetValues_ComputedReason" xml:space="preserve"><value>Рассчитывается при каждом запуске по рамке шлема и карте Apple (маска их не меняет: это одна кривая по ширине и одна по высоте).</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Фовеальное по маске «{0}» (рекомендуется)</value></data>
+  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Полный кадр, все пиксели, с маской «{0}» (нужно 2+ блока NVENC)</value></data>
+  <data name="SetValues_LabProfile" xml:space="preserve"><value>Лаб. профиль: {0} (задан в config\airframexr.json). Сохранение его оставляет; выбор одного из вариантов выше заменит.</value></data>
+  <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>Этот выбор заменит лабораторный профиль {0} при следующем сохранении.</value></data>
+  <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>(не менять)</value></data>
+  <data name="Charts_LatencyNotMeasured" xml:space="preserve"><value>Задержка: не измерена</value></data>
+  <data name="Charts_LatencySplit" xml:space="preserve"><value>Задержка {0} ms = кодир. {1} + сеть {2} + декод. {3} + игра и очереди {4}</value></data>
+  <data name="Charts_Encode" xml:space="preserve"><value>кодир.</value></data>
+  <data name="Charts_Network" xml:space="preserve"><value>сеть</value></data>
+  <data name="Charts_Decode" xml:space="preserve"><value>декод.</value></data>
+  <data name="Charts_GameAndQueues" xml:space="preserve"><value>игра и очереди</value></data>
+  <data name="Charts_NoData" xml:space="preserve"><value>нет данных</value></data>
+  <data name="Tests_SystemCheck" xml:space="preserve"><value>Проверка системы (GPU, драйвер, NVENC)</value></data>
+  <data name="Tests_SystemCheckDidNotRun" xml:space="preserve"><value>проверка не запускалась</value></data>
+  <data name="Tests_GpuSummary" xml:space="preserve"><value>{0} ({1}), драйвер {2}, {3:0} GB, NVENC API {4}</value></data>
+  <data name="Tests_EncoderSpeed" xml:space="preserve"><value>Скорость NVENC: выбранное разрешение и частота</value></data>
+  <data name="Tests_EncodingTestFrames" xml:space="preserve"><value>Кодирование тестовых кадров аппаратным кодировщиком...</value></data>
+  <data name="Tests_SetupError" xml:space="preserve"><value>ошибка установки</value></data>
+  <data name="Tests_EncodedP50P95" xml:space="preserve"><value>{0}x{1}: p50 {2:0.0} ms, p95 {3:0.0} ms из {4:0.0} ms на кадр; блоков NVENC: {5}</value></data>
+  <data name="Tests_EncoderNoResult" xml:space="preserve"><value>тест NVENC не дал результата (см. logs\AirFrameXR.log)</value></data>
+  <data name="Tests_TightP95" xml:space="preserve"><value>впритык: p95 = {0:0}% времени кадра (до 90% — запас на медленный кадр)</value></data>
+  <data name="Tests_TooSlow" xml:space="preserve"><value>долго</value></data>
+  <data name="Tests_WhyLowerInSetup" xml:space="preserve"><value> - {0}: снизьте разрешение или частоту в настройке, если поток дёргается</value></data>
+  <data name="Tests_WhyForThisRate" xml:space="preserve"><value> - {0} для этой частоты: дальше тесты и предложение берут разрешение или частоту ниже</value></data>
+  <data name="Tests_QualityBenchmark" xml:space="preserve"><value>Бенчмарк качества (около 1.5 мин)</value></data>
+  <data name="Tests_NotNeededYourConfig" xml:space="preserve"><value>не нужен: ваша конфигурация как есть</value></data>
+  <data name="Tests_NotNeededProfile" xml:space="preserve"><value>не нужен: настройки потока задаёт профиль</value></data>
+  <data name="Tests_QualityStarting" xml:space="preserve"><value>Бенчмарк качества: запуск...</value></data>
+  <data name="Tests_QualityMeasured" xml:space="preserve"><value>Бенчмарк качества: измерено конфигураций: {0}...</value></data>
+  <data name="Tests_QualityRecommended" xml:space="preserve"><value>рекомендуем: {0} ({1:0.0} dB, кодир. p95 {2:0.0} ms)</value></data>
+  <data name="Tests_GpuClockChanged" xml:space="preserve"><value> - частота GPU менялась в тесте (ноутбук от батареи?)</value></data>
+  <data name="Tests_QualityNoSummary" xml:space="preserve"><value>бенчмарк качества не дал итогов</value></data>
+  <data name="Tests_NetworkTest" xml:space="preserve"><value>Сетевой тест со шлемом</value></data>
+  <data name="Tests_NeedsHeadset" xml:space="preserve"><value>нужен подключённый шлем</value></data>
+  <data name="Tests_NetworkCheckWaiting" xml:space="preserve"><value>Проверка сети на {0} Mbps: ожидание шлема (откройте приложение на шлеме)...</value></data>
+  <data name="Tests_NetworkCheckStreaming" xml:space="preserve"><value>Проверка сети: шлем подключён, поток {0} Mbps...</value></data>
+  <data name="Tests_DidNotConnectOrFinish" xml:space="preserve"><value>шлем не подключился или тест не завершился</value></data>
+  <data name="Tests_NotCleanOnLink" xml:space="preserve"><value>{0} Mbps НЕ прошли чисто: {1}. Выберите в настройке вариант сети или битрейт ниже (поиск не выполнялся).</value></data>
+  <data name="Tests_RanClean" xml:space="preserve"><value>{0} Mbps прошли чисто (без потерь пакетов, шлем держал FPS, задержка сети не росла)</value></data>
+  <data name="Tests_NetworkTestWaiting" xml:space="preserve"><value>Сетевой тест: ожидание шлема (откройте приложение на шлеме)...</value></data>
+  <data name="Tests_NetworkTestTesting" xml:space="preserve"><value>Сетевой тест: шлем подключён, тестирование...</value></data>
+  <data name="Tests_NetworkTestMbps" xml:space="preserve"><value>Сетевой тест: {0} Mbps...</value></data>
+  <data name="Tests_NoStepPassed" xml:space="preserve"><value>ни один шаг не прошёл: проверьте Wi-Fi (5/6 GHz, ближе к роутеру), битрейт ниже</value></data>
+  <data name="Tests_CleanEveryStep" xml:space="preserve"><value>чисто на всех шагах до {0:0} Mbps: {1} Mbps (максимум потока) безопасны для вашей сети</value></data>
+  <data name="Tests_CleanUpTo" xml:space="preserve"><value>чисто до {0} Mbps (лучший чистый шаг минус 10%; {1:0} Mbps не выдержали)</value></data>
+  <data name="Tests_SceneTest" xml:space="preserve"><value>Тест сцены: Littlest Tokyo через реальный конвейер (трекинг, кадры, задержка), затем 30 с генерации кадров</value></data>
+  <data name="Tests_SceneFilesMissing" xml:space="preserve"><value>в этой папке нет bench\xr_probe.exe, bench\littlest_tokyo.vab или bin\virtualdesktop-openxr.json</value></data>
+  <data name="Tests_SceneWaiting" xml:space="preserve"><value>Тест сцены: ожидание шлема (откройте приложение на шлеме)...</value></data>
+  <data name="Tests_DidNotConnect" xml:space="preserve"><value>шлем не подключился</value></data>
+  <data name="Tests_CannotStartSceneApp" xml:space="preserve"><value>сцена не запускается: </value></data>
+  <data name="Tests_SceneInside" xml:space="preserve"><value>Тест сцены: вы внутри Littlest Tokyo. Медленно осматривайтесь (влево, вправо, вверх, вниз) около минуты...</value></data>
+  <data name="Tests_SceneFrameGenOn" xml:space="preserve"><value>Тест сцены: последние 30 с — генерация кадров (x2). Осматривайтесь дальше...</value></data>
+  <data name="Tests_SceneNoFrames" xml:space="preserve"><value>сцена не дала кадров (см. журналы): среда выполнения, возможно, для другой папки, или сцена не запустилась</value></data>
+  <data name="Tests_SceneNoHeadPose" xml:space="preserve"><value>сцена не получила позу головы от шлема</value></data>
+  <data name="Tests_HeadTrackingOnly" xml:space="preserve"><value>трекинг головы всего {0:0}/с (ожидалось около {1:0})</value></data>
+  <data name="Tests_NoHeadMovement" xml:space="preserve"><value>движения головы нет: осматривайтесь в тесте, чтобы проверить трекинг</value></data>
+  <data name="Tests_HighLatency" xml:space="preserve"><value>высокая задержка</value></data>
+  <data name="Tests_NeuralDoesNotHold" xml:space="preserve"><value>neural не держит частоту на этом ПК при этом размере: конфигурация возьмёт edge</value></data>
+  <data name="Tests_FrameGenDoesNotHold" xml:space="preserve"><value>генерация не держит частоту при этом размере</value></data>
+  <data name="Tests_HeadPoseReaches" xml:space="preserve"><value>поза головы доходит до сцены ({0:0}/с, пропуски до {1:0} ms; поворот {2:0} deg, сдвиг {3:0} cm); поток {4:0} fps, {5:0.#}% повторных сэмплов</value></data>
+  <data name="Tests_LatencyBreakdown" xml:space="preserve"><value>; задержка {0:0.0} ms (кодир. {1:0.0}, сеть {2:0.0}, декод. {3:0.0}, очереди {4:0.0}), показано {5:0} fps</value></data>
+  <data name="Tests_NoStatistics" xml:space="preserve"><value>; шлем не дал статистику</value></data>
+  <data name="Tests_FrameGenX2" xml:space="preserve"><value>; генерация x2 ({0}{1}): </value></data>
+  <data name="Tests_MsARun" xml:space="preserve"><value>, {0:0.0} ms/раз</value></data>
+  <data name="Tests_FgStreamedGame" xml:space="preserve"><value>{0:0} из {1:0} fps в потоке, игра {2:0} fps</value></data>
+  <data name="Tests_FgLatency" xml:space="preserve"><value>, задержка {0:0.0} ms ({1:+0.0;-0.0} ms)</value></data>
+  <data name="Tests_SplitEncoding" xml:space="preserve"><value>Раздельное кодирование (по полосе кадра на блок NVENC)</value></data>
+  <data name="Tests_SplitOff" xml:space="preserve"><value>ВЫКЛ.: video.split_encode = "off" в config\airframexr.json — каждый кадр кодируется целиком, хотя блоков NVENC: {0}. Удалите строку или сохраните конфигурацию в конце мастера: это снова включит раздельное кодирование.</value></data>
+  <data name="Tests_LiveStreamStrips" xml:space="preserve"><value>; в живом потоке {0:0.#} полос на кадр</value></data>
+  <data name="Tests_SplitEngaged" xml:space="preserve"><value>работает: {0:0.#} полос/кадр на {1} блоках NVENC (тест NVENC){2}</value></data>
+  <data name="Tests_SplitNotAvailable" xml:space="preserve"><value>недоступно на этом GPU: блоков NVENC: {0} (раздельному нужно 2+), каждый кадр кодируется целиком; цену показывает тест скорости NVENC выше.</value></data>
+  <data name="Tests_SplitNotEngaged" xml:space="preserve"><value>НЕ работает, хотя блоков NVENC: {0}: в тесте кодировщика {1:0.#} полос на кадр{2}. Кодирование будет дольше (см. тест скорости NVENC выше); если поток дёргается, снизьте разрешение или частоту.</value></data>
+  <data name="Tests_AudioOutput" xml:space="preserve"><value>Вывод звука</value></data>
+  <data name="Tests_AudioSceneDidNotRun" xml:space="preserve"><value>тест сцены (играет музыку через звук ПК) не запускался</value></data>
+  <data name="Tests_LoopbackCouldNotStart" xml:space="preserve"><value>захват звука процесса не запустился: </value></data>
+  <data name="Tests_LoopbackNeedsWindows" xml:space="preserve"><value>. Нужна Windows 10 версии 2004 или новее; иначе выберите в «Настройках» для звука игры «Кабель (VB-CABLE)».</value></data>
+  <data name="Tests_AudioNotMeasured" xml:space="preserve"><value>не измерено (сцена закончилась рано)</value></data>
+  <data name="Tests_AudioSceneEndedEarly" xml:space="preserve"><value>тест сцены закончился до замера музыки</value></data>
+  <data name="Tests_AudioSilence" xml:space="preserve"><value>тишина в тесте сцены (пик {0:0.000})</value></data>
+  <data name="Tests_AudioSilenceCheck" xml:space="preserve"><value> — хотя сцена играет музыку: проверьте, что звук Windows не выключен, а в микшере громкости xr_probe.exe не на нуле. Стример может глушить динамики ПК, пока работает; этот тест слышит звук до этого.</value></data>
+  <data name="Tests_AudioCaptured" xml:space="preserve"><value>музыка сцены захвачена захватом звука процесса Windows (пик {0:0} %)</value></data>
+  <data name="Tests_YouDidNotHear" xml:space="preserve"><value>; в шлеме вы её не слышали</value></data>
+  <data name="Tests_PcSideWorks" xml:space="preserve"><value>. Сторона ПК работает, проверьте шлем: громкость в шлеме, настройки звука приложения на шлеме и что в «Настройках» отмечено «Передавать звук игры».</value></data>
+  <data name="Tests_YouHeardIt" xml:space="preserve"><value>; в шлеме вы её слышали</value></data>
+  <data name="Tests_HeadsetGetsPcSound" xml:space="preserve"><value>: шлем получает звук ПК, виртуальный кабель не нужен (игры от администратора тоже захватываются)</value></data>
+  <data name="Tests_NoAudioDevice" xml:space="preserve"><value>нет аудиоустройств</value></data>
+  <data name="Tests_AudioDevicesCable" xml:space="preserve"><value>устройств: {0}, вирт. кабель: {1}</value></data>
+  <data name="Tests_AudioDevicesNoCable" xml:space="preserve"><value>устройств: {0}, вирт. кабеля НЕТ</value></data>
+  <data name="Tests_StreamerMakesItOutput" xml:space="preserve"><value> (стример включает его как выход Windows)</value></data>
+  <data name="Tests_NoGameSoundUntilCable" xml:space="preserve"><value>: без виртуального кабеля (VB-CABLE, vb-audio.com/Cable) шлем не получит звук игры</value></data>
+  <data name="Tests_Cancelled" xml:space="preserve"><value>отмена</value></data>
+  <data name="Ui_UnreadableNothingLost" xml:space="preserve"><value>Ничего не потеряно: файл остаётся как есть, пока не сохранится какая-либо настройка, а затем хранится рядом с новым, с добавкой .bad-&lt;date&gt;-&lt;time&gt; к имени. </value></data>
+  <data name="Ui_UnreadableGetBack" xml:space="preserve"><value>Чтобы вернуть настройки, закройте AirFrameXR, исправьте файл (или ту копию, вернув ей имя) и запустите снова.</value></data>
+  <data name="Ui_UnreadableOne" xml:space="preserve"><value>Не удалось прочитать {0}, поэтому AirFrameXR продолжает со значениями по умолчанию для его содержимого.
+
+{1}
+
+{2}</value></data>
+  <data name="Ui_UnreadableMany" xml:space="preserve"><value>Не удалось прочитать эти файлы настроек, поэтому AirFrameXR продолжает со значениями по умолчанию для их содержимого:
+
+</value></data>
+  <data name="Ui_UnreadableNothingLostEach" xml:space="preserve"><value>Ничего не потеряно: каждый файл остаётся как есть, пока не сохранится какая-либо настройка, а затем хранится рядом с новым, с добавкой .bad-&lt;date&gt;-&lt;time&gt; к имени. </value></data>
+  <data name="Ui_HeaderVersion" xml:space="preserve"><value>{0}   ·   версия {1}</value></data>
+  <data name="Ui_On" xml:space="preserve"><value>вкл</value></data>
+  <data name="Ui_Off" xml:space="preserve"><value>выкл</value></data>
+  <data name="FovProfiles_Outer" xml:space="preserve"><value>Висок</value></data>
+  <data name="FovProfiles_Inner" xml:space="preserve"><value>Нос</value></data>
+  <data name="FovProfiles_Upper" xml:space="preserve"><value>Верх</value></data>
+  <data name="FovProfiles_Lower" xml:space="preserve"><value>Низ</value></data>
+  <data name="FovProfiles_IsNotANumber" xml:space="preserve"><value> — не число.</value></data>
+  <data name="FovProfiles_MustBeAboveZero" xml:space="preserve"><value> должно быть больше 0.</value></data>
+  <data name="FovProfiles_NotUnder90" xml:space="preserve"><value>{0} {1}° невозможно: край должен быть меньше 90° (его тангенс не существует).</value></data>
+  <data name="FovProfiles_Is" xml:space="preserve"><value> —</value></data>
+  <data name="FovProfiles_Are" xml:space="preserve"><value> —</value></data>
+  <data name="FovProfiles_MoreThanDeclared" xml:space="preserve"><value> больше заявленного приложением шлема при последнем подключении ({0}). Играм не дадут больше, пока оно не заявит больше: приложение AirFrameXR для Vision Pro 1.2.0-1.3.1 обновите до 1.3.2+, подключитесь; значения сохранятся.</value></data>
+  <data name="FovProfiles_EdgeIsOnly" xml:space="preserve"><value>{0} {1} — лишь {2} % от {3} шлема ({4}° из {5}°)</value></data>
+  <data name="FovProfiles_PictureStopsThere" xml:space="preserve"><value>: картинка игры там кончается, и всё дальше с этой стороны чёрное. Это верно, если вы правда видите так мало; если видите чёрные полосы, увеличьте значение.</value></data>
+  <data name="FovProfiles_LooksLikeDegrees" xml:space="preserve"><value>Значение больше {0} — тангенс больше 71°: вы ввели градусы?</value></data>
+  <data name="FovProfiles_SideRatio" xml:space="preserve"><value>Висок и нос сильно различаются ({0} против {1}); сторона носа обычно меньше, но не настолько.</value></data>
+  <data name="FovProfiles_VertRatio" xml:space="preserve"><value>Верх и низ сильно различаются ({0} против {1}).</value></data>
+  <data name="FovProfiles_TotalSmall" xml:space="preserve"><value>Всего {0} x {1}° — очень маленькое окно.</value></data>
+  <data name="FovProfiles_TotalWide" xml:space="preserve"><value>Всего {0} x {1}° — шире, чем показывает любой шлем.</value></data>
+  <data name="FovProfiles_SmallShare" xml:space="preserve"><value>Это {0} % от того, что показывает шлем: по краям будет чёрное.</value></data>
+  <data name="Verdict_ColMeasurement" xml:space="preserve"><value>Замер</value></data>
+  <data name="Verdict_ColYourValue" xml:space="preserve"><value>У вас</value></data>
+  <data name="Verdict_ColTargetForYourSetup" xml:space="preserve"><value>Цель для системы</value></data>
+  <data name="Verdict_ColVerdict" xml:space="preserve"><value>Итог</value></data>
+  <data name="Verdict_Good" xml:space="preserve"><value>Хорошо</value></data>
+  <data name="Verdict_Ok" xml:space="preserve"><value>Норма</value></data>
+  <data name="Verdict_Poor" xml:space="preserve"><value>Плохо</value></data>
+  <data name="Verdict_EncoderTimePerFrame" xml:space="preserve"><value>Кодирование кадра (p95)</value></data>
+  <data name="Verdict_EncodeMsFrameMs" xml:space="preserve"><value>{0:0.0} ms (кадр {1:0.0} ms)</value></data>
+  <data name="Verdict_EncodeTarget" xml:space="preserve"><value>обычный бюджет 5-10 ms и меньше {0:0}% кадра</value></data>
+  <data name="Verdict_AdviceEncoderSlow" xml:space="preserve"><value>Кодировщик медленнее бюджета для этой частоты: предложение снижает разрешение (или частоту обновления).</value></data>
+  <data name="Verdict_NetworkAtConfiguredBitrate" xml:space="preserve"><value>Сеть на заданном битрейте</value></data>
+  <data name="Verdict_MbpsClean" xml:space="preserve"><value>{0:0} Mbps: чисто</value></data>
+  <data name="Verdict_MbpsNotClean" xml:space="preserve"><value>{0:0} Mbps: НЕ чисто</value></data>
+  <data name="Verdict_NetworkTarget" xml:space="preserve"><value>без потерь пакетов, шлем держит частоту кадров, задержка не растёт (один шаг на заданном значении, без поиска)</value></data>
+  <data name="Verdict_AdviceLinkNotClean" xml:space="preserve"><value>Соединение не пропустило {0:0} Mbps чисто: снизьте в настройке вариант сети или битрейт либо улучшите Wi-Fi: {1}.</value></data>
+  <data name="Verdict_SplitEncoding" xml:space="preserve"><value>Раздельное кодирование</value></data>
+  <data name="Verdict_SplitEngaged" xml:space="preserve"><value>работает ({0:0.#} полос, {1} блока)</value></data>
+  <data name="Verdict_SplitNotEngaged" xml:space="preserve"><value>не работает (блоков: {0})</value></data>
+  <data name="Verdict_SplitTarget" xml:space="preserve"><value>работает, если у GPU два и более блока NVENC</value></data>
+  <data name="Verdict_CleanNetworkBitrate" xml:space="preserve"><value>Чистый битрейт сети</value></data>
+  <data name="Verdict_BitrateTarget" xml:space="preserve"><value>мин. {0:0} Mbps, комфортно {1:0}+ ({2}x{3} при {4:0} Hz, HEVC)</value></data>
+  <data name="Verdict_AdviceLinkTooSlow" xml:space="preserve"><value>Соединение пропускает меньше, чем нужно потоку ({0:0} Mbps): {1}.</value></data>
+  <data name="Verdict_PacketsLostPerSecond" xml:space="preserve"><value>Потери пакетов/с</value></data>
+  <data name="Verdict_LossTarget" xml:space="preserve"><value>0 — чисто; до 1 — терпимо</value></data>
+  <data name="Verdict_AdvicePacketLoss" xml:space="preserve"><value>Беспроводное соединение теряет пакеты: {0}.</value></data>
+  <data name="Verdict_TotalLatency" xml:space="preserve"><value>Общая задержка (замер стримера)</value></data>
+  <data name="Verdict_LatencyTarget" xml:space="preserve"><value>до {0:0} ms хорошо, {1:0} ms терпимо</value></data>
+  <data name="Verdict_SubNetwork" xml:space="preserve"><value>   сеть</value></data>
+  <data name="Verdict_AboutMs" xml:space="preserve"><value>~{0:0} ms</value></data>
+  <data name="Verdict_SubHeadsetDecoder" xml:space="preserve"><value>   декодер шлема</value></data>
+  <data name="Verdict_DecodeTarget" xml:space="preserve"><value>5-{0:0} ms при большом битрейте</value></data>
+  <data name="Verdict_SubEncoderAlvr" xml:space="preserve"><value>   кодир. (по ALVR)</value></data>
+  <data name="Verdict_SubHeadsetQueues" xml:space="preserve"><value>   очереди шлема</value></data>
+  <data name="Verdict_FramesShownRefresh" xml:space="preserve"><value>Показано кадров / частота</value></data>
+  <data name="Verdict_FpsOfFps" xml:space="preserve"><value>{0:0}/{1:0} fps</value></data>
+  <data name="Verdict_PctOrMore" xml:space="preserve"><value>от {0:0}%</value></data>
+  <data name="Verdict_HeadTracking" xml:space="preserve"><value>Трекинг (тест сцены)</value></data>
+  <data name="Verdict_HeadTrackingValue" xml:space="preserve"><value>{0:0}/с, пропуски до {1:0} ms, поворот {2:0} deg</value></data>
+  <data name="Verdict_HeadTrackingTarget" xml:space="preserve"><value>около {0:0} сэмплов в секунду, без долгих пропусков; сцена видела ваши движения</value></data>
+  <data name="Verdict_RepeatedHeadSamples" xml:space="preserve"><value>Повторы позы головы</value></data>
+  <data name="Verdict_PctOfFrames" xml:space="preserve"><value>{0:0.#}% кадров</value></data>
+  <data name="Verdict_RepeatedSamplesTarget" xml:space="preserve"><value>кадр с тем же сэмплом головы, что и предыдущий, не показывается как новая картинка; несколько процентов — норма</value></data>
+  <data name="Verdict_NeuralMsARun" xml:space="preserve"><value>neural, {0:0.0} ms/раз</value></data>
+  <data name="Verdict_SynthesisUnknown" xml:space="preserve"><value>синтез неизвестен</value></data>
+  <data name="Verdict_FrameGenX2" xml:space="preserve"><value>Генерация x2 (тест сцены)</value></data>
+  <data name="Verdict_FrameGenValue" xml:space="preserve"><value>{0:0} из {1:0} fps в потоке, игра {2:0} fps ({3})</value></data>
+  <data name="Verdict_FrameGenTarget" xml:space="preserve"><value>от 95% частоты обновления</value></data>
+  <data name="Verdict_AdviceNeuralTooSlow" xml:space="preserve"><value>Синтез neural слишком медленный на этом ПК при этом разрешении: конфигурация использует edge (сменить: «Эксперт», «FPS и генерация кадров»). Меньшее разрешение или частота оставит ему больше запаса.</value></data>
+  <data name="Verdict_AdviceFrameGenNotHolding" xml:space="preserve"><value>Генерация кадров не держит частоту обновления при этом разрешении: снизьте разрешение или частоту для игр, которым она нужна.</value></data>
+  <data name="Verdict_SubLatencyFrameGen" xml:space="preserve"><value>   задержка с генерацией</value></data>
+  <data name="Verdict_LatencyFgValue" xml:space="preserve"><value>{0:0.0} ms ({1:+0.0;-0.0} ms против выкл.)</value></data>
+  <data name="Verdict_VideoCodec" xml:space="preserve"><value>Видеокодек</value></data>
+  <data name="Verdict_Hevc10Bit" xml:space="preserve"><value>HEVC 10-bit</value></data>
+  <data name="Verdict_Hevc8Bit" xml:space="preserve"><value>HEVC 8-bit</value></data>
+  <data name="Verdict_OpenXrLayers" xml:space="preserve"><value>Слои OpenXR (грузятся во все игры)</value></data>
+  <data name="Verdict_None" xml:space="preserve"><value>нет</value></data>
+  <data name="Verdict_LayersTarget" xml:space="preserve"><value>нет: слой может перехватить контроллеры до среды выполнения</value></data>
+  <data name="Verdict_AdviceLayersCapture" xml:space="preserve"><value>Включены слои OpenXR, которые могут перехватить контроллеры ({0}): руки и контроллеры в играх могут не работать. Проверьте их кнопкой ниже; отключение обратимо.</value></data>
+  <data name="Verdict_WindowsFirewall" xml:space="preserve"><value>Брандмауэр (alvr_host.exe)</value></data>
+  <data name="Verdict_FwAllowed" xml:space="preserve"><value>разрешён</value></data>
+  <data name="Verdict_FwAllowedLeftover" xml:space="preserve"><value>разрешён, лишних: {0}</value></data>
+  <data name="Verdict_FwBlocked" xml:space="preserve"><value>ЗАБЛОКИРОВАН</value></data>
+  <data name="Verdict_FwNoRule" xml:space="preserve"><value>нет правила</value></data>
+  <data name="Verdict_FwCouldNotBeRead" xml:space="preserve"><value>не читается</value></data>
+  <data name="Verdict_FwTarget" xml:space="preserve"><value>одно правило для этого alvr_host.exe, без лишних</value></data>
+  <data name="Verdict_ReviewRulesBelow" xml:space="preserve"><value> Проверьте правила кнопкой ниже.</value></data>
+  <data name="Verdict_Gpu" xml:space="preserve"><value>GPU</value></data>
+  <data name="Verdict_GpuTarget" xml:space="preserve"><value>блоков NVENC: {0}, {1:0} GB</value></data>
+  <data name="Verdict_ReviewFirewallRules" xml:space="preserve"><value>Брандмауэр...</value></data>
+  <data name="Verdict_ReviewOpenXrLayers" xml:space="preserve"><value>Слои OpenXR...</value></data>
+  <data name="Verdict_Limited" xml:space="preserve"><value>Ограниченно: некоторые части ниже цели (см. ниже)</value></data>
+  <data name="Verdict_GoodOverall" xml:space="preserve"><value>Хорошо: система работает, некоторые значения лишь приемлемы</value></data>
+  <data name="Verdict_Excellent" xml:space="preserve"><value>Отлично: всё измеренное соответствует цели</value></data>
+  <data name="Verdict_NotEnough" xml:space="preserve"><value>Недостаточно замеров для оценки</value></data>
+  <data name="Verdict_NetworkAdviceFor" xml:space="preserve"><value>• Совет по сети для {0}: {1}.</value></data>
+  <data name="Verdict_TargetsNote" xml:space="preserve"><value>Цели — эмпирические правила из документации и форума ALVR (минимум около 0.13 бита на закодированный пиксель, комфортно 0.18; кодировщик 5-10 ms; сеть около 10 ms), пересчитанные под ваш поток. Они говорят, скорее всего ли эта система в порядке, а не идеальна ли она.</value></data>
+  <data name="Verdict_DetailsEveryMeasurement" xml:space="preserve"><value>Все замеры</value></data>
+  <data name="Guard_GameLine" xml:space="preserve"><value>Настройте графику в игре ({0})</value></data>
+  <data name="Guard_GameLinkText" xml:space="preserve"><value>подробнее</value></data>
+  <data name="Guard_HagsLine" xml:space="preserve"><value>Windows: аппаратное планирование GPU выключено. Включите: по нашим замерам во многих играх в VR с ним всегда лучше. Параметры &gt; Система &gt; Дисплей &gt; Графика &gt; стандартные (или доп.) параметры графики, затем перезагрузка.</value></data>
+  <data name="Guard_WifiAdvice" xml:space="preserve"><value>Канал 5 или 6 GHz шириной от 80 MHz; роутер в игровой зоне или рядом; через него больше ничего не качается; ПК подключён к роутеру кабелем.</value></data>
+  <data name="Guard_SmoothMotionActive" xml:space="preserve"><value>Генерация кадров NVIDIA (Smooth Motion) была включена в {0}: она ломает VR-моды (рывки, отставание одного глаза).</value></data>
+  <data name="Guard_TheNvidiaApp" xml:space="preserve"><value>NVIDIA App</value></data>
+  <data name="Guard_SmoothMotionTurnOff" xml:space="preserve"><value>Выключите: Графика &gt; {0} &gt; Smooth Motion.</value></data>
+  <data name="Guard_SubmittedMoreThanOnce" xml:space="preserve"><value>{0} отправлял каждую картинку больше одного раза (VR-мод, отправляющий из обычных кадров игры): тактирование шло раз на отправку, а не раз на картинку.</value></data>
+  <data name="Guard_TurnOnCompatMode" xml:space="preserve"><value>Включите «Макс. совместимость OpenXR» («Эксперт», «Совместимость»): тогда игра тактируется раз на картинку.</value></data>
+  <data name="Guard_GameRanAt" xml:space="preserve"><value>{0}: в среднем {1} fps, меньше {2} fps — </value></data>
+  <data name="Guard_GameNeedsForFg" xml:space="preserve"><value>нужных для генерации кадров {0} при {1} Hz.</value></data>
+  <data name="Guard_GameUnderWhichFg" xml:space="preserve"><value>порога, ниже которого генерация кадров даёт лучшую картинку.</value></data>
+  <data name="Guard_EncoderTooSlow" xml:space="preserve"><value>Кодировщик не успевал за частотой: кодирование p95 {0} ms (медиана {1}) при кадре {2} ms.</value></data>
+  <data name="Guard_EncoderLostPictures" xml:space="preserve"><value> {0} % периодов дисплея без картинки: кодировщик был ещё занят.</value></data>
+  <data name="Guard_FrameGenCouldNotKeepUp" xml:space="preserve"><value>Генерация кадров не успевала: {0} из {1} fps в потоке при {3} fps от {2}.</value></data>
+  <data name="Guard_UseEdgeSynthesis" xml:space="preserve"><value>Используйте синтез edge: он держит частоту на GPU, где нейросеть не справляется.</value></data>
+  <data name="Guard_UseX2InsteadOfX3" xml:space="preserve"><value>Используйте генерацию кадров x2 вместо x3.</value></data>
+  <data name="Guard_SplitNotInEffect" xml:space="preserve"><value>Раздельное кодирование не действовало: блоков NVENC у GPU: {0}, но кадр шёл одним куском, и кодировщик работал на одном блоке (медиана {1} ms).</value></data>
+  <data name="Guard_SplitFeatureInUse" xml:space="preserve"><value>Была включена функция, недопустимая у NVIDIA при раздельном кодировании (weighted prediction, альфа-слой, sub-frame readback или вывод в видеопамять).</value></data>
+  <data name="Guard_SplitFrameTooLow" xml:space="preserve"><value>В авторежиме NVIDIA делит для HEVC только кадры высотой от 2112 пикселей; этот был {0}.</value></data>
+  <data name="Guard_SplitPresetTooHigh" xml:space="preserve"><value>В авторежиме NVIDIA делит только с пресетами P1-P4; использовался P{0}.</value></data>
+  <data name="Guard_SplitReport" xml:space="preserve"><value>Сообщите об этом с журналом сессии: стример просит три полосы, а драйвер дал одну.</value></data>
+  <data name="Guard_HeadsetRepeated" xml:space="preserve"><value>Шлем повторил {0} % периодов дисплея при полном потоке ({1} fps): кадры приходили поздно или неравномерно.</value></data>
+  <data name="Guard_YourWifi" xml:space="preserve"><value>Ваш Wi-Fi</value></data>
+  <data name="Guard_StutterHeavyParts" xml:space="preserve"><value>Картинка дёргалась в тяжёлых местах: в худшей десятой части сессии шлем повторил {0} % периодов дисплея (обычно {1} %), </value></data>
+  <data name="Guard_StutterGameFell" xml:space="preserve"><value>а игра ({0}) падала там до {1} fps, ниже нужных {2} fps.</value></data>
+  <data name="Guard_StutterRateUnknown" xml:space="preserve"><value>а частота игры неизвестна.</value></data>
+  <data name="Guard_StutterStreamBehind" xml:space="preserve"><value>а игра ({0}) держала {1} fps даже в самых медленных местах: отставал поток.</value></data>
+  <data name="Guard_PartNotMeasured" xml:space="preserve"><value>{0}: не измерено</value></data>
+  <data name="Guard_AboveItsMs" xml:space="preserve"><value>, выше своих {0} ms</value></data>
+  <data name="Guard_PartEncode" xml:space="preserve"><value>кодирование</value></data>
+  <data name="Guard_PartNetwork" xml:space="preserve"><value>сеть</value></data>
+  <data name="Guard_PartHeadsetDecode" xml:space="preserve"><value>декодирование в шлеме</value></data>
+  <data name="Guard_LatencyTotalAbove" xml:space="preserve"><value>Задержка: {0} ms от движения головы до картинки (медиана, p95 {1}), выше {2} ms, когда она ощущается.</value></data>
+  <data name="Guard_LatencyPartsAbove" xml:space="preserve"><value>Задержка: выше пределов были этапы: {0}</value></data>
+  <data name="Guard_And" xml:space="preserve"><value> и </value></data>
+  <data name="Guard_LatencyPartAbove" xml:space="preserve"><value>Задержка: этап «{0}» был выше своего предела</value></data>
+  <data name="Guard_LatencyTotalP95" xml:space="preserve"><value> (всего {0} ms, p95 {1}).</value></data>
+  <data name="Guard_EncoderItselfRestWaiting" xml:space="preserve"><value>сам кодировщик {0}, остальное — ожидание дисплея</value></data>
+  <data name="Guard_NetworkNotMeasured" xml:space="preserve"><value>сеть: не измерено</value></data>
+  <data name="Guard_NetworkMs" xml:space="preserve"><value>сеть: {0} ms</value></data>
+  <data name="Guard_AboveMsAlert" xml:space="preserve"><value>, выше порога тревоги {0} ms</value></data>
+  <data name="Guard_AboveMsWarning" xml:space="preserve"><value>, выше порога предупреждения {0} ms</value></data>
+  <data name="Guard_Spikes" xml:space="preserve"><value> (пики: p95 на {0} ms выше медианы{1}; всплески, чаще всего Wi-Fi)</value></data>
+  <data name="Guard_GameAndQueues" xml:space="preserve"><value>игра и её очереди: {0} ms</value></data>
+  <data name="Guard_NoteEncodeWait" xml:space="preserve"><value>Лишнее время кодирования — это ожидание кадром слота дисплея (равномерность кадров стримера), а не кодировщик: настройками это не меняется.</value></data>
+  <data name="Guard_NoteLatencyIsGame" xml:space="preserve"><value>Большая часть задержки — игра: более высокий FPS игры (настройки графики полегче) её сокращает.</value></data>
+  <data name="Guard_TrackingDroppedOut" xml:space="preserve"><value>Трекинг шлема пропадал: у {0} % кадров не было свежей позы головы. Это сторона шлема и сети, не ПК.</value></data>
+  <data name="Guard_YourWifiAndHeadset" xml:space="preserve"><value>Ваш Wi-Fi и шлем</value></data>
+  <data name="Guard_TrackingOutside" xml:space="preserve"><value>Шлем ближе к роутеру на канале 5 или 6 GHz; для трекинга — освещённая комната и чистые камеры.</value></data>
+  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>Включите фовеальное кодирование («Настройки», «Кодир.»): кодировщику останется около трети пикселей.</value></data>
+  <data name="Guard_SetRateEncoder" xml:space="preserve"><value>Поставьте {0} Hz: кадр {1} ms оставляет кодировщику его {2} ms.</value></data>
+  <data name="Guard_BringStreamBack" xml:space="preserve"><value>Верните поток к собственному размеру шлема, {0}x{1} на глаз (было {2}x{3}): больше шлем всё равно не показывает.</value></data>
+  <data name="Guard_AlreadyPerformance" xml:space="preserve"><value>Поток уже на «Производительности»: введите меньший размер в «Настройках».</value></data>
+  <data name="Guard_UseSharpness" xml:space="preserve"><value>Включите чёткость потока {0}: меньший поток для кодирования.</value></data>
+  <data name="Guard_LowerResolution" xml:space="preserve"><value>Снизьте разрешение потока в «Настройках».</value></data>
+  <data name="Guard_LowerResolutionFromTo" xml:space="preserve"><value>Снизьте разрешение потока с {0}x{1} до {2}x{3} на глаз: меньший поток для кодирования.</value></data>
+  <data name="Guard_LowerBitrate" xml:space="preserve"><value>Снизьте битрейт в «Настройках».</value></data>
+  <data name="Guard_LowerBitrateFromTo" xml:space="preserve"><value>Снизьте битрейт с {0} до {1} Mbps.</value></data>
+  <data name="Guard_TurnFrameGenOnX2" xml:space="preserve"><value>Включите генерацию кадров (x2): шлем получит полную частоту из половины кадров игры.</value></data>
+  <data name="Guard_UseFrameGenX3" xml:space="preserve"><value>Используйте генерацию кадров x3: игре тогда нужна лишь треть частоты дисплея.</value></data>
+  <data name="Guard_SetRateGame" xml:space="preserve"><value>Поставьте частоту обновления {0} Hz: игре тогда нужно {1} fps.</value></data>
+  <data name="Guard_TheGame" xml:space="preserve"><value>Игра</value></data>
+  <data name="Guard_PlusMore" xml:space="preserve"><value> (и ещё {0})</value></data>
+  <data name="Guard_WindowTitle" xml:space="preserve"><value>AirFrameXR – VR-страж</value></data>
+  <data name="Guard_AlsoConsequence" xml:space="preserve"><value>А также, как следствие: </value></data>
+  <data name="Guard_Also" xml:space="preserve"><value>А также: </value></data>
+  <data name="Guard_TheStreamer" xml:space="preserve"><value>Стример</value></data>
+  <data name="Guard_Apply" xml:space="preserve"><value>Применить</value></data>
+  <data name="Guard_NotApplied" xml:space="preserve"><value>Не применено: </value></data>
+  <data name="Guard_OutsideTheStreamer" xml:space="preserve"><value>Вне стримера</value></data>
+  <data name="Guard_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Wizard_Back" xml:space="preserve"><value>&lt; Назад</value></data>
+  <data name="Wizard_Next" xml:space="preserve"><value>Далее &gt;</value></data>
+  <data name="Wizard_Headset" xml:space="preserve"><value>Шлем</value></data>
+  <data name="Wizard_Setup" xml:space="preserve"><value>Настройка</value></data>
+  <data name="Wizard_Test" xml:space="preserve"><value>Тест</value></data>
+  <data name="Wizard_Result" xml:space="preserve"><value>Итог</value></data>
+  <data name="Wizard_FieldOfView" xml:space="preserve"><value>Поле зрения</value></data>
+  <data name="Wizard_TitleSetup" xml:space="preserve"><value>AirFrameXR – Настройка</value></data>
+  <data name="Wizard_TitleDiagnose" xml:space="preserve"><value>AirFrameXR – Диагностика</value></data>
+  <data name="Wizard_Diagnose" xml:space="preserve"><value>Диагностика</value></data>
+  <data name="Wizard_Exit" xml:space="preserve"><value>Выход</value></data>
+  <data name="Wizard_SaveAndStartStreaming" xml:space="preserve"><value>Сохранить и запустить</value></data>
+  <data name="Wizard_SaveAndStartAirFrameXR" xml:space="preserve"><value>Сохранить и запустить AirFrameXR</value></data>
+  <data name="Wizard_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Wizard_SelectHeadsetFirst" xml:space="preserve"><value>Сначала выберите шлем (откройте приложение на шлеме) или добавьте его IP-адрес.</value></data>
+  <data name="Wizard_PcCannotRun" xml:space="preserve"><value>Этот ПК не может запустить AirFrameXR</value></data>
+  <data name="Wizard_SystemCheckDidNotRun" xml:space="preserve"><value>проверка системы не запускалась (нет alvr_host.exe?)</value></data>
+  <data name="Wizard_DetectedDriver" xml:space="preserve"><value>Обнаружено: {0}, драйвер {1}</value></data>
+  <data name="Wizard_NeedsNvenc" xml:space="preserve"><value>AirFrameXR транслирует с помощью аппаратного видеокодировщика NVIDIA (NVENC): нужна видеокарта NVIDIA и драйвер с NVENC API 12.2 или новее (подойдёт любой свежий; если не получилось, обновите его с nvidia.com).</value></data>
+  <data name="Wizard_YourHeadset" xml:space="preserve"><value>Ваш шлем</value></data>
+  <data name="Wizard_OpenHeadsetApp" xml:space="preserve"><value>Откройте приложение на шлеме (в той же сети, что и этот ПК). Шлем появится ниже через несколько секунд. Ранее сопряжённый шлем показывается сразу.</value></data>
+  <data name="Wizard_ColName" xml:space="preserve"><value>Имя (хост)</value></data>
+  <data name="Wizard_ColIpAddress" xml:space="preserve"><value>IP-адрес</value></data>
+  <data name="Wizard_ColStatus" xml:space="preserve"><value>Статус</value></data>
+  <data name="Wizard_AddThisIp" xml:space="preserve"><value>Добавить IP-адрес</value></data>
+  <data name="Wizard_AddedByIp" xml:space="preserve"><value>добавлен по IP</value></data>
+  <data name="Wizard_FixedIpNotListed" xml:space="preserve"><value>Шлема с фиксированным IP нет в списке?</value></data>
+  <data name="Wizard_CheckingFirewall" xml:space="preserve"><value>Проверка брандмауэра Windows...</value></data>
+  <data name="Wizard_AllowThroughFirewall" xml:space="preserve"><value>Разрешить AirFrameXR в брандмауэре (запрос прав)</value></data>
+  <data name="Wizard_FirewallAllowedDemo" xml:space="preserve"><value>Брандмауэр Windows: alvr_host.exe разрешён.</value></data>
+  <data name="Wizard_FirewallAllowed" xml:space="preserve"><value>Брандмауэр Windows: alvr_host.exe из этой папки разрешён.</value></data>
+  <data name="Wizard_FirewallBlocks" xml:space="preserve"><value>Брандмауэр Windows БЛОКИРУЕТ alvr_host.exe из этой папки (так бывает, если закрыть запрос Windows): шлем не найдётся, и поток не подключится.</value></data>
+  <data name="Wizard_FirewallNoRule" xml:space="preserve"><value>В брандмауэре Windows нет правила для alvr_host.exe из этой папки: поиск ничего не найдёт, пока он не разрешён (правило привязано к этой папке).</value></data>
+  <data name="Wizard_FirewallUnknown" xml:space="preserve"><value>Брандмауэр Windows: состояние неизвестно (язык этой Windows не распознан).</value></data>
+  <data name="Wizard_AddressForUsb" xml:space="preserve"><value>адрес для USB (ADBForwarder)</value></data>
+  <data name="Wizard_PairedBefore" xml:space="preserve"><value>сопряжён</value></data>
+  <data name="Wizard_SavedAddress" xml:space="preserve"><value>сохр. адрес</value></data>
+  <data name="Wizard_PairedBeforeReachable" xml:space="preserve"><value>сопряжён - доступен</value></data>
+  <data name="Wizard_Reachable" xml:space="preserve"><value>доступен</value></data>
+  <data name="Wizard_NoAnswerToPing" xml:space="preserve"><value>не пингуется (приложение шлема ещё может его найти)</value></data>
+  <data name="Wizard_NotChecked" xml:space="preserve"><value>без пинга</value></data>
+  <data name="Wizard_DetectedOnNetwork" xml:space="preserve"><value>найден в сети (протокол ALVR {0})</value></data>
+  <data name="Wizard_Incompatible" xml:space="preserve"><value>НЕСОВМЕСТИМ ({0}, стример {1})</value></data>
+  <data name="Wizard_DiscoveryFailed" xml:space="preserve"><value>Поиск не удался: </value></data>
+  <data name="Wizard_LookingForHeadsets" xml:space="preserve"><value>Поиск шлемов (Bonjour/mDNS и UDP 9943)... Если Windows спросит, разрешите alvr_host.exe в частных сетях.</value></data>
+  <data name="Wizard_WhatWeLearned" xml:space="preserve"><value>Что мы узнали о вашем шлеме</value></data>
+  <data name="Wizard_DetectedAtConnecting" xml:space="preserve"><value>{0} найден: {1}; подключение... держите приложение шлема на стартовом экране.</value></data>
+  <data name="Wizard_TryAgain" xml:space="preserve"><value>Повторить</value></data>
+  <data name="Wizard_ContinueWithoutHeadset" xml:space="preserve"><value>Продолжить без шлема (по умолчанию)</value></data>
+  <data name="Wizard_YesMyHeadset" xml:space="preserve"><value>Да, это мой шлем: далее &gt;</value></data>
+  <data name="Wizard_CannotConnect" xml:space="preserve"><value>Не удаётся подключиться: </value></data>
+  <data name="Wizard_SetupError" xml:space="preserve"><value>ошибка установки</value></data>
+  <data name="Wizard_HeadsetDidNotAnswer" xml:space="preserve"><value>Шлем не ответил. Открыто ли на нём приложение, в той же ли он сети (и разрешён ли AirFrameXR в брандмауэре)?</value></data>
+  <data name="Wizard_ContinueWithDefaults" xml:space="preserve"><value>Далее по умолчанию &gt;</value></data>
+  <data name="Wizard_ConnectedTo" xml:space="preserve"><value>Подключено к {0}. Он сообщил:</value></data>
+  <data name="Wizard_NoHeadsetData" xml:space="preserve"><value>Нет данных шлема: используются значения по умолчанию для Vision Pro, а тесты, которым нужен шлем, пропускаются.</value></data>
+  <data name="Wizard_HeadsetVendor" xml:space="preserve"><value>{0}   ({1})   бренд: {2}</value></data>
+  <data name="Wizard_PanelResolutionPerEye" xml:space="preserve"><value>Панель (на глаз)</value></data>
+  <data name="Wizard_RefreshRates" xml:space="preserve"><value>Частоты</value></data>
+  <data name="Wizard_FoveatedEncoding" xml:space="preserve"><value>Фовеация</value></data>
+  <data name="Wizard_Supported" xml:space="preserve"><value>есть</value></data>
+  <data name="Wizard_NotAdvertised" xml:space="preserve"><value>не заявлено</value></data>
+  <data name="Wizard_VideoCodec" xml:space="preserve"><value>Видеокодек</value></data>
+  <data name="Wizard_HighProfile" xml:space="preserve"><value> (high profile)</value></data>
+  <data name="Wizard_Comma10Bit" xml:space="preserve"><value>, 10-bit</value></data>
+  <data name="Wizard_Comma8Bit" xml:space="preserve"><value>, 8-bit</value></data>
+  <data name="Wizard_AlsoDecodesAv1" xml:space="preserve"><value>; шлем также декодирует AV1 (AirFrameXR кодирует HEVC)</value></data>
+  <data name="Wizard_Colour" xml:space="preserve"><value>Цвет</value></data>
+  <data name="Wizard_ColourValue" xml:space="preserve"><value>{0}, гамма кодир. {1:0.00}{2}</value></data>
+  <data name="Wizard_FullRange" xml:space="preserve"><value>полный диапазон</value></data>
+  <data name="Wizard_LimitedRange" xml:space="preserve"><value>ограниченный диапазон</value></data>
+  <data name="Wizard_HdrPreferred" xml:space="preserve"><value>, предпочтителен HDR</value></data>
+  <data name="Wizard_Microphone" xml:space="preserve"><value>Микрофон</value></data>
+  <data name="Wizard_NoneAdvertised" xml:space="preserve"><value>не заявлен</value></data>
+  <data name="Wizard_ChooseSetup" xml:space="preserve"><value>Как настроить</value></data>
+  <data name="Wizard_HowConfigure" xml:space="preserve"><value>Выберите способ настройки потока.</value></data>
+  <data name="Wizard_CommunityProfile" xml:space="preserve"><value>Профиль сообщества</value></data>
+  <data name="Wizard_ManualConfiguration" xml:space="preserve"><value>Вручную (предзаполнено)</value></data>
+  <data name="Wizard_ExistingAlvrConfiguration" xml:space="preserve"><value>У меня есть конфигурация ALVR</value></data>
+  <data name="Wizard_Recommended" xml:space="preserve"><value>Рекомендуем: </value></data>
+  <data name="Wizard_RecCommunityProfile" xml:space="preserve"><value>профиль сообщества для шлема</value></data>
+  <data name="Wizard_RecManual" xml:space="preserve"><value>вручную, с данными вашего шлема</value></data>
+  <data name="Wizard_OtherWays" xml:space="preserve"><value>Другие способы</value></data>
+  <data name="Wizard_RunTheTests" xml:space="preserve"><value>К тестам &gt;</value></data>
+  <data name="Wizard_ProfileReady" xml:space="preserve"><value>{0}{1} ({2}): готовая конфигурация для этого шлема. Тесты проверяют её на этом ПК; ничего не подбирается.</value></data>
+  <data name="Wizard_CommaBy" xml:space="preserve"><value>, автор </value></data>
+  <data name="Wizard_Note" xml:space="preserve"><value>Примечание: </value></data>
+  <data name="Wizard_Verified" xml:space="preserve"><value>Проверено: </value></data>
+  <data name="Wizard_YourNetwork" xml:space="preserve"><value>Ваша сеть:</value></data>
+  <data name="Wizard_BitrateDependsOnIt" xml:space="preserve"><value>От неё зависит битрейт: выберите то, что описывает ваш Wi-Fi (значение можно изменить в конце).</value></data>
+  <data name="Wizard_NoProfileMatches" xml:space="preserve"><value>Для этого шлема пока нет профиля. Импортируйте профиль другого пользователя (см. docs\HMD_PROFILES.md, Discord AirFrameXR) или выберите ручную настройку.</value></data>
+  <data name="Wizard_ImportAnotherProfile" xml:space="preserve"><value>Другой профиль...</value></data>
+  <data name="Wizard_ImportAProfile" xml:space="preserve"><value>Импорт профиля...</value></data>
+  <data name="Wizard_CurrentSettingsUsed" xml:space="preserve"><value>Ваши текущие настройки (config\session.base.json и airframexr.json) используются ровно как есть: тесты проверяют их на этом ПК и вашем соединении, ничего не меняется и не подбирается.</value></data>
+  <data name="Wizard_NowSettings" xml:space="preserve"><value>Сейчас: {0} Hz, {1}, кодирование «{2}». В конце можно изменить что угодно.</value></data>
+  <data name="Wizard_NoBitrateSet" xml:space="preserve"><value>битрейт не задан</value></data>
+  <data name="Wizard_ImportAlvrSession" xml:space="preserve"><value>Импорт рабочего session.json ALVR...</value></data>
+  <data name="Wizard_ValuesProposed" xml:space="preserve"><value>Значения по данным шлема; меняйте что хотите — тесты измерят ПК и сеть, а итог поправит то, что не держится.</value></data>
+  <data name="Wizard_TheHeadsetSupports" xml:space="preserve"><value>шлем поддерживает </value></data>
+  <data name="Wizard_HzNotAmongThem" xml:space="preserve"><value> Hz среди них нет: шлем может отказаться, тогда выберите частоту из списка</value></data>
+  <data name="Wizard_RefreshRate" xml:space="preserve"><value>Частота</value></data>
+  <data name="Wizard_ResolutionScale" xml:space="preserve"><value>Разрешение (%)</value></data>
+  <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% = разрешение панели; меньше — легче рендер и поток</value></data>
+  <data name="Wizard_UseIt" xml:space="preserve"><value>вкл.</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>меньше пикселей по краям; без флажка: «Полный кадр» — все пиксели, больше битов центру (2+ блока NVENC)</value></data>
+  <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>не заявлено шлемом</value></data>
+  <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>Импорт профиля шлема</value></data>
+  <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>Профиль AirFrameXR (*.json)|*.json|Все файлы (*.*)|*.*</value></data>
+  <data name="Wizard_ImportProfileCaption" xml:space="preserve"><value>Импорт профиля</value></data>
+  <data name="Wizard_CalibrationSummary" xml:space="preserve"><value>Калибровка: {0}
+Поле зрения, сообщаемое играм (висок / нос / верх / низ): {1}, качество рендера {2:0} %
+</value></data>
+  <data name="Wizard_YourHeadsetAsAlvrNl" xml:space="preserve"><value>
+Ваш шлем по данным ALVR:
+</value></data>
+  <data name="Wizard_PossibleMismatchShort" xml:space="preserve"><value>
+
+Возможное несоответствие:
+ - </value></data>
+  <data name="Wizard_AddToFovProfiles" xml:space="preserve"><value>
+
+Добавить в ваши профили поля зрения? Настройки потока не меняются; вы выберете его на шаге «Поле зрения» или в лаунчере.</value></data>
+  <data name="Wizard_ImportCalibrationCaption" xml:space="preserve"><value>Импорт калибровки</value></data>
+  <data name="Wizard_AddedToFovProfiles" xml:space="preserve"><value>Добавлено в ваши профили поля зрения. Вы выберете его на шаге «Поле зрения», после конфигурации.</value></data>
+  <data name="Wizard_CannotImportCalibration" xml:space="preserve"><value>Не удалось импортировать калибровку: </value></data>
+  <data name="Wizard_MeasuredFovInProfile" xml:space="preserve"><value>В профиле есть измеренное поле зрения: оно будет предложено на шаге «Поле зрения» в конце мастера.</value></data>
+  <data name="Wizard_ClientSliderRecommended" xml:space="preserve"><value> — рекомендуемое значение ползунка в клиенте (вручную).</value></data>
+  <data name="Wizard_ProfileSummary" xml:space="preserve"><value>Профиль: {0}{1}
+{2} x {3} на глаз при {4:0} fps, {5} {6}-bit, </value></data>
+  <data name="Wizard_SpaceBy" xml:space="preserve"><value> от </value></data>
+  <data name="Wizard_ProfileSummary2" xml:space="preserve"><value>{0}, раздельное кодирование {1}, {2:0} Mbps, параметров ALVR: {3}
+{4}
+</value></data>
+  <data name="Wizard_FoveatedLower" xml:space="preserve"><value>фовеальное</value></data>
+  <data name="Wizard_FullFrameLower" xml:space="preserve"><value>полный кадр</value></data>
+  <data name="Wizard_YourHeadsetAsAlvr" xml:space="preserve"><value>Ваш шлем по данным ALVR:
+{0}
+
+</value></data>
+  <data name="Wizard_PossibleMismatch" xml:space="preserve"><value>Возможное несоответствие (профиль может не подходить этому шлему, но его можно использовать):
+ - </value></data>
+  <data name="Wizard_ImportAnyway" xml:space="preserve"><value>
+
+Всё равно импортировать?</value></data>
+  <data name="Wizard_HeadsetMatchesProfile" xml:space="preserve"><value>Этот шлем подходит к профилю. Импортировать?</value></data>
+  <data name="Wizard_CannotCopyProfile" xml:space="preserve"><value>Не удалось скопировать профиль в config\profiles: </value></data>
+  <data name="Wizard_TestingYourSetup" xml:space="preserve"><value>Проверка вашей системы</value></data>
+  <data name="Wizard_EachTestTicked" xml:space="preserve"><value>Тесты отмечаются по завершении. Это займёт несколько минут; тестам со шлемом нужно открытое приложение на нём.</value></data>
+  <data name="Wizard_CancelTests" xml:space="preserve"><value>Отмена тестов</value></data>
+  <data name="Wizard_SceneMusicQuestion" xml:space="preserve"><value>Пока вы были внутри сцены, играла музыка (Sakura Breeze).
+
+Вы слышали её в шлеме?</value></data>
+  <data name="Wizard_TitleAudioTest" xml:space="preserve"><value>AirFrameXR – тест звука</value></data>
+  <data name="Wizard_Done" xml:space="preserve"><value>Готово.</value></data>
+  <data name="Wizard_DoneFailed" xml:space="preserve"><value>Готово: тестов с ошибкой: {0} (см. logs\AirFrameXR.log); где замера нет, предложение берёт значения по умолчанию.</value></data>
+  <data name="Wizard_HowSetupPerforms" xml:space="preserve"><value>Как работает ваша система</value></data>
+  <data name="Wizard_YourConfiguration" xml:space="preserve"><value>Ваша конфигурация</value></data>
+  <data name="Wizard_ProposedFromHeadset" xml:space="preserve"><value>Предложено по вашему шлему и тестам, причина — рядом с каждым значением. Меняйте что хотите.</value></data>
+  <data name="Wizard_YourCurrentSettings" xml:space="preserve"><value>Ваши текущие настройки (из config\session.json и airframexr.json). Меняйте что хотите.</value></data>
+  <data name="Wizard_ExportProfileButton" xml:space="preserve"><value>Экспорт профиля...</value></data>
+  <data name="Wizard_YourName" xml:space="preserve"><value>ваше имя:</value></data>
+  <data name="Wizard_YourNetworkExample" xml:space="preserve"><value>ваша сеть (например, Wi-Fi 6E 6 GHz, та же комната):</value></data>
+  <data name="Wizard_CannotSaveSettingsFirst" xml:space="preserve"><value>Сначала не удалось сохранить настройки.</value></data>
+  <data name="Wizard_ExportProfileCaption" xml:space="preserve"><value>Экспорт профиля</value></data>
+  <data name="Wizard_ExportConfigurationTitle" xml:space="preserve"><value>Экспортировать эту конфигурацию как профиль</value></data>
+  <data name="Wizard_FilterProfile" xml:space="preserve"><value>Профиль AirFrameXR (*.json)|*.json</value></data>
+  <data name="Wizard_CannotWriteFile" xml:space="preserve"><value>Не удалось записать файл: </value></data>
+  <data name="Wizard_SavedShare" xml:space="preserve"><value>Сохранено: {0}
+
+Поделитесь этим файлом (например, в Discord AirFrameXR). Тот, кто его импортирует, увидит, что ALVR сообщил о вашем шлеме, и получит предупреждение, если его шлем отличается.</value></data>
+  <data name="Wizard_QuestOwnFov" xml:space="preserve"><value>Ваш Quest использует своё поле зрения: его калибрует Meta, и игры рендерят всё, что он заявляет.</value></data>
+  <data name="Wizard_HeadsetOwnFov" xml:space="preserve"><value>Ваш шлем использует своё поле зрения: игры рендерят всё, что он заявляет.</value></data>
+  <data name="Wizard_FovRestrictionForAvp" xml:space="preserve"><value> Ограничение поля зрения и его профили — для Apple Vision Pro.</value></data>
+  <data name="Wizard_FovIntro" xml:space="preserve"><value>Шлем может показывать не всё, что рендерит игра, а игра может не рендерить то, чего вы не видите: меньше пикселей, быстрее игра. Выберите, что сообщать играм. По умолчанию — обзор производителя. Для Vision Pro AVP optimized — окно, измеренное на реальном шлеме; можно и откалибровать своё за минуту (в шлеме) или ввести значения вручную. Что выберете здесь, то и используется: изменить можно в любой момент в лаунчере («Огранич. FOV»).</value></data>
+  <data name="Wizard_StockVendorView" xml:space="preserve"><value>Обзор производителя (Apple, Meta): игры рендерят всё, что заявляет шлем</value></data>
+  <data name="Wizard_NoRestriction" xml:space="preserve"><value>Без ограничения</value></data>
+  <data name="Wizard_FovRestrictionProfile" xml:space="preserve"><value>Огранич. FOV: играм сообщается профиль ниже (AVP optimized или ваш)</value></data>
+  <data name="Wizard_RestrictToProfile" xml:space="preserve"><value>Ограничить профилем</value></data>
+  <data name="Wizard_DemoGpu" xml:space="preserve"><value>NVIDIA GeForce RTX 5090 (Blackwell), драйвер 617.42, 32 GB, NVENC API 13.0</value></data>
+  <data name="Wizard_DemoEncoded" xml:space="preserve"><value>3552x3200: p50 3.1 ms, p95 3.6 ms из 11.1 ms на кадр; блоков NVENC: 3</value></data>
+  <data name="Wizard_DemoQuality" xml:space="preserve"><value>рекомендуем: P3 foveated (47.1 dB, кодир. p95 3.6 ms)</value></data>
+  <data name="Wizard_DemoNetwork" xml:space="preserve"><value>чисто на всех шагах до 300 Mbps: 270 Mbps (максимум потока) безопасны для вашей сети</value></data>
+  <data name="Wizard_DemoScene" xml:space="preserve"><value>поза головы доходит до сцены (90/с; поворот 62 deg); поток 90 fps, 1% повторных сэмплов; задержка 52.0 ms, показано 89 fps; генерация x2 (neural, 1.3 ms/раз): 90 из 90 fps в потоке, игра 45 fps, задержка 61.0 ms (+9.0 ms)</value></data>
+  <data name="Wizard_DemoSplit" xml:space="preserve"><value>работает: 3 полос/кадр на 3 блоках NVENC</value></data>
+  <data name="Wizard_TestSystemCheck" xml:space="preserve"><value>Проверка системы (GPU, драйвер, NVENC)</value></data>
+  <data name="Wizard_TestEncoderSpeed" xml:space="preserve"><value>Скорость NVENC: выбранное разрешение и частота</value></data>
+  <data name="Wizard_TestQualityBenchmark" xml:space="preserve"><value>Бенчмарк качества (около 1.5 мин)</value></data>
+  <data name="Wizard_TestNetwork" xml:space="preserve"><value>Сетевой тест со шлемом</value></data>
+  <data name="Wizard_TestScene" xml:space="preserve"><value>Тест сцены: Littlest Tokyo через реальный конвейер (трекинг, кадры, задержка), затем 30 с генерации кадров</value></data>
+  <data name="Wizard_TestSplitEncoding" xml:space="preserve"><value>Раздельное кодирование (по полосе кадра на блок NVENC)</value></data>
+  <data name="Wizard_TestAudioOutput" xml:space="preserve"><value>Вывод звука</value></data>
+  <data name="Wizard_ChromaYes" xml:space="preserve"><value>Да: комната на месте зелёного экрана (passthrough по хромакею)</value></data>
+  <data name="Wizard_ChromaNo" xml:space="preserve"><value>Нет: без passthrough (между играми — зеркало рабочего стола)</value></data>
+  <data name="Wizard_TitlePassthrough" xml:space="preserve"><value>AirFrameXR – Passthrough</value></data>
+  <data name="Wizard_TransparentBackground" xml:space="preserve"><value>Прозрачный фон (passthrough)?</value></data>
+  <data name="Wizard_ChromaExplain1" xml:space="preserve"><value>Между играми и в играх, которые его рисуют, чистый зелёный стримера (#00FF00) может становиться прозрачным: там шлем показывает вашу комнату. </value></data>
+  <data name="Wizard_ChromaExplain2" xml:space="preserve"><value>Рекомендуем #00FF00: этот цвет игры и моды реже всего используют случайно. Это необязательно: без него между играми рабочий стол Windows показывается на парящем экране.</value></data>
+  <data name="Wizard_KeyColour" xml:space="preserve"><value>Цвет ключа</value></data>
+  <data name="Wizard_RecommendedGreen" xml:space="preserve"><value>Вернуть #00FF00</value></data>
+  <data name="Wizard_Continue" xml:space="preserve"><value>Продолжить</value></data>
+  <data name="WizModel_Unknown" xml:space="preserve"><value>неизвестен</value></data>
+  <data name="WizModel_UnknownHeadset" xml:space="preserve"><value>неизвестный шлем</value></data>
+  <data name="WizModel_CodecHevc10Bit" xml:space="preserve"><value>HEVC (H.265), 10-bit</value></data>
+  <data name="WizModel_WifiGeneric" xml:space="preserve"><value>Wi-Fi 5 GHz или 6 GHz, широкий канал, ПК по Ethernet</value></data>
+  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10-bit. Шлем декодирует и AV1 (новый чип), но AirFrameXR сейчас кодирует HEVC. H.264 — никогда.</value></data>
+  <data name="WizModel_CodecAvpM2" xml:space="preserve"><value>HEVC 10-bit (настоятельно на Vision Pro M2: декодера AV1 нет; H.264 — никогда)</value></data>
+  <data name="WizModel_WifiAvp" xml:space="preserve"><value>у первого Vision Pro (M2) Wi-Fi 6 только на 5 GHz (без 6 GHz): роутер Wi-Fi 6 на 5 GHz с каналом 160 MHz рядом со шлемом, ПК по Ethernet; новые модели могут использовать и 6 GHz</value></data>
+  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10-bit (AV1 тоже работает на Quest 3 с RTX 40, но AirFrameXR кодирует HEVC; H.264 требует 3-4x битрейта)</value></data>
+  <data name="WizModel_WifiQuest3" xml:space="preserve"><value>Wi-Fi 6E в диапазоне 6 GHz, рядом со шлемом, ПК по Ethernet</value></data>
+  <data name="WizModel_CodecQuest2" xml:space="preserve"><value>HEVC 10-bit (AV1 нет; H.264 требует 3-4x битрейта)</value></data>
+  <data name="WizModel_WifiQuest2" xml:space="preserve"><value>Wi-Fi 6 или Wi-Fi 5 на 5 GHz с каналом 80-160 MHz, рядом со шлемом, ПК по Ethernet</value></data>
+  <data name="WizModel_ProfileQuoted" xml:space="preserve"><value>профиль «{0}»</value></data>
+  <data name="WizModel_TheProfile" xml:space="preserve"><value>{0}</value></data>
+  <data name="WizModel_YourChoiceProfileUses" xml:space="preserve"><value>ваш выбор ({0} использует {1:0} Hz)</value></data>
+  <data name="WizModel_PerEyeTheProfile" xml:space="preserve"><value>{0} x {1} на глаз: {2}</value></data>
+  <data name="WizModel_ScaledOfProfile" xml:space="preserve"><value>{0} x {1}: {2:0}% от {4} x {5} ({3})</value></data>
+  <data name="WizModel_PerEyeHeadsetDefault" xml:space="preserve"><value>{0} x {1} на глаз: значение шлема по умолчанию ({2} оставляет разрешение ALVR)</value></data>
+  <data name="WizModel_ScaledTo" xml:space="preserve"><value>, масштаб {0:0}%</value></data>
+  <data name="WizModel_BitrateProfileNetwork" xml:space="preserve"><value>{0:0} Mbps: {1}, сеть «{2}». Тесты проверяют это значение на вашем соединении; ничего не подбирается.</value></data>
+  <data name="WizModel_FoveatedYourChoice" xml:space="preserve"><value>Фовеальное (ваш выбор)</value></data>
+  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>Полный кадр (ваш выбор): все пиксели, кодировщик даёт центру больше битов</value></data>
+  <data name="WizModel_TheProfileSpace" xml:space="preserve"><value>; {0} </value></data>
+  <data name="WizModel_UsesFoveation" xml:space="preserve"><value>использует фовеацию</value></data>
+  <data name="WizModel_UsesFullFrame" xml:space="preserve"><value>использует полный кадр</value></data>
+  <data name="WizModel_GameAudio" xml:space="preserve"><value>звук игры в шлем</value></data>
+  <data name="WizModel_RateYouChose" xml:space="preserve"><value>выбранная вами из частот шлема </value></data>
+  <data name="WizModel_Default" xml:space="preserve"><value>по умолчанию</value></data>
+  <data name="WizModel_EncoderNeedsMore" xml:space="preserve"><value>{0:0} Hz: кодировщику нужно {1:0.0} ms на кадр, больше, чем позволяет {2:0} Hz</value></data>
+  <data name="WizModel_QualityBenchmarkPick" xml:space="preserve"><value>{0} x {1} на глаз ({2:0}% панели): выбор бенчмарка качества, «{3}», лучшая картинка, кодируемая в реальном времени на этом GPU (p95 {4:0.0} ms из {5:0.0} ms)</value></data>
+  <data name="WizModel_PanelResolutionKeepsUp" xml:space="preserve"><value>разрешение панели шлема ({0} x {1} на глаз): кодировщик успевает ({2:0.0} ms из {3:0.0} ms)</value></data>
+  <data name="WizModel_ScaledToOfPanel" xml:space="preserve"><value>масштаб {0:0}% от панели: кодировщику нужно {1:0.0} ms в полном размере, время кадра {2:0.0} ms (оценка: время кодирования растёт с числом пикселей)</value></data>
+  <data name="WizModel_BitrateTwiceRoom" xml:space="preserve"><value>{0:0} Mbps = примерно вдвое больше эмпирической цели ({1:0} Mbps для {2}x{3} при {4:0} Hz); ваше соединение чисто пропустило {5:0} Mbps, так что можно поднять, если видны артефакты сжатия</value></data>
+  <data name="WizModel_BitrateAllLinkCarried" xml:space="preserve"><value>{0:0} Mbps: всё, что соединение чисто пропустило в сетевом тесте (эмпирическая цель {1:0} Mbps для {2}x{3} при {4:0} Hz)</value></data>
+  <data name="WizModel_BitrateTwiceNoTest" xml:space="preserve"><value>{0:0} Mbps = примерно вдвое больше эмпирической цели ({1:0} Mbps для {2}x{3} при {4:0} Hz); сетевой тест не запускался или ни один шаг не прошёл</value></data>
+  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>шлем не заявил фовеальное кодирование: «Полный кадр» (все пиксели, больше битов в центр; нужно 2+ блока NVENC и сильное соединение)</value></data>
+  <data name="WizModel_FovRecommended" xml:space="preserve"><value>рекомендуется: подходит любому GPU</value></data>
+  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>Полный кадр (ваш выбор): все пиксели, кодировщик даёт центру больше битов; нужно 2+ блока NVENC</value></data>
+  <data name="WizModel_GameAudioMic" xml:space="preserve"><value>звук игры в шлем (шлем заявил микрофон {0} Hz)</value></data>
+  <data name="Calib_Title" xml:space="preserve"><value>AirFrameXR – Калибровка поля зрения</value></data>
+  <data name="Calib_Step3Running" xml:space="preserve"><value>Шаг 3 из 3: сцена запущена.</value></data>
+  <data name="Calib_Gesture1" xml:space="preserve"><value>Двигайте мышь: в шлеме движется белое кольцо. Наведите его на линию: линия станет белой.</value></data>
+  <data name="Calib_Gesture2" xml:space="preserve"><value>Зажмите левую кнопку (или щёлкните раз): линия и кольцо станут зелёными, и линия пойдёт за кольцом. Выдвигайте её, пока она не скроется за краем линзы, затем верните, пока снова не увидите. Отпустите кнопку (или щёлкните ещё раз).</value></data>
+  <data name="Calib_Gesture3" xml:space="preserve"><value>Линия потерялась за линзой? Наведите на неё и щёлкните правой кнопкой: она вернётся туда, где её видно.</value></data>
+  <data name="Calib_Gesture4" xml:space="preserve"><value>Все восемь линий глаза готовы: SPACE или ENTER. Сначала левый глаз, затем правый — с сохранением.</value></data>
+  <data name="Calib_FitPictureToEyes" xml:space="preserve"><value>Подгоните картинку под глаза</value></data>
+  <data name="Calib_IntroAbout" xml:space="preserve"><value>Около двух минут в шлеме, по одному глазу. Тест показывает четыре жёлтые линии у краёв картинки и четыре пунктирные синие линии по её углам, все заведомо внутри видимого. Мышью вы выдвигаете каждую линию к краю того, что видите. В шлеме ничего не написано: инструкции здесь.</value></data>
+  <data name="Calib_InHeadsetWithMouse" xml:space="preserve"><value>В шлеме, мышью:</value></data>
+  <data name="Calib_IntroScreenBlack" xml:space="preserve"><value>Во время теста экран этого ПК становится чёрным, а мышь двигает только кольцо: на ПК ничего нельзя нажать. Esc останавливает тест.</value></data>
+  <data name="Calib_LightSealLabel" xml:space="preserve"><value>Ваш Light Seal (необязательно; объясняет, почему у двух людей разная посадка):</value></data>
+  <data name="Calib_LightSealName" xml:space="preserve"><value>Light Seal</value></data>
+  <data name="Calib_IDontKnow" xml:space="preserve"><value>Не знаю</value></data>
+  <data name="Calib_Other" xml:space="preserve"><value>Иной</value></data>
+  <data name="Calib_NoHeadsetKnown" xml:space="preserve"><value>Шлем пока неизвестен: подключите его один раз со стримером.</value></data>
+  <data name="Calib_ProbeMissing" xml:space="preserve"><value>В этом пакете нет bench\xr_probe.exe.</value></data>
+  <data name="Calib_HeadsetIs" xml:space="preserve"><value>Шлем: {0}.</value></data>
+  <data name="Calib_NoneSeenYet" xml:space="preserve"><value>пока не обнаружен</value></data>
+  <data name="Calib_Start" xml:space="preserve"><value>Запустить</value></data>
+  <data name="Calib_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Calib_StreamerDidNotStart" xml:space="preserve"><value>Стример не запустился</value></data>
+  <data name="Calib_SeeLogStartFromStreamer" xml:space="preserve"><value>См. журнал. Запустите его со страницы «Стример» и попробуйте снова.</value></data>
+  <data name="Calib_Retry" xml:space="preserve"><value>Повторить</value></data>
+  <data name="Calib_Step3StartingScene" xml:space="preserve"><value>Шаг 3 из 3: запуск сцены...</value></data>
+  <data name="Calib_Step2Waiting" xml:space="preserve"><value>Шаг 2 из 3: ожидание подключения шлема. Откройте приложение AirFrameXR на шлеме.</value></data>
+  <data name="Calib_Step2WaitingRestarted" xml:space="preserve"><value>Шаг 2 из 3: ожидание подключения шлема ({0} с). Держите приложение AirFrameXR на шлеме открытым: оно само подключится к перезапущенному стримеру.</value></data>
+  <data name="Calib_HeadsetDidNotConnect" xml:space="preserve"><value>Шлем не подключился</value></data>
+  <data name="Calib_HeadsetDidNotConnectBody" xml:space="preserve"><value>Стример перезапустился, но приложение на шлеме не подключилось за две минуты. Откройте приложение AirFrameXR на шлеме и попробуйте снова.</value></data>
+  <data name="Calib_HeadsetNotConnectedWaiting" xml:space="preserve"><value>Шлем не подключён. Ждём его: ваши линии сохранены.</value></data>
+  <data name="Calib_HeadsetComeBackHint" xml:space="preserve"><value>Если он не вернётся сам, откройте приложение AirFrameXR на шлеме. Esc останавливает тест.</value></data>
+  <data name="Calib_RunningIntro" xml:space="preserve"><value>Наденьте шлем, когда запустится сцена (статус ниже подскажет). Во время теста экран этого ПК чёрный: мышь принадлежит шлему.</value></data>
+  <data name="Calib_Step1Preparing" xml:space="preserve"><value>Шаг 1 из 3: подготовка...</value></data>
+  <data name="Calib_EscStop" xml:space="preserve"><value> Esc — стоп.</value></data>
+  <data name="Calib_Stop" xml:space="preserve"><value>Стоп</value></data>
+  <data name="Calib_DemoNothingStarted" xml:space="preserve"><value>Демо-окно: ничего не запущено.</value></data>
+  <data name="Calib_Step1RestartingNoFov" xml:space="preserve"><value>Шаг 1 из 3: перезапуск стримера без текущего поля зрения (несколько секунд)...</value></data>
+  <data name="Calib_Step1StartingStreamer" xml:space="preserve"><value>Шаг 1 из 3: запуск стримера (несколько секунд)...</value></data>
+  <data name="Calib_HeadsetNotConnectedTitle" xml:space="preserve"><value>Шлем не подключён</value></data>
+  <data name="Calib_HeadsetNotConnectedBody" xml:space="preserve"><value>Стример работает, но шлем не подключился за две минуты. Откройте приложение AirFrameXR на шлеме (оно подключится само) и снова нажмите «Запустить».</value></data>
+  <data name="Calib_Step2WaitingSeconds" xml:space="preserve"><value>Шаг 2 из 3: ожидание подключения шлема ({0} с). Откройте приложение AirFrameXR на шлеме.</value></data>
+  <data name="Calib_Step3SceneStarting" xml:space="preserve"><value>Шаг 3 из 3: сцена запускается. Наденьте шлем.</value></data>
+  <data name="Calib_SceneDidNotStart" xml:space="preserve"><value>Сцена не запустилась</value></data>
+  <data name="Calib_LeftWithoutSaving" xml:space="preserve"><value>Вы вышли без сохранения.</value></data>
+  <data name="Calib_SceneEndedWithoutSaving" xml:space="preserve"><value>Сцена завершилась без сохранения (шлем подключён и среда выполнения игр — AirFrameXR? См. журнал).</value></data>
+  <data name="Calib_LeftEyeCloseRight" xml:space="preserve"><value>ЛЕВЫЙ ГЛАЗ: закройте правый глаз.</value></data>
+  <data name="Calib_RightEyeCloseLeft" xml:space="preserve"><value>ПРАВЫЙ ГЛАЗ: закройте левый глаз.</value></data>
+  <data name="Calib_EyeDetail" xml:space="preserve"><value>Наведите кольцо на линию (белая), зажмите левую кнопку или щёлкните (зелёная), выдвигайте, пока не скроется, верните, пока не увидите. Потеряли линию: наведите и щёлкните правой. Все восемь линий: SPACE или ENTER</value></data>
+  <data name="Calib_FullStop" xml:space="preserve"><value>.</value></data>
+  <data name="Calib_EyeDetailSaves" xml:space="preserve"><value> — сохранить.</value></data>
+  <data name="Calib_RingInMiddle" xml:space="preserve"><value>Кольцо в центре: наведите его на линию.</value></data>
+  <data name="Calib_HoldingCorner" xml:space="preserve"><value>Удерживается {0}: {1} угла</value></data>
+  <data name="Calib_HoldingEdge" xml:space="preserve"><value>Удерживается {0}: {1} от того, что может показать шлем</value></data>
+  <data name="Calib_PointingCorner" xml:space="preserve"><value>Наведено на {0}: {1} угла</value></data>
+  <data name="Calib_PointingEdge" xml:space="preserve"><value>Наведено на {0}: {1} от того, что может показать шлем</value></data>
+  <data name="Calib_LeftEyePrefix" xml:space="preserve"><value>Левый глаз: </value></data>
+  <data name="Calib_RightEyePrefix" xml:space="preserve"><value>Правый глаз: </value></data>
+  <data name="Calib_EdgesOfPanel" xml:space="preserve"><value>висок {0}, нос {1}, верх {2}, низ {3} от того, что может показать шлем</value></data>
+  <data name="Calib_CornerLinesOfCorners" xml:space="preserve"><value>; угловые линии {0} своих углов</value></data>
+  <data name="Calib_CouldNotSave" xml:space="preserve"><value>Не удалось сохранить</value></data>
+  <data name="Calib_FitSaved" xml:space="preserve"><value>Ваша подгонка сохранена</value></data>
+  <data name="Calib_KeptAs" xml:space="preserve"><value>Сохранено в ваших профилях как «{0}» и выбрано: игры получают это поле зрения.</value></data>
+  <data name="Calib_ShareOfPanel" xml:space="preserve"><value>От того, что может показать шлем: висок {0}, нос {1}, верх {2}, низ {3} (каждый край — больший из двух глаз).</value></data>
+  <data name="Calib_CornerLinesLeaveOut" xml:space="preserve"><value>Угловые линии отсекают {0:0} % картинки левого глаза и {1:0} % правого: стример почти не тратит туда битов.</value></data>
+  <data name="Calib_RestartsBySelf" xml:space="preserve"><value>Стример перезапустится сам, когда сцена закроется, так что следующая игра это получит (уже запущенная игра сохраняет свой обзор до перезапуска). Если игра показывает чёрное у края, откалибруйте снова и выдвиньте эту линию чуть дальше.</value></data>
+  <data name="Calib_Tangents" xml:space="preserve"><value>Тангенсы: висок {0:0.00}, нос {1:0.00}, верх {2:0.00}, низ {3:0.00}</value></data>
+  <data name="Calib_LightSealIs" xml:space="preserve"><value>; Light Seal {0}.</value></data>
+  <data name="Calib_CalibrateAgain" xml:space="preserve"><value>Ещё раз</value></data>
+  <data name="Calib_StartingStreamer" xml:space="preserve"><value>Запуск стримера...</value></data>
+  <data name="Calib_OpenHeadsetApp" xml:space="preserve"><value>Откройте приложение шлема. Страница продолжит сама после запуска стримера.</value></data>
+  <data name="Calib_SeeLogFile" xml:space="preserve"><value>См. logs\AirFrameXR.log.</value></data>
+  <data name="Calib_TryAgain" xml:space="preserve"><value>Повторить</value></data>
+  <data name="Calib_NotWithin30s" xml:space="preserve"><value>Он не появился за 30 секунд. Запустите его из главного меню и вернитесь.</value></data>
+  <data name="Calib_CheckAgain" xml:space="preserve"><value>Проверить</value></data>
+  <data name="Calib_NotUsable" xml:space="preserve"><value>Замер непригоден</value></data>
+  <data name="Calib_YourFov" xml:space="preserve"><value>Ваше поле зрения</value></data>
+  <data name="Calib_Back" xml:space="preserve"><value>Назад</value></data>
+  <data name="Calib_BlueIsFov" xml:space="preserve"><value>Синее — поле зрения, сообщаемое играм; тёмный контур — то, что показывает ваш шлем.</value></data>
+  <data name="Calib_TangentsAndAngles" xml:space="preserve"><value>Висок {0:0.00}   Нос {1:0.00}   Верх {2:0.00}   Низ {3:0.00}   (тангенсы; в градусах: {4:0.#} / {5:0.#} / {6:0.#} / {7:0.#})</value></data>
+  <data name="Calib_CoversPercent" xml:space="preserve"><value>Прямоугольник покрывает {0:0.0} % видимого вами (запусков: {1}). Он на {2:0.0} % меньше рамки всего вашего окна — настолько меньше рендерит игра.</value></data>
+  <data name="Calib_Note" xml:space="preserve"><value>Примечание: </value></data>
+  <data name="Calib_CoverageName" xml:space="preserve"><value>Покрытие</value></data>
+  <data name="Calib_Cov99" xml:space="preserve"><value>99 % окна (рекомендуется: чёрное лишь в дальних углах)</value></data>
+  <data name="Calib_Cov100" xml:space="preserve"><value>100 % окна (без чёрного, чуть больше рендера)</value></data>
+  <data name="Calib_Cov97" xml:space="preserve"><value>97 % окна (меньше пикселей, чёрнее углы)</value></data>
+  <data name="Calib_NeedsRestartHint" xml:space="preserve"><value>Нужен перезапуск стримера. Чёрное у края в игре — выберите 100 % или повторите тест; профиль: «Эксперт» &gt; «Поле зрения».</value></data>
+  <data name="Calib_UseThisFov" xml:space="preserve"><value>Применить</value></data>
+  <data name="Calib_SaveCopy" xml:space="preserve"><value>Сохранить...</value></data>
+  <data name="Calib_SavedNeedsRestart" xml:space="preserve"><value>Сохранено. Нужен перезапуск стримера: после него игры получат измеренное поле зрения.</value></data>
+  <data name="Calib_InstalledNotSaved" xml:space="preserve"><value>Профиль установлен, но настройки сохранить не удалось: см. журнал.</value></data>
+  <data name="Calib_Caption" xml:space="preserve"><value>Калибровка</value></data>
+  <data name="Calib_CouldNotApply" xml:space="preserve"><value>Не удалось применить калибровку: </value></data>
+  <data name="Calib_SaveProfileTitle" xml:space="preserve"><value>Сохранить профиль калибровки</value></data>
+  <data name="Calib_FilterProfile" xml:space="preserve"><value>Профиль AirFrameXR (*.json)|*.json</value></data>
+  <data name="Calib_CannotSave" xml:space="preserve"><value>Не удалось сохранить: </value></data>
+  <data name="Calib_CaptureTitle" xml:space="preserve"><value>AirFrameXR – идёт калибровка</value></data>
+  <data name="Calib_CaptureName" xml:space="preserve"><value>Идёт калибровка</value></data>
+  <data name="Calib_CaptureFooter" xml:space="preserve"><value>Мышь двигает кольцо в шлеме; на этом ПК ничего нельзя нажать. Esc останавливает тест.</value></data>
+  <data name="FovPanel_TheFieldOfView" xml:space="preserve"><value>поле зрения</value></data>
 </root>
