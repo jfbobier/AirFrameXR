@@ -81,7 +81,8 @@
   "gui": [
    ["tools/gui/*.cs", "_tmp/gui/"],
    ["tools/gui/app.manifest", "_tmp/gui/app.manifest"],
-   ["tools/gui/app.exe.config", "_tmp/gui/app.exe.config"]
+   ["tools/gui/app.exe.config", "_tmp/gui/app.exe.config"],
+   ["tools/gui/i18n/*.resx", "_tmp/gui/i18n/"]
   ],
   "package": [
    ["tools/install/register_openxr_runtime.ps1", "_tmp/install/register_openxr_runtime.ps1"],

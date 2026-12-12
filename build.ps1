@@ -76,6 +76,7 @@ Get-ChildItem "$repo\ovrshim" -File | ForEach-Object { Put $_.FullName "$repo\_t
 Get-ChildItem "$repo\tools\gui\*.cs", "$repo\tools\gui\app.manifest", "$repo\tools\gui\app.exe.config" | ForEach-Object { Put $_.FullName "$repo\_tmp\gui\$($_.Name)" }
 Get-ChildItem "$repo\profiles\*.json" | ForEach-Object { Put $_.FullName "$repo\_tmp\install\profiles\$($_.Name)" }
 foreach ($f in 'airframexr.ico', 'logo_640.png') { Put "$repo\tools\gui\res\$f" "$repo\_tmp\gui\res\$f" }
+Get-ChildItem "$repo\tools\gui\i18n\*.resx" | ForEach-Object { Put $_.FullName "$repo\_tmp\gui\i18n\$($_.Name)" }   # the window's texts (English + translations)
 foreach ($f in 'register_openxr_runtime.ps1', 'session.default.json', 'README.txt', 'fovgrid.bat') {
     Put "$repo\tools\install\$f" "$repo\_tmp\install\$f"
 }

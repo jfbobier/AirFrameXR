@@ -170,6 +170,8 @@ namespace AirFrameXR
         public int GpuKeepalive { get => (int)Json.Num(Root, "video.gpu_keepalive", 0); set => Json.Set(Root, "video.gpu_keepalive", (double)value); }
         /// the Windows power plan the streamer switches to while it runs (a GUID; "" = leave it alone); the plan that was active comes back when the streamer closes
         public string PowerPlan { get => Json.Str(Root, "system.power_plan", ""); set => Json.Set(Root, "system.power_plan", value); }
+        /// the window's language (Lang.cs): "en", "zh-Hans", "fr", "es", "it", "ru", "pt"; "" = not chosen yet (the first start may ask)
+        public string UiLanguage { get => Json.Str(Root, "system.ui_language", ""); set => Json.Set(Root, "system.ui_language", value); }
         /// the PC's own output is muted while the streamer routes the game audio to the virtual cable (on by default)
         public bool MuteSpeakers { get => Json.Bool(Root, "audio.mute_pc", true); set => Json.Set(Root, "audio.mute_pc", value); }
         /// how the game audio is captured: "process" = Windows' process loopback (no virtual cable, the default output stays as it is), "device" = the VB-CABLE path

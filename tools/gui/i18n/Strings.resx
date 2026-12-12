@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- AirFrameXR's window texts (English, the reference). Edit with any resx editor or a text editor; docs/TRANSLATING.md says how, tools/gui/i18n/i18n.py check verifies. -->
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Lang_Ask" xml:space="preserve"><value>Use AirFrameXR in English?</value><comment>free | first start, in the language Windows shows: name YOUR language, e.g. 'Utiliser AirFrameXR en français ?'</comment></data>
+  <data name="Lang_AskNote" xml:space="preserve"><value>Windows is in English. You can change the language later in Settings.</value><comment>free | first start: name YOUR language ('Windows est en français.'); 'Settings' = the Settings page's name</comment></data>
+  <data name="Lang_AskEnglish" xml:space="preserve"><value>Windows is in {0}. Use AirFrameXR in {0}, or in English? You can change it later in Settings.</value><comment>free | [en] always shown in English, {0} = the language's English name: not translated</comment></data>
+  <data name="Lang_Row" xml:space="preserve"><value>Language</value><comment>ui | Settings page, System section: the window's language</comment></data>
+  <data name="Lang_Note" xml:space="preserve"><value>Takes effect when AirFrameXR starts again.</value><comment>wrap | under the Language list</comment></data>
+</root>

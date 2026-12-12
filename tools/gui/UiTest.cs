@@ -113,6 +113,35 @@ namespace AirFrameXR
             yield return new Case { Name = "openxr-layers", Make = () => new LayersForm() };
             yield return new Case { Name = "suggestions", Make = () => new AdviceHost() };
             yield return new Case { Name = "firewall-rules", Make = () => new FirewallForm(DemoFirewall()) };
+            foreach (var code in new[] { "fr", "ru", "zh-Hans" })   // the first start's question (2.0.2), asked in the language Windows shows and in English
+                yield return new Case { Name = "language-ask-" + code, Make = () => new LanguageForm(code) };
+        }
+
+        // 2.0.2 (tools/gui/Lang.cs): each language's satellite assembly loads (beside the exe, or in bin\<culture>\ through the .config's probing path) and gives
+        // its own text, English comes from the exe, and the first start asks for the right language on each Windows display language
+        static int LangSelfTest(string outDir)
+        {
+            var o = new StringBuilder(); int fails = 0;
+            void check(string name, bool ok, string detail = "") { if (!ok) fails++; o.AppendLine($"CHECK {(ok ? "PASS" : "FAIL")} {name}" + (ok ? "" : ": " + detail)); }
+            foreach (var l in Lang.All)
+            {
+                Lang.Apply(l.Code);
+                var t = L.Lang_Row;
+                check($"{l.Code}: the Language row reads \"{t}\"", l.Code == "en" ? t == "Language" : t != "Language" && t != "Lang_Row", t);
+                check($"{l.Code}: LE stays English", LE.Lang_Row == "Language", LE.Lang_Row);
+            }
+            Lang.Apply("en");
+            var map = new[] { "fr-FR:fr", "fr-CA:fr", "es-ES:es", "es-MX:es", "it-IT:it", "ru-RU:ru", "pt-BR:pt", "pt-PT:pt", "zh-CN:zh-Hans", "zh-SG:zh-Hans",
+                              "zh-TW:", "zh-HK:", "en-US:", "en-GB:", "de-DE:", "ja-JP:" };
+            foreach (var m in map)
+            {
+                var p = m.Split(':'); var got = Lang.Proposal(CultureInfo.GetCultureInfo(p[0])) ?? "";
+                check($"Windows in {p[0]}: asks for \"{p[1]}\"", got == p[1], got);
+            }
+            File.WriteAllText(Path.Combine(outDir, "lang_selftest.txt"), o.ToString(), new UTF8Encoding(false));
+            Console.Write(o.ToString());
+            Console.WriteLine($"lang selftest: {fails} failure(s)");
+            return fails == 0 ? 0 : 1;
         }
 
         // harness/advice_check.py: every suggestion rule against synthetic wizard metrics and fixture logs; a clean setup must stay quiet
@@ -646,6 +675,7 @@ namespace AirFrameXR
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             string Arg(string k) { for (int i = 0; i + 1 < args.Length; i++) if (args[i] == k) return args[i + 1]; return null; }
+            Lang.Apply(Arg("--lang") ?? "en");   // English unless asked (the selectors below look for English texts); the fixture config's choice is not read
             var outDir = Arg("--out") ?? Path.Combine(Paths.Dir, "uitest");
             if (Arg("--profiles") is string profDir) HmdProfiles.ShippedDirOverride = Path.GetFullPath(profDir);   // the shipped profiles, as an install has them (README pictures)
             var showCase = args.Contains("--show-streamer") ? "streamer-clean" : Arg("--show");   // a person looks at a window as the matrix renders it (its demo state, no host); closes with the window
@@ -661,6 +691,7 @@ namespace AirFrameXR
             Directory.CreateDirectory(outDir);
             var only = Arg("--only");
             if (args.Contains("--advice-selftest")) return AdviceSelfTest(outDir);
+            if (args.Contains("--lang-selftest")) return LangSelfTest(outDir);
             if (args.Contains("--settings-save-selftest")) return SettingsSaveSelfTest(outDir);
             if (args.Contains("--host-errors-selftest")) return HostErrorsSelfTest(outDir);
             var parity = Arg("--settings-parity-selftest");   // harness/settings_parity_check.py: the fixture's path

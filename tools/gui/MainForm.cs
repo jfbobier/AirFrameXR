@@ -292,6 +292,7 @@ namespace AirFrameXR
             Application.SetCompatibleTextRenderingDefault(false);
             var args = Environment.GetCommandLineArgs();
             string Arg(string k) { var i = Array.IndexOf(args, k); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+            Lang.Start(args);   // the window's language (2.0.2): before any window or message
             Log.Write("INFO", $"AirFrameXR.exe {Version.Text} start ({Paths.Dir}){(args.Length > 1 ? " " + string.Join(" ", args.Skip(1)) : "")}");
             // the tools a person or the lab may start alone: the field-of-view profiles, the calibration, the setup wizard unattended (harness/wizard_e2e.py) or directly
             if (args.Contains("--fov")) { Application.Run(new FovManagerForm()); return 0; }
@@ -308,6 +309,7 @@ namespace AirFrameXR
             {
                 if (!first) { showEvent.Set(); Log.Write("INFO", "already running: asked the window to show itself"); return 0; }
                 RemoveTray();
+                Lang.AskOnce(Ui.ScreenshotPath() != null || args.Contains("--test"));   // the first start on a Windows in one of our languages: asked once
                 if (!File.Exists(Paths.Host))
                 {
                     MessageBox.Show("bin\\alvr_host.exe was not found. Unzip the whole AirFrameXR folder and start AirFrameXR.exe from it.", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error);

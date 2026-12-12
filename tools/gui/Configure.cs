@@ -30,6 +30,7 @@ namespace AirFrameXR
         readonly ComboBox captureBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 330 };
         readonly CheckBox mic = new CheckBox { Text = "Headset microphone for games (VRChat voice; needs VB-CABLE)", AutoSize = true };
         readonly ComboBox planBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+        readonly ComboBox langBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };   // the window's language (Lang.cs), each by its own name
         readonly PowerPlanBox plan;
         readonly ComboBox proto = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
         readonly NumericUpDown packet = Num(SettingsValues.MinPacket, SettingsValues.MaxPacket, 100);
@@ -164,6 +165,12 @@ namespace AirFrameXR
             planNote.ForeColor = Color.DimGray;
             planNote.MaximumSize = new Size(560, 0);   // wraps inside its column
             g.Controls.Add(new Label()); g.Controls.Add(planNote);
+            langBox.Items.AddRange(Lang.All.Select(l => (object)l.Name).ToArray());
+            row(L.Lang_Row, langBox);
+            var langNote = Ui.Line(L.Lang_Note);
+            langNote.ForeColor = Color.DimGray;
+            langNote.MaximumSize = new Size(560, 0);
+            g.Controls.Add(new Label()); g.Controls.Add(langNote);
 
             section("Network and controllers");
             proto.Items.AddRange(new object[] { "Udp", "Tcp" });
@@ -230,6 +237,7 @@ namespace AirFrameXR
             captureBox.SelectedIndex = v.AudioCapture == "device" ? 1 : 0;
             mic.Checked = v.Mic;
             plan.Show(settings.PowerPlan);
+            langBox.SelectedIndex = Array.FindIndex(Lang.All, l => l.Code == Lang.Current);
             proto.SelectedItem = v.Protocol;
             packet.Value = Clamp(packet, v.PacketSize);
             haptics.Value = Clamp(haptics, v.Haptics);
@@ -247,6 +255,7 @@ namespace AirFrameXR
             Audio = audio.Checked, Mic = mic.Checked, Mute = mute.Checked, AudioCapture = captureBox.SelectedIndex == 1 ? "device" : "process",
             PowerPlan = plan.Value, Protocol = (string)proto.SelectedItem, PacketSize = (double)packet.Value, Haptics = (double)haptics.Value,
             HeadsetIp = headsetIp.Text,
+            UiLanguage = langBox.SelectedIndex >= 0 && Lang.All[langBox.SelectedIndex].Code != Lang.Current ? Lang.All[langBox.SelectedIndex].Code : null,   // written only when changed: takes effect at the next start
         };
 
         bool SaveSettings(bool confirm)

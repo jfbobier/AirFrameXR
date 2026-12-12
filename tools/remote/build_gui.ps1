@@ -18,11 +18,25 @@ $guiText = @{ 'AirFrameXR.exe' = 'AirFrameXR'; 'fov_profile.exe' = 'AirFrameXR f
 function AsmInfo($exe) { $f = "$out\assemblyinfo_$exe.cs"; New-AssemblyInfo $f $guiText[$exe] $guiText[$exe]; $f }
 # The sources of each program (tools/wsl/check_gui.sh and harness/uibuild.py carry the same lists for their compile checks: keep the three equal).
 $targets = @(
-    @{ exe = 'AirFrameXR.exe';  files = 'Common.cs Ui.cs Settings.cs Host.cs OpenXr.cs Firewall.cs GameRecords.cs PipelineModel.cs SessionCompiler.cs FovFit.cs UserFovProfiles.cs FovCard.cs FovPanel.cs AirFrameXR.cs FindHeadset.cs AudioRoute.cs VrGuard.cs Thresholds.cs Advanced.cs Configure.cs SettingsPanel.cs SettingsValues.cs WizardModel.cs TestRunner.cs Wizard.cs Profiles.cs Verdict.cs Advice.cs StatsCharts.cs GameStats.cs Calibrate.cs OpenComposite.cs MainForm.cs' })
+    @{ exe = 'AirFrameXR.exe';  files = 'Common.cs Ui.cs Settings.cs Host.cs OpenXr.cs Firewall.cs GameRecords.cs PipelineModel.cs SessionCompiler.cs FovFit.cs UserFovProfiles.cs FovCard.cs FovPanel.cs AirFrameXR.cs FindHeadset.cs AudioRoute.cs VrGuard.cs Thresholds.cs Advanced.cs Configure.cs SettingsPanel.cs SettingsValues.cs WizardModel.cs TestRunner.cs Wizard.cs Profiles.cs Verdict.cs Advice.cs StatsCharts.cs GameStats.cs Calibrate.cs OpenComposite.cs MainForm.cs Lang.cs L.cs' })
+# the window's texts (tools/gui/i18n, docs/TRANSLATING.md): the English embedded in the exe, each translation a satellite assembly
+# out\gui\<culture>\AirFrameXR.resources.dll (package.ps1 puts it in bin\<culture>\, AirFrameXR.exe.config's probing path)
+& "$PSScriptRoot\i18n_resources.ps1" -Src "$src\i18n" -Out "$out\i18n" 2>&1 | ForEach-Object { Write-Host $_ }
+if (-not (Test-Path "$out\i18n\Strings.resources")) { $ok = $false; Write-Host 'FAILED: the window texts (i18n\Strings.resx) did not compile' }
+$i18n = "/resource:$out\i18n\Strings.resources,AirFrameXR.i18n.Strings.resources"
+foreach ($r in Get-ChildItem "$out\i18n\Strings.*.resources") {
+    $cul = $r.BaseName.Substring(8)   # Strings.<culture>
+    New-Item -ItemType Directory -Force "$out\$cul" | Out-Null
+    $info = "$out\i18n\satellite_$cul.cs"
+    Set-Content -Path $info -Encoding ASCII -Value "[assembly: System.Reflection.AssemblyCulture(""$cul"")]`r`n[assembly: System.Reflection.AssemblyVersion(""1.0.0.0"")]"   # Lang.cs: SatelliteContractVersion 1.0.0.0
+    $o = & $csc /nologo /noconfig /target:library /optimize+ "/out:$out\$cul\AirFrameXR.resources.dll" "/resource:$($r.FullName),AirFrameXR.i18n.Strings.$cul.resources" $info 2>&1
+    ($o | Out-String) | Add-Content -Path "$out\build.log" -Encoding UTF8
+    if ($LASTEXITCODE -ne 0) { $ok = $false; Write-Host "FAILED: $cul\AirFrameXR.resources.dll"; $o | ForEach-Object { Write-Host ("$_" -replace "[^\x20-\x7E]", '?') } } else { Write-Host "built $out\$cul\AirFrameXR.resources.dll" }
+}
 foreach ($t in $targets) {
     $c = if ($t.manifest) { $common | ForEach-Object { if ($_ -like '/win32manifest:*') { "/win32manifest:$src\$($t.manifest)" } else { $_ } } } else { $common + $logo }
     $files = $t.files.Split(' ') | ForEach-Object { "$src\$_" }
-    $o = & $csc @c "/out:$out\$($t.exe)" @($files) (AsmInfo $t.exe) 2>&1
+    $o = & $csc @c $i18n "/out:$out\$($t.exe)" @($files) (AsmInfo $t.exe) 2>&1
     ($o | Out-String) | Add-Content -Path "$out\build.log" -Encoding UTF8
     $o | ForEach-Object { Write-Host ("$_" -replace "[^\x20-\x7E]", '?') }
     if ($LASTEXITCODE -ne 0) { $ok = $false; Write-Host "FAILED: $($t.exe)" } else { Write-Host "built $out\$($t.exe)" }

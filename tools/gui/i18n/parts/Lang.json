@@ -1,0 +1,32 @@
+[
+ {
+  "key": "Lang_Ask",
+  "en": "Use AirFrameXR in English?",
+  "kind": "free",
+  "note": "first start, in the language Windows shows: name YOUR language, e.g. 'Utiliser AirFrameXR en français ?'"
+ },
+ {
+  "key": "Lang_AskNote",
+  "en": "Windows is in English. You can change the language later in Settings.",
+  "kind": "free",
+  "note": "first start: name YOUR language ('Windows est en français.'); 'Settings' = the Settings page's name"
+ },
+ {
+  "key": "Lang_AskEnglish",
+  "en": "Windows is in {0}. Use AirFrameXR in {0}, or in English? You can change it later in Settings.",
+  "kind": "free",
+  "note": "[en] always shown in English, {0} = the language's English name: not translated"
+ },
+ {
+  "key": "Lang_Row",
+  "en": "Language",
+  "kind": "ui",
+  "note": "Settings page, System section: the window's language"
+ },
+ {
+  "key": "Lang_Note",
+  "en": "Takes effect when AirFrameXR starts again.",
+  "kind": "wrap",
+  "note": "under the Language list"
+ }
+]

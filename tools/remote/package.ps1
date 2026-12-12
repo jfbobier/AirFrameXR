@@ -25,6 +25,9 @@ foreach ($f in 'airframexr_rife.dll', 'rife44.afxw') { if (Test-Path "$neuralDir
 # 2.0: one window, AirFrameXR.exe, in the root with its .config (WinForms' per-monitor DPI mode, tools/gui/app.exe.config); the separate exes of 1.x are gone
 if (Test-Path "$root\out\gui\AirFrameXR.exe") { Copy-Item "$root\out\gui\AirFrameXR.exe" $pkg -Force }
 Copy-Item "$root\_tmp\gui\app.exe.config" "$pkg\AirFrameXR.exe.config" -Force
+# 2.0.2: the window's translations, .NET satellite assemblies in bin\<culture>\ (AirFrameXR.exe.config's probing path); English is inside the exe
+$cultures = @(Get-ChildItem "$root\out\gui" -Directory | Where-Object { Test-Path "$($_.FullName)\AirFrameXR.resources.dll" } | ForEach-Object { $_.Name })
+foreach ($cul in $cultures) { New-Item -ItemType Directory -Force "$pkg\bin\$cul" | Out-Null; Copy-Item "$root\out\gui\$cul\AirFrameXR.resources.dll" "$pkg\bin\$cul" -Force }
 if (Test-Path "$root\out\mirrordesktop\mirrordesktop.exe") { Copy-Item "$root\out\mirrordesktop\mirrordesktop.exe" "$pkg\bin" -Force }   # the desktop mirror (an OpenXR app the streamer starts)
 Copy-Item "$root\_tmp\install\register_openxr_runtime.ps1" "$pkg\bin" -Force
 Copy-Item "$root\_tmp\install\README.txt" "$pkg\docs" -Force
@@ -94,6 +97,7 @@ $ship = @('AirFrameXR.exe', 'AirFrameXR.exe.config', 'bin\alvr_host.exe', 'bin\m
           'opencomposite\bin\vrclient.dll', 'opencomposite\bin\vrclient_x64.dll', 'opencomposite\SOURCE.txt',
           'config\session.default.json', 'bench\littlest_tokyo.vab', 'bench\sakura_breeze.mp3', 'bench\xr_probe.exe', 'bench\fovgrid.exe', 'bench\fovgrid.bat', 'docs\README.txt', 'docs\THIRD_PARTY_NOTICES.md', 'docs\LICENSE.txt')
 $ship += $persShip
+$ship += $cultures | ForEach-Object { "bin\$_\AirFrameXR.resources.dll" }
 $ship += $persFiles
 $ship += Get-ChildItem "$pkg\profiles" -File -Filter *.json | ForEach-Object { "profiles\$($_.Name)" }
 $ship += $licenses | ForEach-Object { "docs\licenses\$_" }
@@ -107,6 +111,7 @@ foreach ($f in $ship) {
 $za.Dispose(); $fs.Dispose()
 Get-ChildItem $pkg -Recurse -File | Select-Object @{n='file';e={$_.FullName.Substring($pkg.Length + 1)}}, Length | Format-Table -AutoSize | Out-String -Width 200
 $missing = @('AirFrameXR.exe', 'AirFrameXR.exe.config', 'bin\alvr_host.exe', 'bin\register_openxr_runtime.ps1', 'bin\LibOVRRT64_1.dll', 'bin\virtualdesktop-openxr.dll', 'bin\virtualdesktop-openxr.json', 'bin\neural\airframexr_rife.dll', 'bin\neural\rife44.afxw', 'bench\littlest_tokyo.vab', 'bench\xr_probe.exe', 'bench\fovgrid.exe', 'bench\fovgrid.bat', 'docs\THIRD_PARTY_NOTICES.md', 'docs\licenses\ALVR-LICENSE.txt', 'opencomposite\bin\vrclient.dll', 'opencomposite\bin\vrclient_x64.dll', 'opencomposite\SOURCE.txt', 'docs\licenses\OpenComposite-LICENSE.txt') | Where-Object { -not (Test-Path "$pkg\$_") }
+$missing += @('zh-Hans', 'fr', 'es', 'it', 'ru', 'pt') | ForEach-Object { "bin\$_\AirFrameXR.resources.dll" } | Where-Object { -not (Test-Path "$pkg\$_") }   # 2.0.2: the six translations
 $rootFiles = @(Get-ChildItem $pkg -File | ForEach-Object { $_.Name })
 if (($rootFiles | Sort-Object) -join ',' -ne 'AirFrameXR.exe,AirFrameXR.exe.config') { Write-Host "RESULT: FAILED the root must hold only AirFrameXR.exe and AirFrameXR.exe.config, found: $($rootFiles -join ', ')"; exit 1 }   # 2.0: the window and its DPI mode
 $ocShipped = @(Get-ChildItem "$pkg\opencomposite" -Filter 'OpenOVR-*.tar.gz' | ForEach-Object { $_.Name })

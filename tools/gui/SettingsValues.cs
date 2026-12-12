@@ -45,6 +45,8 @@ namespace AirFrameXR
         public string AudioCapture = "process";
         /// the power plan's GUID, "" = leave the plan alone; null = not chosen in this form (the setting stays as it is)
         public string PowerPlan;
+        /// the window's language (Lang.cs); null = unchanged
+        public string UiLanguage;
         /// "Udp" or "Tcp"
         public string Protocol = "Udp";
         public double PacketSize, Haptics;
@@ -178,6 +180,7 @@ namespace AirFrameXR
             settings.MuteSpeakers = Mute;
             settings.AudioCapture = AudioCapture == "device" ? "device" : "process";
             if (PowerPlan != null) settings.PowerPlan = PowerPlan;
+            if (UiLanguage != null) settings.UiLanguage = UiLanguage;
             settings.Save();
             form.Root = settings.Root;
             if (rules.RecomputeStream) PipelineModel.PictureEdgesFoveation.ApplyToFiles(settings, false);   // a new bitrate or rate resizes the stream (and its foveation) now, as it will at the next start; hand-set sizes stay
