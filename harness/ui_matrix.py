@@ -4,10 +4,14 @@ in the interactive session and audits every window, dialog and wizard page at ea
   - the window fits the work area (screen minus the taskbar); a resizable window must at least have a minimum size that fits
   - no control is clipped by its parent, no siblings overlap, no button / label / list header is cut off, lists do not need sideways scrolling
 Each case is saved as a PNG next to the results (harness/results/ui_matrix/<time>/).
+Languages (2.0.2, docs/TRANSLATING.md): the full matrix runs in English; each translation then runs once, at 1920x1080 100 %. A translated text
+is never wider than its English (the length rule, measured by tools/gui/i18n/i18n.py widths), so the English matrix covers every scale and
+one case per language is enough: a layout finding that the same page in English does not have fails that language.
 
     python3 harness/ui_matrix.py                        # the full matrix (9 screen/scale cases x ~19 windows and pages)
     python3 harness/ui_matrix.py --matrix 1920x1080@150 # one case
     python3 harness/ui_matrix.py --only streamer        # one window
+    python3 harness/ui_matrix.py --langs fr,ru          # the translations to check after English (default: all six; none = English only)
 
 The scale is emulated (see the header of tools/gui/UiTest.cs): the real laptop's own scale is not changed. Exit 0 = no FAIL (warnings are listed).
 """
@@ -15,6 +19,8 @@ import json, re, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import lib, uicheck
+sys.path.insert(0, str(Path(__file__).parent.parent / "tools/gui/i18n"))
+import i18n
 
 ROOT = lib.ROOT
 args = sys.argv[1:]
@@ -26,9 +32,14 @@ rid = uicheck.build("uimatrix_" + time.strftime("%Y%m%d_%H%M%S"))   # a folder p
 extra = (f" --matrix {opt('--matrix')}" if opt("--matrix") else "") + (f" --only {opt('--only')}" if opt("--only") else "") \
     + (" --profiles _tmp\\uitest\\profiles" if "--profiles" in args else "")   # the windows with the shipped profiles, as installed (harness/readme_screens.py)
 body = f"_tmp\\uitest\\run\\uitest.exe --out runs\\{rid}\\out{extra} > runs\\{rid}\\uitest.txt 2>&1\r\n"
+langs = [] if opt("--langs") == "none" else (opt("--langs").split(",") if opt("--langs") else i18n.CULTURES)
+ONE = "1920x1080@100"   # the one case a translation runs at (the length rule: no text wider than its English)
+only_arg = f" --only {opt('--only')}" if opt("--only") else ""
+for c in langs:
+    body += f"_tmp\\uitest\\run\\uitest.exe --lang {c} --matrix {ONE} --out runs\\{rid}\\out_{c}{only_arg} > runs\\{rid}\\uitest_{c}.txt 2>&1\r\n"
 proc = lib.start_limited(rid, "va_uimatrix", "uimatrix.bat", body, "rc.txt")
 try:
-    proc.wait(900)
+    proc.wait(900 + 120 * len(langs))
 except subprocess.TimeoutExpired:
     print("BLOCKED: uitest.exe did not finish in 15 minutes"); sys.exit(2)
 
@@ -40,6 +51,11 @@ try:   # the UI log of the run (logs\\ui\\<time>-uitest.log of uitest's folder):
     lib.b_get("_tmp/uitest/run/logs/ui", dest / "ui_log")
 except Exception as e:
     print("note: no UI log fetched:", e)
+for c in langs:
+    try:
+        lib.b_get(f"runs/{rid}/out_{c}", dest.parent)
+    except Exception as e:
+        print(f"note: no renders fetched for {c}:", e)
 res_file = dest / "results.json"
 if not res_file.exists():
     print("BLOCKED: no results.json (see harness/results/ui_matrix)"); sys.exit(2)
@@ -74,4 +90,20 @@ if ui_logs:
     n_case = len(re.findall(r"\] (INFO |WARN |ERROR) case ", ul))
     print(f"UI log {ui_logs[-1].name}: {n_case} case lines, {len(re.findall(r'\] ERROR', ul))} ERROR lines (the same findings as above; an unhandled exception would be here too)")
 print(f"\nui_matrix: {len(res)} renders, {len(fails)} FAIL, {len(warns)} warnings; PNGs in {dest}")
-sys.exit(1 if fails or warns else 0)   # a warning (a sideways scroll bar) fails the run too: the matrix is meant to stay at 0 / 0
+# the translations: a finding the same page in English does not have (texts and numbers aside: they differ by nature)
+def norm(i): return re.sub(r"\d+", "#", re.sub(r"\{[^}]*\}", "{}", re.sub(r"'[^']*'", "''", i)))
+lang_bad = 0
+for c in langs:
+    f = dest.parent / f"out_{c}" / "results.json"
+    if not f.exists():
+        print(f"{c:8} BLOCKED: no results.json"); lang_bad += 1; continue
+    new = []
+    for r in json.loads(f.read_text(), strict=False):
+        e = next((x for x in res if x["form"] == r["form"] and x["screen"] == r["screen"] and x["scale"] == r["scale"]), None)
+        known = {norm(i) for i in (e["issues"] if e else [])}
+        new += [(r["form"], i) for i in r["issues"] if norm(i) not in known]
+    print(f"{c:8} {'ok' if not new else 'FAIL'}: {len(new)} finding(s) the English pages do not have ({ONE}; PNGs in {f.parent})")
+    for form, i in new:
+        print(f"         {form}: {i[:200]}")
+    lang_bad += bool(new)
+sys.exit(1 if fails or warns or lang_bad else 0)   # a warning (a sideways scroll bar) fails the run too: the matrix is meant to stay at 0 / 0

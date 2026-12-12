@@ -131,9 +131,22 @@ The windows at 1080p and 125 % scale, rendered by the project's UI harness with 
 - **The VR guard**: after every game, a line at the bottom of the streamer window says what went wrong with that session's own numbers (the game's rate, frame generation, the encoder, the network, the headset's decoder, latency, tracking) and what to change, with an Apply button for what the streamer can do. It counts the display periods that got no new picture and where the picture was lost (the game, the encoder, frame generation, the send queue), and it warns when NVIDIA Smooth Motion was left on for a VR game. The thresholds are provisional. [docs/PLAN_VR_GUARD.md](docs/PLAN_VR_GUARD.md); in-game settings that suit VR: [docs/GAME_SETTINGS.md](docs/GAME_SETTINGS.md).
 - **Game audio without installing anything** (Windows' process loopback; your default output is left alone). The headset's microphone into a game needs a virtual cable. [docs/INSTALL.md](docs/INSTALL.md#game-audio-and-headset-microphone).
 - **Advanced settings**, grouped by what you want to change; each says when it takes effect and what was measured. [docs/EXPERIMENTAL_SWITCHES.md](docs/EXPERIMENTAL_SWITCHES.md), [docs/PERFORMANCE_KNOBS.md](docs/PERFORMANCE_KNOBS.md).
+- **The window in seven languages** (2.0.2): English, Simplified Chinese, French, Spanish, Italian, Russian and Portuguese. At the first start it offers the language Windows uses; Settings, System, Language changes it at the next start. The logs and settings files stay in English. [docs/TRANSLATING.md](docs/TRANSLATING.md).
 - **Firewall and OpenXR-layer reviews**, a log export, and the lab tools below.
 
 What changed in each version: [docs/releases/](docs/releases/). What is built, what is tested and how, what is not: [docs/progress.md](docs/progress.md).
+
+## Languages
+
+The window is in **English** (the reference), **Simplified Chinese**, **French**, **Spanish**, **Italian**, **Russian** and **Portuguese**
+(Brazilian wording) since 2.0.2. Status: every text is translated in all seven; the translations are first versions written with an AI
+assistant and checked by our tools (no text wider than its English, placeholders and names kept), **not yet reviewed by native speakers**.
+The logs and settings files stay in English.
+
+**Help welcome:** better wording in your language, or a new language. Edit `tools/gui/i18n/Strings.<language>.resx` (an XML file; the English
+is `Strings.resx`) and open a pull request, or, without git, attach the edited `.resx`/XML file to an issue. A new language starts as a copy of
+`Strings.resx` named `Strings.<culture>.resx` (for example `Strings.de.resx`); we then add it to the Settings list. [docs/TRANSLATING.md](docs/TRANSLATING.md) explains the files,
+the length rule and the checks.
 
 ## Status
 
@@ -193,6 +206,7 @@ AirFrameXR stands on the shoulders of giants: the projects below made it possibl
 - **[VectorXR](https://github.com/DienerTech/vectorxr)** (MPL-2.0) by DienerTech: the edge-aware synthesis was studied from its code and re-implemented here.
 - **[RIFE](https://github.com/hzwer/Practical-RIFE)** (MIT) by hzwer (Zhewei Huang) and co-authors ("Real-Time Intermediate Flow Estimation for Video Frame Interpolation", ECCV 2022): the network behind neural frame generation. Its 4.4 weights ship, converted; our CUDA engine follows the model code of **[vs-rife](https://github.com/HolyWu/vs-rife)** (MIT) by HolyWu, whose release hosts the weights file.
 - **[OpenComposite](https://gitlab.com/znixian/OpenOVR)** (GPL-3.0-or-later) by znixian and its contributors: the OpenVR-to-OpenXR translation, shipped as separate files with their source.
+- **[AirFrameXR Chinese Launcher](https://github.com/hallychou/AirFrameXR-Chinese-Launcher)** (MIT) by Hally Chou: their Chinese table of the 1.5 window was the starting point of the Simplified Chinese texts.
 - NVIDIA Video Codec SDK and Optical Flow SDK headers (MIT); NVIDIA [CUTLASS](https://github.com/NVIDIA/cutlass) (BSD-3-Clause). cgltf (MIT), stb_image (public domain / MIT), Draco (Apache-2.0, offline converter only).
 - Benchmark scene: "Littlest Tokyo" by Glen Fox ([glenatron](https://sketchfab.com/glenatron)), CC-BY-4.0. Its music: "Sakura Breeze" by [Roa Music](https://soundcloud.com/roa_music1031), from [free-stock-music.com](https://www.free-stock-music.com), CC BY 3.0 ([licence](https://creativecommons.org/licenses/by/3.0/deed.en_US)), shortened and re-encoded.
 

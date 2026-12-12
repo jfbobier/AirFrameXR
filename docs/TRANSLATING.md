@@ -53,12 +53,26 @@ abbreviation. `tools/gui/i18n/GLOSSARY.md` has the terms and the style of each l
 Any resx editor works on the files directly as well. Keep `{0}` placeholders, line breaks, leading and trailing spaces, product names, file and
 settings names, key names and units exactly.
 
+## Contributing
+
+Better wording or a new language is welcome (README, "Languages"): a pull request on `tools/gui/i18n/Strings.<culture>.resx`, or the edited
+`.resx` file (it is XML) attached to an issue. Any XML or resx editor works: change only the text inside `<value>`, keep the `name`.
+
+**Adding a language** (a maintainer's part, after the file arrives): `Strings.<culture>.resx` beside the others (the .NET culture name: `de`,
+`ja`, `ko`, `pt-PT` for a European Portuguese next to the Brazilian `pt`...); the language in `Lang.All` (`tools/gui/Lang.cs`, by its own name)
+and, if Windows should offer it at the first start, in `Lang.Proposal`; the culture in `CULTURES` (`tools/gui/i18n/i18n.py`) and in the
+package's missing-file check (`tools/remote/package.ps1`). The build makes its satellite assembly by itself. Then `i18n.py check`, `i18n.py
+widths`, and the checks below.
+
 ## Checking the window
 
 - `tools/wsl/i18n_lab.sh [culture ...]` (this PC's Windows side, nothing streams): builds the window and uitest with every language, renders
   every window and page in English and in each language, measures every text, checks that each satellite loads, then runs
   `harness/i18n_audit.py`: a control or window larger than in English, a new layout finding (clipped, cut off), a `ui` text wider or a `wrap`
   text with more lines than the English. Results in `harness/results/i18n/<time>/` (PNGs to look at, `i18n_audit_<culture>.txt`).
+- `harness/ui_matrix.py` (on the builder): every window in English at every resolution and scale, then each translation at 1080p 100 %
+  (`--langs`): because no translated text is wider than its English, one case per language is enough; a finding the English page does not
+  have fails that language.
 - `uitest --lang-selftest`: each satellite loads, English stays English, the first start asks for the right language per Windows language.
 - `i18n.py verify --base <ref>` proves that moving texts into resources left the English unchanged: it puts each `L.Key` back as the literal
   it stands for and compares the code with `<ref>` token by token.
