@@ -16,6 +16,21 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **2.0.2: the window in seven languages (2026-12-12, owner's request; branch `2.0.2` on `2.0.1`):** English (default), Simplified Chinese,
+  French, Spanish, Italian, Russian, Portuguese (Brazilian wording), with .NET Framework's own localization: `tools/gui/i18n/Strings*.resx`,
+  `L.Key`/`LE.Key` (generated `L.cs`), satellite assemblies `bin\<culture>\AirFrameXR.resources.dll` (`AirFrameXR.exe.config` probing path
+  `bin`), the choice `system.ui_language` (windows-only section: no engine change), the first start's question, Settings, System, Language
+  (next start), `--lang` for screenshots; the thread culture untouched (numbers, logs, `.json` unchanged); what is shown and logged keeps an
+  English copy (VR guard findings, restart notice, wizard test notes, host start errors). 1,412 texts; the Chinese started from Hally Chou's
+  1.5 table (504 texts). Docs: `docs/TRANSLATING.md`, `tools/gui/i18n/GLOSSARY.md`, README "Languages". Lab: `harness/i18n_audit.py`,
+  `tools/wsl/i18n_lab.sh`, uitest `--lang/--dump/--measure/--compare/--lang-selftest`, `ui_matrix.py --langs` (English full + one case per
+  language). **tested-pass** (laptop, no NVIDIA GPU): English unchanged (`i18n.py verify` token by token against 2.0.1 + plumbing; 56/57 English
+  renders pixel-identical, the 57th = the noise region of two identical builds); all six languages: 0 new layout findings over 57 pages each
+  (cut off, clipped, overlapping, incl. a cross-cell overlap check that caught the Russian tabs over the logo); satellites from `bin\` 30/30;
+  the release zip (app half on the 2.0.1 pre-release engine, engine files byte-identical, layout 6/6). **Not tested:** the window really
+  started (laptop: no NVIDIA, `alvr_host.exe` refused), `ui_matrix.py` itself (builders offline), other scales per language, a Chinese or
+  Russian Windows, native review. To review: 32 (zh) to 114 (ru) short labels a few px wider than their English where they have room.
+
 - **VDXR fork updated to upstream (2026-12-10, owner's go):** upstream `5305c43` merged into the fork (`69e7f8e`) and ZenOverlay's hooks
   taken out (`da4a414`, the owner's new rule in docs/UPSTREAM.md); pinned with LibOVR `306729e` and OpenXR-MixedReality `4c67fe0`. Came in:
   the LibOVR header with Virtual Desktop's definitions (same values), Steam Frame controllers (chosen from `HmdModel`, which the shim answers
