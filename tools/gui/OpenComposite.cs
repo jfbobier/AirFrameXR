@@ -39,7 +39,7 @@ namespace AirFrameXR
         {
             try
             {
-                if (!Installed) return "This folder has no OpenComposite (opencomposite\\bin\\ is missing).";
+                if (!Installed) return L.OC_NoOpenComposite;
                 var root = Json.Load(VrPath);
                 var current = Runtimes();
                 if (!Active)   // not in front (absent, or SteamVR re-registered itself first): keep what is there for Disable (which drops our folder from it)
@@ -54,7 +54,7 @@ namespace AirFrameXR
                 Log.Write("INFO", "OpenVR runtime set to OpenComposite (" + Root + ")");
                 return null;
             }
-            catch (Exception e) { Log.Write("WARN", "OpenComposite switch failed: " + e.Message); return "Could not change the OpenVR runtime: " + e.Message; }
+            catch (Exception e) { Log.Write("WARN", "OpenComposite switch failed: " + e.Message); return L.OC_CouldNotChange + e.Message; }
         }
 
         /// OpenVR games load what was registered before (SteamVR). Without a record, SteamVR's usual folder; when there is none either, a message.
@@ -69,14 +69,14 @@ namespace AirFrameXR
                     var steam = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Steam", "steamapps", "common", "SteamVR");
                     if (Directory.Exists(steam)) back = new[] { steam };
                 }
-                if (back.Length == 0) return "No earlier OpenVR runtime to go back to: start SteamVR once from Steam and it registers itself.";
+                if (back.Length == 0) return L.OC_NoEarlierRuntime;
                 var root = Json.Load(VrPath);
                 root["runtime"] = back.Cast<object>().ToArray();
                 Json.Save(VrPath, root);
                 Log.Write("INFO", "OpenVR runtime set back to " + string.Join("; ", back));
                 return null;
             }
-            catch (Exception e) { Log.Write("WARN", "OpenComposite switch back failed: " + e.Message); return "Could not change the OpenVR runtime: " + e.Message; }
+            catch (Exception e) { Log.Write("WARN", "OpenComposite switch back failed: " + e.Message); return L.OC_CouldNotChange + e.Message; }
         }
     }
 }

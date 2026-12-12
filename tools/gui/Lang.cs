@@ -39,8 +39,19 @@ namespace AirFrameXR
         /// `--lang` was given: this run's language, nothing asked, nothing saved
         static bool fromArgs;
 
+        /// InEnglish's override, for its thread only
+        [ThreadStatic] static CultureInfo forced;
+
         /// a text in the language in use (L.Key); a key the resources lack shows as itself rather than failing
-        public static string Text(string key) => Rm.GetString(key, ui) ?? key;
+        public static string Text(string key) => Rm.GetString(key, forced ?? ui) ?? key;
+
+        /// `make` with every L.Key in English, on this thread only: what is shown and also logged is built twice, the English copy goes to the log
+        public static T InEnglish<T>(Func<T> make)
+        {
+            var was = forced;
+            forced = CultureInfo.InvariantCulture;
+            try { return make(); } finally { forced = was; }
+        }
         /// a text in English whatever the language (LE.Key: what also goes to a log)
         public static string English(string key) => Rm.GetString(key, CultureInfo.InvariantCulture) ?? key;
         /// a text in a given language (the first start asks in the language Windows shows)

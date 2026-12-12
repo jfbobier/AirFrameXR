@@ -26,12 +26,12 @@ namespace AirFrameXR
         /// the encoder's budget the size rule aims at: this share of the display period for the encode p95 (docs/PLAN_VR_GUARD.md 9.3 / 10.4: k = 0.9 P / p95)
         public const double EncodeOkShare = 0.9;
         /// the game's column (docs/PLAN_VR_GUARD.md 10.9): one line and a link to the page of the repository, nothing per game
-        public const string GameLine = "Optimize your in-game settings (more details here)", GameLinkText = "more details here",
-            GameLink = "https://github.com/jfbobier/AirFrameXR/blob/main/docs/GAME_SETTINGS.md";
+        public static string GameLine => string.Format(L.Guard_GameLine, GameLinkText);
+        public static string GameLinkText => L.Guard_GameLinkText;
+        public const string GameLink = "https://github.com/jfbobier/AirFrameXR/blob/main/docs/GAME_SETTINGS.md";
         /// 10.10: read only when the game does not produce enough frames; a line of that finding, never a finding of its own
-        const string HagsLine = "Windows: hardware-accelerated GPU scheduling is off. Try it on: in our measurements across many games it was always better in VR. " +
-            "Settings > System > Display > Graphics > default (or advanced) graphics settings, then restart the PC.";
-        const string WifiAdvice = "A 5 or 6 GHz channel, 80 MHz wide or more; the router in or near the play space; nothing else downloading on it; the PC on a cable to the router.";
+        static string HagsLine => L.Guard_HagsLine;
+        static string WifiAdvice => L.Guard_WifiAdvice;
 
         public class Finding
         {
@@ -95,12 +95,12 @@ namespace AirFrameXR
             var found = new List<Finding>();
             string exe = Json.Text(run, "exe");
             if (ctx.SmoothMotion)
-                found.Add(new Finding { Id = "smooth_motion", Text = $"NVIDIA frame generation (Smooth Motion) was active in {exe}: it breaks VR mods (stutter, one eye lagging).",
-                    Streamer = null, OutsideTitle = "The NVIDIA App", Outside = $"Turn it off: Graphics > {exe} > Smooth Motion.", Alert = true });
+                found.Add(new Finding { Id = "smooth_motion", Text = string.Format(L.Guard_SmoothMotionActive, exe),
+                    Streamer = null, OutsideTitle = L.Guard_TheNvidiaApp, Outside = string.Format(L.Guard_SmoothMotionTurnOff, exe), Alert = true });
             // category 9: the pattern the compatibility mode exists for, seen while it was off (owner 2026-11-23: no compatibility mode without facts)
             if (ctx.RepeatPattern)
-                found.Add(new Finding { Id = "compat", Text = $"{exe} submitted each picture more than once (a VR mod that submits from the game's flat frames): it was paced once per submit, not once per picture.",
-                    Streamer = "Turn on Maximum OpenXR compatibility mode (Advanced settings, Game compatibility): the game is then paced once per picture.", SettingKey = "video.drop_duplicate_frames", SettingValue = true });
+                found.Add(new Finding { Id = "compat", Text = string.Format(L.Guard_SubmittedMoreThanOnce, exe),
+                    Streamer = L.Guard_TurnOnCompatMode, SettingKey = "video.drop_duplicate_frames", SettingValue = true });
             double secs = Json.Val(run, "seconds"), hz = Json.Val(run, "display_hz");
             if (double.IsNaN(secs) || secs < MinSeconds || double.IsNaN(hz) || hz <= 0) return found;
             double period = 1000.0 / hz;
@@ -128,8 +128,8 @@ namespace AirFrameXR
             double gameNeed = fg ? GameBelowTarget * target : Math.Min(NoGenGameFps, GameBelowTarget * hz);
             if (!double.IsNaN(game) && game < gameNeed)
             {
-                var f = new Finding { Id = "game", Text = $"{exe} ran at {F(game)} fps on average, below the {F(fg ? target : gameNeed, "0")} fps " +
-                    (fg ? $"it needs for frame generation {Ui.FgName(level)} at {F(hz, "0")} Hz." : "under which frame generation gives the better picture.") };
+                var f = new Finding { Id = "game", Text = string.Format(L.Guard_GameRanAt, exe, F(game), F(fg ? target : gameNeed, "0")) +
+                    (fg ? string.Format(L.Guard_GameNeedsForFg, Ui.FgName(level), F(hz, "0")) : L.Guard_GameUnderWhichFg) };
                 GameAction(ctx, f, fg, div, game, hz);
                 GameColumn(ctx, f);
                 Add(f);
@@ -138,8 +138,8 @@ namespace AirFrameXR
             void Encoder()
             {
                 if (double.IsNaN(encP95) || !(encP95 > EncodeP95Periods * period) || double.IsNaN(stream) || !(stream < StreamBelowRate * owed)) return;
-                var f = new Finding { Id = "encoder", Text = $"The encoder was too slow for the rate: encode p95 {F(encP95)} ms (median {F(encP50)}) for a {F(period)} ms frame." +
-                    (encoderLoses ? $" {F(overrunShare * 100, "0")} % of the display periods lost a picture because the encoder was still busy." : "") };
+                var f = new Finding { Id = "encoder", Text = string.Format(L.Guard_EncoderTooSlow, F(encP95), F(encP50), F(period)) +
+                    (encoderLoses ? string.Format(L.Guard_EncoderLostPictures, F(overrunShare * 100, "0")) : "") };
                 f.Streamer = EncoderAction(ctx, f, run, hz, EncodeAxisScale(EncodeOkShare, period, encP95), encP95);
                 Add(f);
             }
@@ -147,9 +147,9 @@ namespace AirFrameXR
             // 2. frame generation: the game holds its target, the stream does not
             if (fg && !double.IsNaN(stream) && !double.IsNaN(game) && game >= GameBelowTarget * target && stream < StreamBelowRate * owed)
             {
-                var f = new Finding { Id = "framegen", Text = $"Frame generation could not keep up: {F(stream)} of {F(hz, "0")} fps streamed while {exe} delivered {F(game)} fps." };
-                if (ctx.Synthesis != "edge") { f.Streamer = "Use the edge synthesis: it holds the rate on GPUs where the neural network does not."; f.SettingKey = "video.frame_gen_synthesis"; f.SettingValue = "edge"; }
-                else if (div == 3) { f.Streamer = "Use frame generation x2 instead of x3."; f.SettingKey = "video.frame_gen_rate"; f.SettingValue = "half"; }
+                var f = new Finding { Id = "framegen", Text = string.Format(L.Guard_FrameGenCouldNotKeepUp, F(stream), F(hz, "0"), exe, F(game)) };
+                if (ctx.Synthesis != "edge") { f.Streamer = L.Guard_UseEdgeSynthesis; f.SettingKey = "video.frame_gen_synthesis"; f.SettingValue = "edge"; }
+                else if (div == 3) { f.Streamer = L.Guard_UseX2InsteadOfX3; f.SettingKey = "video.frame_gen_rate"; f.SettingValue = "half"; }
                 else f.Streamer = SmallerStream(ctx, f, run, ResolutionStep);
                 Add(f);
             }
@@ -165,11 +165,11 @@ namespace AirFrameXR
             {
                 double condMet = Json.Val(nvenc, "conditions_met"), preset = Json.Val(nvenc, "preset");
                 double encH = pipeline != null && pipeline.TryGetValue("encoded", out var encObj) && encObj is System.Collections.IList encList && encList.Count > 1 ? Convert.ToDouble(encList[1], CultureInfo.InvariantCulture) : double.NaN;
-                var f = new Finding { Id = "split", Text = $"Split encoding was not in effect: the GPU has {F(engines, "0")} NVENC engines but a frame was one slice, so the encoder works on one engine ({F(encP50)} ms median)." };
-                if (condMet == 0) f.Details.Add("A feature that NVIDIA's encoder does not allow with split encoding (weighted prediction, alpha layer, sub-frame readback or video-memory output) was in use.");
-                if (splitMode <= 1 && !double.IsNaN(encH) && encH < 2112) f.Details.Add($"In automatic mode NVIDIA splits only frames at least 2112 pixels high for HEVC; this one was {F(encH, "0")}.");
-                if (splitMode <= 1 && !double.IsNaN(preset) && preset > 4) f.Details.Add($"In automatic mode NVIDIA splits only with the presets P1 to P4; the encoder used P{F(preset, "0")}.");
-                f.Streamer = "Report this with the session's log: the streamer asks for three strips, and the driver gave one.";
+                var f = new Finding { Id = "split", Text = string.Format(L.Guard_SplitNotInEffect, F(engines, "0"), F(encP50)) };
+                if (condMet == 0) f.Details.Add(L.Guard_SplitFeatureInUse);
+                if (splitMode <= 1 && !double.IsNaN(encH) && encH < 2112) f.Details.Add(string.Format(L.Guard_SplitFrameTooLow, F(encH, "0")));
+                if (splitMode <= 1 && !double.IsNaN(preset) && preset > 4) f.Details.Add(string.Format(L.Guard_SplitPresetTooHigh, F(preset, "0")));
+                f.Streamer = L.Guard_SplitReport;
                 found.Add(f);
             }
             var net = Json.Obj(run, "net");
@@ -179,9 +179,9 @@ namespace AirFrameXR
             double rep = Json.Val(run, "headset_repeated_typ");
             if (!double.IsNaN(rep) && rep > HeadsetRepeatedTyp && !double.IsNaN(stream) && stream >= StreamBelowRate * hz)
             {
-                var f = new Finding { Id = "headset", Text = $"The headset repeated {F(rep * 100)} % of its display periods although the stream was full ({F(stream)} fps): frames arrived too late or unevenly." };
+                var f = new Finding { Id = "headset", Text = string.Format(L.Guard_HeadsetRepeated, F(rep * 100), F(stream)) };
                 f.Streamer = LowerBitrate(ctx, f, 0.8);
-                f.OutsideTitle = "Your Wi-Fi";
+                f.OutsideTitle = L.Guard_YourWifi;
                 f.Outside = WifiAdvice;
                 Add(f);
             }
@@ -194,11 +194,11 @@ namespace AirFrameXR
                 // slowest tenth 92.1 fps at a 100 fps target = 7.9 % of the periods repeated by the game alone, 13.6 % read, encode 4.6 ms, network 7 ms: the game)
                 double shortfall = !double.IsNaN(low) && target > 0 ? Math.Max(0, 1 - low / target) : 0;
                 bool gameLow = low < gameNeed || p90 - shortfall < StutterP90;
-                var f = new Finding { Id = "stutter", Text = $"The picture stuttered in the heavy parts: in the worst tenth of the session the headset repeated {F(p90 * 100)} % of its " +
-                    $"display periods (typically {F(rep * 100)} %), " + (gameLow ? $"while {exe} fell to {F(low)} fps there, below the {F(target, "0")} fps it needs."
-                    : double.IsNaN(low) ? "while the game's rate is not known." : $"while {exe} held {F(low)} fps even in its slowest parts: the stream fell behind.") };
+                var f = new Finding { Id = "stutter", Text = string.Format(L.Guard_StutterHeavyParts, F(p90 * 100), F(rep * 100)) +
+                    (gameLow ? string.Format(L.Guard_StutterGameFell, exe, F(low), F(target, "0"))
+                    : double.IsNaN(low) ? L.Guard_StutterRateUnknown : string.Format(L.Guard_StutterStreamBehind, exe, F(low))) };
                 if (gameLow) { GameAction(ctx, f, fg, div, low, hz); GameColumn(ctx, f); }
-                else { f.Streamer = LowerBitrate(ctx, f, 0.8); f.OutsideTitle = "Your Wi-Fi"; f.Outside = WifiAdvice; }
+                else { f.Streamer = LowerBitrate(ctx, f, 0.8); f.OutsideTitle = L.Guard_YourWifi; f.Outside = WifiAdvice; }
                 Add(f);
             }
             // 6. latency, its own finding (never the consequence of a stage above, it does not explain them either): the total and its parts against their limits
@@ -221,26 +221,26 @@ namespace AirFrameXR
             {
                 double parts = (Ok(enc) ? enc : 0) + (Ok(netMs) ? netMs : 0) + (Ok(dec) ? dec : 0), rest = latOk ? Math.Max(0, lat - parts) : double.NaN;
                 string Part(string name, double v, bool over, double limit, string more = null) =>
-                    !Ok(v) ? $"{name}: not measured" : $"{name}: {F(v)} ms" + (over ? $", above its {F(limit, "0")} ms" : "") + (more != null ? $" ({more})" : "");
+                    !Ok(v) ? string.Format(L.Guard_PartNotMeasured, name) : $"{name}: {F(v)} ms" + (over ? string.Format(L.Guard_AboveItsMs, F(limit, "0")) : "") + (more != null ? $" ({more})" : "");
                 var over = new List<string>();
-                if (encSlow) over.Add("encode"); if (netOver || spikes) over.Add("network"); if (decOver) over.Add("headset decode");
+                if (encSlow) over.Add(L.Guard_PartEncode); if (netOver || spikes) over.Add(L.Guard_PartNetwork); if (decOver) over.Add(L.Guard_PartHeadsetDecode);
                 var f = new Finding { Id = "latency" };
-                f.Text = totalOver ? $"Latency: {F(lat, "0")} ms from a head motion to the picture (median, p95 {F(latP95, "0")}), above the {F(LatencyMs, "0")} ms where it is felt."
-                    : $"Latency: the {string.Join(" and ", over)} part{(over.Count > 1 ? "s were" : " was")} above {(over.Count > 1 ? "their limits" : "its limit")}" +
-                      (latOk ? $" (total {F(lat, "0")} ms, p95 {F(latP95, "0")})." : ".");
-                f.Details.Add(Part("encode", enc, encOver, EncodeMs, encOver && !encSlow && !double.IsNaN(wait) ? $"the encoder itself {F(encP50)}, the rest waiting for the display" : null));
-                f.Details.Add(!Ok(netMs) ? "network: not measured" : $"network: {F(netMs)} ms" +
-                    (netMs > NetworkAlertMs ? $", above the {F(NetworkAlertMs, "0")} ms alert" : netOver ? $", above the {F(NetworkWarnMs, "0")} ms warning" : "") +
-                    (spikes ? $" (spikes: p95 {F(spike, "0")} ms above the median{(spike > SpikeAlertMs ? $", above the {F(SpikeAlertMs, "0")} ms alert" : "")}; bursts, most often the Wi-Fi)" : ""));
-                f.Details.Add(Part("headset decode", dec, decOver, decLimit));
-                if (latOk) f.Details.Add($"the game and its queues: {F(rest, "0")} ms");
+                f.Text = totalOver ? string.Format(L.Guard_LatencyTotalAbove, F(lat, "0"), F(latP95, "0"), F(LatencyMs, "0"))
+                    : (over.Count > 1 ? string.Format(L.Guard_LatencyPartsAbove, string.Join(L.Guard_And, over)) : string.Format(L.Guard_LatencyPartAbove, string.Join(L.Guard_And, over))) +
+                      (latOk ? string.Format(L.Guard_LatencyTotalP95, F(lat, "0"), F(latP95, "0")) : ".");
+                f.Details.Add(Part(L.Guard_PartEncode, enc, encOver, EncodeMs, encOver && !encSlow && !double.IsNaN(wait) ? string.Format(L.Guard_EncoderItselfRestWaiting, F(encP50)) : null));
+                f.Details.Add(!Ok(netMs) ? L.Guard_NetworkNotMeasured : string.Format(L.Guard_NetworkMs, F(netMs)) +
+                    (netMs > NetworkAlertMs ? string.Format(L.Guard_AboveMsAlert, F(NetworkAlertMs, "0")) : netOver ? string.Format(L.Guard_AboveMsWarning, F(NetworkWarnMs, "0")) : "") +
+                    (spikes ? string.Format(L.Guard_Spikes, F(spike, "0"), (spike > SpikeAlertMs ? string.Format(L.Guard_AboveMsAlert, F(SpikeAlertMs, "0")) : "")) : ""));
+                f.Details.Add(Part(L.Guard_PartHeadsetDecode, dec, decOver, decLimit));
+                if (latOk) f.Details.Add(string.Format(L.Guard_GameAndQueues, F(rest, "0")));
                 var notes = new List<string>();
                 if (netOver || spikes)
                 {
                     // what the streamer can do apart from what is the user's own network. The streamer's lever is the bitrate (a frame's network time scales with its
                     // bits; the bitrate is set in Mbps, so a smaller stream or a lower refresh rate sends about as much)
                     f.Streamer = LowerBitrate(ctx, f, netOver ? Math.Min(0.8, NetworkTargetMs / netMs) : 0.8);
-                    f.OutsideTitle = "Your Wi-Fi";
+                    f.OutsideTitle = L.Guard_YourWifi;
                     f.Outside = WifiAdvice;
                     f.Alert = netAlert;
                 }
@@ -248,8 +248,8 @@ namespace AirFrameXR
                 else if (encSlow) f.Streamer = EncoderAction(ctx, f, run, hz, EncodeAxisScale(EncodeOkShare, EncodeMs, encP50), encP50);
                 // the total alone, every part inside its limit: nothing in the streamer moves it (10.3), so it stays a line of the log
                 f.LogOnly = totalOver && !encSlow && !netOver && !spikes && !decOver;
-                if (encOver && !encSlow && !double.IsNaN(wait)) notes.Add("The encode part's extra time is the frame waiting for its display slot (the streamer's pacing), not the encoder: no setting changes it.");
-                if (totalOver && rest >= 0.5 * lat) notes.Add("Most of the latency is the game: a higher game frame rate (lighter game settings) shortens it.");
+                if (encOver && !encSlow && !double.IsNaN(wait)) notes.Add(L.Guard_NoteEncodeWait);
+                if (totalOver && rest >= 0.5 * lat) notes.Add(L.Guard_NoteLatencyIsGame);
                 if (notes.Count > 0) f.Note = string.Join(" ", notes);
                 found.Add(f);
             }
@@ -257,9 +257,9 @@ namespace AirFrameXR
             // frame generation (a generated frame needs a pose): without it the count is 0 and drop-outs go unseen
             if (!double.IsNaN(skipped) && skipped > TrackingSkipped)
             {
-                var f = new Finding { Id = "tracking", Text = $"The headset's tracking dropped out: {F(skipped * 100)} % of the frames had no fresh head pose. This is on the headset and network side, not the PC's." };
-                f.OutsideTitle = "Your Wi-Fi and headset";
-                f.Outside = "The headset close to the router on a 5 or 6 GHz channel; for its tracking a lit room and clean cameras.";
+                var f = new Finding { Id = "tracking", Text = string.Format(L.Guard_TrackingDroppedOut, F(skipped * 100)) };
+                f.OutsideTitle = L.Guard_YourWifiAndHeadset;
+                f.Outside = L.Guard_TrackingOutside;
                 f.Alert = skipped > AlertTrackingSkipped;
                 found.Add(f);
             }
@@ -273,14 +273,14 @@ namespace AirFrameXR
             if (EncodeProfiles.FullFrame(ctx.EncodeProfile))
             {
                 f.SettingKey = "video.encode_profile"; f.SettingValue = "foveated";
-                return "Use the foveated encoding (Settings, Encoding): the encoder then works on about a third of the pixels.";
+                return L.Guard_UseFoveatedEncoding;
             }
             var size = SmallerStream(ctx, f, run, axis);
             if (f.SettingKey != null || ctx.Kind == HeadsetKind.VisionPro || ctx.OfferedRates == null) return size;
             double rate = ctx.OfferedRates.Where(r => r < hz - 0.5 && EncodeOkShare * 1000.0 / r >= encMs).DefaultIfEmpty(0).Max();
             if (rate <= 0) return size;
             f.SettingKey = FpsKey; f.SettingValue = (int)Math.Round(rate);
-            return $"Set the refresh rate to {F(rate, "0")} Hz: a {F(1000.0 / rate)} ms frame leaves the encoder its {F(encMs)} ms.";
+            return string.Format(L.Guard_SetRateEncoder, F(rate, "0"), F(1000.0 / rate), F(encMs));
         }
 
         /// A smaller stream, as one action the window can apply. A typed size (always on a Quest) above the headset's own goes back to it first; a Vision Pro whose
@@ -293,20 +293,20 @@ namespace AirFrameXR
             if (typed && eye != null && eye.Length == 2 && ctx.HeadsetEye != null && (eye[0] > ctx.HeadsetEye[0] || eye[1] > ctx.HeadsetEye[1]))
             {
                 f.SettingKey = StreamEyeKey; f.SettingValue = $"{ctx.HeadsetEye[0]}x{ctx.HeadsetEye[1]}";
-                return $"Bring the stream back to the headset's own size, {ctx.HeadsetEye[0]}x{ctx.HeadsetEye[1]} per eye (it was {F(eye[0], "0")}x{F(eye[1], "0")}): the headset shows no more than that.";
+                return string.Format(L.Guard_BringStreamBack, ctx.HeadsetEye[0], ctx.HeadsetEye[1], F(eye[0], "0"), F(eye[1], "0"));
             }
             if (!typed)
             {
                 string next = ctx.StreamDensity == "sharp" ? "balanced" : ctx.StreamDensity == "balanced" ? "performance" : null;
-                if (next == null) return "The stream is already at the Performance sharpness: type a smaller size in Settings.";
+                if (next == null) return L.Guard_AlreadyPerformance;
                 f.SettingKey = "video.stream_density"; f.SettingValue = next;
-                return $"Use the {char.ToUpperInvariant(next[0]) + next.Substring(1)} stream sharpness: a smaller stream to encode.";
+                return string.Format(L.Guard_UseSharpness, char.ToUpperInvariant(next[0]) + next.Substring(1));
             }
-            if (eye == null || eye.Length != 2 || !(axis < 1)) return "Lower the stream's resolution in Settings.";
+            if (eye == null || eye.Length != 2 || !(axis < 1)) return L.Guard_LowerResolution;
             int w = (int)(eye[0] * axis) / 16 * 16, h = (int)(eye[1] * axis) / 16 * 16;
-            if (w < 1024 || h < 1024) return "Lower the stream's resolution in Settings.";
+            if (w < 1024 || h < 1024) return L.Guard_LowerResolution;
             f.SettingKey = StreamEyeKey; f.SettingValue = $"{w}x{h}";
-            return $"Lower the stream's resolution from {F(eye[0], "0")}x{F(eye[1], "0")} to {w}x{h} per eye: a smaller stream to encode.";
+            return string.Format(L.Guard_LowerResolutionFromTo, F(eye[0], "0"), F(eye[1], "0"), w, h);
         }
 
         /// the bitrate lowered by `factor` (down to a multiple of 10 Mbps, at least 10) when the session's constant bitrate is known; sets the finding's setting
@@ -314,30 +314,30 @@ namespace AirFrameXR
         {
             double cur = ctx.BitrateMbps;
             int to = double.IsNaN(cur) ? 0 : Math.Max(10, (int)(Math.Floor(cur * factor / 10) * 10));
-            if (double.IsNaN(cur) || to >= cur) return "Lower the bitrate in Settings.";
+            if (double.IsNaN(cur) || to >= cur) return L.Guard_LowerBitrate;
             f.SettingKey = BitrateKey; f.SettingValue = to;
-            return $"Lower the bitrate from {F(cur, "0")} to {to} Mbps.";
+            return string.Format(L.Guard_LowerBitrateFromTo, F(cur, "0"), to);
         }
 
         /// the game below its target: frame generation on (x2), or x3 from x2 when the game holds a third of the display rate; else, on a headset whose rate can
         /// move (a Quest), the next lower offered rate: the target falls with it
         static void GameAction(Context ctx, Finding f, bool fg, double div, double fps, double hz)
         {
-            if (!fg) { f.Streamer = "Turn frame generation on (x2): the headset gets the full rate from half the game's frames."; f.SettingKey = "video.frame_gen"; f.SettingValue = true; }
-            else if (div == 2 && fps >= GameBelowTarget * hz / 3) { f.Streamer = "Use frame generation x3: the game then needs only a third of the display rate."; f.SettingKey = "video.frame_gen_rate"; f.SettingValue = "third"; }
+            if (!fg) { f.Streamer = L.Guard_TurnFrameGenOnX2; f.SettingKey = "video.frame_gen"; f.SettingValue = true; }
+            else if (div == 2 && fps >= GameBelowTarget * hz / 3) { f.Streamer = L.Guard_UseFrameGenX3; f.SettingKey = "video.frame_gen_rate"; f.SettingValue = "third"; }
             else if (ctx.Kind != HeadsetKind.VisionPro && ctx.OfferedRates != null)
             {
                 double rate = ctx.OfferedRates.Where(r => r < hz - 0.5).DefaultIfEmpty(0).Max();
                 if (rate <= 0) return;
                 f.SettingKey = FpsKey; f.SettingValue = (int)Math.Round(rate);
-                f.Streamer = $"Set the refresh rate to {F(rate, "0")} Hz: the game then needs {F(rate / div, "0")} fps.";
+                f.Streamer = string.Format(L.Guard_SetRateGame, F(rate, "0"), F(rate / div, "0"));
             }
         }
 
         /// the game's column: one line and a link (10.9), and Windows' GPU scheduling when it is off (10.10)
         static void GameColumn(Context ctx, Finding f)
         {
-            f.OutsideTitle = "The game"; f.Outside = GameLine; f.OutsideLink = GameLink;
+            f.OutsideTitle = L.Guard_TheGame; f.Outside = GameLine; f.OutsideLink = GameLink;
             if (ctx.Hags == 0) f.Details.Add(HagsLine);
         }
 
@@ -368,7 +368,7 @@ namespace AirFrameXR
             var first = found.Find(x => !x.Consequence) ?? found[0];
             int more = found.Count - 1;
             var action = first.Streamer ?? first.Outside ?? first.Note;
-            return (AnyAlert(found) ? "VR guard alert: " : "VR guard warning: ") + first.Text + (action != null ? " " + action : "") + (more > 0 ? $" (+{more} more)" : "");
+            return (AnyAlert(found) ? "VR guard alert: " : "VR guard warning: ") + first.Text + (action != null ? " " + action : "") + (more > 0 ? string.Format(L.Guard_PlusMore, more) : "");
         }
     }
 
@@ -379,7 +379,7 @@ namespace AirFrameXR
     {
         public VrGuardForm(string title, List<VrGuardRules.Finding> found, Func<string, object, string> apply)
         {
-            Text = "AirFrameXR \u2013 VR guard";
+            Text = L.Guard_WindowTitle;
             Icon = Ui.AppIcon();
             Font = Ui.Body;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -393,7 +393,7 @@ namespace AirFrameXR
             bool first = true;
             foreach (var f in found)
             {
-                p.Controls.Add(Ui.Line(first ? f.Text : (f.Consequence ? "Also, as a consequence: " : "Also: ") + VrGuardRules.Lower(f.Text), first ? Ui.Bold : Ui.Body));
+                p.Controls.Add(Ui.Line(first ? f.Text : (f.Consequence ? L.Guard_AlsoConsequence : L.Guard_Also) + VrGuardRules.Lower(f.Text), first ? Ui.Bold : Ui.Body));
                 foreach (var dl in f.Details)
                 {
                     var l = Ui.Line("\u2022 " + dl);
@@ -418,17 +418,17 @@ namespace AirFrameXR
                 if (f.Streamer != null)
                 {
                     var cell = Stack();
-                    cell.Controls.Add(Head("The streamer"));
+                    cell.Controls.Add(Head(L.Guard_TheStreamer));
                     cell.Controls.Add(Cell(f.Streamer));
                     if (f.SettingKey != null)
                     {
-                        var b = new Button { Text = "Apply", AutoSize = true, Enabled = apply != null };
+                        var b = new Button { Text = L.Guard_Apply, AutoSize = true, Enabled = apply != null };
                         var result = Cell("", Color.DimGray);
                         result.Visible = false;   // shown with what Apply did
                         b.Click += (s, e) =>
                         {
                             string msg;
-                            try { msg = apply(f.SettingKey, f.SettingValue); } catch (Exception ex) { msg = "Not applied: " + ex.Message; }
+                            try { msg = apply(f.SettingKey, f.SettingValue); } catch (Exception ex) { msg = L.Guard_NotApplied + ex.Message; }
                             result.Text = msg;
                             result.Visible = true;
                             b.Enabled = false;
@@ -441,7 +441,7 @@ namespace AirFrameXR
                 if (f.Outside != null)
                 {
                     var cell = Stack();
-                    cell.Controls.Add(Head(f.OutsideTitle ?? "Outside the streamer"));
+                    cell.Controls.Add(Head(f.OutsideTitle ?? L.Guard_OutsideTheStreamer));
                     int at = f.OutsideLink != null ? f.Outside.IndexOf(VrGuardRules.GameLinkText, StringComparison.Ordinal) : -1;
                     if (at < 0) cell.Controls.Add(Cell(f.Outside));
                     else
@@ -458,7 +458,7 @@ namespace AirFrameXR
             }
             if (acts.Count > 0) p.Controls.Add(t);
             foreach (var n in notes) p.Controls.Add(Ui.Line(n));
-            var close = new Button { Text = "Close", AutoSize = true, Margin = new Padding(3, 12, 3, 3) };
+            var close = new Button { Text = L.Guard_Close, AutoSize = true, Margin = new Padding(3, 12, 3, 3) };
             close.Click += (s, e) => Close();
             CancelButton = close;
             p.Controls.Add(close);

@@ -41,16 +41,16 @@ namespace AirFrameXR
 
         /// Headsets we have tuned: only the Vision Pro (the ALVR visionOS client names itself so).
         public bool IsVisionPro => DisplayName.IndexOf("Vision", StringComparison.OrdinalIgnoreCase) >= 0 || Hostname.EndsWith(".client.alvr");
-        public string Vendor => IsVisionPro ? "Apple" : (DisplayName.IndexOf("Quest", StringComparison.OrdinalIgnoreCase) >= 0 ? "Meta" : "unknown");
+        public string Vendor => IsVisionPro ? "Apple" : (DisplayName.IndexOf("Quest", StringComparison.OrdinalIgnoreCase) >= 0 ? "Meta" : L.WizModel_Unknown);
     }
 
     /// Per-headset rules of thumb (ALVR's docs and settings guide, forum guidance; see docs/CONFIGURE_WIZARD.md for the sources).
     public class HeadsetProfile
     {
         public string Family = "generic";            // avp | quest3 | quest2 | generic
-        public string Label = "unknown headset";
-        public string CodecAdvice = "HEVC (H.265), 10-bit";
-        public string WifiAdvice = "5 GHz or 6 GHz Wi-Fi, a wide channel, the PC on Ethernet";
+        public string Label = L.WizModel_UnknownHeadset;
+        public string CodecAdvice = L.WizModel_CodecHevc10Bit;
+        public string WifiAdvice = L.WizModel_WifiGeneric;
         public bool Tuned;
 
         public static HeadsetProfile From(Handshake h)
@@ -60,25 +60,25 @@ namespace AirFrameXR
                 return new HeadsetProfile
                 {
                     Family = "avp", Label = "Apple Vision Pro", Tuned = true,
-                    CodecAdvice = h.EncAv1 ? "HEVC 10-bit. Your headset also decodes AV1 (newer chip): AirFrameXR encodes HEVC today. H.264 is never recommended."
-                                           : "HEVC 10-bit (strongly recommended on the M2 Vision Pro; it has no AV1 decoder; H.264 is never recommended)",
-                    WifiAdvice = "the first Vision Pro (M2) has Wi-Fi 6 on 5 GHz only (no 6 GHz): a Wi-Fi 6 router on 5 GHz with a 160 MHz channel, close to the headset, the PC on Ethernet; newer models can also use 6 GHz",
+                    CodecAdvice = h.EncAv1 ? L.WizModel_CodecAvpAv1
+                                           : L.WizModel_CodecAvpM2,
+                    WifiAdvice = L.WizModel_WifiAvp,
                 };
             if (System.Text.RegularExpressions.Regex.IsMatch(n, @"Quest\s*3", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 return new HeadsetProfile
                 {
                     Family = "quest3", Label = "Meta Quest 3",
-                    CodecAdvice = "HEVC 10-bit (AV1 also works on the Quest 3 with an RTX 40 GPU: AirFrameXR encodes HEVC today; H.264 needs 3-4x the bitrate)",
-                    WifiAdvice = "Wi-Fi 6E on the 6 GHz band, close to the headset, the PC on Ethernet",
+                    CodecAdvice = L.WizModel_CodecQuest3,
+                    WifiAdvice = L.WizModel_WifiQuest3,
                 };
             if (n.IndexOf("Quest", StringComparison.OrdinalIgnoreCase) >= 0)
                 return new HeadsetProfile
                 {
                     Family = "quest2", Label = "Meta Quest 2 / Pro",
-                    CodecAdvice = "HEVC 10-bit (no AV1 on this headset; H.264 needs 3-4x the bitrate)",
-                    WifiAdvice = "Wi-Fi 6 or 5 GHz Wi-Fi 5 with an 80-160 MHz channel, close to the headset, the PC on Ethernet",
+                    CodecAdvice = L.WizModel_CodecQuest2,
+                    WifiAdvice = L.WizModel_WifiQuest2,
                 };
-            return new HeadsetProfile { Label = string.IsNullOrEmpty(h.DisplayName) ? "unknown headset" : h.DisplayName };
+            return new HeadsetProfile { Label = string.IsNullOrEmpty(h.DisplayName) ? L.WizModel_UnknownHeadset : h.DisplayName };
         }
     }
 
@@ -193,15 +193,15 @@ namespace AirFrameXR
             int bw = prof.EyeW > 0 ? prof.EyeW : hs.PanelW, bh = prof.EyeH > 0 ? prof.EyeH : hs.PanelH;
             double pfps = prof.Fps > 0 ? prof.Fps : (hs.Rates.Any(x => Math.Abs(x - 90) < 0.6) ? 90 : (hs.Rates.Count > 0 ? hs.Rates.Max() : 90));
             var p = new Proposal { EyeW = Align32(bw * scale), EyeH = Align32(bh * scale), Fps = fps > 0 ? fps : pfps, BitrateMbps = v.Mbps, Foveated = foveated, Audio = true };
-            var src = $"profile '{prof.DisplayName}'";
-            p.why["fps"] = $"{p.Fps:0} Hz: " + (Math.Abs(p.Fps - pfps) < 0.5 ? $"the {src}" : $"your choice (the {src} uses {pfps:0} Hz)");
+            var src = string.Format(L.WizModel_ProfileQuoted, prof.DisplayName);
+            p.why["fps"] = $"{p.Fps:0} Hz: " + (Math.Abs(p.Fps - pfps) < 0.5 ? string.Format(L.WizModel_TheProfile, src) : string.Format(L.WizModel_YourChoiceProfileUses, src, pfps));
             p.why["resolution"] = prof.EyeW > 0
-                ? (scale >= 0.999 ? $"{p.EyeW} x {p.EyeH} per eye: the {src}" : $"{p.EyeW} x {p.EyeH}: {scale * 100:0}% of the {src} ({prof.EyeW} x {prof.EyeH})")
-                : $"{p.EyeW} x {p.EyeH} per eye: the headset's own default (the {src} leaves the resolution to ALVR)" + (scale >= 0.999 ? "" : $", scaled to {scale * 100:0}%");
-            p.why["bitrate"] = $"{p.BitrateMbps:0} Mbps: the {src}, network '{v.Label}'. The tests check this value on your link; nothing is searched.";
-            p.why["foveation"] = (foveated ? "Foveated (your choice)" : "Full frame (your choice): every pixel kept, the encoder gives the centre more bits") + $"; the {src} " + (prof.Foveated ? "uses foveation" : "uses the full frame");
+                ? (scale >= 0.999 ? string.Format(L.WizModel_PerEyeTheProfile, p.EyeW, p.EyeH, src) : string.Format(L.WizModel_ScaledOfProfile, p.EyeW, p.EyeH, scale * 100, src, prof.EyeW, prof.EyeH))
+                : string.Format(L.WizModel_PerEyeHeadsetDefault, p.EyeW, p.EyeH, src) + (scale >= 0.999 ? "" : string.Format(L.WizModel_ScaledTo, scale * 100));
+            p.why["bitrate"] = string.Format(L.WizModel_BitrateProfileNetwork, p.BitrateMbps, src, v.Label);
+            p.why["foveation"] = (foveated ? L.WizModel_FoveatedYourChoice : L.WizModel_FullFrameYourChoice) + string.Format(L.WizModel_TheProfileSpace, src) + (prof.Foveated ? L.WizModel_UsesFoveation : L.WizModel_UsesFullFrame);
             p.why["codec"] = $"{prof.Codec.ToUpperInvariant()}" + (prof.BitDepth > 0 ? $", {prof.BitDepth}-bit" : "") + (prof.Gamma > 0 ? $", gamma {prof.Gamma:0.0#}" : "") + $" (the {src}; what it leaves out stays at ALVR's default)";
-            p.why["audio"] = "game audio to the headset";
+            p.why["audio"] = L.WizModel_GameAudio;
             p.Profile = prof;
             return p;
         }
@@ -225,14 +225,14 @@ namespace AirFrameXR
             // refresh: the one the tests ran at, unless the encoder could not keep up with it: then the highest supported rate that it can
             var fps = chosenFps > 0 ? chosenFps : (hs.Rates.Count > 0 ? hs.Rates.Max() : 90);
             p.Fps = fps;
-            p.why["fps"] = $"{fps:0} Hz: " + (hs.FromHeadset ? "the rate you chose among the headset's " + string.Join("/", hs.Rates.Select(x => x.ToString("0"))) : "default");
+            p.why["fps"] = $"{fps:0} Hz: " + (hs.FromHeadset ? L.WizModel_RateYouChose + string.Join("/", hs.Rates.Select(x => x.ToString("0"))) : L.WizModel_Default);
             if (r.EncodeP95 > 0 && r.BudgetMs > 0 && !r.EncodeFits)
             {
                 var lower = hs.Rates.Where(x => x < fps && r.EncodeP95 < Reference.Get("encode_ok") * 1000.0 / x).OrderByDescending(x => x).ToList();
                 if (lower.Count > 0)
                 {
                     p.Fps = lower[0];
-                    p.why["fps"] = $"{p.Fps:0} Hz: the encoder needs {r.EncodeP95:0.0} ms per frame, more than {fps:0} Hz allows";
+                    p.why["fps"] = string.Format(L.WizModel_EncoderNeedsMore, p.Fps, r.EncodeP95, fps);
                 }
             }
             // resolution: the panel's, scaled down only when the encoder cannot sustain it at this rate
@@ -243,7 +243,7 @@ namespace AirFrameXR
                 // the quality benchmark measured real encodes of several resolutions on this GPU: its pick is the best picture that encodes in real time
                 p.EyeW = r.QualityEyeW; p.EyeH = r.QualityEyeH;
                 share = (double)p.EyeW / hs.PanelW;
-                p.why["resolution"] = $"{p.EyeW} x {p.EyeH} per eye ({share * 100:0}% of the panel): the quality benchmark's pick, '{r.QualityText}', the best picture that encodes in real time on this GPU (p95 {r.QualityEncodeP95:0.0} ms of {budget:0.0} ms)";
+                p.why["resolution"] = string.Format(L.WizModel_QualityBenchmarkPick, p.EyeW, p.EyeH, share * 100, r.QualityText, r.QualityEncodeP95, budget);
             }
             else if (r.EncodeP95 > 0 && r.EncodeP95 > Reference.Get("encode_ok") * budget)
             {
@@ -252,8 +252,8 @@ namespace AirFrameXR
             }
             if (!(r.QualityEyeW > 0 && r.QualityEyeH > 0)) { p.EyeW = Align32(sw * share); p.EyeH = Align32(sh * share); }
             if (!(r.QualityEyeW > 0 && r.QualityEyeH > 0)) p.why["resolution"] = share >= 0.999
-                ? $"the headset's panel resolution ({hs.PanelW} x {hs.PanelH} per eye): the encoder keeps up ({r.EncodeP95:0.0} ms of {budget:0.0} ms)"
-                : $"scaled to {share * 100:0}% of the panel: the encoder needs {r.EncodeP95:0.0} ms at full size, the frame time is {budget:0.0} ms (estimate: encode time follows the pixel count)";
+                ? string.Format(L.WizModel_PanelResolutionKeepsUp, hs.PanelW, hs.PanelH, r.EncodeP95, budget)
+                : string.Format(L.WizModel_ScaledToOfPanel, share * 100, r.EncodeP95, budget);
             // bitrate: twice the rule-of-thumb target for the stream that is sent (the comfortable value with headroom), within what the link carried cleanly
             var fromBench = r.QualityEyeW > 0;   // the encoder test ran at another resolution than the proposal: estimate the encoded size
             var ew = r.EncW > 0 && !fromBench ? r.EncW : (int)(p.EyeW * 2 * (fov ? 0.35 : 1.0));
@@ -264,17 +264,17 @@ namespace AirFrameXR
             {
                 p.BitrateMbps = Math.Min(want, Math.Max(30, r.CleanMbps));
                 p.why["bitrate"] = r.CleanMbps >= want
-                    ? $"{p.BitrateMbps:0} Mbps = about twice the rule-of-thumb target ({tg.GoodMbps:0} Mbps for {ew}x{eh} at {p.Fps:0} Hz); your link carried {r.CleanMbps:0} Mbps cleanly, so there is room to raise it if you see compression artifacts"
-                    : $"{p.BitrateMbps:0} Mbps: all your link carried cleanly in the network test (the rule-of-thumb target is {tg.GoodMbps:0} Mbps for {ew}x{eh} at {p.Fps:0} Hz)";
+                    ? string.Format(L.WizModel_BitrateTwiceRoom, p.BitrateMbps, tg.GoodMbps, ew, eh, p.Fps, r.CleanMbps)
+                    : string.Format(L.WizModel_BitrateAllLinkCarried, p.BitrateMbps, tg.GoodMbps, ew, eh, p.Fps);
             }
-            else { p.BitrateMbps = want; p.why["bitrate"] = $"{want:0} Mbps = about twice the rule-of-thumb target ({tg.GoodMbps:0} Mbps for {ew}x{eh} at {p.Fps:0} Hz); the network test did not run or no step passed"; }
+            else { p.BitrateMbps = want; p.why["bitrate"] = string.Format(L.WizModel_BitrateTwiceNoTest, want, tg.GoodMbps, ew, eh, p.Fps); }
             p.Foveated = fov;
             p.why["codec"] = hs.Profile.CodecAdvice;
-            p.why["foveation"] = !hs.Foveation ? "the headset did not advertise foveated encoding: Full frame (every pixel kept, more bits for the centre; needs 2 or more NVENC engines and a strong link)"
-                : fov ? "recommended: it suits every GPU"
-                : "Full frame (your choice): every pixel kept, the encoder gives the centre more bits; needs 2 or more NVENC engines";
+            p.why["foveation"] = !hs.Foveation ? L.WizModel_FovNotAdvertised
+                : fov ? L.WizModel_FovRecommended
+                : L.WizModel_FullFrameYourChoiceEngines;
             p.Audio = true;
-            p.why["audio"] = hs.MicRate > 0 ? $"game audio to the headset (it advertised a {hs.MicRate} Hz microphone path)" : "game audio to the headset";
+            p.why["audio"] = hs.MicRate > 0 ? string.Format(L.WizModel_GameAudioMic, hs.MicRate) : L.WizModel_GameAudio;
             return p;
         }
     }

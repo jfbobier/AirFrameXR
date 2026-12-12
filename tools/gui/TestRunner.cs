@@ -18,6 +18,7 @@ namespace AirFrameXR
     public class TestStep
     {
         public string Name;
+        public string NameEn;   // the English name, for the log and the wizard's report (Name is shown in the window's language)
         public TestState State = TestState.Pending;
         public string Note = "";
         public Func<TestContext, TestStep, Task<string>> Run;   // returns the note; may call Warn(); throws TestFailed / TestSkipped
@@ -118,7 +119,7 @@ namespace AirFrameXR
 
             steps.Add(new TestStep
             {
-                Name = "System check (GPU, driver, hardware encoder)",
+                Name = L.Tests_SystemCheck, NameEn = LE.Tests_SystemCheck,
                 Run = async (ctx, st) =>
                 {
                     await Task.Yield();
@@ -129,39 +130,39 @@ namespace AirFrameXR
                     ctx.R.Driver = gpu != null && gpu.TryGetValue("driver", out var d) ? d as string ?? "" : "";
                     ctx.R.VramMb = (int)Json.Val(gpu, "vram_mb", 0);
                     var ok = chk != null && chk.TryGetValue("ok", out var o) && o is bool ob && ob;
-                    if (!ok) throw new TestFailed(chk != null && chk.TryGetValue("reason", out var r) ? r as string : "the system check did not run");
+                    if (!ok) throw new TestFailed(chk != null && chk.TryGetValue("reason", out var r) ? r as string : L.Tests_SystemCheckDidNotRun);
                     var nvenc = chk.TryGetValue("nvenc_api", out var nv) ? nv as string ?? "" : "";
-                    return $"{ctx.R.GpuName} ({ctx.R.GpuArch}), driver {ctx.R.Driver}, {ctx.R.VramMb / 1024.0:0} GB, NVENC API {nvenc}";
+                    return string.Format(L.Tests_GpuSummary, ctx.R.GpuName, ctx.R.GpuArch, ctx.R.Driver, ctx.R.VramMb / 1024.0, nvenc);
                 },
             });
 
             steps.Add(new TestStep
             {
-                Name = "Encoder speed at the chosen resolution and refresh rate",
+                Name = L.Tests_EncoderSpeed, NameEn = LE.Tests_EncoderSpeed,
                 Run = async (ctx, st) =>
                 {
                     string result = null; string error = null;
-                    ctx.Status("Encoding test frames with the hardware encoder...");
+                    ctx.Status(L.Tests_EncodingTestFrames);
                     await Host(ctx, HostTests.EncoderArgs(ctx.EncodeProfileArg), (n, d) =>
                     {
-                        if (n == "setup_error") error = HostTests.Message(d, "setup error");
+                        if (n == "setup_error") error = HostTests.Message(d, L.Tests_SetupError);
                         if (n != "bench" || d == null) return;
                         var r = ctx.R;
                         r.EncodeP50 = Json.Val(d, "p50_ms", 0); r.EncodeP95 = Json.Val(d, "p95_ms", 0); r.BudgetMs = Json.Val(d, "budget_ms", 0);
                         r.EncodeFits = HostTests.Flag(d, "fits");
                         r.EncW = (int)Json.Val(d, "width", 0); r.EncH = (int)Json.Val(d, "height", 0); r.Engines = (int)Json.Val(d, "nvenc_engines", 0);
                         r.SplitMode = (int)Json.Val(d, "split_encode_mode", 0); r.Slices = Json.Val(d, "slices_per_frame", 0);
-                        result = $"{r.EncW}x{r.EncH} encoded: p50 {r.EncodeP50:0.0} ms, p95 {r.EncodeP95:0.0} ms of {r.BudgetMs:0.0} ms per frame; {r.Engines} NVENC engine(s)";
+                        result = string.Format(L.Tests_EncodedP50P95, r.EncW, r.EncH, r.EncodeP50, r.EncodeP95, r.BudgetMs, r.Engines);
                     }, 120000);
                     if (error != null) throw new TestFailed(error);
-                    if (result == null) throw new TestFailed("the encoder test produced no result (see logs\\AirFrameXR.log)");
+                    if (result == null) throw new TestFailed(L.Tests_EncoderNoResult);
                     if (!ctx.R.EncodeFits)
                     {
                         st.Warn();
                         var tight = ctx.R.EncodeP95 < ctx.R.BudgetMs;   // under the frame time, but over the 90 % the host asks for
-                        var why = tight ? $"tight: p95 is {ctx.R.EncodeP95 / ctx.R.BudgetMs * 100:0}% of the frame time (under 90% leaves room for a slow frame)" : "too slow";
-                        result += ctx.Fixed ? $" - {why}: lower the resolution or the refresh rate in the setup if the stream stutters"
-                                            : $" - {why} for this rate: the later tests and the proposal use a lower resolution or rate";
+                        var why = tight ? string.Format(L.Tests_TightP95, ctx.R.EncodeP95 / ctx.R.BudgetMs * 100) : L.Tests_TooSlow;
+                        result += ctx.Fixed ? string.Format(L.Tests_WhyLowerInSetup, why)
+                                            : string.Format(L.Tests_WhyForThisRate, why);
                     }
                     ctx.OnEncoderDone();
                     return result;
@@ -170,17 +171,17 @@ namespace AirFrameXR
 
             steps.Add(new TestStep
             {
-                Name = "Picture quality benchmark (about 1.5 minutes)",
+                Name = L.Tests_QualityBenchmark, NameEn = LE.Tests_QualityBenchmark,
                 Run = async (ctx, st) =>
                 {
-                    if (ctx.Fixed) throw new TestSkipped(ctx.Existing ? "not needed: your configuration is used as it is" : "not needed: the profile gives the stream settings");
+                    if (ctx.Fixed) throw new TestSkipped(ctx.Existing ? L.Tests_NotNeededYourConfig : L.Tests_NotNeededProfile);
                     string error = null; int n = 0; string line = null;
-                    ctx.Status("Quality benchmark: starting...");
+                    ctx.Status(L.Tests_QualityStarting);
                     await Host(ctx, HostTests.QualityArgs, (ev, d) =>
                     {
                         switch (ev)
                         {
-                            case "bq_result": n++; ctx.Status($"Quality benchmark: {n} configurations measured..."); break;
+                            case "bq_result": n++; ctx.Status(string.Format(L.Tests_QualityMeasured, n)); break;
                             case "bq_error":
                             case "setup_error": error = HostTests.Message(d, ev); break;
                             case "bq_summary":
@@ -191,35 +192,35 @@ namespace AirFrameXR
                                     ctx.R.QualityPsnr = Json.Val(Json.Obj(rec, "psnr"), "weighted", 0);
                                     if (rec.TryGetValue("eye", out var eye) && eye is object[] ea && ea.Length == 2) { ctx.R.QualityEyeW = (int)Convert.ToDouble(ea[0], CultureInfo.InvariantCulture); ctx.R.QualityEyeH = (int)Convert.ToDouble(ea[1], CultureInfo.InvariantCulture); }
                                     ctx.R.QualityEncodeP95 = Json.Val(Json.Obj(rec, "encode_ms"), "p95", 0);
-                                    line = $"recommended: {ctx.R.QualityText} ({ctx.R.QualityPsnr:0.0} dB, encode p95 {ctx.R.QualityEncodeP95:0.0} ms)";
+                                    line = string.Format(L.Tests_QualityRecommended, ctx.R.QualityText, ctx.R.QualityPsnr, ctx.R.QualityEncodeP95);
                                 }
-                                if (HostTests.GpuClockChanged(d)) { st.Warn(); line += " - the GPU clock changed during the test (laptop on battery?)"; }
+                                if (HostTests.GpuClockChanged(d)) { st.Warn(); line += L.Tests_GpuClockChanged; }
                                 break;
                         }
                     }, 360000);
                     if (error != null) throw new TestFailed(error);
-                    return line ?? throw new TestFailed("the quality benchmark produced no summary");
+                    return line ?? throw new TestFailed(L.Tests_QualityNoSummary);
                 },
             });
 
             steps.Add(new TestStep
             {
-                Name = "Network test with the headset",
+                Name = L.Tests_NetworkTest, NameEn = LE.Tests_NetworkTest,
                 Run = async (ctx, st) =>
                 {
-                    if (!ctx.HeadsetAvailable) throw new TestSkipped("needs the headset connected");
+                    if (!ctx.HeadsetAvailable) throw new TestSkipped(L.Tests_NeedsHeadset);
                     if (ctx.Fixed)
                     {
                         // one step at the configured bitrate: pass or fail with the reasons, no search for another bitrate
                         string perr = null, verdict = null; bool ok = false; var why = new List<string>(); var plost = new List<double>();
                         var mbps = Math.Max(30, (int)Math.Round(ctx.ConfigMbps));
-                        ctx.Status($"Network check at {mbps} Mbps: waiting for the headset (open the headset app)...");
+                        ctx.Status(string.Format(L.Tests_NetworkCheckWaiting, mbps));
                         await Host(ctx, HostTests.NetworkArgs(mbps.ToString(CultureInfo.InvariantCulture), Math.Max(ctx.StepSecs, 10), ctx.EncodeProfileArg), (n, d) =>
                         {
                             switch (n)
                             {
-                                case "client_connected": ctx.Status($"Network check: headset connected, streaming {mbps} Mbps..."); break;
-                                case "setup_error": perr = HostTests.Message(d, "setup error"); break;
+                                case "client_connected": ctx.Status(string.Format(L.Tests_NetworkCheckStreaming, mbps)); break;
+                                case "setup_error": perr = HostTests.Message(d, L.Tests_SetupError); break;
                                 case "bench_step": plost.Add(Json.Val(d, "packets_lost_per_s", 0)); break;
                                 case "bench_result":
                                     var s0 = HostTests.Steps(d).FirstOrDefault();
@@ -230,26 +231,26 @@ namespace AirFrameXR
                             }
                         }, 600000);
                         if (perr != null) throw new TestFailed(perr);
-                        if (verdict == null) throw new TestFailed("the headset did not connect or the test did not finish");
+                        if (verdict == null) throw new TestFailed(L.Tests_DidNotConnectOrFinish);
                         ctx.R.CleanMbps = ok ? mbps : 0;
                         ctx.R.LossPerS = plost.Count > 0 ? plost.Average() : -1;
-                        if (!ok) { st.Warn(); return $"{mbps} Mbps did NOT run clean on your link: {string.Join(", ", why)}. Pick a lower network variant or bitrate in the setup (nothing was searched)."; }
-                        return $"{mbps} Mbps ran clean (no packet loss, the headset kept its frame rate, the network latency did not rise)";
+                        if (!ok) { st.Warn(); return string.Format(L.Tests_NotCleanOnLink, mbps, string.Join(", ", why)); }
+                        return string.Format(L.Tests_RanClean, mbps);
                     }
                     string error = null; int rec = 0; var lost = new List<double>(); string note = null;
                     double lastTarget = 0; bool lastOk = false;
                     var list = ctx.BitrateCeiling != null ? HostTests.RampSteps(ctx.BitrateCeiling()) : ctx.NetSteps;
                     var top = list.Split(',').Select(x => double.TryParse(x.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0).Max();
                     Log.Write("INFO", $"network test: steps {list} Mbps" + (ctx.BitrateCeiling != null ? " (up to what the proposal can use)" : ""));
-                    ctx.Status("Network test: waiting for the headset (open the headset app)...");
+                    ctx.Status(L.Tests_NetworkTestWaiting);
                     // one ramp: the streamer stops it at the first step that fails (1.5.2) and judges each step as it ends
                     await Host(ctx, HostTests.NetworkArgs(list, ctx.StepSecs, "foveated"), (n, d) =>
                     {
                         switch (n)
                         {
-                            case "client_connected": ctx.Status("Network test: headset connected, testing..."); break;
-                            case "setup_error": error = HostTests.Message(d, "setup error"); break;
-                            case "bench_step_start": ctx.Status($"Network test: {d?["target_mbps"]} Mbps..."); break;
+                            case "client_connected": ctx.Status(L.Tests_NetworkTestTesting); break;
+                            case "setup_error": error = HostTests.Message(d, L.Tests_SetupError); break;
+                            case "bench_step_start": ctx.Status(string.Format(L.Tests_NetworkTestMbps, d?["target_mbps"])); break;
                             case "bench_step":
                                 lost.Add(Json.Val(d, "packets_lost_per_s", 0)); lastTarget = Json.Val(d, "target_mbps", 0);
                                 lastOk = HostTests.Flag(d, "ok");
@@ -261,11 +262,11 @@ namespace AirFrameXR
                         }
                     }, 600000);
                     if (error != null) throw new TestFailed(error);
-                    if (note == null) throw new TestFailed("the headset did not connect or the test did not finish");
+                    if (note == null) throw new TestFailed(L.Tests_DidNotConnectOrFinish);
                     var allClean = lastOk && lastTarget >= top;
-                    note = rec <= 0 ? "no step passed: check the Wi-Fi link (5/6 GHz, close to the router) and try lower bitrates"
-                         : allClean ? $"clean at every step up to {top:0} Mbps: {rec} Mbps, the most this stream can use, is safe on your link"
-                                    : $"clean up to {rec} Mbps (the highest clean step minus 10%; {lastTarget:0} Mbps did not hold)";
+                    note = rec <= 0 ? L.Tests_NoStepPassed
+                         : allClean ? string.Format(L.Tests_CleanEveryStep, top, rec)
+                                    : string.Format(L.Tests_CleanUpTo, rec, lastTarget);
                     ctx.R.CleanMbps = rec;
                     ctx.R.LossPerS = lost.Count > 0 ? lost.Average() : -1;
                     if (rec <= 0) { st.Warn(); }
@@ -275,14 +276,14 @@ namespace AirFrameXR
 
             steps.Add(new TestStep
             {
-                Name = "Scene test: Littlest Tokyo through the real pipeline (head tracking, frames, latency), then 30 s with frame generation",
+                Name = L.Tests_SceneTest, NameEn = LE.Tests_SceneTest,
                 Run = async (ctx, st) =>
                 {
-                    if (!ctx.HeadsetAvailable) throw new TestSkipped("needs the headset connected");
+                    if (!ctx.HeadsetAvailable) throw new TestSkipped(L.Tests_NeedsHeadset);
                     var probe = System.IO.Path.Combine(Paths.Dir, "bench", "xr_probe.exe");
                     var scene = System.IO.Path.Combine(Paths.Dir, "bench", "littlest_tokyo.vab");
                     var runtime = Paths.Manifest;
-                    if (!System.IO.File.Exists(probe) || !System.IO.File.Exists(scene) || !System.IO.File.Exists(runtime)) throw new TestSkipped("bench\\xr_probe.exe, bench\\littlest_tokyo.vab or bin\\virtualdesktop-openxr.json is missing from this folder");
+                    if (!System.IO.File.Exists(probe) || !System.IO.File.Exists(scene) || !System.IO.File.Exists(runtime)) throw new TestSkipped(L.Tests_SceneFilesMissing);
                     var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "airframexr_scene_test");
                     System.IO.Directory.CreateDirectory(tmp);
                     var poseCsv = System.IO.Path.Combine(tmp, "pose.csv");
@@ -302,7 +303,7 @@ namespace AirFrameXR
                         try
                         {
                             if (n == "client_connected") connected = true;
-                            else if (n == "setup_error") error = HostTests.Message(d, "setup error");
+                            else if (n == "setup_error") error = HostTests.Message(d, L.Tests_SetupError);
                             else if (n == "game_started") { gameOn = true; gameStart = DateTime.UtcNow; }
                             else if (n == "game_ended") gameDone = true;
                             else if (n == "encoder_stats" && fgOn && !gameDone && (DateTime.UtcNow - fgStart).TotalSeconds > 6 && d != null)
@@ -341,18 +342,18 @@ namespace AirFrameXR
                     System.Diagnostics.Process app = null;
                     try
                     {
-                        ctx.Status("Scene test: waiting for the headset (open the headset app)...");
+                        ctx.Status(L.Tests_SceneWaiting);
                         var t0 = DateTime.UtcNow;
                         while (!connected && error == null && !exited.Task.IsCompleted && (DateTime.UtcNow - t0).TotalSeconds < 120) await Task.Delay(300, ctx.Ct);
                         if (error != null) throw new TestFailed(error);
-                        if (!connected) throw new TestFailed("the headset did not connect");
+                        if (!connected) throw new TestFailed(L.Tests_DidNotConnect);
                         var nFrames = (int)(ctx.Fps * 32 + ctx.Fps / 2 * 30);   // 32 s at the headset's rate, then 30 s at half of it (frame generation x2 paces the game)
                         var psi = new System.Diagnostics.ProcessStartInfo(probe, $"\"{System.IO.Path.Combine(tmp, "scene.log")}\" {nFrames} 110 \"{poseCsv}\"")
                         { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = tmp };
                         psi.EnvironmentVariables["XR_RUNTIME_JSON"] = runtime;
                         psi.EnvironmentVariables["XR_PROBE_SCENE"] = scene;
-                        try { app = System.Diagnostics.Process.Start(psi); } catch (Exception e) { throw new TestFailed("cannot start the scene app: " + e.Message); }
-                        ctx.Status("Scene test: you are inside Littlest Tokyo. Look around slowly (left, right, up, down) for about a minute...");
+                        try { app = System.Diagnostics.Process.Start(psi); } catch (Exception e) { throw new TestFailed(L.Tests_CannotStartSceneApp + e.Message); }
+                        ctx.Status(L.Tests_SceneInside);
                         // the scene plays its music: Windows' process loopback (the API the host captures the game audio with) listens for 4 s once the scene has loaded
                         var audioTask = Task.Run(() =>
                         {
@@ -369,7 +370,7 @@ namespace AirFrameXR
                                 {
                                     host.Send("frame_gen on");
                                     fgStart = DateTime.UtcNow; fgOn = true;
-                                    ctx.Status("Scene test: frame generation (x2) is on for the last 30 seconds. Keep looking around...");
+                                    ctx.Status(L.Tests_SceneFrameGenOn);
                                 }
                                 System.Threading.Thread.Sleep(200);
                             }
@@ -384,7 +385,7 @@ namespace AirFrameXR
                         reg.Dispose();
                     }
                     ctx.Ct.ThrowIfCancellationRequested();
-                    if (frames <= 0) throw new TestFailed("the scene app streamed no frames (see logs): the runtime may be registered for another folder or the scene app could not start");
+                    if (frames <= 0) throw new TestFailed(L.Tests_SceneNoFrames);
                     var r = ctx.R;
                     r.SceneRan = true;
                     r.HeardMusic = ctx.AskHeard?.Invoke();   // the music has just stopped: the question is about the last 30 seconds
@@ -406,7 +407,7 @@ namespace AirFrameXR
                         }
                     }
                     catch { }
-                    if (yaw.Count == 0) throw new TestFailed("the scene app received no head pose from the headset");
+                    if (yaw.Count == 0) throw new TestFailed(L.Tests_SceneNoHeadPose);
                     // unwrap the yaw so a turn through +-180 is not counted as a jump
                     double acc = yaw[0], mn = acc, mx = acc;
                     for (int i = 1; i < yaw.Count; i++) { var dlt = yaw[i] - yaw[i - 1]; while (dlt > Math.PI) dlt -= 2 * Math.PI; while (dlt < -Math.PI) dlt += 2 * Math.PI; acc += dlt; mn = Math.Min(mn, acc); mx = Math.Max(mx, acc); }
@@ -437,73 +438,73 @@ namespace AirFrameXR
                     }
                     var moved = r.HeadYawRangeDeg >= WizardTargets.HeadTurnDeg || r.HeadMoveCm >= WizardTargets.HeadMoveCm;
                     var problems = new List<string>();
-                    if (r.HeadSamplesPerS < WizardTargets.HeadSampleShare * ctx.Fps) problems.Add($"head tracking arrives at only {r.HeadSamplesPerS:0}/s (expected about {ctx.Fps:0})");
-                    if (!moved) problems.Add("no head movement was seen: look around during the test to verify tracking");
-                    if (w > 0 && Reference.Latency(r.TotalMs) == Rating.Poor) problems.Add("high latency");
-                    if (r.FgRan && !r.FgHolds) problems.Add(r.FgSynthesis == "neural" ? "neural frame generation does not hold the rate on this PC at this size: the configuration will use edge"
-                                                                                         : "frame generation does not hold the rate at this size");
+                    if (r.HeadSamplesPerS < WizardTargets.HeadSampleShare * ctx.Fps) problems.Add(string.Format(L.Tests_HeadTrackingOnly, r.HeadSamplesPerS, ctx.Fps));
+                    if (!moved) problems.Add(L.Tests_NoHeadMovement);
+                    if (w > 0 && Reference.Latency(r.TotalMs) == Rating.Poor) problems.Add(L.Tests_HighLatency);
+                    if (r.FgRan && !r.FgHolds) problems.Add(r.FgSynthesis == "neural" ? L.Tests_NeuralDoesNotHold
+                                                                                         : L.Tests_FrameGenDoesNotHold);
                     if (problems.Count > 0) st.Warn();
-                    return $"head pose reaches the scene ({r.HeadSamplesPerS:0}/s, gaps up to {r.HeadGapP95Ms:0} ms; turned {r.HeadYawRangeDeg:0} deg, moved {r.HeadMoveCm:0} cm); streamed {r.SceneAppFps:0} fps, {r.SameTsPct:0.#}% repeated head samples" +
-                           (w > 0 ? $"; latency {r.TotalMs:0.0} ms (encode {r.EncoderMs:0.0}, network {r.NetworkMs:0.0}, decode {r.DecodeMs:0.0}, headset queues {r.DecoderQueueMs + r.VsyncQueueMs:0.0}), {r.DisplayedFps:0} fps shown" : "; the headset sent no statistics") +
-                           (r.FgRan ? $"; frame generation x2 ({(r.FgSynthesis == "" ? "?" : r.FgSynthesis)}{(r.FgSynthesis == "neural" ? $", {r.FgNeuralMs:0.0} ms a run" : "")}): " +
-                                      $"{r.FgStreamFps:0} of {ctx.Fps:0} fps streamed, game {r.FgAppFps:0} fps" + (r.FgTotalMs > 0 && w > 0 ? $", latency {r.FgTotalMs:0.0} ms ({r.FgTotalMs - r.TotalMs:+0.0;-0.0} ms)" : "") : "") +
+                    return string.Format(L.Tests_HeadPoseReaches, r.HeadSamplesPerS, r.HeadGapP95Ms, r.HeadYawRangeDeg, r.HeadMoveCm, r.SceneAppFps, r.SameTsPct) +
+                           (w > 0 ? string.Format(L.Tests_LatencyBreakdown, r.TotalMs, r.EncoderMs, r.NetworkMs, r.DecodeMs, r.DecoderQueueMs + r.VsyncQueueMs, r.DisplayedFps) : L.Tests_NoStatistics) +
+                           (r.FgRan ? string.Format(L.Tests_FrameGenX2, (r.FgSynthesis == "" ? "?" : r.FgSynthesis), (r.FgSynthesis == "neural" ? string.Format(L.Tests_MsARun, r.FgNeuralMs) : "")) +
+                                      string.Format(L.Tests_FgStreamedGame, r.FgStreamFps, ctx.Fps, r.FgAppFps) + (r.FgTotalMs > 0 && w > 0 ? string.Format(L.Tests_FgLatency, r.FgTotalMs, r.FgTotalMs - r.TotalMs) : "") : "") +
                            (problems.Count > 0 ? " - " + string.Join("; ", problems) : "");
                 },
             });
 
             steps.Add(new TestStep
             {
-                Name = "Split encoding (one frame cut in strips, one per NVENC engine)",
+                Name = L.Tests_SplitEncoding, NameEn = LE.Tests_SplitEncoding,
                 Run = async (ctx, st) =>
                 {
                     await Task.Yield();
                     var r = ctx.R;
                     // split encoding matters for the foveated frame too (forced 3 strips: 6.9 -> 2.5 ms at 4224x1664 on an RTX 5090), so every configuration is judged
-                    if (r.SplitMode == 15 && r.Engines >= 2) { st.Warn(); return $"OFF: video.split_encode is \"off\" in config\\airframexr.json, so every frame is encoded in one piece although this GPU has {r.Engines} NVENC engines. Delete that line, or save a configuration at the end of the setup wizard: it turns split encoding back on."; }
+                    if (r.SplitMode == 15 && r.Engines >= 2) { st.Warn(); return string.Format(L.Tests_SplitOff, r.Engines); }
                     var benchOn = r.Engines >= 2 && r.Slices >= 1.5;
-                    var live = r.SceneRan ? $"; the live stream carried {r.SliceLive:0.#} strips per frame" : "";
-                    if (benchOn && (!r.SceneRan || r.SliceLive >= 1.5)) return $"engaged: {r.Slices:0.#} strips per frame on {r.Engines} NVENC engines (encoder test){live}";
+                    var live = r.SceneRan ? string.Format(L.Tests_LiveStreamStrips, r.SliceLive) : "";
+                    if (benchOn && (!r.SceneRan || r.SliceLive >= 1.5)) return string.Format(L.Tests_SplitEngaged, r.Slices, r.Engines, live);
                     st.Warn();
-                    if (r.Engines < 2) return $"not available on this GPU: it has {r.Engines} NVENC engine (split encoding needs 2 or more), so every frame is encoded in one piece; the encoder speed test above shows what that costs here.";
-                    return $"NOT engaged although the GPU has {r.Engines} NVENC engines: {r.Slices:0.#} strip(s) per frame in the encoder test{live}. Expect a longer encode time (see the encoder speed test above); if the stream stutters, lower the resolution or the refresh rate.";
+                    if (r.Engines < 2) return string.Format(L.Tests_SplitNotAvailable, r.Engines);
+                    return string.Format(L.Tests_SplitNotEngaged, r.Engines, r.Slices, live);
                 },
             });
 
             steps.Add(new TestStep
             {
-                Name = "Audio output",
+                Name = L.Tests_AudioOutput, NameEn = LE.Tests_AudioOutput,
                 Run = async (ctx, st) =>
                 {
                     var mode = new AppSettings().AudioCapture;
                     if (mode == "process")
                     {
                         // no virtual cable: the scene test played its music and Windows' process loopback listened to it
-                        if (!ctx.R.SceneRan) throw new TestSkipped("the scene test (it plays music through this PC's sound) did not run");
+                        if (!ctx.R.SceneRan) throw new TestSkipped(L.Tests_AudioSceneDidNotRun);
                         if (ctx.R.AudioError != null)
                         {
-                            ctx.R.AudioNote = "Windows' process loopback could not start: " + ctx.R.AudioError;
+                            ctx.R.AudioNote = L.Tests_LoopbackCouldNotStart + ctx.R.AudioError;
                             st.Warn();
-                            return ctx.R.AudioNote + ". This needs Windows 10 version 2004 or newer; in Settings choose \"Virtual cable (VB-CABLE)\" for the game audio instead.";
+                            return ctx.R.AudioNote + L.Tests_LoopbackNeedsWindows;
                         }
                         if (ctx.R.AudioPeak < 0)
                         {
-                            ctx.R.AudioNote = "not measured (the scene ended too early)";
-                            throw new TestSkipped("the scene test ended before the music could be measured");
+                            ctx.R.AudioNote = L.Tests_AudioNotMeasured;
+                            throw new TestSkipped(L.Tests_AudioSceneEndedEarly);
                         }
                         if (ctx.R.AudioPeak < 0.02)
                         {
-                            ctx.R.AudioNote = $"silence during the scene test (peak {ctx.R.AudioPeak:0.000})";
+                            ctx.R.AudioNote = string.Format(L.Tests_AudioSilence, ctx.R.AudioPeak);
                             st.Warn();
-                            return ctx.R.AudioNote + " although the scene plays music: check that Windows' sound output is not muted and the volume mixer does not have xr_probe.exe at zero. The streamer can mute your PC speakers while it runs; this test hears the sound before that.";
+                            return ctx.R.AudioNote + L.Tests_AudioSilenceCheck;
                         }
-                        ctx.R.AudioNote = $"the scene's music was captured by Windows' process loopback (peak {ctx.R.AudioPeak * 100:0} %)";
+                        ctx.R.AudioNote = string.Format(L.Tests_AudioCaptured, ctx.R.AudioPeak * 100);
                         if (ctx.R.HeardMusic == false)
                         {
-                            ctx.R.AudioNote += "; you did not hear it in the headset";
+                            ctx.R.AudioNote += L.Tests_YouDidNotHear;
                             st.Warn();
-                            return ctx.R.AudioNote + ". The PC side works, so check the headset side: the volume in the headset, the headset app's sound settings, and that \"Stream game audio\" is ticked in Settings.";
+                            return ctx.R.AudioNote + L.Tests_PcSideWorks;
                         }
-                        return ctx.R.AudioNote + (ctx.R.HeardMusic == true ? "; you heard it in the headset" : "") + ": the headset gets the PC's sound, no virtual cable needed (games started as administrator are captured too)";
+                        return ctx.R.AudioNote + (ctx.R.HeardMusic == true ? L.Tests_YouHeardIt : "") + L.Tests_HeadsetGetsPcSound;
                     }
                     var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -Command \"Get-CimInstance Win32_SoundDevice | ForEach-Object { $_.Name }\"")
                     { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
@@ -511,11 +512,11 @@ namespace AirFrameXR
                     using (var p = System.Diagnostics.Process.Start(psi)) { text = await Task.Run(() => { var o = p.StandardOutput.ReadToEnd(); p.WaitForExit(15000); return o; }); }
                     var names = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
                     var cable = AudioRoute.FindCable();
-                    ctx.R.AudioNote = names.Count == 0 ? "no audio device found" : (cable != null ? $"{names.Count} audio device(s), virtual cable: {cable}" : $"{names.Count} audio device(s), NO virtual cable");
+                    ctx.R.AudioNote = names.Count == 0 ? L.Tests_NoAudioDevice : (cable != null ? string.Format(L.Tests_AudioDevicesCable, names.Count, cable) : string.Format(L.Tests_AudioDevicesNoCable, names.Count));
                     if (names.Count == 0 || cable == null) st.Warn();
                     if (cable == null && ctx.AskCable != null) ctx.AskCable();
-                    return cable != null ? ctx.R.AudioNote + " (the streamer makes it the Windows output while it runs)"
-                                         : ctx.R.AudioNote + ": the headset gets no game sound until a virtual cable (VB-CABLE, vb-audio.com/Cable) is installed";
+                    return cable != null ? ctx.R.AudioNote + L.Tests_StreamerMakesItOutput
+                                         : ctx.R.AudioNote + L.Tests_NoGameSoundUntilCable;
                 },
             });
             return steps;
@@ -526,7 +527,7 @@ namespace AirFrameXR
         {
             foreach (var st in steps)
             {
-                if (c.Ct.IsCancellationRequested) { st.State = TestState.Skipped; st.Note = "cancelled"; changed(st); continue; }
+                if (c.Ct.IsCancellationRequested) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; changed(st); continue; }
                 st.State = TestState.Running; st.Note = ""; changed(st);
                 try
                 {
@@ -534,12 +535,12 @@ namespace AirFrameXR
                     st.State = st.Warned ? TestState.Warning : TestState.Passed;
                 }
                 catch (TestSkipped s) { st.State = TestState.Skipped; st.Note = s.Message; }
-                catch (TaskCanceledException) { st.State = TestState.Skipped; st.Note = "cancelled"; }
-                catch (AggregateException a) when (a.Flatten().InnerExceptions.All(x => x is OperationCanceledException)) { st.State = TestState.Skipped; st.Note = "cancelled"; }   // a wait cancelled inside a task (1.5.2: was logged as a failure with its stack)
-                catch (OperationCanceledException) { st.State = TestState.Skipped; st.Note = "cancelled"; }
+                catch (TaskCanceledException) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; }
+                catch (AggregateException a) when (a.Flatten().InnerExceptions.All(x => x is OperationCanceledException)) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; }   // a wait cancelled inside a task (1.5.2: was logged as a failure with its stack)
+                catch (OperationCanceledException) { st.State = TestState.Skipped; st.Note = L.Tests_Cancelled; }
                 catch (TestFailed f) { st.State = TestState.Failed; st.Note = f.Message; }
-                catch (Exception e) { st.State = TestState.Failed; st.Note = e.Message; Log.Write("ERROR", $"test '{st.Name}': {e}"); }
-                Log.Write(st.State == TestState.Failed ? "ERROR" : "INFO", $"wizard test '{st.Name}': {st.State} - {st.Note}");
+                catch (Exception e) { st.State = TestState.Failed; st.Note = e.Message; Log.Write("ERROR", $"test '{st.NameEn}': {e}"); }
+                Log.Write(st.State == TestState.Failed ? "ERROR" : "INFO", $"wizard test '{st.NameEn}': {st.State} - {st.Note}");
                 changed(st);
             }
         }

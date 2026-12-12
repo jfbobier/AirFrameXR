@@ -73,12 +73,12 @@ namespace AirFrameXR
             float y0 = Rows * (BoxH + RowGap) + 2 * K;
             if (Latency.Bad)
             {
-                TextRenderer.DrawText(g, "Latency: n/a (not measured)", TextFont, new Point(0, (int)y0), Color.DimGray, TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, L.Charts_LatencyNotMeasured, TextFont, new Point(0, (int)y0), Color.DimGray, TextFormatFlags.NoPadding);
                 return;
             }
             double rest = Math.Max(0, Latency.Total - Latency.Enc - Latency.Net - Latency.Dec);
-            TextRenderer.DrawText(g, "Latency " + Latency.Total.ToString("0", CultureInfo.InvariantCulture) + " ms = encode " + Latency.Enc.ToString("0", CultureInfo.InvariantCulture) + " + network " + Latency.Net.ToString("0", CultureInfo.InvariantCulture) + " + decode " + Latency.Dec.ToString("0", CultureInfo.InvariantCulture) + " + game and queues " + rest.ToString("0", CultureInfo.InvariantCulture), TextFont, new Point(0, (int)y0), Color.Black, TextFormatFlags.NoPadding);
-            var parts = new[] { ("encode", Latency.Enc, Color.FromArgb(0x1E, 0x6B, 0xF0)), ("network", Latency.Net, Color.FromArgb(0x5B, 0x9B, 0xF5)), ("decode", Latency.Dec, Color.FromArgb(0x9C, 0xC2, 0xF9)), ("game and queues", rest, Color.FromArgb(0xC9, 0xCE, 0xD8)) };
+            TextRenderer.DrawText(g, string.Format(L.Charts_LatencySplit, Latency.Total.ToString("0", CultureInfo.InvariantCulture), Latency.Enc.ToString("0", CultureInfo.InvariantCulture), Latency.Net.ToString("0", CultureInfo.InvariantCulture), Latency.Dec.ToString("0", CultureInfo.InvariantCulture), rest.ToString("0", CultureInfo.InvariantCulture)), TextFont, new Point(0, (int)y0), Color.Black, TextFormatFlags.NoPadding);
+            var parts = new[] { (L.Charts_Encode, Latency.Enc, Color.FromArgb(0x1E, 0x6B, 0xF0)), (L.Charts_Network, Latency.Net, Color.FromArgb(0x5B, 0x9B, 0xF5)), (L.Charts_Decode, Latency.Dec, Color.FromArgb(0x9C, 0xC2, 0xF9)), (L.Charts_GameAndQueues, rest, Color.FromArgb(0xC9, 0xCE, 0xD8)) };
             float bx = 0, by = y0 + 22 * K, bh = 22 * K, total = (float)Math.Max(1e-6, parts.Sum(p => p.Item2));
             foreach (var p in parts)
             {
@@ -146,7 +146,7 @@ namespace AirFrameXR
                 }
             }
             var all = Series.SelectMany(s => s.V).Where(v => !double.IsNaN(v)).ToList();
-            if (all.Count == 0) { TextRenderer.DrawText(g, "no data", SmallFont, new Point((int)Plot.X, (int)(Plot.Y + 10 * K)), Color.DimGray, TextFormatFlags.NoPadding); return; }
+            if (all.Count == 0) { TextRenderer.DrawText(g, L.Charts_NoData, SmallFont, new Point((int)Plot.X, (int)(Plot.Y + 10 * K)), Color.DimGray, TextFormatFlags.NoPadding); return; }
             double top = Nice(all.Max() * 1.1);
             var p = Plot;
             using (var grid = new Pen(Color.FromArgb(0xDD, 0xE1, 0xE8), 1))

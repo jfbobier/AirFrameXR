@@ -4,11 +4,12 @@ Strings.<culture>.resx the translations (compiled into bin\\<culture>\\AirFrameX
 generated accessors (L.Key = the text in the language chosen at start, LE.Key = always the English, for what also goes to a log).
 
   python3 tools/gui/i18n/i18n.py gen                          # Strings.resx -> L.cs
-  python3 tools/gui/i18n/i18n.py check                        # L.cs in step; every language: no unknown key, the same {0} placeholders, the names kept
+  python3 tools/gui/i18n/i18n.py check [--culture C]          # L.cs in step; every language: no unknown key, the same {0} placeholders, the names kept
   python3 tools/gui/i18n/i18n.py verify [--base REF] [FILE..] # the English did not change: each L.Key / string.Format(L.Key, ..) put back gives REF's code
   python3 tools/gui/i18n/i18n.py export CULTURE [OUT.json]    # what a translator needs: key, English, kind, note, the current translation
   python3 tools/gui/i18n/i18n.py import CULTURE IN.json       # {key: translation} -> Strings.<culture>.resx (keys in the English order)
   python3 tools/gui/i18n/i18n.py merge                        # parts/*.json (the extraction's fragments) -> Strings.resx
+  python3 tools/gui/i18n/i18n.py widths CULTURE [--all] [--keys K1,K2] [--tsv OUT]  # (WSL + Windows) each translation measured against its English
 
 Kinds (the resx comment, before an optional " | note"): ui = one line in a fixed place (button, tab, check box, label, column, status): the translation
 must not be wider than the English; wrap = a text that wraps: no more lines than the English at the same width; free = a window title, a message box,
@@ -79,7 +80,7 @@ def values(with_parts=True):
 
 def parts():
     out = {}
-    for p in sorted((HERE / "parts").glob("*.json")):
+    for p in sorted(x for x in (HERE / "parts").glob("*.json") if not x.name.endswith(".old.json")):
         for e in json.loads(p.read_text(encoding="utf-8")):
             out[e["key"]] = dict(e, file=p.name)
     return out
@@ -438,7 +439,7 @@ KEEP = re.compile(r"[\w\\./-]*\.(?:json|exe|log|dll|txt|csv|bat|ps1|jsonl)\b|\b[
                   r"AirFrameXR|NVENC|NVIDIA|ALVR|UEVR|OpenXR|OpenVR|OpenComposite|SteamVR|VB-CABLE|Vision Pro|Quest|RTX|HEVC|DLSS|RIFE")
 
 
-def check():
+def check(only=None):
     eng = english()
     ev = {k: v for k, v, _ in eng}
     ec = {k: c for k, _, c in eng}
@@ -456,6 +457,8 @@ def check():
             print(f"FAIL key {k}: kind '{c}' is not one of {KINDS}")
             problems += 1
     for cul in CULTURES:
+        if only and cul != only:
+            continue
         p = HERE / f"Strings.{cul}.resx"
         tr = read_resx(p)
         if not tr:
@@ -523,6 +526,65 @@ def merge():
     return 0
 
 
+def win_temp():
+    users = Path("/mnt/c/Users")
+    for u in sorted(users.iterdir()) if users.exists() else []:
+        if u.name.lower() in ("public", "default", "default user", "all users") or not (u / "AppData/Local/Temp").is_dir():
+            continue
+        return u / "AppData/Local/Temp"
+    raise SystemExit("widths: no Windows temp folder under /mnt/c/Users (WSL with Windows only)")
+
+
+def measure(rows, tag):
+    """rows [(id, text)] -> {id: (width, lines520, lines760)} through measure.ps1 (Windows PowerShell via WSL interop)"""
+    d = win_temp() / f"airframexr_i18n_{tag}"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "in.json").write_text(json.dumps([{"k": k, "t": t} for k, t in rows], ensure_ascii=False), encoding="utf-8")
+    wp = lambda p: subprocess.run(["wslpath", "-w", str(p)], capture_output=True, text=True).stdout.strip()
+    r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", wp(HERE / "measure.ps1"), "-In", wp(d / "in.json"), "-Out", wp(d / "out.tsv")],
+                       cwd=str(d), capture_output=True, text=True)
+    if not (d / "out.tsv").exists():
+        raise SystemExit("widths: measure.ps1 failed: " + (r.stdout + r.stderr)[-800:])
+    out = {}
+    for line in (d / "out.tsv").read_text(encoding="utf-8").splitlines():
+        p = line.split("\t")
+        if len(p) == 4:
+            out[p[0]] = (int(p[1]), int(p[2]), int(p[3]))
+    (d / "out.tsv").unlink()
+    return out
+
+
+def verdict(kind, e, t):
+    """English and translation measures -> (status, detail): FAIL = wider (ui) or more lines (wrap) than the English"""
+    if kind == "ui" and t[0] > e[0]:
+        return "FAIL", f"{t[0]}px > English {e[0]}px (+{t[0] - e[0]})"
+    if kind == "wrap" and (t[1] > e[1] or t[2] > e[2]):
+        return "FAIL", f"lines {t[1]}/{t[2]} > English {e[1]}/{e[2]} (at 520/760 px)"
+    if kind == "free" and t[0] > e[0] * 1.15 and t[2] > e[2]:
+        return "INFO", f"{t[0]}px vs English {e[0]}px, {t[2]} lines vs {e[2]} (sized by Windows)"
+    return "OK", f"{t[0]}px / English {e[0]}px"
+
+
+def widths(cul, show_all=False, keys=None, tsv=None):
+    eng = english()
+    tv = {k: v for k, v, _ in read_resx(HERE / f"Strings.{cul}.resx")}
+    todo = [(k, v, kind_of(c)) for k, v, c in eng if k in tv and (keys is None or k in keys)]
+    m = measure([(k + "|en", v) for k, v, _ in todo] + [(k + "|tr", tv[k]) for k, _, _ in todo], cul)
+    fails = infos = 0
+    lines = []
+    for k, v, kind in todo:
+        st, det = verdict(kind, m[k + "|en"], m[k + "|tr"])
+        fails += st == "FAIL"
+        infos += st == "INFO"
+        lines.append((k, kind, st, det, v, tv[k]))
+        if st == "FAIL" or show_all or (st == "INFO" and keys):
+            print(f"{st} {k} [{kind}] {det}\n    en: {v[:160]!r}\n    {cul}: {tv[k][:160]!r}")
+    if tsv:
+        Path(tsv).write_text("".join(f"{k}\t{kind}\t{st}\t{det}\n" for k, kind, st, det, _, _ in lines), encoding="utf-8")
+    print(f"widths {cul}: {len(todo)} translated texts measured, {fails} too wide/long (ui/wrap), {infos} notably longer free texts")
+    return 1 if fails else 0
+
+
 def main(argv):
     if not argv:
         print(__doc__)
@@ -533,7 +595,7 @@ def main(argv):
         print(f"gen: {LCS.relative_to(ROOT)} ({len(english())} texts)")
         return 0
     if cmd == "check":
-        return check()
+        return check(argv[argv.index("--culture") + 1] if "--culture" in argv else None)
     if cmd == "merge":
         return merge()
     if cmd == "verify":
@@ -569,6 +631,15 @@ def main(argv):
         write_resx(HERE / f"Strings.{cul}.resx", entries, names.get(cul, cul))
         print(f"import: {len(entries)} texts in Strings.{cul}.resx")
         return 0
+    if cmd == "widths":
+        cul = argv[1]
+        keys = None
+        tsv = None
+        if "--keys" in argv:
+            keys = set(argv[argv.index("--keys") + 1].split(","))
+        if "--tsv" in argv:
+            tsv = argv[argv.index("--tsv") + 1]
+        return widths(cul, "--all" in argv, keys, tsv)
     print(__doc__)
     return 2
 

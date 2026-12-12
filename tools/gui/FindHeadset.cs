@@ -20,8 +20,8 @@ namespace AirFrameXR
         readonly ListView list = new ListView { View = View.Details, FullRowSelect = true, Height = 170, Width = 700, HideSelection = false, MultiSelect = false };
         readonly Label status = Ui.Line("");
         readonly Label fwLabel = Ui.Line("");
-        readonly Button fwFix = new Button { Text = "Allow AirFrameXR through the firewall (asks for administrator)", AutoSize = true, Visible = false };
-        readonly Button use = new Button { Text = "Use the selected headset", AutoSize = true, Font = Ui.Bold, Enabled = false };
+        readonly Button fwFix = new Button { Text = L.Find_AllowFirewall, AutoSize = true, Visible = false };
+        readonly Button use = new Button { Text = L.Find_UseSelected, AutoSize = true, Font = Ui.Bold, Enabled = false };
         readonly TextBox ipBox = new TextBox { Width = 130 };
         readonly Dictionary<string, ListViewItem> rows = new Dictionary<string, ListViewItem>();
         readonly bool autoPick;
@@ -33,7 +33,7 @@ namespace AirFrameXR
         {
             this.paired = paired;
             this.autoPick = autoPick;
-            Text = "AirFrameXR \u2013 Find the headset";
+            Text = L.Find_Title;
             Icon = Ui.AppIcon();
             AutoScaleDimensions = new SizeF(96F, 96F);   // the pixel sizes below are designed at 96 dpi; without this nothing scales and only the fonts grow
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -47,22 +47,22 @@ namespace AirFrameXR
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
             var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(12) };
-            var title = Ui.Line("Find the headset on the network", Ui.Big);
+            var title = Ui.Line(L.Find_Heading, Ui.Big);
             title.ForeColor = Ui.Accent;
             p.Controls.Add(title);
-            p.Controls.Add(Ui.Line("Open the headset app (same network as this PC). It appears below within a few seconds; a headset paired before is listed at once. " +
-                                   "AirFrameXR normally dials the saved address and finds a paired headset again by name by itself: use this when that did not work."));
-            Ui.Col(list, "Name (hostname)", 290);
-            Ui.Col(list, "IP address", 120);
-            Ui.Col(list, "Status", 270);
+            p.Controls.Add(Ui.Line(L.Find_Intro1 +
+                                   L.Find_Intro2));
+            Ui.Col(list, L.Find_ColName, 290);
+            Ui.Col(list, L.Find_ColIp, 120);
+            Ui.Col(list, L.Find_ColStatus, 270);
             list.SelectedIndexChanged += (s, e) => use.Enabled = list.SelectedItems.Count > 0 && ((Row)list.SelectedItems[0].Tag).Usable;
             list.DoubleClick += (s, e) => { if (use.Enabled) Accept(); };
             p.Controls.Add(list);
 
             var manual = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
-            var add = new Button { Text = paired != null ? "Change the paired headset's address" : "Add this IP address", AutoSize = true };
+            var add = new Button { Text = paired != null ? L.Find_ChangeAddress : L.Find_AddIp, AutoSize = true };
             add.Click += (s, e) => AddByIp();
-            manual.Controls.Add(Ui.Line("Fixed address:"));
+            manual.Controls.Add(Ui.Line(L.Find_FixedAddress));
             manual.Controls.Add(ipBox);
             manual.Controls.Add(add);
             p.Controls.Add(manual);
@@ -75,8 +75,8 @@ namespace AirFrameXR
             fwFix.Click += (s, e) => { Firewall.Allow(Paths.Host); CheckFirewall(); StartDiscovery(); };
 
             var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 0) };
-            var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
-            var again = new Button { Text = "Search again", AutoSize = true };
+            var cancel = new Button { Text = L.Find_Cancel, AutoSize = true, DialogResult = DialogResult.Cancel };
+            var again = new Button { Text = L.Find_SearchAgain, AutoSize = true };
             again.Click += (s, e) => StartDiscovery();
             use.Click += (s, e) => Accept();
             buttons.Controls.Add(cancel);
@@ -93,7 +93,7 @@ namespace AirFrameXR
             Controls.Add(p);
             CancelButton = cancel;
 
-            if (paired != null) AddRow(paired.Item1, paired.Item3, paired.Item2, "paired - saved address", true, true);
+            if (paired != null) AddRow(paired.Item1, paired.Item3, paired.Item2, L.Find_PairedSaved, true, true);
             Shown += (s, e) =>
             {
                 Log.Write("INFO", "find headset: dialog open" + (autoPick ? " (auto)" : ""));
@@ -117,15 +117,15 @@ namespace AirFrameXR
                 seenOnNetwork = true; usbHint.Visible = false;
                 Log.Write("INFO", $"find headset: seen {f.Hostname} at {f.Ip} via {f.Via}{(f.Compatible ? "" : " (incompatible)")}");
                 var moved = paired != null && f.Hostname == paired.Item1 && f.Ip != paired.Item3;
-                var st = !f.Compatible ? $"INCOMPATIBLE (ALVR protocol {f.Protocol}, streamer {f.ServerProtocol}): update the app on the headset"
-                       : moved ? $"detected at a NEW address (saved: {paired.Item3})"
-                       : f.Hostname == paired?.Item1 ? "paired - detected on the network"
-                       : "detected on the network";
+                var st = !f.Compatible ? string.Format(L.Find_Incompatible, f.Protocol, f.ServerProtocol)
+                       : moved ? string.Format(L.Find_NewAddress, paired.Item3)
+                       : f.Hostname == paired?.Item1 ? L.Find_PairedDetected
+                       : L.Find_Detected;
                 AddRow(f.Hostname, f.Ip, NameFor(f.Hostname), st, false, f.Compatible, moved);
             }));
-            discovery.OnError += m => BeginInvoke((Action)(() => { status.Text = "Discovery failed: " + m; status.ForeColor = Color.Firebrick; }));
+            discovery.OnError += m => BeginInvoke((Action)(() => { status.Text = L.Find_DiscoveryFailed + m; status.ForeColor = Color.Firebrick; }));
             var err = discovery.Start();
-            status.Text = err ?? "Looking for headsets (Bonjour/mDNS and UDP 9943)...";
+            status.Text = err ?? L.Find_Looking;
             status.ForeColor = err == null ? Color.DimGray : Color.Firebrick;
         }
 
@@ -155,8 +155,8 @@ namespace AirFrameXR
             if (known) Task.Run(() =>
             {
                 string res;
-                try { using (var pg = new Ping()) res = pg.Send(ip, 1500).Status == IPStatus.Success ? "answers ping" : "no answer to ping"; }
-                catch { res = "not checked"; }
+                try { using (var pg = new Ping()) res = pg.Send(ip, 1500).Status == IPStatus.Success ? L.Find_AnswersPing : L.Find_NoPing; }
+                catch { res = L.Find_NotChecked; }
                 try { BeginInvoke((Action)(() => { if (!IsDisposed && item.ListView != null) item.SubItems[2].Text = text + " - " + res; })); } catch { }
             });
             // select what the user most likely wants: a headset found at a new address, else the paired one, else the first usable
@@ -166,14 +166,14 @@ namespace AirFrameXR
         void AddByIp()
         {
             var ip = ipBox.Text.Trim();
-            if (!IPAddress.TryParse(ip, out _)) { MessageBox.Show(this, "That is not an IP address (like 192.168.1.50).", Text); return; }
+            if (!IPAddress.TryParse(ip, out _)) { MessageBox.Show(this, L.Find_NotAnIp, Text); return; }
             if (paired == null)
             {
-                MessageBox.Show(this, "A headset that was never paired has to be found on the network first (open the headset app on it): its name is needed to pair it. " +
-                                      "An address alone only changes where the paired headset is dialled.", Text);
+                MessageBox.Show(this, L.Find_NeverPaired1 +
+                                      L.Find_NeverPaired2, Text);
                 return;
             }
-            AddRow(paired.Item1, ip, paired.Item2, "address entered by hand", true, true, true);
+            AddRow(paired.Item1, ip, paired.Item2, L.Find_ByHand, true, true, true);
             use.Enabled = list.SelectedItems.Count > 0;
         }
 
@@ -204,10 +204,10 @@ namespace AirFrameXR
             {
                 var st = t.Result;
                 fwFix.Visible = st == FirewallState.Blocked || st == FirewallState.Missing;
-                fwLabel.Text = st == FirewallState.Allowed ? "Windows Firewall: alvr_host.exe in this folder is allowed."
-                    : st == FirewallState.Blocked ? "Windows Firewall BLOCKS alvr_host.exe in this folder: the headset will not be found."
-                    : st == FirewallState.Missing ? "Windows Firewall has no rule for alvr_host.exe in this folder: nothing will be found until it is allowed."
-                    : "Windows Firewall: state unknown.";
+                fwLabel.Text = st == FirewallState.Allowed ? L.Find_FwAllowed
+                    : st == FirewallState.Blocked ? L.Find_FwBlocks
+                    : st == FirewallState.Missing ? L.Find_FwNoRule
+                    : L.Find_FwUnknown;
                 fwLabel.ForeColor = st == FirewallState.Allowed ? Color.SeaGreen : st == FirewallState.Unknown ? Color.DimGray : Color.Firebrick;
             })); } catch { } });
         }

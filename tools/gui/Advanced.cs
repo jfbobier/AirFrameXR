@@ -45,66 +45,66 @@ namespace AirFrameXR
         static readonly (string Key, object Def)[] Retired = { ("phase_lock", true), ("running_start_ms", 2.0), ("intake_gate", true), ("qp_map", true), ("stream_keep_panel_size", false) };
         // the frame-start gate (VDXR patch 5): on unless this HKLM value is 1; VDXR reads it at the game's xrCreateSession
         const string GateKey = @"SOFTWARE\VirtualDesktop-OpenXR", GateValue = "ovrshim_vdxr_running_start";
-        readonly FlowLayoutPanel handSet = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 10, 0, 0), Visible = false, AccessibleName = "Set outside this window" };
+        readonly FlowLayoutPanel handSet = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 10, 0, 0), Visible = false, AccessibleName = L.Advanced_SetOutsideThisWindow };
         readonly Label handSetText = Ui.Line("");
 
         static Knob B(string sec, string key, string title, bool def, string when, string desc) => new Knob { Section = sec, Key = key, Title = title, Kind = Kind.Bool, DefBool = def, When = when, Desc = desc };
         static Knob N(string sec, string key, string title, double def, double min, double max, double step, int dec, string when, string desc) => new Knob { Section = sec, Key = key, Title = title, Kind = Kind.Number, Def = def, Min = min, Max = max, Step = step, Decimals = dec, When = when, Desc = desc };
         static Knob C(string sec, string key, string title, string def, string[] choices, string when, string desc) => new Knob { Section = sec, Key = key, Title = title, Kind = Kind.Choice, DefChoice = def, Choices = choices, When = when, Desc = desc };
 
-        readonly FlowLayoutPanel systemRows = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0), AccessibleName = "OpenXR and OpenVR" };
+        readonly FlowLayoutPanel systemRows = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0), AccessibleName = L.Advanced_OpenXrAndOpenVr };
 
         /// pictureExtras: the streamer page's brightness, contrast and saturation rows (they act on its host); null when the page is shown alone (uitest)
         public AdvancedPage(Control pictureExtras = null)
         {
-            Text = "AirFrameXR \u2013 Advanced settings";
+            Text = L.Advanced_Title;
 
-            const string GF = "Frame rate and frame generation", CP = "Game compatibility";
+            string GF = L.Advanced_FrameRateAndFrameGen, CP = L.Advanced_GameCompatibility;
             knobs.AddRange(new[]
             {
-                N(GF, "frame_gen_cap_fps", "Game fps lock (fps)", 0, 0, 240, 5, 0, Live, "0 = no lock. Holds the game to at most this many frames per second, with or without frame generation. For a game whose rate swings (cutscenes locked at 30, a game that renders in bursts) or a GPU-bound game that builds a queue of frames: a lock a little under what it reaches evens it out and lowers the latency. Pick a rate that divides the headset's refresh rate (45 or 30 at 90 Hz, 50 or 25 at 100 Hz); one that does not gives uneven repeats. Hover for the numbers."),
-                C(GF, "frame_gen_synthesis", "Generated-frame synthesis", "neural", new[] { "neural", "edge" }, Restart, "How frame generation draws the in-between frames. neural (default): a neural network (RIFE 4.4) finds where each part of the picture moved between the two game frames: fewer double images and torn outlines on moving objects; about 1.8 ms of GPU per game frame pair on an RTX 5090 at the Vision Pro's stream size; an RTX 30 series or newer (older GPUs get edge by themselves). edge: drawn from the GPU's optical flow, lighter; where the motion is uncertain it shows the real frame (a little local judder) instead of a double image. The setup wizard writes edge when neural cannot hold the refresh rate on this PC. Hover for the numbers."),
-                B(CP, "drop_duplicate_frames", "Maximum OpenXR compatibility mode (games that submit each picture more than once)", false, Restart, "For a game or VR mod that submits the same picture two or more times per frame (some mods submit from the game's flat Present as well), so that it runs at half its frame rate. On: once AirFrameXR sees that pattern, the waits after a real picture return at once, so the game is paced once per picture; every submit is still composed and sent. A game without the pattern is not affected. The VR guard proposes it after a game in which it saw the pattern. If a mod still runs at half its rate, check that NVIDIA Smooth Motion is off for the game."),
+                N(GF, "frame_gen_cap_fps", L.Advanced_GameFpsLock, 0, 0, 240, 5, 0, Live, L.Advanced_GameFpsLockDesc),
+                C(GF, "frame_gen_synthesis", L.Advanced_Synthesis, "neural", new[] { "neural", "edge" }, Restart, L.Advanced_SynthesisDesc),
+                B(CP, "drop_duplicate_frames", L.Advanced_CompatMode, false, Restart, L.Advanced_CompatModeDesc),
             });
 
             knobs.Find(k => k.Key == "frame_gen_cap_fps").Tip =
-                "Game fps lock\r\n" +
+                L.Advanced_TipFpsLockTitle +
                 "\r\n" +
-                "In every mode (frame generation off, x2, x3) the shim never releases the game sooner than 1/lock after its last release.\r\n" +
-                "Choose a rate that divides the refresh rate: at 100 Hz, 45 gives uneven 2-2-2-2-3 repeats; at 90 Hz an even 2.\r\n" +
+                L.Advanced_TipFpsLockEveryMode +
+                L.Advanced_TipFpsLockDivide +
                 "\r\n" +
-                "Measured (RTX 5090, Vision Pro at 100 Hz, 2026-10-15/16, the frame generation of the time), free-running against a lock at 70 fps:\r\n" +
-                "   Dead Space:  80 fps, lag 62 ms  ->  67 fps, lag 31-41 ms\r\n" +
-                "   Cyberpunk:   89 fps, lag 61 ms  ->  67 fps, lag 33 ms\r\n" +
-                "   Avatar:      98 fps, lag 22-61 ms  ->  67 fps, lag 30 ms\r\n" +
-                "   Games at about 40 fps: a lock at 70 changed nothing; they needed one near 37.\r\n" +
-                "Since then the runtime holds the game at its frame start, so its queue is shorter to begin with: the gain may be smaller today.\r\n" +
+                L.Advanced_TipFpsLockMeasured +
+                L.Advanced_TipFpsLockDeadSpace +
+                L.Advanced_TipFpsLockCyberpunk +
+                L.Advanced_TipFpsLockAvatar +
+                L.Advanced_TipFpsLockGames40 +
+                L.Advanced_TipFpsLockSinceThen +
                 "\r\n" +
-                "Pick the number from the 'frame generation perf' line in logs\\AirFrameXR.log (the game's fps).";
+                L.Advanced_TipFpsLockPickNumber;
             knobs.Find(k => k.Key == "frame_gen_synthesis").Tip =
-                "Generated-frame synthesis: what confirms what\r\n" +
+                L.Advanced_TipSynthTitle +
                 "\r\n" +
-                "neural (2026-11-22, RTX 5090): the lab judge (the benchmark scene rendered at two times and at the moment in between, the generated frame compared with the real one), 60 cases: neural against edge +0.91 dB on the motion boundaries, +2.3 to +3.9 dB when walking, +1.04 dB at the Vision Pro's stream size (1920 x 2368 per eye); at x3's 1/3 and 2/3 +0.89 and +0.71 dB. Fewer double images, slightly softer. In games (Hellraiser, Gears of War E-Day): 'clearly better', 'sharper'.\r\n" +
-                "Cost: about 1.8 ms of GPU per network run at 1920 x 2368 per eye (one per game frame at x2, two at x3). Since 2.0 the optical flow does not run under neural: the camera turn is measured from the network's own fields.\r\n" +
+                L.Advanced_TipSynthNeural +
+                L.Advanced_TipSynthCost +
                 "\r\n" +
-                "edge (the default from 0.6.1 to 1.4.1): against the older crossfade, whole-frame PSNR +2.0 dB (52 of 63 cases), sharper at the motion boundaries in 63 of 63, and visibly better side by side on the headset.\r\n" +
+                L.Advanced_TipSynthEdge +
                 "\r\n" +
-                "Limits: one scene, one GPU; PSNR is not what the eye sees, and the judge cannot see judder over time.";
+                L.Advanced_TipSynthLimits;
             var body = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(12, 4, 12, 12), Dock = DockStyle.None, Location = Point.Empty };
-            var intro = Ui.Line("The few switches beyond the Settings page. The defaults suit most games. Each one says when a change takes effect: live = the running streamer takes it within seconds; needs streamer restart = the bar at the top of the window offers the restart. " +
-                "A switch at its default is removed from config\\airframexr.json. To judge a change: the VR guard's report after each game, and in logs\\AirFrameXR.log the 'frame generation perf' line every 10 s.");
+            var intro = Ui.Line(L.Advanced_IntroSwitches +
+                L.Advanced_IntroDefaultRemoved);
             intro.MaximumSize = new Size(WrapWidth, 0); intro.ForeColor = Color.DimGray;
             body.Controls.Add(intro);
 
             // the field of view (1.3.5): what the game renders. Set once and forgotten, so it lives here and not on the launcher; calibrating is in its Manage profiles window
-            Section(body, "Field of view (what the game renders)");
-            var fovHost = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0), AccessibleName = "Field of view" };
+            Section(body, L.Advanced_FieldOfViewSection);
+            var fovHost = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0), AccessibleName = L.Advanced_FieldOfView };
             // 1.5.2: the restriction, its profiles and the calibration are the Vision Pro's; a Quest (Meta calibrates its view) or another headset sees one line
             var kindNow = new AppSettings().Kind;
             if (kindNow == HeadsetKind.Quest || kindNow == HeadsetKind.Other)
             {
-                var own = Ui.Line((kindNow == HeadsetKind.Quest ? "The Quest uses its own field of view: Meta calibrates it, and the games render everything it declares." : "This headset uses its own field of view: the games render everything it declares.")
-                    + " The restriction, its profiles and the calibration are for the Apple Vision Pro (a restriction made for one is kept for it).");
+                var own = Ui.Line((kindNow == HeadsetKind.Quest ? L.Advanced_QuestOwnFov : L.Advanced_HeadsetOwnFov)
+                    + L.Advanced_RestrictionForVisionPro);
                 own.MaximumSize = new Size(WrapWidth, 0); own.ForeColor = Color.DimGray;
                 fovHost.Controls.Add(own);
             }
@@ -113,43 +113,43 @@ namespace AirFrameXR
 
             // grouped by what the user wants: the picture (field of view above), smoothness (fps lock, frame generation), a game that misbehaves
             Section(body, GF);
-            Hint(body, "For a game that runs at a fixed or uneven rate, or to choose how the in-between frames are drawn.");
+            Hint(body, L.Advanced_HintFrameRate);
             foreach (var k in knobs.Where(x => x.Section == GF)) AddKnob(body, k);
             Section(body, CP);
-            Hint(body, "Only if a game or VR mod runs at half its frame rate.");
+            Hint(body, L.Advanced_HintCompat);
             foreach (var k in knobs.Where(x => x.Section == CP)) AddKnob(body, k);
             var orphan = knobs.FirstOrDefault(x => x.Ctl == null); if (orphan != null) throw new InvalidOperationException("Advanced: the switch \"" + orphan.Key + "\" is in a section the window does not build");
 
             // the streamer page's rarer picture settings (live): its controls, shown here
             if (pictureExtras != null)
             {
-                Section(body, "Picture (live)");
-                Hint(body, "Applied to the stream at once. Gamma and sharpening are on the Streamer page; Reset picture there puts these back too.");
+                Section(body, L.Advanced_PictureLive);
+                Hint(body, L.Advanced_HintPicture);
                 pictureExtras.Margin = new Padding(16, 2, 3, 2);
                 body.Controls.Add(pictureExtras);
             }
 
             // the runtimes the games use: the OpenXR runtime (the switch goes back to the one that was active before), layers that may take the controllers, OpenComposite
-            Section(body, "OpenXR and OpenVR");
-            Hint(body, "Which runtime your VR games use. OpenXR games need AirFrameXR as the Windows OpenXR runtime; OpenVR games (SteamVR games) run on it through OpenComposite.");
+            Section(body, L.Advanced_OpenXrAndOpenVr);
+            Hint(body, L.Advanced_HintRuntimes);
             body.Controls.Add(systemRows);
             RefreshSystem();
 
             // the switches that left the window, when something still sets them (shown by ShowHandSet)
             handSetText.MaximumSize = new Size(WrapWidth, 0); handSetText.ForeColor = Color.DarkGoldenrod;
-            var handSetReset = new Button { Text = "Put them back to the defaults", AutoSize = true, Margin = new Padding(3, 4, 3, 0) };
+            var handSetReset = new Button { Text = L.Advanced_PutThemBack, AutoSize = true, Margin = new Padding(3, 4, 3, 0) };
             handSetReset.Click += (s, e) => ResetHandSet();
             handSet.Controls.Add(handSetText);
             handSet.Controls.Add(handSetReset);
             body.Controls.Add(handSet);
 
             var bottom = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 14, 0, 0) };
-            var reset = new Button { Text = "Back to defaults", AutoSize = true };
+            var reset = new Button { Text = L.Advanced_BackToDefaults, AutoSize = true };
             reset.Click += (s, e) => ResetAll();
             bottom.Controls.Add(reset);
             bottom.Controls.Add(status);
             body.Controls.Add(bottom);
-            var note = Ui.Line("Everything else of ALVR stays in config\\session.base.json. The latency and pacing switches and the QP map left this window in 2.0: their defaults were measured and suit every game tested (the project's docs/EXPERIMENTAL_SWITCHES.md lists them for lab comparisons).");
+            var note = Ui.Line(L.Advanced_EverythingElse);
             note.MaximumSize = new Size(WrapWidth, 0); note.ForeColor = Color.DimGray;
             body.Controls.Add(note);
 
@@ -176,18 +176,18 @@ namespace AirFrameXR
             if (OpenXr.IsOurs())
             {
                 var prev = OpenXr.Previous();
-                rows.Add(ToggleRow(true, "OpenXR runtime: AirFrameXR", prev.Length > 0, on => { if (!on) SwitchBack(); },
-                    prev.Length > 0 ? "Off: your VR games use " + OpenXr.Name(prev) + " again." : "AirFrameXR is the only OpenXR runtime that was set up: there is none to go back to."));
+                rows.Add(ToggleRow(true, L.Advanced_RuntimeAirFrameXr, prev.Length > 0, on => { if (!on) SwitchBack(); },
+                    prev.Length > 0 ? string.Format(L.Advanced_OffGamesUseAgain, OpenXr.Name(prev)) : L.Advanced_OnlyRuntime));
             }
             else
-                rows.Add(ToggleRow(false, "OpenXR runtime: " + OpenXr.Name(OpenXr.ActiveRuntime()) + " (your OpenXR games do not use AirFrameXR)", File.Exists(Paths.Manifest), on => { if (on) UseAirFrameXR(); },
-                    "On: your VR games use AirFrameXR (administrator permission)."));
+                rows.Add(ToggleRow(false, string.Format(L.Advanced_RuntimeOther, OpenXr.Name(OpenXr.ActiveRuntime())), File.Exists(Paths.Manifest), on => { if (on) UseAirFrameXR(); },
+                    L.Advanced_OnGamesUseAirFrameXr));
             var risky = XrLayers.ActiveImplicit().Where(l => l.MayCaptureInput).ToList();
             if (risky.Count > 0)
             {
                 var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(16, 4, 0, 2) };
-                row.Controls.Add(new Label { Text = "\u26A0 " + (risky.Count == 1 ? "An OpenXR layer may take your controllers before the game sees them." : risky.Count + " OpenXR layers may take your controllers before the game sees them."), AutoSize = true, ForeColor = Color.Firebrick, Margin = new Padding(0, 6, 10, 0), MaximumSize = new Size(560, 0) });
-                var review = new Button { Text = "Review...", AutoSize = true };
+                row.Controls.Add(new Label { Text = "\u26A0 " + (risky.Count == 1 ? L.Advanced_LayerMayTakeControllers : risky.Count + L.Advanced_LayersMayTakeControllers), AutoSize = true, ForeColor = Color.Firebrick, Margin = new Padding(0, 6, 10, 0), MaximumSize = new Size(560, 0) });
+                var review = new Button { Text = L.Advanced_Review, AutoSize = true };
                 review.Click += (s, e) => { using (var f = new LayersForm()) f.ShowDialog(FindForm()); RefreshSystem(); };
                 row.Controls.Add(review);
                 rows.Add(row);
@@ -197,8 +197,8 @@ namespace AirFrameXR
             if (OpenComposite.Installed || OpenComposite.Active)
             {
                 bool oc = OpenComposite.Active;
-                rows.Add(ToggleRow(oc, oc ? "OpenVR games: OpenComposite (translated to OpenXR, on AirFrameXR)" : "OpenVR games: SteamVR", true, OcSwitch,
-                    "On: OpenVR games load OpenComposite, which translates them to OpenXR so they run on AirFrameXR without SteamVR. Off: they use SteamVR again. Takes effect at the next game start."));
+                rows.Add(ToggleRow(oc, oc ? L.Advanced_OpenVrOpenComposite : L.Advanced_OpenVrSteamVr, true, OcSwitch,
+                    L.Advanced_OpenVrTip));
             }
             foreach (var r in rows) { if (IsHandleCreated) Ui.LateScale(r, this); systemRows.Controls.Add(r); }
             systemRows.ResumeLayout();
@@ -227,7 +227,7 @@ namespace AirFrameXR
 
         void UseAirFrameXR()
         {
-            if (!OpenXr.Register(FindForm())) MessageBox.Show(FindForm(), "The switch did not take effect (administrator permission declined?).", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (!OpenXr.Register(FindForm())) MessageBox.Show(FindForm(), L.Advanced_SwitchNotTaken, "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             RefreshSystem(); Main?.RefreshRuntime();
         }
 
@@ -235,7 +235,7 @@ namespace AirFrameXR
         {
             var back = XrLayers.DisabledByUs();
             OpenXr.Unregister();
-            if (back.Count > 0 && MessageBox.Show(FindForm(), "Also switch back on the OpenXR layers AirFrameXR turned off (" + string.Join(", ", back.Select(l => l.Name)) + ")?", "AirFrameXR", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            if (back.Count > 0 && MessageBox.Show(FindForm(), string.Format(L.Advanced_AlsoSwitchBackLayers, string.Join(", ", back.Select(l => l.Name))), "AirFrameXR", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 XrLayers.Set(back, true);
             RefreshSystem(); Main?.RefreshRuntime();
         }
@@ -258,7 +258,7 @@ namespace AirFrameXR
             var top = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 6, 0, 0) };
             ctl.Margin = new Padding(3, 4, 12, 0);
             top.Controls.Add(ctl);
-            top.Controls.Add(new Label { Text = when, AutoSize = true, ForeColor = when == Live ? Color.SeaGreen : Color.DarkGoldenrod, Font = Ui.Bold, Margin = new Padding(8, 5, 3, 0) });
+            top.Controls.Add(new Label { Text = when == Live ? L.Advanced_Live : L.Advanced_NeedsRestart, AutoSize = true, ForeColor = when == Live ? Color.SeaGreen : Color.DarkGoldenrod, Font = Ui.Bold, Margin = new Padding(8, 5, 3, 0) });
             body.Controls.Add(top);
             var d = Ui.Line(desc); d.ForeColor = Color.DimGray; d.Font = new Font(Ui.Body.FontFamily, 8.5f); d.MaximumSize = new Size(WrapWidth, 0); d.Margin = new Padding(22, 0, 3, 2);
             body.Controls.Add(d);
@@ -284,7 +284,7 @@ namespace AirFrameXR
                     co.SelectedIndexChanged += (s, e) => Changed(k);
                     k.Ctl = co; shown = Pair(k.Title, co); break;
             }
-            Row(body, shown, k.When, k.Desc + "  Default: " + DefaultText(k) + ".", k.Tip);
+            Row(body, shown, k.When, k.Desc + string.Format(L.Advanced_DefaultValue, DefaultText(k)), k.Tip);
         }
 
         static FlowLayoutPanel Pair(string text, Control c)
@@ -295,7 +295,7 @@ namespace AirFrameXR
             return f;
         }
 
-        static string DefaultText(Knob k) => k.Kind == Kind.Bool ? (k.DefBool ? "on" : "off") : k.Kind == Kind.Number ? k.Def.ToString("0.##", CultureInfo.InvariantCulture) + (k.Key == "frame_gen_cap_fps" ? " (none)" : "") : k.DefChoice;
+        static string DefaultText(Knob k) => k.Kind == Kind.Bool ? (k.DefBool ? L.Advanced_On : L.Advanced_Off) : k.Kind == Kind.Number ? k.Def.ToString("0.##", CultureInfo.InvariantCulture) + (k.Key == "frame_gen_cap_fps" ? L.Advanced_NoneSuffix : "") : k.DefChoice;
 
         /// the values on disk (what is read back, not the last click)
         void LoadValues()
@@ -332,14 +332,14 @@ namespace AirFrameXR
             Save(st, $"{k.Key} = {text}{(isDef ? " (default)" : "")}", k.When);
         }
 
-        void Save(AppSettings st, string what, string when)
+        void Save(AppSettings st, string what, string when, string whatEn = null)   // whatEn: `what` in English for the log when `what` is a translated text
         {
             try { st.Save(); }
-            catch (Exception e) { status.Text = "Cannot write config\\airframexr.json: " + e.Message; status.ForeColor = Color.Firebrick; return; }
-            Log.Write("INFO", "advanced: " + what + " (" + when + ")");
+            catch (Exception e) { status.Text = L.Advanced_CannotWriteSettings + e.Message; status.ForeColor = Color.Firebrick; return; }
+            Log.Write("INFO", "advanced: " + (whatEn ?? what) + " (" + when + ")");
             var running = StreamerProc.Running;
-            status.Text = "Saved: " + what + ". " + (when == Live ? (running ? "The running streamer takes it within a couple of seconds." : "It takes effect when the streamer starts.")
-                                                                  : running ? "It takes effect when the streamer restarts (the bar at the top)." : "It takes effect when the streamer starts.");
+            status.Text = string.Format(L.Advanced_SavedWhat, what) + (when == Live ? (running ? L.Advanced_RunningTakesIt : L.Advanced_EffectAtStart)
+                                                                  : running ? L.Advanced_EffectAtRestart : L.Advanced_EffectAtStart);
             status.ForeColor = Color.SeaGreen;
             if (when == Restart) StreamerProc.NeedsRestart(what);   // the window's notice bar offers the restart (2.0: the window no longer closes the streamer by itself)
         }
@@ -349,7 +349,7 @@ namespace AirFrameXR
             var st = new AppSettings();
             foreach (var k in knobs) Json.Remove(st.Root, V + k.Key);
             foreach (var r in Retired) Json.Remove(st.Root, V + r.Key);   // "back to defaults" covers what this window no longer shows (the frame-start gate needs its own button: an administrator prompt)
-            Save(st, "all the switches back to their defaults", Restart);
+            Save(st, L.Advanced_AllSwitchesBack, Restart, LE.Advanced_AllSwitchesBack);
             LoadValues();
         }
 
@@ -372,9 +372,9 @@ namespace AirFrameXR
         void ShowHandSet(AppSettings st)
         {
             var list = RetiredSet(st);
-            if (GateValueNow() == 1) list.Add("the frame-start gate off (registry value " + GateValue + " = 1)");
+            if (GateValueNow() == 1) list.Add(string.Format(L.Advanced_GateOffRegistry, GateValue));
             handSet.Visible = list.Count > 0;
-            handSetText.Text = list.Count == 0 ? "" : "Set outside this window (by an older version or by hand): " + string.Join(", ", list) + ". 2.0 runs these at their measured defaults; put them back unless you are comparing on purpose.";
+            handSetText.Text = list.Count == 0 ? "" : string.Format(L.Advanced_SetOutsideList, string.Join(", ", list));
         }
 
         void ResetHandSet()
@@ -383,7 +383,7 @@ namespace AirFrameXR
             if (RetiredSet(st).Count > 0)
             {
                 foreach (var r in Retired) Json.Remove(st.Root, V + r.Key);
-                Save(st, "the switches set outside this window back to their defaults", Restart);
+                Save(st, L.Advanced_OutsideSwitchesBack, Restart, LE.Advanced_OutsideSwitchesBack);
             }
             if (GateValueNow() == 1) GateOn();
             ShowHandSet(new AppSettings());
@@ -405,7 +405,7 @@ namespace AirFrameXR
             }
             catch (System.ComponentModel.Win32Exception) { }   // UAC declined: the read-back below says so
             var done = GateValueNow() != 1;
-            status.Text = done ? "Frame-start gate on: it takes effect at the next game start." : "The registry was not changed (the administrator prompt was declined).";
+            status.Text = done ? L.Advanced_GateOn : L.Advanced_RegistryNotChanged;
             status.ForeColor = done ? Color.SeaGreen : Color.Firebrick;
             Log.Write(done ? "INFO" : "WARN", "advanced: frame-start gate on" + (done ? "" : " (not changed)"));
         }

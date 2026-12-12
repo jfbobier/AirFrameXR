@@ -141,7 +141,7 @@ namespace AirFrameXR
             var hsNow = Session.Headset(s); var ipTyped = (HeadsetIp ?? "").Trim();
             if (hsNow != null && ipTyped.Length > 0 && ipTyped != hsNow.Item3)
             {
-                if (!System.Net.IPAddress.TryParse(ipTyped, out _)) return "\"" + ipTyped + "\" is not an IP address (for example 192.168.1.30).";
+                if (!System.Net.IPAddress.TryParse(ipTyped, out _)) return string.Format(L.SetValues_NotAnIpAddress, ipTyped);
                 Session.Pair(s, hsNow.Item1, hsNow.Item2, ipTyped);   // the same headset at another address
                 settings.HeadsetIp = ipTyped;
                 Log.Write("INFO", $"headset address typed: {ipTyped}");
@@ -169,7 +169,7 @@ namespace AirFrameXR
             Json.Set(s, "session_settings.headset.controllers.content.haptics.content.intensity_multiplier", Haptics);
             Chroma.Apply(s, settings, ChromaOn, IdleRgb);
             try { Session.Save(s); }
-            catch (Exception e) { return "Cannot write config\\session.base.json: " + e.Message; }
+            catch (Exception e) { return L.SetValues_CannotWriteSession + e.Message; }
             if (!keepProfile) settings.EncodeProfile = Foveated ? "foveated" : "qp-map";
             if (rules.WizardKeys)
             {
@@ -195,18 +195,18 @@ namespace AirFrameXR
     /// shown as the last start compiled them (config\session.json), read-only, and never saved.
     public static class MaskChoice
     {
-        public const string Reason = "The mask's hidden corners get the encoder's highest quantizer (nearly no bits); the visible picture gets them.";
+        public static string Reason => L.SetValues_MaskReason;
         // the two Encoding choices (2.0: both put more of the bitrate where you look; "Full frame" is the whole frame with the encoder's QP map, encode profile qp-map).
         // The radio texts must start with "Foveated" and "Full frame" (uitest --encoding-selftest, harness/mask_compile_check.py).
-        public const string FovText = "Foveated: fewer pixels at the edges (recommended)";
-        public const string FullText = "Full frame: every pixel kept, more bits for the centre (needs 2+ NVENC engines)";
-        public const string Explain = "Both spend more of the bitrate where you look. Foveated also shrinks the edges of the picture before encoding (fewer pixels to encode, send and decode). "
-            + "Full frame keeps every pixel at full resolution and only gives the edges fewer bits (the encoder's QP map): sharper edges, for a longer encode.";
-        public const string EdgeRatioNote = "(Foveated only: higher = fewer pixels at the edges)";
+        public static string FovText => L.SetValues_FovText;
+        public static string FullText => L.SetValues_FullText;
+        public static string Explain => L.SetValues_ExplainBoth
+            + L.SetValues_ExplainFullFrame;
+        public static string EdgeRatioNote => L.SetValues_EdgeRatioNote;
 
         /// the line under the two radios that says what each choice does
         public static Label ExplainLine() => new Label { Text = Explain, AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 2, 3, 3), MaximumSize = new Size(520, 0) };
-        public const string ComputedReason = "Computed at every start from the headset's box and Apple's map (the mask does not change these: they are one curve across and one down).";
+        public static string ComputedReason => L.SetValues_ComputedReason;
 
         /// the profile whose mask drives the encoding, or null
         public static UserFov Profile(AppSettings st)
@@ -236,8 +236,8 @@ namespace AirFrameXR
         /// labels the two radios for the profile and locks the six fields when their numbers are computed
         public static void Label(UserFov u, bool computed, RadioButton fov, RadioButton full, NumericUpDown[] six)
         {
-            fov.Text = u != null ? $"Foveated from the mask of '{u.Name}' (recommended)" : FovText;
-            full.Text = u != null ? $"Full frame, every pixel kept, with the mask of '{u.Name}' (needs 2+ NVENC engines)" : FullText;
+            fov.Text = u != null ? string.Format(L.SetValues_FoveatedFromMask, u.Name) : FovText;
+            full.Text = u != null ? string.Format(L.SetValues_FullFrameWithMask, u.Name) : FullText;
             foreach (var n in six) n.Enabled = !computed;
             EdgeRatio(computed, full, six);
         }
@@ -279,8 +279,8 @@ namespace AirFrameXR
         void Show()
         {
             Label.Visible = lab != null;
-            if (lab != null) Label.Text = Kept != null ? $"Lab profile: {lab} (set in config\\airframexr.json). A save keeps it; choosing one of the two above replaces it."
-                                                       : $"This choice replaces the lab profile {lab} at the next save.";
+            if (lab != null) Label.Text = Kept != null ? string.Format(L.SetValues_LabProfile, lab)
+                                                       : string.Format(L.SetValues_LabProfileReplaced, lab);
         }
     }
 
@@ -302,7 +302,7 @@ namespace AirFrameXR
         void Fill(List<PowerPlan.Plan> list, string current)
         {
             plans = list;
-            box.Items.Clear(); box.Items.Add("(leave unchanged)");
+            box.Items.Clear(); box.Items.Add(L.SetValues_LeaveUnchanged);
             foreach (var p in plans) box.Items.Add(p.Name);
             var cur = plans.FindIndex(p => string.Equals(p.Guid, current, StringComparison.OrdinalIgnoreCase));
             box.SelectedIndex = cur >= 0 ? cur + 1 : 0;

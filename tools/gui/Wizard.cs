@@ -24,12 +24,12 @@ namespace AirFrameXR
         CancellationTokenSource testCts;
         readonly Panel content = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(14) };
         readonly Panel stepsPanel = new Panel { Dock = DockStyle.Left, Width = 230, BackColor = Color.FromArgb(0xF3, 0xF5, 0xF9), Padding = new Padding(12) };
-        readonly Button back = new Button { Text = "< Back", AutoSize = true, MinimumSize = new Size(90, 30) };
-        readonly Button next = new Button { Text = "Next >", AutoSize = true, MinimumSize = new Size(110, 30), Font = Ui.Bold };
+        readonly Button back = new Button { Text = L.Wizard_Back, AutoSize = true, MinimumSize = new Size(90, 30) };
+        readonly Button next = new Button { Text = L.Wizard_Next, AutoSize = true, MinimumSize = new Size(110, 30), Font = Ui.Bold };
                 readonly Label[] stepLabels = new Label[5];
         Control wizHeader;
         // four steps the user sees; the pages behind them: PC check + headset + handshake / choice of setup / tests / verdict + configuration
-        static readonly string[] StepNames = { "1  Headset", "2  Setup", "3  Test", "4  Result", "5  Field of view" };
+        static readonly string[] StepNames = { "1  " + L.Wizard_Headset, "2  " + L.Wizard_Setup, "3  " + L.Wizard_Test, "4  " + L.Wizard_Result, "5  " + L.Wizard_FieldOfView };
         static int Group(int page) => page <= 2 ? 0 : page == 3 ? 1 : page == 4 ? 2 : page <= 6 ? 3 : 4;
         int step;
         // state
@@ -70,7 +70,7 @@ namespace AirFrameXR
             this.check = check;
             this.demo = demo;
             diagnoseMode = diagnose; this.hosted = hosted;
-            Text = cmd.Contains("--diagnose") ? "AirFrameXR \u2013 Diagnose" : "AirFrameXR \u2013 Setup";
+            Text = cmd.Contains("--diagnose") ? L.Wizard_TitleDiagnose : L.Wizard_TitleSetup;
             Icon = Ui.AppIcon();
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleDimensions = new SizeF(96F, 96F);   // the pixel sizes below are designed at 96 dpi; without this nothing scales and only the fonts grow
@@ -98,7 +98,7 @@ namespace AirFrameXR
             Controls.Add(content);
             Controls.Add(stepsPanel);
             Controls.Add(bottom);
-            wizHeader = Ui.CompactHeader(cmd.Contains("--diagnose") ? "Diagnose" : "Setup");   // the logo greets on the first page only
+            wizHeader = Ui.CompactHeader(cmd.Contains("--diagnose") ? L.Wizard_Diagnose : L.Wizard_Setup);   // the logo greets on the first page only
             Controls.Add(wizHeader);
             FormClosing += (s, e) => { discovery?.Dispose(); handshakeHost?.Stop(1000); testCts?.Cancel(); };
             Shown += (s, e) => Start();
@@ -157,11 +157,11 @@ namespace AirFrameXR
                 stepLabels[i].ForeColor = i == g ? Ui.Accent : (i < g ? Color.SeaGreen : Color.DimGray);
                 stepLabels[i].Text = (i < g ? "\u2713  " : "") + (diagnose && i > 1 ? StepNames[i].Replace((i + 1).ToString(), i.ToString()) : StepNames[i]);
             }
-            back.Enabled = s > 1; back.Visible = true; next.Visible = true; next.Text = "Next >"; next.Enabled = true;
+            back.Enabled = s > 1; back.Visible = true; next.Visible = true; next.Text = L.Wizard_Next; next.Enabled = true;
             Control page;
             switch (s)
             {
-                case 0: page = PageGate(); back.Visible = false; next.Text = "Exit"; break;
+                case 0: page = PageGate(); back.Visible = false; next.Text = L.Wizard_Exit; break;
                 case 1: page = PageHeadset(); break;
                 case 2: page = PageHandshake(); next.Visible = false; break;
                 case 3:
@@ -171,12 +171,12 @@ namespace AirFrameXR
                 case 4: page = PageTests(); next.Enabled = false; break;
                 case 5: page = PageResults(); break;
                 case 6: page = PageConfig(); break;
-                default: page = PageFov(); next.Text = hosted ? "Save and start streaming" : "Save and start AirFrameXR"; break;
+                default: page = PageFov(); next.Text = hosted ? L.Wizard_SaveAndStartStreaming : L.Wizard_SaveAndStartAirFrameXR; break;
             }
             Ui.LateScale(page, this);   // built after the window loaded: scaled by hand
             page.Dock = DockStyle.Fill;
             content.Controls.Add(page);
-            if (diagnose && s == 5) next.Text = "Close";
+            if (diagnose && s == 5) next.Text = L.Wizard_Close;
             if (auto) BeginInvoke((Action)AutoDrive);
         }
 
@@ -192,7 +192,7 @@ namespace AirFrameXR
             {
                 case 0: Close(); break;
                 case 1:
-                    if (string.IsNullOrEmpty(chosenIp)) { MessageBox.Show(this, "Select a headset first (open the headset app), or add its IP address.", Text); return; }
+                    if (string.IsNullOrEmpty(chosenIp)) { MessageBox.Show(this, L.Wizard_SelectHeadsetFirst, Text); return; }
                     Session.Pair(session, chosenHost, chosenName, chosenIp);
                     Session.Save(session);
                     settings.Change(st => { st.HeadsetHost = chosenHost; st.HeadsetName = chosenName; st.HeadsetIp = chosenIp; });
@@ -234,12 +234,12 @@ namespace AirFrameXR
         Control PageGate()
         {
             var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
-            p.Controls.Add(H("This PC cannot run AirFrameXR"));
+            p.Controls.Add(H(L.Wizard_PcCannotRun));
             var gpu = check != null && check.TryGetValue("gpu", out var g) ? g as Dictionary<string, object> : null;
-            var reason = check != null && check.TryGetValue("reason", out var r) ? r as string : "the system check did not run (alvr_host.exe missing?)";
+            var reason = check != null && check.TryGetValue("reason", out var r) ? r as string : L.Wizard_SystemCheckDidNotRun;
             p.Controls.Add(Ui.Line(reason));
-            if (gpu != null) p.Controls.Add(Ui.Line($"Detected: {(gpu.TryGetValue("name", out var n) ? n : "?")}, driver {(gpu.TryGetValue("driver", out var d) ? d : "?")}"));
-            p.Controls.Add(Ui.Line("AirFrameXR streams with NVIDIA's hardware video encoder (NVENC): it needs an NVIDIA GPU and a driver with NVENC API 12.2 or newer (any recent driver; update it from nvidia.com if this fails)."));
+            if (gpu != null) p.Controls.Add(Ui.Line(string.Format(L.Wizard_DetectedDriver, (gpu.TryGetValue("name", out var n) ? n : "?"), (gpu.TryGetValue("driver", out var d) ? d : "?"))));
+            p.Controls.Add(Ui.Line(L.Wizard_NeedsNvenc));
             return p;
         }
 
@@ -248,12 +248,12 @@ namespace AirFrameXR
         {
             found = new ListView { View = View.Details, FullRowSelect = true, Height = 200, Width = 780, HideSelection = false, MultiSelect = false };
             var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
-            p.Controls.Add(H("Your headset"));
-            p.Controls.Add(Ui.Line("Open the headset app (same network as this PC). It appears below within a few seconds. A headset you paired before is listed at once."));
+            p.Controls.Add(H(L.Wizard_YourHeadset));
+            p.Controls.Add(Ui.Line(L.Wizard_OpenHeadsetApp));
             found.Columns.Clear(); found.Items.Clear(); rows.Clear();
-            Ui.Col(found, "Name (hostname)", 300);
-            Ui.Col(found, "IP address", 140);
-            Ui.Col(found, "Status", 320);
+            Ui.Col(found, L.Wizard_ColName, 300);
+            Ui.Col(found, L.Wizard_ColIpAddress, 140);
+            Ui.Col(found, L.Wizard_ColStatus, 320);
             found.SelectedIndexChanged += (s, e) =>
             {
                 if (found.SelectedItems.Count == 0) { chosenHost = chosenIp = chosenName = ""; return; }
@@ -264,28 +264,28 @@ namespace AirFrameXR
             p.Controls.Add(found); Ui.FitWidth(found, 780);
             var manual = new FlowLayoutPanel { AutoSize = true };
             var ipBox = new TextBox { Width = 140 };
-            var add = new Button { Text = "Add this IP address", AutoSize = true };
-            add.Click += (s, e) => { if (System.Net.IPAddress.TryParse(ipBox.Text.Trim(), out _)) AddRow("", ipBox.Text.Trim(), "Headset", "added by IP address", true); };
-            manual.Controls.Add(Ui.Line("Headset with a fixed IP not listed?")); manual.Controls.Add(ipBox); manual.Controls.Add(add);
+            var add = new Button { Text = L.Wizard_AddThisIp, AutoSize = true };
+            add.Click += (s, e) => { if (System.Net.IPAddress.TryParse(ipBox.Text.Trim(), out _)) AddRow("", ipBox.Text.Trim(), "Headset", L.Wizard_AddedByIp, true); };
+            manual.Controls.Add(Ui.Line(L.Wizard_FixedIpNotListed)); manual.Controls.Add(ipBox); manual.Controls.Add(add);
             p.Controls.Add(manual);
             p.Controls.Add(discStatus);
             // Windows Firewall: rules are per executable path; without an allow rule the headset is not found and the stream may not connect
             var fwLine = new FlowLayoutPanel { AutoSize = true };
-            var fwLabel = Ui.Line("Checking the Windows Firewall...");
-            var fwFix = new Button { Text = "Allow AirFrameXR through the firewall (asks for administrator)", AutoSize = true, Visible = false };
+            var fwLabel = Ui.Line(L.Wizard_CheckingFirewall);
+            var fwFix = new Button { Text = L.Wizard_AllowThroughFirewall, AutoSize = true, Visible = false };
             fwLine.Controls.Add(fwLabel); fwLine.Controls.Add(fwFix);
             p.Controls.Add(fwLine);
             void fwCheck()
             {
-                if (demo) { fwLabel.Text = "Windows Firewall: alvr_host.exe is allowed."; fwLabel.ForeColor = Color.SeaGreen; return; }
+                if (demo) { fwLabel.Text = L.Wizard_FirewallAllowedDemo; fwLabel.ForeColor = Color.SeaGreen; return; }
                 Task.Run(() => Firewall.Check(Paths.Host)).ContinueWith(t => BeginInvoke((Action)(() =>
                 {
                     var st = t.Result;
                     fwFix.Visible = st == FirewallState.Blocked || st == FirewallState.Missing;
-                    fwLabel.Text = st == FirewallState.Allowed ? "Windows Firewall: alvr_host.exe in this folder is allowed."
-                        : st == FirewallState.Blocked ? "Windows Firewall BLOCKS alvr_host.exe in this folder (a dismissed Windows prompt does that): the headset will not be found and the stream will not connect."
-                        : st == FirewallState.Missing ? "Windows Firewall has no rule for alvr_host.exe in this folder: discovery will find nothing until it is allowed (the rule belongs to this exact folder)."
-                        : "Windows Firewall: state unknown (this Windows language is not recognised).";
+                    fwLabel.Text = st == FirewallState.Allowed ? L.Wizard_FirewallAllowed
+                        : st == FirewallState.Blocked ? L.Wizard_FirewallBlocks
+                        : st == FirewallState.Missing ? L.Wizard_FirewallNoRule
+                        : L.Wizard_FirewallUnknown;
                     fwLabel.ForeColor = st == FirewallState.Allowed ? Color.SeaGreen : st == FirewallState.Unknown ? Color.DimGray : Color.Firebrick;
                 })));
             }
@@ -294,15 +294,15 @@ namespace AirFrameXR
             usbHint = QuestUsb.Hint(() =>
             {
                 if (!QuestUsb.Ask(this)) return;
-                AddRow("", QuestUsb.Address, "Meta Quest (USB)", "address entered for USB (ADBForwarder)", false);
+                AddRow("", QuestUsb.Address, "Meta Quest (USB)", L.Wizard_AddressForUsb, false);
                 foreach (ListViewItem it in found.Items) it.Selected = ((string[])it.Tag)[1] == QuestUsb.Address;
             });
             p.Controls.Add(usbHint);
             // the headsets we already know: paired in session.json, saved in airframexr.json (they must be in the list AND selected)
             var hsPaired = Session.Headset(session);
-            if (hsPaired != null) AddRow(hsPaired.Item1, hsPaired.Item3, hsPaired.Item2, "paired before", true);
-            if (!string.IsNullOrEmpty(settings.HeadsetIp)) AddRow(settings.HeadsetHost, settings.HeadsetIp, string.IsNullOrEmpty(settings.HeadsetName) ? "Apple Vision Pro" : settings.HeadsetName, "saved address", true);
-            if (demo && found.Items.Count == 0) AddRow("1234.client.alvr", "192.168.1.50", "Apple Vision Pro", "paired before - reachable", false);
+            if (hsPaired != null) AddRow(hsPaired.Item1, hsPaired.Item3, hsPaired.Item2, L.Wizard_PairedBefore, true);
+            if (!string.IsNullOrEmpty(settings.HeadsetIp)) AddRow(settings.HeadsetHost, settings.HeadsetIp, string.IsNullOrEmpty(settings.HeadsetName) ? "Apple Vision Pro" : settings.HeadsetName, L.Wizard_SavedAddress, true);
+            if (demo && found.Items.Count == 0) AddRow("1234.client.alvr", "192.168.1.50", "Apple Vision Pro", L.Wizard_PairedBeforeReachable, false);
             if (found.Items.Count > 0) found.Items[0].Selected = true;
             if (!demo) { StartDiscovery(); QuestUsb.Arm(usbHint, () => seenOnNetwork); }
             return p;
@@ -316,7 +316,7 @@ namespace AirFrameXR
             foreach (var kv in rows) { var t = (string[])kv.Value.Tag; if ((host.Length > 0 && t[0] == host) || t[1] == ip) { item = kv.Value; break; } }
             if (item == null)
             {
-                item = new ListViewItem(new[] { host.Length > 0 ? $"{name} ({host})" : name, ip, status }) { Tag = new[] { host, ip, name } };
+                item = new ListViewItem(new[] { host.Length > 0 ? $"{name} ({host})" : name, ip, status }) { Tag = new[] { host, ip, name, status } };
                 found.Items.Add(item);
                 Ui.FitColumns(found);
                 rows[host + "|" + ip] = item;
@@ -325,7 +325,7 @@ namespace AirFrameXR
             {
                 var t = (string[])item.Tag;
                 var h2 = host.Length > 0 ? host : t[0]; var ip2 = ip; var nm = string.IsNullOrEmpty(name) ? t[2] : name;
-                item.Tag = new[] { h2, ip2, nm };
+                item.Tag = new[] { h2, ip2, nm, status };
                 item.SubItems[0].Text = h2.Length > 0 ? $"{nm} ({h2})" : nm;
                 item.SubItems[1].Text = ip2;
                 item.SubItems[2].Text = status;
@@ -339,9 +339,9 @@ namespace AirFrameXR
             Task.Run(() =>
             {
                 string res;
-                try { using (var pg = new Ping()) res = pg.Send(ip, 1500).Status == IPStatus.Success ? "reachable" : "no answer to ping (it may still be found by the headset app)"; }
-                catch { res = "not checked"; }
-                try { BeginInvoke((Action)(() => { if (!item.ListView?.IsDisposed ?? false) item.SubItems[2].Text = item.SubItems[2].Text.Split('-')[0].Trim() + " - " + res; })); } catch { }
+                try { using (var pg = new Ping()) res = pg.Send(ip, 1500).Status == IPStatus.Success ? L.Wizard_Reachable : L.Wizard_NoAnswerToPing; }
+                catch { res = L.Wizard_NotChecked; }
+                try { BeginInvoke((Action)(() => { if (!item.ListView?.IsDisposed ?? false) item.SubItems[2].Text = ((string[])item.Tag)[3] + " - " + res; })); } catch { }
             });
         }
 
@@ -354,11 +354,11 @@ namespace AirFrameXR
                 if (step != 1) return;
                 seenOnNetwork = true; usbHint.Visible = false;
                 var name = HeadsetNames.FromHost(f.Hostname);
-                AddRow(f.Hostname, f.Ip, name, f.Compatible ? $"detected on the network (ALVR protocol {f.Protocol})" : $"INCOMPATIBLE ({f.Protocol}, streamer {f.ServerProtocol})", false);
+                AddRow(f.Hostname, f.Ip, name, f.Compatible ? string.Format(L.Wizard_DetectedOnNetwork, f.Protocol) : string.Format(L.Wizard_Incompatible, f.Protocol, f.ServerProtocol), false);
             }));
-            discovery.OnError += m => BeginInvoke((Action)(() => { discStatus.Text = "Discovery failed: " + m; discStatus.ForeColor = Color.Firebrick; }));
+            discovery.OnError += m => BeginInvoke((Action)(() => { discStatus.Text = L.Wizard_DiscoveryFailed + m; discStatus.ForeColor = Color.Firebrick; }));
             var err = discovery.Start();
-            discStatus.Text = err ?? "Looking for headsets (Bonjour/mDNS and UDP 9943)... If Windows asks, allow alvr_host.exe on private networks.";
+            discStatus.Text = err ?? L.Wizard_LookingForHeadsets;
             discStatus.ForeColor = err == null ? Color.DimGray : Color.Firebrick;
         }
 
@@ -366,21 +366,21 @@ namespace AirFrameXR
         Control PageHandshake()
         {
             var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
-            p.Controls.Add(H("What we learned from your headset"));
-            hsStatus = Ui.Line($"{chosenName} is detected at {chosenIp}; connecting... open the headset app and leave it on its start screen.");
+            p.Controls.Add(H(L.Wizard_WhatWeLearned));
+            hsStatus = Ui.Line(string.Format(L.Wizard_DetectedAtConnecting, chosenName, chosenIp));
             p.Controls.Add(hsStatus);
             hsBar = new ProgressBar { Style = ProgressBarStyle.Marquee, Width = 500, Height = 14 };
             p.Controls.Add(hsBar);
             var bar = new FlowLayoutPanel { AutoSize = true };
-            hsRetry = new Button { Text = "Try again", AutoSize = true, Visible = false };
+            hsRetry = new Button { Text = L.Wizard_TryAgain, AutoSize = true, Visible = false };
             hsRetry.Click += (s, e) => BeginHandshake();
-            hsSkip = new Button { Text = "Continue without the headset (default values)", AutoSize = true, Visible = false };
+            hsSkip = new Button { Text = L.Wizard_ContinueWithoutHeadset, AutoSize = true, Visible = false };
             hsSkip.Click += (s, e) => { hs = new Handshake { DisplayName = chosenName, Hostname = chosenHost, Ip = chosenIp }; hsReal = false; ShowHandshakeResult(false); };
             bar.Controls.Add(hsRetry); bar.Controls.Add(hsSkip);
             p.Controls.Add(bar);
             hsDetails = new FlowLayoutPanel { AutoSize = true, Visible = false, WrapContents = false, FlowDirection = FlowDirection.TopDown };
             p.Controls.Add(hsDetails);
-            hsGo = new Button { Text = "Yes, this is my headset: continue >", AutoSize = true, Font = Ui.Big, Padding = new Padding(10), Visible = false, Margin = new Padding(0, 12, 0, 0) };
+            hsGo = new Button { Text = L.Wizard_YesMyHeadset, AutoSize = true, Font = Ui.Big, Padding = new Padding(10), Visible = false, Margin = new Padding(0, 12, 0, 0) };
             hsGo.Click += (s, e) =>
             {
                 // Chroma-key passthrough is optional. ALVR has no way to ask a client whether it accepts the key colour the streamer sends (the client never reports its settings back),
@@ -404,7 +404,7 @@ namespace AirFrameXR
         void BeginHandshake()
         {
             hsRetry.Visible = false; hsSkip.Visible = false; hsBar.Visible = true;
-            hsStatus.Text = $"{chosenName} is detected at {chosenIp}; connecting... open the headset app and leave it on its start screen.";
+            hsStatus.Text = string.Format(L.Wizard_DetectedAtConnecting, chosenName, chosenIp);
             hsStatus.ForeColor = Color.Black;
             handshakeHost?.Stop(1000);
             handshakeHost = new HostProcess();
@@ -414,7 +414,7 @@ namespace AirFrameXR
             {
                 if (local != handshakeHost) return;
                 if (n == "client_capabilities") caps = d;
-                else if (n == "setup_error") { hsStatus.Text = "Cannot connect: " + (d != null && d.TryGetValue("message", out var m) ? m : "setup error"); hsStatus.ForeColor = Color.Firebrick; }
+                else if (n == "setup_error") { hsStatus.Text = L.Wizard_CannotConnect + (d != null && d.TryGetValue("message", out var m) ? m : L.Wizard_SetupError); hsStatus.ForeColor = Color.Firebrick; }
             }));
             local.OnExit += code => BeginInvoke((Action)(() =>
             {
@@ -422,7 +422,7 @@ namespace AirFrameXR
                 hsBar.Visible = false;
                 if (caps == null)
                 {
-                    if (hsStatus.ForeColor != Color.Firebrick) { hsStatus.Text = "The headset did not answer. Is the headset app open on it, on the same network (and is AirFrameXR allowed through the firewall)?"; hsStatus.ForeColor = Color.DarkOrange; }
+                    if (hsStatus.ForeColor != Color.Firebrick) { hsStatus.Text = L.Wizard_HeadsetDidNotAnswer; hsStatus.ForeColor = Color.DarkOrange; }
                     hsRetry.Visible = true; hsSkip.Visible = true;
                     return;
                 }
@@ -452,20 +452,20 @@ namespace AirFrameXR
         void ShowHandshakeResult(bool real)
         {
             hsDone = true;
-            hsGo.Text = real ? "Yes, this is my headset: continue >" : "Continue with the defaults >";
+            hsGo.Text = real ? L.Wizard_YesMyHeadset : L.Wizard_ContinueWithDefaults;
             hsBar.Visible = false; hsRetry.Visible = false; hsSkip.Visible = false;
-            hsStatus.Text = real ? $"Connected to {hs.DisplayName}. This is what it told us:" : "No headset data: the defaults of a Vision Pro are used, and the tests that need the headset are skipped.";
+            hsStatus.Text = real ? string.Format(L.Wizard_ConnectedTo, hs.DisplayName) : L.Wizard_NoHeadsetData;
             hsStatus.ForeColor = real ? Color.SeaGreen : Color.DarkOrange;
             hsDetails.Controls.Clear();
             var g = new TableLayoutPanel { ColumnCount = 2, AutoSize = true };
             void row(string k, string v) { g.Controls.Add(Ui.Line(k, Ui.Bold)); g.Controls.Add(Ui.Line(v)); }
-            row("Headset", $"{hs.DisplayName}   ({hs.Hostname})   vendor: {hs.Vendor}");
-            row("Panel resolution per eye", $"{hs.PanelW} x {hs.PanelH}");
-            row("Refresh rates", string.Join(", ", hs.Rates.Select(x => x.ToString("0.#", CultureInfo.InvariantCulture))) + " Hz");
-            row("Foveated encoding", hs.Foveation ? "supported" : "not advertised");
-            row("Video codec", $"HEVC{(hs.EncHigh ? " (high profile)" : "")}{(hs.Enc10 ? ", 10-bit" : ", 8-bit")}{(hs.EncAv1 ? "; the headset also decodes AV1 (AirFrameXR encodes HEVC)" : "")}");
-            row("Colour", $"{(hs.PreferFull ? "full range" : "limited range")}, encoding gamma {hs.Gamma:0.00}{(hs.PreferHdr ? ", HDR preferred" : "")}");
-            row("Microphone", hs.MicRate > 0 ? $"{hs.MicRate} Hz" : "none advertised");
+            row(L.Wizard_Headset, string.Format(L.Wizard_HeadsetVendor, hs.DisplayName, hs.Hostname, hs.Vendor));
+            row(L.Wizard_PanelResolutionPerEye, $"{hs.PanelW} x {hs.PanelH}");
+            row(L.Wizard_RefreshRates, string.Join(", ", hs.Rates.Select(x => x.ToString("0.#", CultureInfo.InvariantCulture))) + " Hz");
+            row(L.Wizard_FoveatedEncoding, hs.Foveation ? L.Wizard_Supported : L.Wizard_NotAdvertised);
+            row(L.Wizard_VideoCodec, $"HEVC{(hs.EncHigh ? L.Wizard_HighProfile : "")}{(hs.Enc10 ? L.Wizard_Comma10Bit : L.Wizard_Comma8Bit)}{(hs.EncAv1 ? L.Wizard_AlsoDecodesAv1 : "")}");
+            row(L.Wizard_Colour, string.Format(L.Wizard_ColourValue, (hs.PreferFull ? L.Wizard_FullRange : L.Wizard_LimitedRange), hs.Gamma, (hs.PreferHdr ? L.Wizard_HdrPreferred : "")));
+            row(L.Wizard_Microphone, hs.MicRate > 0 ? $"{hs.MicRate} Hz" : L.Wizard_NoneAdvertised);
             Ui.LateScale(g, this);
             hsDetails.Controls.Add(g);
             hsDetails.Visible = true;
@@ -477,19 +477,19 @@ namespace AirFrameXR
         Control PageMode()
         {
             var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
-            p.Controls.Add(H("Choose a setup"));
+            p.Controls.Add(H(L.Wizard_ChooseSetup));
             var real = hsReal;
             matchedProfile = importedProfile ?? (real ? HmdProfiles.Match(hs, HmdProfiles.LoadAll()) : null);
             // the three ways to a configuration; the tests (next page) then check it on this PC
-            p.Controls.Add(Ui.Line("How do you want to configure the stream?", Ui.Big));
+            p.Controls.Add(Ui.Line(L.Wizard_HowConfigure, Ui.Big));
             var modes = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(820, 0) };
-            modeProfile = new RadioButton { Appearance = Appearance.Button, Text = "Community profile", AutoSize = true, Font = Ui.Body, Padding = new Padding(8) };
-            modeManual = new RadioButton { Appearance = Appearance.Button, Text = "Manual configuration (pre-filled)", AutoSize = true, Font = Ui.Body, Padding = new Padding(8) };
-            modeExisting = new RadioButton { Appearance = Appearance.Button, Text = "I have an existing ALVR configuration", AutoSize = true, Font = Ui.Body, Padding = new Padding(8) };
+            modeProfile = new RadioButton { Appearance = Appearance.Button, Text = L.Wizard_CommunityProfile, AutoSize = true, Font = Ui.Body, Padding = new Padding(8) };
+            modeManual = new RadioButton { Appearance = Appearance.Button, Text = L.Wizard_ManualConfiguration, AutoSize = true, Font = Ui.Body, Padding = new Padding(8) };
+            modeExisting = new RadioButton { Appearance = Appearance.Button, Text = L.Wizard_ExistingAlvrConfiguration, AutoSize = true, Font = Ui.Body, Padding = new Padding(8) };
             // the recommended way is the one choice shown: the matching community profile, else the pre-filled values; the others sit under "Other ways to set up".
             // The buttons live in two containers, so they are made exclusive by hand.
             var rec = matchedProfile != null ? modeProfile : modeManual;
-            rec.Text = "Recommended: " + (matchedProfile != null ? "community profile for your headset" : "manual configuration, pre-filled from your headset");
+            rec.Text = L.Wizard_Recommended + (matchedProfile != null ? L.Wizard_RecCommunityProfile : L.Wizard_RecManual);
             var radios = new[] { modeProfile, modeManual, modeExisting };
             foreach (var r0 in radios)
             {
@@ -505,10 +505,10 @@ namespace AirFrameXR
             p.Controls.Add(modes);
             var others = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(820, 0) };
             foreach (var r in radios) if (r != rec) others.Controls.Add(r);
-            p.Controls.Add(Ui.Expander("Other ways to set up", others));
+            p.Controls.Add(Ui.Expander(L.Wizard_OtherWays, others));
             modePanel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true };
             p.Controls.Add(modePanel);
-            hsGo = new Button { Text = "Run the tests >", AutoSize = true, Font = Ui.Big, Padding = new Padding(10), Margin = new Padding(0, 12, 0, 0) };
+            hsGo = new Button { Text = L.Wizard_RunTheTests, AutoSize = true, Font = Ui.Big, Padding = new Padding(10), Margin = new Padding(0, 12, 0, 0) };
             hsGo.Click += (s, e) => ContinueToTests();
             p.Controls.Add(hsGo);
             rec.Checked = true;   // renders the option (the buttons' handlers need modePanel and hsGo)
@@ -531,19 +531,19 @@ namespace AirFrameXR
                 profile = matchedProfile;
                 if (profile != null)
                 {
-                    modePanel.Controls.Add(Ui.Line($"{profile.DisplayName}{(profile.Author.Length > 0 ? ", by " + profile.Author : "")} ({profile.Source}): a ready configuration for this headset. The tests check it on this PC; nothing is searched.", Ui.Bold));
-                    foreach (var n in profile.Notes) modePanel.Controls.Add(Ui.Line("Note: " + n));
-                    foreach (var v in profile.Verified) modePanel.Controls.Add(Ui.Line("Verified: " + v));
+                    modePanel.Controls.Add(Ui.Line(string.Format(L.Wizard_ProfileReady, profile.DisplayName, (profile.Author.Length > 0 ? L.Wizard_CommaBy + profile.Author : ""), profile.Source), Ui.Bold));
+                    foreach (var n in profile.Notes) modePanel.Controls.Add(Ui.Line(L.Wizard_Note + n));
+                    foreach (var v in profile.Verified) modePanel.Controls.Add(Ui.Line(L.Wizard_Verified + v));
                     var net = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
                     variantBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 520 };
                     foreach (var v in profile.Variants) variantBox.Items.Add($"{v.Label}: {v.Mbps:0} Mbps");
                     variantBox.SelectedIndex = Math.Max(0, profile.Variants.FindIndex(x => x.Id == profile.Variant(null).Id));
-                    net.Controls.Add(Ui.Line("Your network:", Ui.Bold)); net.Controls.Add(variantBox);
+                    net.Controls.Add(Ui.Line(L.Wizard_YourNetwork, Ui.Bold)); net.Controls.Add(variantBox);
                     modePanel.Controls.Add(net);
-                    modePanel.Controls.Add(Ui.Line("The bitrate depends on it: pick what describes your Wi-Fi (you can change the value at the end)."));
+                    modePanel.Controls.Add(Ui.Line(L.Wizard_BitrateDependsOnIt));
                 }
-                else modePanel.Controls.Add(Ui.Line("No profile matches this headset yet. Import one shared by another user (see docs\\HMD_PROFILES.md, the AirFrameXR Discord), or choose the manual configuration."));
-                var import = new Button { Text = profile != null ? "Import another profile..." : "Import a profile...", AutoSize = true };
+                else modePanel.Controls.Add(Ui.Line(L.Wizard_NoProfileMatches));
+                var import = new Button { Text = profile != null ? L.Wizard_ImportAnotherProfile : L.Wizard_ImportAProfile, AutoSize = true };
                 import.Click += (s, e) => ImportProfile(real);
                 modePanel.Controls.Add(import);
                 hsGo.Enabled = profile != null;
@@ -554,9 +554,9 @@ namespace AirFrameXR
                 session = Session.Load();
                 const string V = "session_settings.video.";
                 var mbps = Json.Num(session, V + "bitrate.mode.ConstantMbps", 0);
-                modePanel.Controls.Add(Ui.Line("Your current settings (config\\session.base.json and airframexr.json) are used exactly as they are: the tests check them on this PC and your link, and nothing is changed or searched."));
-                modePanel.Controls.Add(Ui.Line($"Now: {(int)Json.Num(session, V + "preferred_fps", 90)} Hz, {(mbps > 0 ? mbps.ToString("0", CultureInfo.InvariantCulture) + " Mbps" : "no bitrate set")}, encoding '{settings.EncodeProfile}'. At the end you can still change anything."));
-                var imp = new Button { Text = "Import my working ALVR session.json...", AutoSize = true };
+                modePanel.Controls.Add(Ui.Line(L.Wizard_CurrentSettingsUsed));
+                modePanel.Controls.Add(Ui.Line(string.Format(L.Wizard_NowSettings, (int)Json.Num(session, V + "preferred_fps", 90), (mbps > 0 ? mbps.ToString("0", CultureInfo.InvariantCulture) + " Mbps" : L.Wizard_NoBitrateSet), settings.EncodeProfile)));
+                var imp = new Button { Text = L.Wizard_ImportAlvrSession, AutoSize = true };
                 imp.Click += (s, e) => { if (AlvrImport.Run(this)) RenderMode(real); };
                 modePanel.Controls.Add(imp);
                 hsGo.Enabled = true;
@@ -564,7 +564,7 @@ namespace AirFrameXR
             else
             {
                 profile = null;
-                modePanel.Controls.Add(Ui.Line("Values proposed from what the headset reported. Change what you like: the tests measure this PC and your link, and the proposal at the end adjusts what does not hold."));
+                modePanel.Controls.Add(Ui.Line(L.Wizard_ValuesProposed));
                 var g = new TableLayoutPanel { ColumnCount = 3, AutoSize = true };
                 void row(string k, string v, Control edit, int wrap = 0) { g.Controls.Add(Ui.Line(k, Ui.Bold)); g.Controls.Add(edit); var l = Ui.Line(v); if (wrap > 0) l.MaximumSize = new Size(wrap, 0); g.Controls.Add(l); }
                 rateBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
@@ -574,20 +574,20 @@ namespace AirFrameXR
                     if (!hs.Rates.Any(x => Math.Abs(x - r) < 0.6)) rateBox.Items.Add(r.ToString("0.#", CultureInfo.InvariantCulture));
                 var defRate = DefaultRate().ToString("0.#", CultureInfo.InvariantCulture);
                 rateBox.SelectedIndex = rateBox.Items.Contains(defRate) ? rateBox.Items.IndexOf(defRate) : Math.Max(0, hs.Rates.Count - 1);
-                var listed = "the headset supports " + string.Join(", ", hs.Rates.Select(x => x.ToString("0.#", CultureInfo.InvariantCulture))) + " Hz";
+                var listed = L.Wizard_TheHeadsetSupports + string.Join(", ", hs.Rates.Select(x => x.ToString("0.#", CultureInfo.InvariantCulture))) + " Hz";
                 var rateInfo = Ui.Line(listed);
                 rateBox.SelectedIndexChanged += (s, e) =>
                 {
                     var chosen = double.Parse((string)rateBox.SelectedItem, CultureInfo.InvariantCulture);
                     var isListed = hs.Rates.Any(x => Math.Abs(x - chosen) < 0.6);
-                    rateInfo.Text = isListed ? listed : listed + ". " + (string)rateBox.SelectedItem + " Hz is not among them: the headset may refuse it, then pick a listed one";
+                    rateInfo.Text = isListed ? listed : listed + ". " + (string)rateBox.SelectedItem + L.Wizard_HzNotAmongThem;
                     rateInfo.ForeColor = isListed ? SystemColors.ControlText : Color.DarkOrange;
                 };
-                g.Controls.Add(Ui.Line("Refresh rate", Ui.Bold)); g.Controls.Add(rateBox); g.Controls.Add(rateInfo);
+                g.Controls.Add(Ui.Line(L.Wizard_RefreshRate, Ui.Bold)); g.Controls.Add(rateBox); g.Controls.Add(rateInfo);
                 scaleBox = new NumericUpDown { Minimum = 40, Maximum = 100, Increment = 5, Value = 100, Width = 70 };
-                row("Resolution scale (%)", "100% = the panel's own resolution; lower renders and streams less", scaleBox);
-                foveationBox = new CheckBox { Text = "use it", Checked = hs.Foveation, Enabled = hs.Foveation, AutoSize = true };
-                row("Foveated encoding", hs.Foveation ? "fewer pixels at the edges; unticked: Full frame, every pixel kept with more bits for the centre (needs 2+ NVENC engines)" : "not advertised by the headset", foveationBox, 280);   // wraps: at 4K and 200 % the column has about 280 design px (the UI matrix)
+                row(L.Wizard_ResolutionScale, L.Wizard_ResolutionScaleHelp, scaleBox);
+                foveationBox = new CheckBox { Text = L.Wizard_UseIt, Checked = hs.Foveation, Enabled = hs.Foveation, AutoSize = true };
+                row(L.Wizard_FoveatedEncoding, hs.Foveation ? L.Wizard_FoveatedHelp : L.Wizard_NotAdvertisedByHeadset, foveationBox, 280);   // wraps: at 4K and 200 % the column has about 280 design px (the UI matrix)
                 modePanel.Controls.Add(g);
                 hsGo.Enabled = true;
             }
@@ -603,47 +603,47 @@ namespace AirFrameXR
         void ImportProfile(bool real)
         {
             string path;
-            using (var dlg = new OpenFileDialog { Title = "Import a headset profile", Filter = "AirFrameXR profile (*.json)|*.json|All files (*.*)|*.*", CheckFileExists = true })
+            using (var dlg = new OpenFileDialog { Title = L.Wizard_ImportHeadsetProfile, Filter = L.Wizard_FilterProfileAll, CheckFileExists = true })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 path = dlg.FileName;
             }
             var p = HmdProfiles.Read(path, hs, out var warnings, out var error);
-            if (p == null) { MessageBox.Show(this, error, "Import profile", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (p == null) { MessageBox.Show(this, error, L.Wizard_ImportProfileCaption, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             if (p.StreamLess)
             {
                 // a calibration file (fov_profile.exe): only the field of view; the stream profile stays what it was
                 var t = p.FovTangents();
-                var q = $"Calibration: {p.DisplayName}\nField of view the games are told (outer / inner / upper / lower): {string.Join(" / ", t.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture)))}, render quality {100 * p.FovRenderQuality:0} %\n"
-                    + (p.FovNote.Length > 0 ? p.FovNote + "\n" : "") + "\nYour headset, as ALVR reports it:\n" + HmdProfiles.Describe(hs)
-                    + (warnings.Count > 0 ? "\n\nPossible mismatch:\n - " + string.Join("\n - ", warnings) : "") + "\n\nAdd it to your field of view profiles? The stream settings are not touched; you choose it at the Field of view step or in the launcher.";
-                if (MessageBox.Show(this, q, "Import calibration", MessageBoxButtons.YesNo, warnings.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
+                var q = string.Format(L.Wizard_CalibrationSummary, p.DisplayName, string.Join(" / ", t.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture))), 100 * p.FovRenderQuality)
+                    + (p.FovNote.Length > 0 ? p.FovNote + "\n" : "") + L.Wizard_YourHeadsetAsAlvrNl + HmdProfiles.Describe(hs)
+                    + (warnings.Count > 0 ? L.Wizard_PossibleMismatchShort + string.Join("\n - ", warnings) : "") + L.Wizard_AddToFovProfiles;
+                if (MessageBox.Show(this, q, L.Wizard_ImportCalibrationCaption, MessageBoxButtons.YesNo, warnings.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
                 try
                 {
                     var added = UserFovStore.Add(FovCard.FromProfile(p));
                     Log.Write("INFO", $"calibration '{p.Id}' imported as '{added.Name}'");
-                    MessageBox.Show(this, "Added to your field of view profiles. You choose it at the Field of view step, after the configuration.", "Import calibration", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, L.Wizard_AddedToFovProfiles, L.Wizard_ImportCalibrationCaption, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
-                catch (Exception ex) { MessageBox.Show(this, "Cannot import the calibration: " + ex.Message, "Import calibration", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                catch (Exception ex) { MessageBox.Show(this, L.Wizard_CannotImportCalibration + ex.Message, L.Wizard_ImportCalibrationCaption, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
                 return;
             }
-            var fovLine = !p.HasFov ? "" : "A measured field of view is in the profile: it is offered at the Field of view step, at the end of the wizard."
-                + (p.FovClientScale > 0 ? " " + p.FovClientScale.ToString("0.##", CultureInfo.InvariantCulture) + " client slider recommended (manually)." : "") + "\n";
-            var text = $"Profile: {p.DisplayName}{(p.Author.Length > 0 ? " by " + p.Author : "")}\n{p.EyeW} x {p.EyeH} per eye at {p.Fps:0} fps, {p.Codec.ToUpperInvariant()} {p.BitDepth}-bit, " +
-                       $"{(p.Foveated ? "foveated" : "full frame")}, split encode {p.SplitEncode}, {p.Variant(null).Mbps:0} Mbps, {p.SessionOverrides.Count} ALVR setting(s)\n{fovLine}\n" +
-                       $"Your headset, as ALVR reports it:\n{HmdProfiles.Describe(hs)}\n\n";
+            var fovLine = !p.HasFov ? "" : L.Wizard_MeasuredFovInProfile
+                + (p.FovClientScale > 0 ? " " + p.FovClientScale.ToString("0.##", CultureInfo.InvariantCulture) + L.Wizard_ClientSliderRecommended : "") + "\n";
+            var text = string.Format(L.Wizard_ProfileSummary, p.DisplayName, (p.Author.Length > 0 ? L.Wizard_SpaceBy + p.Author : ""), p.EyeW, p.EyeH, p.Fps, p.Codec.ToUpperInvariant(), p.BitDepth) +
+                       string.Format(L.Wizard_ProfileSummary2, (p.Foveated ? L.Wizard_FoveatedLower : L.Wizard_FullFrameLower), p.SplitEncode, p.Variant(null).Mbps, p.SessionOverrides.Count, fovLine) +
+                       string.Format(L.Wizard_YourHeadsetAsAlvr, HmdProfiles.Describe(hs));
             if (warnings.Count > 0)
             {
-                text += "Possible mismatch (the profile may not suit this headset, you can still use it):\n - " + string.Join("\n - ", warnings) + "\n\nImport it anyway?";
-                if (MessageBox.Show(this, text, "Import profile", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                text += L.Wizard_PossibleMismatch + string.Join("\n - ", warnings) + L.Wizard_ImportAnyway;
+                if (MessageBox.Show(this, text, L.Wizard_ImportProfileCaption, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             }
             else
             {
-                text += "This headset matches the profile. Import it?";
-                if (MessageBox.Show(this, text, "Import profile", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                text += L.Wizard_HeadsetMatchesProfile;
+                if (MessageBox.Show(this, text, L.Wizard_ImportProfileCaption, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             }
             try { var dst = HmdProfiles.Install(path, p); Log.Write("INFO", $"profile '{p.Id}' imported to {dst} ({warnings.Count} warning(s))"); }
-            catch (Exception e) { MessageBox.Show(this, "Cannot copy the profile into config\\profiles: " + e.Message, "Import profile", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            catch (Exception e) { MessageBox.Show(this, L.Wizard_CannotCopyProfile + e.Message, L.Wizard_ImportProfileCaption, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             importedProfile = p;
             GoTo(3);
         }
@@ -686,14 +686,14 @@ namespace AirFrameXR
         Control PageTests()
         {
             var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
-            p.Controls.Add(H("Testing your setup"));
-            p.Controls.Add(Ui.Line("Each test is ticked off when it is done. This takes a few minutes; the headset ones need the headset app open on it."));
+            p.Controls.Add(H(L.Wizard_TestingYourSetup));
+            p.Controls.Add(Ui.Line(L.Wizard_EachTestTicked));
             testList = new ListView { View = View.Details, FullRowSelect = true, Width = 790, Height = 300, HeaderStyle = ColumnHeaderStyle.None, ShowItemToolTips = true };
-            Ui.Col(testList, "Test", 330); Ui.Col(testList, "Result", 440);
+            Ui.Col(testList, L.Wizard_Test, 330); Ui.Col(testList, L.Wizard_Result, 440);
             p.Controls.Add(testList); Ui.FitWidth(testList, 790);
             testStatus = Ui.Line("");
             p.Controls.Add(testStatus);
-            testCancel = new Button { Text = "Cancel the tests", AutoSize = true };
+            testCancel = new Button { Text = L.Wizard_CancelTests, AutoSize = true };
             testCancel.Click += (s, e) => { testCts?.Cancel(); testCancel.Enabled = false; };
             p.Controls.Add(testCancel);
             StartTests();
@@ -729,7 +729,7 @@ namespace AirFrameXR
             {
                 bool? heard = null;
                 if (auto) return null;   // the unattended harness run has nobody to ask
-                try { Invoke((Action)(() => heard = MessageBox.Show(this, "The scene played music (Sakura Breeze) while you were inside it.\n\nDid you hear it in the headset?", "AirFrameXR \u2013 audio test", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)); } catch { }
+                try { Invoke((Action)(() => heard = MessageBox.Show(this, L.Wizard_SceneMusicQuestion, L.Wizard_TitleAudioTest, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)); } catch { }
                 return heard;
             };
             ctx.AskCable = () => { try { Invoke((Action)(() => { using (var f = new CableForm()) f.ShowDialog(this); })); } catch { } };
@@ -802,7 +802,7 @@ namespace AirFrameXR
             testCancel.Enabled = false;
             for (int i = 0; i < steps.Count; i++) UpdateRow(steps[i]);
             var failed = steps.Count(x => x.State == TestState.Failed);
-            testStatus.Text = failed == 0 ? "Done." : $"Done: {failed} test(s) failed (details in logs\\AirFrameXR.log); the proposal uses defaults where a measurement is missing.";
+            testStatus.Text = failed == 0 ? L.Wizard_Done : string.Format(L.Wizard_DoneFailed, failed);
             testStatus.ForeColor = failed == 0 ? Color.SeaGreen : Color.DarkOrange;
             proposal = profile != null ? Proposal.FromProfile(hs, profile, variantId, ctxFps, ctxScale, ctxFoveation) : Proposal.Build(hs, ctx.R, ctxFps, ctxFoveation);
             next.Enabled = true;
@@ -813,7 +813,7 @@ namespace AirFrameXR
         Control PageResults()
         {
             var p = Verdict.Build(hs, ctx, profile, proposal, ctxFps, ctxScale, ctxFoveation);
-            p.Controls.Add(H("How your setup performs"));
+            p.Controls.Add(H(L.Wizard_HowSetupPerforms));
             p.Controls.SetChildIndex(p.Controls[p.Controls.Count - 1], 0);
             CapWidth(p, 650);
             return p;
@@ -837,10 +837,10 @@ namespace AirFrameXR
             p.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             p.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             p.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            p.Controls.Add(H("Your configuration"));
+            p.Controls.Add(H(L.Wizard_YourConfiguration));
             p.Controls.Add(Ui.Line(autoconfig && proposal != null
-                ? "Proposed from your headset and the tests, with the reason next to each value. Change anything you like."
-                : "Your current settings (from config\\session.json and airframexr.json). Change anything you like."));
+                ? L.Wizard_ProposedFromHeadset
+                : L.Wizard_YourCurrentSettings));
             session = Session.Load();
             settingsPanel = new SettingsPanel(settings) { Dock = DockStyle.Fill };
             settingsPanel.Load();
@@ -853,11 +853,11 @@ namespace AirFrameXR
             var exp = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0), MaximumSize = new Size(640, 0) };   // wraps inside the page
             var authorBox = new TextBox { Width = 130, Text = "" };
             var netBox = new TextBox { Width = 230, Text = "" };
-            var export = new Button { Text = "Export profile...", AutoSize = true };
+            var export = new Button { Text = L.Wizard_ExportProfileButton, AutoSize = true };
             export.Click += (s, e) => ExportProfile(authorBox.Text.Trim(), netBox.Text.Trim());
             exp.Controls.Add(export);
-            exp.Controls.Add(Ui.Line("your name:")); exp.Controls.Add(authorBox);
-            exp.Controls.Add(Ui.Line("your network (e.g. Wi-Fi 6E 6 GHz, same room):")); exp.Controls.Add(netBox);
+            exp.Controls.Add(Ui.Line(L.Wizard_YourName)); exp.Controls.Add(authorBox);
+            exp.Controls.Add(Ui.Line(L.Wizard_YourNetworkExample)); exp.Controls.Add(netBox);
             p.Controls.Add(exp);
             return p;
         }
@@ -866,15 +866,15 @@ namespace AirFrameXR
         void ExportProfile(string author, string networkLabel)
         {
             string err = null;
-            if (settingsPanel == null || !settingsPanel.Save(out err)) { MessageBox.Show(this, err ?? "Cannot save the settings first.", "Export profile"); return; }
+            if (settingsPanel == null || !settingsPanel.Save(out err)) { MessageBox.Show(this, err ?? L.Wizard_CannotSaveSettingsFirst, L.Wizard_ExportProfileCaption); return; }
             var data = HmdProfiles.BuildExport(hs, ctx?.R, settings, author, networkLabel);
-            using (var dlg = new SaveFileDialog { Title = "Export this configuration as a profile", Filter = "AirFrameXR profile (*.json)|*.json", FileName = ((string)data["id"]) + ".profile.json", OverwritePrompt = true })
+            using (var dlg = new SaveFileDialog { Title = L.Wizard_ExportConfigurationTitle, Filter = L.Wizard_FilterProfile, FileName = ((string)data["id"]) + ".profile.json", OverwritePrompt = true })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 try { Json.Save(dlg.FileName, data); }
-                catch (Exception e) { MessageBox.Show(this, "Cannot write the file: " + e.Message, "Export profile"); return; }
+                catch (Exception e) { MessageBox.Show(this, L.Wizard_CannotWriteFile + e.Message, L.Wizard_ExportProfileCaption); return; }
                 Log.Write("INFO", $"profile exported to {dlg.FileName}");
-                MessageBox.Show(this, $"Saved: {dlg.FileName}\n\nShare this file (for example on the AirFrameXR Discord). Whoever imports it sees what ALVR declared about your headset and is warned if theirs differs.", "Export profile");
+                MessageBox.Show(this, string.Format(L.Wizard_SavedShare, dlg.FileName), L.Wizard_ExportProfileCaption);
             }
         }
 
@@ -886,24 +886,24 @@ namespace AirFrameXR
         Control PageFov()
         {
             var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
-            p.Controls.Add(H("Field of view"));
+            p.Controls.Add(H(L.Wizard_FieldOfView));
             // 1.5.2: the restriction and its profiles are the Vision Pro's; another headset runs on its own view (SessionCompiler.FovForHeadsetKind sets a Vision Pro restriction aside)
             var kind = demo ? HeadsetKind.VisionPro : new AppSettings().Kind;
             fovHeadsetOwn = kind == HeadsetKind.Quest || kind == HeadsetKind.Other;
             if (fovHeadsetOwn)
             {
-                var own = Ui.Line((kind == HeadsetKind.Quest ? "Your Quest uses its own field of view: Meta calibrates it, and the games render everything it declares." : "Your headset uses its own field of view: the games render everything it declares.")
-                    + " The field-of-view restriction and its profiles are for the Apple Vision Pro.");
+                var own = Ui.Line((kind == HeadsetKind.Quest ? L.Wizard_QuestOwnFov : L.Wizard_HeadsetOwnFov)
+                    + L.Wizard_FovRestrictionForAvp);
                 own.MaximumSize = new Size(760, 0);
                 p.Controls.Add(own);
                 fovNone = new RadioButton { Checked = true, Visible = false };
                 UpdateFovNext();
                 return p;
             }
-            var intro = Ui.Line("Your headset may not show everything a game renders, and a game can skip rendering what you cannot see: fewer pixels, a faster game. Choose what the games are told. The stock vendor view is the default. For a Vision Pro, AVP optimized is a window measured on a real headset; you can also calibrate your own in one minute (the headset on) or enter values by hand. What you pick here is what is used: you can change it any time in the launcher (FOV restriction)."); Ui.FitWidth(intro, 760, asMaximum: true);
+            var intro = Ui.Line(L.Wizard_FovIntro); Ui.FitWidth(intro, 760, asMaximum: true);
             p.Controls.Add(intro);
-            fovNone = new RadioButton { Text = "Stock vendor view (Apple, Meta): the games render everything the headset declares", AutoSize = true, Margin = new Padding(3, 8, 3, 3), AccessibleName = "No restriction" };
-            fovUse = new RadioButton { Text = "FOV restriction: the games are told the profile chosen below (AVP optimized, or your own)", AutoSize = true, AccessibleName = "Restrict to a profile" };
+            fovNone = new RadioButton { Text = L.Wizard_StockVendorView, AutoSize = true, Margin = new Padding(3, 8, 3, 3), AccessibleName = L.Wizard_NoRestriction };
+            fovUse = new RadioButton { Text = L.Wizard_FovRestrictionProfile, AutoSize = true, AccessibleName = L.Wizard_RestrictToProfile };
             p.Controls.Add(fovNone); p.Controls.Add(fovUse);
             fovCard = (demo ? new FovCard(UserFovStore.DemoStore(), new[] { 1.045, 0.800, 0.759, 0.871 }) : new FovCard()); fovCard.Margin = new Padding(22, 6, 0, 0);   // the screenshot state: made-up profiles
             p.Controls.Add(fovCard);
@@ -994,7 +994,7 @@ namespace AirFrameXR
                     ["fg"] = !r.FgRan ? null : new Dictionary<string, object> { ["synthesis"] = r.FgSynthesis, ["holds"] = r.FgHolds, ["stream_fps"] = r.FgStreamFps, ["app_fps"] = r.FgAppFps,
                         ["displayed_fps"] = r.FgDisplayedFps, ["total_ms"] = r.FgTotalMs, ["neural_ms"] = r.FgNeuralMs, ["neural_failures"] = r.FgNeuralFailures, ["written"] = settings.FrameGenSynthesis },
                 },
-                ["tests"] = (steps ?? new List<TestStep>()).Select(x => (object)new Dictionary<string, object> { ["name"] = x.Name, ["state"] = x.State.ToString(), ["note"] = x.Note }).ToArray(),
+                ["tests"] = (steps ?? new List<TestStep>()).Select(x => (object)new Dictionary<string, object> { ["name"] = x.NameEn ?? x.Name, ["state"] = x.State.ToString(), ["note"] = x.Note }).ToArray(),
                 ["proposal"] = proposal == null ? null : new Dictionary<string, object>
                 {
                     ["eye"] = new object[] { proposal.EyeW, proposal.EyeH }, ["fps"] = proposal.Fps, ["bitrate_mbps"] = proposal.BitrateMbps, ["foveated"] = proposal.Foveated,
@@ -1028,12 +1028,12 @@ namespace AirFrameXR
         List<TestStep> DemoSteps()
         {
             var l = new List<TestStep>();
-            var states = new[] { (TestState.Passed, "NVIDIA GeForce RTX 5090 (Blackwell), driver 617.42, 32 GB, NVENC API 13.0"), (TestState.Passed, "3552x3200 encoded: p50 3.1 ms, p95 3.6 ms of 11.1 ms per frame; 3 NVENC engine(s)"),
-                (TestState.Passed, "recommended: P3 foveated (47.1 dB, encode p95 3.6 ms)"), (TestState.Passed, "clean at every step up to 300 Mbps: 270 Mbps, the most this stream can use, is safe on your link"),
-                (TestState.Warning, "head pose reaches the scene (90/s; turned 62 deg); streamed 90 fps, 1% repeated head samples; latency 52.0 ms, 89 fps shown; frame generation x2 (neural, 1.3 ms a run): 90 of 90 fps streamed, game 45 fps, latency 61.0 ms (+9.0 ms)"),
-                (TestState.Passed, "engaged: 3 strips per frame on 3 NVENC engines"), (TestState.Running, "") };
-            var names = new[] { "System check (GPU, driver, hardware encoder)", "Encoder speed at the chosen resolution and refresh rate", "Picture quality benchmark (about 1.5 minutes)", "Network test with the headset",
-                "Scene test: Littlest Tokyo through the real pipeline (head tracking, frames, latency), then 30 s with frame generation", "Split encoding (one frame cut in strips, one per NVENC engine)", "Audio output" };
+            var states = new[] { (TestState.Passed, L.Wizard_DemoGpu), (TestState.Passed, L.Wizard_DemoEncoded),
+                (TestState.Passed, L.Wizard_DemoQuality), (TestState.Passed, L.Wizard_DemoNetwork),
+                (TestState.Warning, L.Wizard_DemoScene),
+                (TestState.Passed, L.Wizard_DemoSplit), (TestState.Running, "") };
+            var names = new[] { L.Wizard_TestSystemCheck, L.Wizard_TestEncoderSpeed, L.Wizard_TestQualityBenchmark, L.Wizard_TestNetwork,
+                L.Wizard_TestScene, L.Wizard_TestSplitEncoding, L.Wizard_TestAudioOutput };
             for (int i = 0; i < names.Length; i++) l.Add(new TestStep { Name = names[i], State = states[i].Item1, Note = states[i].Item2 });
             return l;
         }
@@ -1045,36 +1045,36 @@ namespace AirFrameXR
     {
         public bool Transparent => yes.Checked;
         public string Rgb => $"{pick.BackColor.R:x2}{pick.BackColor.G:x2}{pick.BackColor.B:x2}";
-        readonly RadioButton yes = new RadioButton { Text = "Yes: show my room where the screen is green (chroma-key passthrough)", AutoSize = true, Checked = true };
-        readonly RadioButton no = new RadioButton { Text = "No: no passthrough (the desktop mirror shows between games instead)", AutoSize = true };
+        readonly RadioButton yes = new RadioButton { Text = L.Wizard_ChromaYes, AutoSize = true, Checked = true };
+        readonly RadioButton no = new RadioButton { Text = L.Wizard_ChromaNo, AutoSize = true };
         readonly Button pick = new Button { Width = 90, Height = 24, FlatStyle = FlatStyle.Flat };
         public ChromaStepForm()
         {
-            Text = "AirFrameXR \u2013 Passthrough";
+            Text = L.Wizard_TitlePassthrough;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = Ui.Body; Icon = Ui.AppIcon();
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
             BackColor = Color.White;
             var col = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14) };
-            col.Controls.Add(new Label { Text = "Transparent background (passthrough)?", AutoSize = true, Font = Ui.Big });
-            col.Controls.Add(new Label { Text = "Between games, and in games that draw it, the streamer's pure green (#00FF00) can become transparent: the headset shows your room there. " +
-                "We recommend #00FF00; it is the colour games and mods avoid least by accident. It is optional: without it the Windows desktop is mirrored on a floating screen between games.",
+            col.Controls.Add(new Label { Text = L.Wizard_TransparentBackground, AutoSize = true, Font = Ui.Big });
+            col.Controls.Add(new Label { Text = L.Wizard_ChromaExplain1 +
+                L.Wizard_ChromaExplain2,
                 AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(3, 6, 3, 6) });
             yes.Margin = new Padding(3, 6, 3, 3); no.Margin = new Padding(3);
             col.Controls.Add(yes);
             var colour = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(22, 0, 0, 4) };
-            colour.Controls.Add(new Label { Text = "Key colour", AutoSize = true, Margin = new Padding(0, 6, 8, 0) });
+            colour.Controls.Add(new Label { Text = L.Wizard_KeyColour, AutoSize = true, Margin = new Padding(0, 6, 8, 0) });
             SetColour(ColorTranslator.FromHtml("#" + Chroma.DefaultRgb));
             pick.Click += (s, e) => { using (var cd = new ColorDialog { Color = pick.BackColor, FullOpen = true }) if (cd.ShowDialog(this) == DialogResult.OK) SetColour(cd.Color); };
-            var reset = new Button { Text = "Recommended (#00FF00)", AutoSize = true };
+            var reset = new Button { Text = L.Wizard_RecommendedGreen, AutoSize = true };
             reset.Click += (s, e) => SetColour(ColorTranslator.FromHtml("#" + Chroma.DefaultRgb));
             colour.Controls.Add(pick); colour.Controls.Add(reset);
             col.Controls.Add(colour);
             col.Controls.Add(no);
             yes.CheckedChanged += (s, e) => colour.Enabled = yes.Checked;
             var row = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-            var go = new Button { Text = "Continue", AutoSize = true, DialogResult = DialogResult.OK, Font = Ui.Bold, MinimumSize = new Size(100, 30) };
+            var go = new Button { Text = L.Wizard_Continue, AutoSize = true, DialogResult = DialogResult.OK, Font = Ui.Bold, MinimumSize = new Size(100, 30) };
             row.Controls.Add(go);
             col.Controls.Add(row);
             var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };

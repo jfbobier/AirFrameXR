@@ -117,6 +117,83 @@ namespace AirFrameXR
                 yield return new Case { Name = "language-ask-" + code, Make = () => new LanguageForm(code) };
         }
 
+        // 2.0.2: the visible controls of a render, as JSON lines: a path of type[index] from the window, the bounds in window coordinates, the text.
+        // harness/i18n_audit.py matches the same path in two languages' renders: a control or window that grew is a translation wider than the English.
+        static void DumpControls(Form f, string path)
+        {
+            var sb = new StringBuilder();
+            sb.Append("{\"window\":\"" + f.Width + "x" + f.Height + "\",\"controls\":[\n");
+            bool first = true;
+            void walk(Control c, string p)
+            {
+                for (int i = 0; i < c.Controls.Count; i++)
+                {
+                    var k = c.Controls[i];
+                    if (!k.Visible) continue;
+                    var kp = p + "/" + k.GetType().Name + "[" + i + "]";
+                    var at = f.PointToClient(k.Parent.PointToScreen(k.Location));
+                    var t = k is TextBoxBase || k is NumericUpDown ? "" : (k.Text ?? "");
+                    if (!first) sb.Append(",\n");
+                    first = false;
+                    sb.Append("{\"path\":" + Q(kp) + ",\"x\":" + at.X + ",\"y\":" + at.Y + ",\"w\":" + k.Width + ",\"h\":" + k.Height + ",\"text\":" + Q(t.Length > 400 ? t.Substring(0, 400) : t) + "}");
+                    walk(k, kp);
+                }
+            }
+            walk(f, "");
+            sb.Append("\n]}\n");
+            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        // 2.0.2: every text of the resources in English and in one language, measured with the window's body font (TextRenderer, as the labels draw):
+        // the width on one line, and the lines at the two wrap widths the pages use (520 and 760 px at 96 dpi). harness/i18n_audit.py compares them by kind.
+        static int MeasureTexts(string outDir, string code)
+        {
+            var rm = new System.Resources.ResourceManager("AirFrameXR.i18n.Strings", typeof(Lang).Assembly);
+            var en = rm.GetResourceSet(CultureInfo.InvariantCulture, true, false);
+            var tr = rm.GetResourceSet(CultureInfo.GetCultureInfo(code), true, false);   // the satellite's own texts only (null: none)
+            double dpi; using (var g = Graphics.FromHwnd(IntPtr.Zero)) dpi = g.DpiX;
+            var flags = TextFormatFlags.NoPrefix;
+            int lineH = TextRenderer.MeasureText("Ag", Ui.Body, Size.Empty, flags).Height;
+            int Width(string s) => s.Length == 0 ? 0 : TextRenderer.MeasureText(s, Ui.Body, Size.Empty, flags).Width;
+            int Lines(string s, int w) => s.Length == 0 ? 0 : (int)Math.Round(TextRenderer.MeasureText(s, Ui.Body, new Size((int)(w * dpi / 96), 0), flags | TextFormatFlags.WordBreak).Height / (double)lineH);
+            var sb = new StringBuilder("key\ten_w\ttr_w\ten_l520\ttr_l520\ten_l760\ttr_l760\ttranslated\n");
+            foreach (System.Collections.DictionaryEntry e in en)
+            {
+                var k = (string)e.Key; var a = (string)e.Value; var b = tr?.GetString(k); var has = b != null; if (!has) b = a;
+                sb.Append($"{k}\t{Width(a)}\t{Width(b)}\t{Lines(a, 520)}\t{Lines(b, 520)}\t{Lines(a, 760)}\t{Lines(b, 760)}\t{(has ? 1 : 0)}\n");
+            }
+            File.WriteAllText(Path.Combine(outDir, $"measure_{code}.tsv"), sb.ToString(), new UTF8Encoding(false));
+            Console.WriteLine($"measure {code}: dpi {dpi}, line {lineH}px");
+            return 0;
+        }
+
+        // 2.0.2: two folders of renders (the English before and after the texts moved into resources): which PNGs differ, by how many pixels, where
+        static int ComparePngs(string a, string b, string outDir)
+        {
+            var o = new StringBuilder(); int same = 0, diff = 0, missing = 0;
+            foreach (var fa in Directory.GetFiles(a, "*.png").OrderBy(x => x))
+            {
+                var name = Path.GetFileName(fa); var fb = Path.Combine(b, name);
+                if (!File.Exists(fb)) { missing++; o.AppendLine("MISSING " + name); continue; }
+                using (var x = new Bitmap(fa)) using (var y = new Bitmap(fb))
+                {
+                    if (x.Width != y.Width || x.Height != y.Height) { diff++; o.AppendLine($"DIFF {name}: size {x.Width}x{x.Height} vs {y.Width}x{y.Height}"); continue; }
+                    var r = new Rectangle(0, 0, x.Width, x.Height);
+                    var dx = x.LockBits(r, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb); var dy = y.LockBits(r, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                    var px = new int[x.Width * x.Height]; var py = new int[px.Length];
+                    System.Runtime.InteropServices.Marshal.Copy(dx.Scan0, px, 0, px.Length); System.Runtime.InteropServices.Marshal.Copy(dy.Scan0, py, 0, py.Length);
+                    x.UnlockBits(dx); y.UnlockBits(dy);
+                    int n = 0, x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
+                    for (int i = 0; i < px.Length; i++) if (px[i] != py[i]) { n++; int cx = i % x.Width, cy = i / x.Width; x0 = Math.Min(x0, cx); y0 = Math.Min(y0, cy); x1 = Math.Max(x1, cx); y1 = Math.Max(y1, cy); }
+                    if (n == 0) { same++; o.AppendLine("SAME " + name); } else { diff++; o.AppendLine($"DIFF {name}: {n} pixels in ({x0},{y0})-({x1},{y1})"); }
+                }
+            }
+            o.AppendLine($"compare: {same} identical, {diff} different, {missing} missing");
+            File.WriteAllText(Path.Combine(outDir, "compare.txt"), o.ToString());
+            Console.Write(o.ToString());
+            return diff == 0 && missing == 0 ? 0 : 1;
+        }
+
         // 2.0.2 (tools/gui/Lang.cs): each language's satellite assembly loads (beside the exe, or in bin\<culture>\ through the .config's probing path) and gives
         // its own text, English comes from the exe, and the first start asks for the right language on each Windows display language
         static int LangSelfTest(string outDir)
@@ -692,6 +769,9 @@ namespace AirFrameXR
             var only = Arg("--only");
             if (args.Contains("--advice-selftest")) return AdviceSelfTest(outDir);
             if (args.Contains("--lang-selftest")) return LangSelfTest(outDir);
+            if (Arg("--measure") is string measureCode) return MeasureTexts(outDir, measureCode);
+            if (Arg("--compare") is string cmpA) return ComparePngs(cmpA, args[Array.IndexOf(args, "--compare") + 2], outDir);
+            var dump = args.Contains("--dump");   // 2.0.2: each render's controls (path, bounds, text) beside its PNG: harness/i18n_audit.py compares languages
             if (args.Contains("--settings-save-selftest")) return SettingsSaveSelfTest(outDir);
             if (args.Contains("--host-errors-selftest")) return HostErrorsSelfTest(outDir);
             var parity = Arg("--settings-parity-selftest");   // harness/settings_parity_check.py: the fixture's path
@@ -1171,6 +1251,7 @@ namespace AirFrameXR
                                 var tag = tabs != null ? "-tab" + t : "";
                                 Audit(f, work, tag, issues);
                                 size = f.Width + "x" + f.Height + " [before: " + pre + "]";
+                                if (dump) DumpControls(f, Path.Combine(outDir, $"{c.Name}{tag}_{sw}x{sh}@{pct}.controls.json"));
                                 using (var bmp = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(bmp, new Rectangle(0, 0, f.Width, f.Height)); bmp.Save(Path.Combine(outDir, $"{c.Name}{tag}_{sw}x{sh}@{pct}.png"), ImageFormat.Png); }
                             }
                         }

@@ -105,19 +105,19 @@ namespace AirFrameXR
         /// strips NVENC is expected to encode for a frame of this height (SDK 13.0 guide 8.14), and why
         public static int SplitStrips(int height, int mode, int engines, int preset, string tuning, string codec, out string why)
         {
-            if (engines < 2) { why = "one NVENC engine: no split"; return 1; }
-            if (mode == 15) { why = "split mode off"; return 1; }
+            if (engines < 2) { why = L.Pipeline_OneEngine; return 1; }
+            if (mode == 15) { why = L.Pipeline_SplitOff; return 1; }
             if (mode == 2 || mode == 3 || mode == 4)
             {
                 var n = Math.Min(mode, engines);
-                why = $"forced {mode}-strip mode" + (n < mode ? $" capped by {engines} engines" : "");
+                why = string.Format(L.Pipeline_ForcedStrips, mode) + (n < mode ? string.Format(L.Pipeline_CappedByEngines, engines) : "");
                 return n;
             }
-            if (mode == 1) { why = "auto-forced: the driver chooses the strip count"; return Math.Min(engines, 3); }
+            if (mode == 1) { why = L.Pipeline_AutoForced; return Math.Min(engines, 3); }
             var min = codec == "av1" ? SplitMinRowsAv1 : SplitMinRowsHevc;
-            if (height < min) { why = $"auto mode splits only frames at least {min} high ({codec.ToUpperInvariant()}); this one is {height}"; return 1; }
-            if ((tuning == "hq" && preset > 2) || ((tuning == "ll" || tuning == "ull") && preset > 4)) { why = $"auto mode does not split with P{preset} {tuning}: P1-P2 high quality or P1-P4 low latency only"; return 1; }
-            why = "auto mode: height and preset allow it, the driver chooses the strip count";
+            if (height < min) { why = string.Format(L.Pipeline_AutoTooLow, min, codec.ToUpperInvariant(), height); return 1; }
+            if ((tuning == "hq" && preset > 2) || ((tuning == "ll" || tuning == "ull") && preset > 4)) { why = string.Format(L.Pipeline_AutoPreset, preset, tuning); return 1; }
+            why = L.Pipeline_AutoAllowed;
             return Math.Min(engines, 3);
         }
 
@@ -146,14 +146,14 @@ namespace AirFrameXR
             {
                 var raw = FitEye(i.ReferenceEye, i.ReferenceFov, d);
                 if (raw[0] > MaxEyeWidth || raw[1] > MaxEyeHeight)
-                    r.Warnings.Add($"The stream's {raw[0]} x {raw[1]} per eye exceeds what NVENC encodes ({2 * MaxEyeWidth} across side by side, {MaxEyeHeight} high): capped.");
+                    r.Warnings.Add(string.Format(L.Pipeline_TooLargeCapped, raw[0], raw[1], 2 * MaxEyeWidth, MaxEyeHeight));
                 fitEye = new[] { Math.Min(raw[0], MaxEyeWidth), Math.Min(raw[1], MaxEyeHeight) };
             }
             else
             {
                 fitEye = new[] { i.Eye[0], i.Eye[1] };
                 if (fitEye[0] > MaxEyeWidth || fitEye[1] > MaxEyeHeight)
-                    r.Warnings.Add($"The stream's {fitEye[0]} x {fitEye[1]} per eye exceeds what NVENC encodes ({2 * MaxEyeWidth} across side by side, {MaxEyeHeight} high).");
+                    r.Warnings.Add(string.Format(L.Pipeline_TooLarge, fitEye[0], fitEye[1], 2 * MaxEyeWidth, MaxEyeHeight));
             }
             double wr = rspan[0] / dspan[0], hr = rspan[1] / dspan[1];
             double[] floor = { fitEye[0] * wr, fitEye[1] * hr };
@@ -176,18 +176,18 @@ namespace AirFrameXR
             else r.Encoded = new[] { 2 * fitEye[0], fitEye[1] };
             if (i.Engines < 0)
             {
-                r.Strips = 0; r.StripsWhy = "the GPU's NVENC engine count is not known yet";
-                r.Info.Add("The GPU's NVENC engine count is not known yet: run the streamer once.");
+                r.Strips = 0; r.StripsWhy = L.Pipeline_EnginesUnknown;
+                r.Info.Add(L.Pipeline_EnginesUnknownRun);
             }
             else
             {
                 r.Strips = SplitStrips(r.Encoded[1], i.SplitMode, i.Engines, i.Preset, i.Tuning ?? "ll", "hevc", out var why);
                 r.StripsWhy = why;
                 if (i.Engines >= 2 && r.Strips < Math.Min(i.Engines, 3))
-                    r.Warnings.Add($"Split encoding: {r.Strips} strip(s) expected ({why}). A forced mode splits at any size.");
+                    r.Warnings.Add(string.Format(L.Pipeline_SplitExpected, r.Strips, why));
             }
             if (i.Quality > 0 && r.Game[0] == r.Floor[0] && r.Game[1] == r.Floor[1] && ceiling[0] <= floor[0] + 1e-9 && ceiling[1] <= floor[1] + 1e-9)
-                r.Warnings.Add("The render quality slider has no room: the game's size and its ceiling are the same (set a larger resolution).");
+                r.Warnings.Add(L.Pipeline_NoQualityRoom);
             return r;
         }
 
@@ -195,15 +195,15 @@ namespace AirFrameXR
         public static string Summary(Result r)
         {
             string X(int[] v) => v == null ? "-" : v[0] + " × " + v[1];
-            var strips = r.Strips > 0 ? $"{r.Strips} NVENC strip{(r.Strips > 1 ? "s" : "")} ({r.StripsWhy})" : "NVENC strips: " + r.StripsWhy;
-            return $"Game renders {X(r.Game)} per eye -> frame {X(r.Frame)} -> encoded {X(r.Encoded)} ({(r.Foveated ? "foveated" : "full frame")}) -> {strips}.";
+            var strips = r.Strips > 0 ? string.Format(L.Pipeline_StripsCount, r.Strips, (r.Strips > 1 ? L.Pipeline_PluralS : ""), r.StripsWhy) : L.Pipeline_StripsUnknown + r.StripsWhy;
+            return string.Format(L.Pipeline_Summary, X(r.Game), X(r.Frame), X(r.Encoded), (r.Foveated ? L.Pipeline_Foveated : L.Pipeline_FullFrame), strips);
         }
 
         public static string BandText(Result r)
         {
             if (!r.Foveated || r.BandX == null) return "";
             var c = CultureInfo.InvariantCulture;
-            return $"Foveation keeps full detail from {Math.Abs(r.BandX[0]).ToString("0.0", c)}° outward to {r.BandX[1].ToString("0.0", c)}° toward the nose, and from {Math.Abs(r.BandY[0]).ToString("0.0", c)}° down to {r.BandY[1].ToString("0.0", c)}° up; the rest of the frame is compressed.";
+            return string.Format(L.Pipeline_Band, Math.Abs(r.BandX[0]).ToString("0.0", c), r.BandX[1].ToString("0.0", c), Math.Abs(r.BandY[0]).ToString("0.0", c), r.BandY[1].ToString("0.0", c));
         }
 
         // ---- foveation from Apple's rate map (docs/ARCHITECTURE.md "Apple Vision Pro only") --------------------------------------------------

@@ -42,7 +42,7 @@ namespace AirFrameXR
         static readonly FontFamily IconFamily = FontFamily.Families.FirstOrDefault(f => f.Name == "Segoe Fluent Icons") ?? FontFamily.Families.FirstOrDefault(f => f.Name == "Segoe MDL2 Assets");
         readonly string glyph;
         bool selected, hover;
-        public bool Selected { get => selected; set { selected = value; AccessibleDescription = value ? "selected" : ""; Invalidate(); } }
+        public bool Selected { get => selected; set { selected = value; AccessibleDescription = value ? L.Main_Selected : ""; Invalidate(); } }
         public NavButton(string text, string glyph)
         {
             Text = text; this.glyph = glyph; AccessibleName = text; AccessibleRole = AccessibleRole.PageTab;
@@ -88,10 +88,10 @@ namespace AirFrameXR
         readonly Dictionary<Tab, Page> pages = new Dictionary<Tab, Page>();
         readonly Dictionary<Tab, NavButton> nav = new Dictionary<Tab, NavButton>();
         readonly Panel content = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
-        readonly FlowLayoutPanel notice = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, BackColor = Color.FromArgb(0xFF, 0xF4, 0xCE), Padding = new Padding(16, 6, 16, 6), Visible = false, AccessibleName = "Notice" };
+        readonly FlowLayoutPanel notice = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, BackColor = Color.FromArgb(0xFF, 0xF4, 0xCE), Padding = new Padding(16, 6, 16, 6), Visible = false, AccessibleName = L.Main_Notice };
         readonly Label noticeText = new Label { AutoSize = true, Margin = new Padding(0, 6, 12, 0), MaximumSize = new Size(760, 0) };
-        readonly Button noticeRestart = new Button { Text = "Restart the streamer", AutoSize = true, Margin = new Padding(0, 0, 8, 0) };
-        readonly Button noticeLater = new Button { Text = "Later", AutoSize = true, Margin = new Padding(0) };
+        readonly Button noticeRestart = new Button { Text = L.Main_RestartTheStreamer, AutoSize = true, Margin = new Padding(0, 0, 8, 0) };
+        readonly Button noticeLater = new Button { Text = L.Main_Later, AutoSize = true, Margin = new Padding(0) };
         readonly Timer noticeTimer = new Timer { Interval = 1000 };
         readonly List<string> pending = new List<string>();
         readonly bool firstRun;
@@ -139,13 +139,13 @@ namespace AirFrameXR
                 nav[t] = b; navRow.Controls.Add(b);
             }
             // Segoe MDL2 Assets / Segoe Fluent Icons: Play, BarChart (AreaChart), Settings, Equalizer
-            Nav(Tab.Streamer, "Streamer", "");
-            Nav(Tab.Statistics, "Statistics", "");
-            Nav(Tab.Settings, "Settings", "");
-            Nav(Tab.Advanced, "Advanced", "");
+            Nav(Tab.Streamer, L.Main_Streamer, "");
+            Nav(Tab.Statistics, L.Main_Statistics, "");
+            Nav(Tab.Settings, L.Main_Settings, "");
+            Nav(Tab.Advanced, L.Main_Advanced, "");
             header.Controls.Add(navRow, 2, 0);
-            var help = new LinkLabel { Text = "Help", AutoSize = true, Margin = new Padding(16, 0, 0, 14), Anchor = AnchorStyles.Right | AnchorStyles.Bottom, LinkColor = Color.DimGray, ActiveLinkColor = Ui.Accent };
-            help.LinkClicked += (s, e) => { var f = Path.Combine(Paths.Docs, "README.txt"); if (File.Exists(f)) Process.Start(f); else MessageBox.Show(this, "docs\\README.txt is missing from this folder.", "AirFrameXR"); };
+            var help = new LinkLabel { Text = L.Main_Help, AutoSize = true, Margin = new Padding(16, 0, 0, 14), Anchor = AnchorStyles.Right | AnchorStyles.Bottom, LinkColor = Color.DimGray, ActiveLinkColor = Ui.Accent };
+            help.LinkClicked += (s, e) => { var f = Path.Combine(Paths.Docs, "README.txt"); if (File.Exists(f)) Process.Start(f); else MessageBox.Show(this, L.Main_ReadmeMissing, "AirFrameXR"); };
             header.Controls.Add(help, 3, 0);
             var headerRule = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Ui.Rule };
 
@@ -237,9 +237,9 @@ namespace AirFrameXR
             bool show = pending.Count > 0 && Streamer.HostRunning;
             if (show)
             {
-                var what = pending[pending.Count - 1] + (pending.Count > 1 ? $" (and {pending.Count - 1} more)" : "");
-                noticeText.Text = Streamer.GameRunning ? $"Saved: {what}. It takes effect when the streamer restarts: after the game."
-                                                       : $"Saved: {what}. It takes effect when the streamer restarts.";
+                var what = pending[pending.Count - 1] + (pending.Count > 1 ? string.Format(L.Main_AndMore, pending.Count - 1) : "");
+                noticeText.Text = Streamer.GameRunning ? string.Format(L.Main_SavedAfterGame, what)
+                                                       : string.Format(L.Main_SavedRestart, what);
                 noticeRestart.Enabled = !Streamer.GameRunning;
             }
             if (notice.Visible != show) notice.Visible = show;
@@ -260,14 +260,14 @@ namespace AirFrameXR
         /// what it saved.
         public void RunWizard(bool diagnose)
         {
-            if (Streamer.GameRunning && MessageBox.Show(this, "A game is running. The setup tests need the headset: the game loses it until they are done. Continue?", "AirFrameXR", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (Streamer.GameRunning && MessageBox.Show(this, L.Main_GameRunningSetupTests, "AirFrameXR", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             var was = Streamer.HostRunning;
             if (was) Streamer.StopHost();
             try
             {
                 using (var w = new WizardForm(check, false, diagnose, true)) w.ShowDialog(this);
             }
-            catch (Exception e) { Log.Write("ERROR", "wizard: " + e); MessageBox.Show(this, "The setup wizard failed: " + e.Message, "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            catch (Exception e) { Log.Write("ERROR", "wizard: " + e); MessageBox.Show(this, L.Main_WizardFailed + e.Message, "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error); }
             Settings.Reload(); Advanced.Reload();
             pending.Clear(); ShowNotice();
             Streamer.StartHost();
@@ -312,26 +312,27 @@ namespace AirFrameXR
                 Lang.AskOnce(Ui.ScreenshotPath() != null || args.Contains("--test"));   // the first start on a Windows in one of our languages: asked once
                 if (!File.Exists(Paths.Host))
                 {
-                    MessageBox.Show("bin\\alvr_host.exe was not found. Unzip the whole AirFrameXR folder and start AirFrameXR.exe from it.", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(L.Main_HostNotFound, "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return 1;
                 }
                 var check = SystemCheck.Run();
                 if (check == null || !(check.TryGetValue("ok", out var ok) && ok is bool b && b))
                 {
-                    var why = check != null && check.TryGetValue("reason", out var r) ? r as string : "the system check failed (see logs)";
+                    var why = check != null && check.TryGetValue("reason", out var r) ? r as string : LE.Main_SystemCheckFailed;
+                    var whyShown = check != null && check.ContainsKey("reason") ? why : L.Main_SystemCheckFailed;   // the log keeps the English
                     Log.Write("ERROR", "refusing to start: " + why);
-                    MessageBox.Show("AirFrameXR cannot run on this PC: " + why + "\n\nAirFrameXR streams with NVIDIA's hardware video encoder (NVENC): it needs an NVIDIA GPU and a recent driver.", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(L.Main_CannotRunOnPc + whyShown + L.Main_NeedsNvidia, "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return 1;
                 }
                 var testing = Ui.ScreenshotPath() != null || args.Contains("--test");   // --test: no prompts (harness)
                 if (!OpenXr.IsOurs() && !testing)
                 {
                     var cur = OpenXr.ActiveRuntime();
-                    var q = MessageBox.Show($"AirFrameXR is not the Windows OpenXR runtime (currently: {(cur.Length > 0 ? cur : "none")}).\n\n" +
-                                            "Register this folder now? (asks for administrator rights; Advanced, OpenXR and OpenVR, puts the previous one back)",
+                    var q = MessageBox.Show(string.Format(L.Main_NotTheRuntime, (cur.Length > 0 ? cur : L.Main_None)) +
+                                            L.Main_RegisterNow,
                                             "AirFrameXR", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                     if (q == DialogResult.Yes && !OpenXr.Register(null))
-                        MessageBox.Show("Registration did not take effect. Use Advanced, OpenXR and OpenVR, to try again.", "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        MessageBox.Show(L.Main_RegistrationFailed, "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 if (!testing) Ui.TellUnreadable(null);   // a session file that could not be read comes before "no headset is paired", which it causes
                 var paired = Session.Headset(Session.Load()) != null;

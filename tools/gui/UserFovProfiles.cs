@@ -377,7 +377,7 @@ namespace AirFrameXR
 
     public static class FovValidator
     {
-        static readonly string[] Names = { "Outer", "Inner", "Upper", "Lower" };
+        static readonly string[] Names = { L.FovProfiles_Outer, L.FovProfiles_Inner, L.FovProfiles_Upper, L.FovProfiles_Lower };
         // Thresholds for "valid but strange". They are judgement, not measurement: the values we have are the Vision Pro fit (outer / inner 1.24, upper / lower 1.13) and the
         // Quest 3's declared box (outer / inner 1.35, upper / lower 0.80). Tune them when more calibrations are in.
         const double MaxSideRatio = 1.8, MaxVertRatio = 2.0, MinTotalDeg = 40, MaxTotalDeg = 130, MinAreaShare = 0.5, MinEdgeShare = 0.70, LooksLikeDegrees = 3.0, OverDeclaredTolerance = 1.005;
@@ -397,11 +397,11 @@ namespace AirFrameXR
             for (int k = 0; k < 4; k++)
             {
                 var v = values[k];
-                if (double.IsNaN(v)) { c.Red(Names[k] + " is not a number."); continue; }
-                if (!(v > 0)) { c.Red(Names[k] + " must be above 0."); continue; }
+                if (double.IsNaN(v)) { c.Red(Names[k] + L.FovProfiles_IsNotANumber); continue; }
+                if (!(v > 0)) { c.Red(Names[k] + L.FovProfiles_MustBeAboveZero); continue; }
                 if (unit == FovUnit.Degrees)
                 {
-                    if (v >= 90) { c.Red(Names[k] + " " + F(v) + "° is not possible: an edge must be under 90° (its tangent does not exist)."); continue; }
+                    if (v >= 90) { c.Red(string.Format(L.FovProfiles_NotUnder90, Names[k], F(v))); continue; }
                     c.Deg[k] = v; c.Tan[k] = Math.Tan(v * Math.PI / 180);
                 }
                 else { c.Tan[k] = v; c.Deg[k] = Math.Atan(v) * 180 / Math.PI; }
@@ -416,9 +416,7 @@ namespace AirFrameXR
                 // 1.2.0 to 1.3.1 declared a fixed box (about 1.04 / 0.79 / 0.76 / 0.87) that cut wearers who see more; 1.3.2 declares the whole panel.
                 var over = Enumerable.Range(0, 4).Where(k => c.Tan[k] > declared[k] * OverDeclaredTolerance).ToList();
                 if (over.Count > 0)
-                    c.Yellow(string.Join(", ", over.Select(k => Names[k] + " " + F(c.Tan[k]))) + (over.Count == 1 ? " is" : " are") + " more than the headset app declared at its last connection ("
-                             + string.Join(", ", over.Select(k => F(declared[k]) + " = " + F(Math.Atan(declared[k]) * 180 / Math.PI) + "°")) + "). Games get at most that until the app declares more:"
-                             + " with an older AirFrameXR Vision Pro app (1.2.0 to 1.3.1) update it to 1.3.2 or later and connect once; the values are kept as they are.");
+                    c.Yellow(string.Join(", ", over.Select(k => Names[k] + " " + F(c.Tan[k]))) + (over.Count == 1 ? L.FovProfiles_Is : L.FovProfiles_Are) + string.Format(L.FovProfiles_MoreThanDeclared, string.Join(", ", over.Select(k => F(declared[k]) + " = " + F(Math.Atan(declared[k]) * 180 / Math.PI) + "°"))));
                 // the share of the declared box a game renders: each edge counts at most the declared one (what the streamer gives)
                 double E(int k) => Math.Min(c.Tan[k], declared[k]);
                 c.AreaShare = (E(0) + E(1)) * (E(2) + E(3)) / ((declared[0] + declared[1]) * (declared[2] + declared[3]));
@@ -430,16 +428,15 @@ namespace AirFrameXR
                 // on a headset declaring 1.22 / 0.96 and saw black bands). Not wrong in itself (the measured fits are 0.72 to 0.79 of the box on some edges), so a warning, with the reason.
                 var thin = Enumerable.Range(0, 4).Where(k => c.Tan[k] < declared[k] * MinEdgeShare).ToList();
                 if (thin.Count > 0)
-                    c.Yellow(string.Join(", ", thin.Select(k => Names[k] + " " + F(c.Tan[k]) + " is only " + (100 * c.Tan[k] / declared[k]).ToString("0", CultureInfo.InvariantCulture) + " % of the headset's " + F(declared[k])
-                             + " (" + c.Deg[k].ToString("0", CultureInfo.InvariantCulture) + "° of " + (Math.Atan(declared[k]) * 180 / Math.PI).ToString("0", CultureInfo.InvariantCulture) + "°)"))
-                             + ": the game picture stops there, so everything beyond it on that side of the view is black. That is right if you really see that little; if you see black bands, raise the value.");
+                    c.Yellow(string.Join(", ", thin.Select(k => string.Format(L.FovProfiles_EdgeIsOnly, Names[k], F(c.Tan[k]), (100 * c.Tan[k] / declared[k]).ToString("0", CultureInfo.InvariantCulture), F(declared[k]), c.Deg[k].ToString("0", CultureInfo.InvariantCulture), (Math.Atan(declared[k]) * 180 / Math.PI).ToString("0", CultureInfo.InvariantCulture))))
+                             + L.FovProfiles_PictureStopsThere);
             }
-            if (unit == FovUnit.Tangent && c.Tan.Any(t => t > LooksLikeDegrees)) c.Yellow("A value above " + F(LooksLikeDegrees) + " is a tangent of more than 71°: did you type degrees?");
-            if (Ratio(c.Tan[0], c.Tan[1]) > MaxSideRatio) c.Yellow("Outer and inner differ a lot (" + F(c.Tan[0]) + " against " + F(c.Tan[1]) + "); the nose side is usually the smaller, but not by that much.");
-            if (Ratio(c.Tan[2], c.Tan[3]) > MaxVertRatio) c.Yellow("Upper and lower differ a lot (" + F(c.Tan[2]) + " against " + F(c.Tan[3]) + ").");
-            if (c.TotalH < MinTotalDeg || c.TotalV < MinTotalDeg) c.Yellow("A total of " + c.TotalH.ToString("0", CultureInfo.InvariantCulture) + " x " + c.TotalV.ToString("0", CultureInfo.InvariantCulture) + "° is a very small window.");
-            if (c.TotalH > MaxTotalDeg || c.TotalV > MaxTotalDeg) c.Yellow("A total of " + c.TotalH.ToString("0", CultureInfo.InvariantCulture) + " x " + c.TotalV.ToString("0", CultureInfo.InvariantCulture) + "° is wider than any headset shows.");
-            if (!double.IsNaN(c.AreaShare) && c.AreaShare < MinAreaShare) c.Yellow("This is " + (100 * c.AreaShare).ToString("0", CultureInfo.InvariantCulture) + " % of what the headset shows: expect black at the edges.");
+            if (unit == FovUnit.Tangent && c.Tan.Any(t => t > LooksLikeDegrees)) c.Yellow(string.Format(L.FovProfiles_LooksLikeDegrees, F(LooksLikeDegrees)));
+            if (Ratio(c.Tan[0], c.Tan[1]) > MaxSideRatio) c.Yellow(string.Format(L.FovProfiles_SideRatio, F(c.Tan[0]), F(c.Tan[1])));
+            if (Ratio(c.Tan[2], c.Tan[3]) > MaxVertRatio) c.Yellow(string.Format(L.FovProfiles_VertRatio, F(c.Tan[2]), F(c.Tan[3])));
+            if (c.TotalH < MinTotalDeg || c.TotalV < MinTotalDeg) c.Yellow(string.Format(L.FovProfiles_TotalSmall, c.TotalH.ToString("0", CultureInfo.InvariantCulture), c.TotalV.ToString("0", CultureInfo.InvariantCulture)));
+            if (c.TotalH > MaxTotalDeg || c.TotalV > MaxTotalDeg) c.Yellow(string.Format(L.FovProfiles_TotalWide, c.TotalH.ToString("0", CultureInfo.InvariantCulture), c.TotalV.ToString("0", CultureInfo.InvariantCulture)));
+            if (!double.IsNaN(c.AreaShare) && c.AreaShare < MinAreaShare) c.Yellow(string.Format(L.FovProfiles_SmallShare, (100 * c.AreaShare).ToString("0", CultureInfo.InvariantCulture)));
             return c;
         }
 

@@ -35,12 +35,12 @@ namespace AirFrameXR
         public static string UnreadableText(System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>> bad)
         {
             string name(string path) => "config\\" + System.IO.Path.GetFileName(path);
-            var kept = "Nothing is lost: the file stays as it is until a setting is saved, and it is then kept next to the new one with .bad-<date>-<time> added to its name. " +
-                       "To get your settings back, close AirFrameXR, repair the file (or that copy, renamed back) and start again.";
+            var kept = L.Ui_UnreadableNothingLost +
+                       L.Ui_UnreadableGetBack;
             if (bad.Count == 1)
-                return $"{name(bad[0].Key)} could not be read, so AirFrameXR continues from the defaults for what it held.\n\n{bad[0].Value}\n\n{kept}";
-            return "These settings files could not be read, so AirFrameXR continues from the defaults for what they held:\n\n" +
-                   string.Join("\n", bad.Select(b => name(b.Key) + ": " + b.Value)) + "\n\n" + kept.Replace("the file stays", "each file stays");
+                return string.Format(L.Ui_UnreadableOne, name(bad[0].Key), bad[0].Value, kept);
+            return L.Ui_UnreadableMany +
+                   string.Join("\n", bad.Select(b => name(b.Key) + ": " + b.Value)) + "\n\n" + L.Ui_UnreadableNothingLostEach + L.Ui_UnreadableGetBack;
         }
 
         /// Test harness only (uitest.exe): pretend the display is this many dpi. 0 = the real one.
@@ -202,7 +202,7 @@ namespace AirFrameXR
             var logo = Resource("logo_640.png");
             if (logo != null) p.Controls.Add(new PictureBox { Image = logo, SizeMode = PictureBoxSizeMode.Zoom, Width = 180, Height = 76, Margin = new Padding(0) });
             var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Margin = new Padding(16, 26, 0, 0) };   // centred against the logo
-            col.Controls.Add(new Label { Text = subtitle.Length > 0 ? $"{subtitle}   \u00B7   version {Version.Text}" : Version.Text, AutoSize = true, Font = Body, ForeColor = Color.DimGray });
+            col.Controls.Add(new Label { Text = subtitle.Length > 0 ? string.Format(L.Ui_HeaderVersion, subtitle, Version.Text) : Version.Text, AutoSize = true, Font = Body, ForeColor = Color.DimGray });
             p.Controls.Add(col);
             return p;
         }
@@ -396,7 +396,7 @@ namespace AirFrameXR
         /// a label beside the switch that says ON or OFF (the Streamer page): kept in step whichever way the state changes
         public Label StateLabel { get => stateLabel; set { stateLabel = value; ShowState(); } }
         Label stateLabel;
-        void ShowState() { if (stateLabel != null) stateLabel.Text = on ? "ON" : "OFF"; }
+        void ShowState() { if (stateLabel != null) stateLabel.Text = on ? L.Ui_On : L.Ui_Off; }
         protected override void OnClick(EventArgs e) { Checked = !Checked; base.OnClick(e); }
         protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Space) Checked = !Checked; base.OnKeyDown(e); }
         protected override void OnPaint(PaintEventArgs e)

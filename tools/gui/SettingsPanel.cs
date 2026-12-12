@@ -20,16 +20,16 @@ namespace AirFrameXR
         public readonly ComboBox Fps = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
         public readonly RadioButton ProfFov = new RadioButton { Text = MaskChoice.FovText, AutoSize = true };
         public readonly RadioButton ProfFull = new RadioButton { Text = MaskChoice.FullText, AutoSize = true };
-        public readonly CheckBox FrameGen = new CheckBox { Text = "Frame generation (also in the streamer window)", AutoSize = true };
+        public readonly CheckBox FrameGen = new CheckBox { Text = L.SetPanel_FrameGenAlsoInStreamer, AutoSize = true };
         public readonly NumericUpDown Fcx = Dec(0.1m, 1m), Fcy = Dec(0.1m, 1m), Fsx = Dec(-1m, 1m), Fsy = Dec(-1m, 1m), Frx = Dec(1m, 10m), Fry = Dec(1m, 10m);
         readonly Button idle = new Button { Width = 90, Height = 24, FlatStyle = FlatStyle.Flat };
-        public readonly CheckBox ChromaOn = new CheckBox { Text = "Show my room where the screen is this colour", AutoSize = true };
-        public readonly CheckBox Audio = new CheckBox { Text = "Stream game audio (Windows default output)", AutoSize = true };
-        public readonly CheckBox Mute = new CheckBox { Text = "Mute the PC speakers while streaming", AutoSize = true };
+        public readonly CheckBox ChromaOn = new CheckBox { Text = L.SetPanel_ShowMyRoom, AutoSize = true };
+        public readonly CheckBox Audio = new CheckBox { Text = L.SetPanel_StreamGameAudio, AutoSize = true };
+        public readonly CheckBox Mute = new CheckBox { Text = L.SetPanel_MuteSpeakers, AutoSize = true };
         public readonly ComboBox Proto = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
         public readonly NumericUpDown Packet = Num(SettingsValues.MinPacket, SettingsValues.MaxPacket, 100);
         public readonly NumericUpDown Haptics = Dec(0m, (decimal)SettingsValues.MaxHaptics);
-        public readonly CheckBox Mic = new CheckBox { Text = "Headset microphone for games (VRChat voice; needs VB-CABLE)", AutoSize = true };
+        public readonly CheckBox Mic = new CheckBox { Text = L.SetPanel_HeadsetMicrophone, AutoSize = true };
         public readonly ComboBox CaptureBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 330 };
         public readonly ComboBox PowerPlanBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
         readonly PowerPlanBox plan;
@@ -60,14 +60,14 @@ namespace AirFrameXR
             Control flow(params Control[] cs) { var f = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) }; f.Controls.AddRange(cs); return f; }
             void note(Control c) { if (c is Label nl) nl.MaximumSize = new Size(560, 0); g.Controls.Add(new Label()); g.Controls.Add(c); }   // wraps inside the column, not at the page's width
 
-            section("Video");
+            section(L.SetPanel_Video);
             var res = flow(EyeW, Ui.Line("x"), EyeH);
-            row("Resolution per eye", res, EyeW);
-            var eyeNote = Ui.Line($"At most {Nvenc.MaxEyeWidth} pixels per eye across: the hardware encoder takes {2 * Nvenc.MaxEyeWidth} for both eyes side by side.");
+            row(L.SetPanel_ResolutionPerEye, res, EyeW);
+            var eyeNote = Ui.Line(string.Format(L.SetPanel_AtMostPixelsPerEye, Nvenc.MaxEyeWidth, 2 * Nvenc.MaxEyeWidth));
             eyeNote.ForeColor = Color.DimGray; note(eyeNote);
             Fps.Items.AddRange(new object[] { "60", "72", "80", "90", "96", "100", "120" });
-            row("Refresh rate (Hz)", Fps);
-            row("Bitrate (Mbps)", Bitrate);
+            row(L.SetPanel_RefreshRate, Fps);
+            row(L.SetPanel_Bitrate, Bitrate);
             var prof = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Margin = new Padding(0) };
             Ui.Exclusive(ProfFov, ProfFull);
             prof.Controls.Add(ProfFov);
@@ -75,53 +75,53 @@ namespace AirFrameXR
             labProfile = new LabProfileLine(ProfFov, ProfFull);
             prof.Controls.Add(labProfile.Label);
             prof.Controls.Add(MaskChoice.ExplainLine());
-            row("Encoding", prof, ProfFov);
+            row(L.SetPanel_Encoding, prof, ProfFov);
             // split encoding is always on (owner, 2026-12-03): no box; the save writes it on (Get)
-            row("Frame generation", FrameGen, FrameGen);
-            row("Foveation center size", flow(Fcx, Fcy), Fcx);
-            row("Foveation center shift", flow(Fsx, Fsy), Fsx);
-            row("Foveation edge ratio", flow(Frx, Fry, Ui.Line(MaskChoice.EdgeRatioNote)), Frx);
+            row(L.SetPanel_FrameGeneration, FrameGen, FrameGen);
+            row(L.SetPanel_FoveationCenterSize, flow(Fcx, Fcy), Fcx);
+            row(L.SetPanel_FoveationCenterShift, flow(Fsx, Fsy), Fsx);
+            row(L.SetPanel_FoveationEdgeRatio, flow(Frx, Fry, Ui.Line(MaskChoice.EdgeRatioNote)), Frx);
             ProfFull.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, ProfFull, Six);
             idle.Click += (s, e) =>
             {
                 using (var cd = new ColorDialog { Color = idle.BackColor, FullOpen = true })
                     if (cd.ShowDialog(this) == DialogResult.OK) SetIdle(cd.Color);
             };
-            var idleReset = new Button { Text = "Recommended (#00FF00)", AutoSize = true };
+            var idleReset = new Button { Text = L.SetPanel_RecommendedGreen, AutoSize = true };
             idleReset.Click += (s, e) => SetIdle(ColorTranslator.FromHtml("#" + Chroma.DefaultRgb));
             ChromaOn.CheckedChanged += (s, e) => { idle.Enabled = idleReset.Enabled = ChromaOn.Checked; };
-            row("Chroma-key passthrough", ChromaOn, ChromaOn);
-            row("Key colour (also the idle screen)", flow(idle, idleReset), idle);
-            var remind = Ui.Line("Optional, off by default (the desktop mirror shows between games instead). #00FF00 is recommended. The headset app takes the colour from the streamer (the AirFrameXR clients and the Quest's ALVR app do), except the stock ALVR app on the Vision Pro (App Store), whose key is fixed: keep it off there unless you set the same colour in an ALVR app that has the picker.");
+            row(L.SetPanel_ChromaKeyPassthrough, ChromaOn, ChromaOn);
+            row(L.SetPanel_KeyColour, flow(idle, idleReset), idle);
+            var remind = Ui.Line(L.SetPanel_ChromaNote);
             remind.ForeColor = Color.DimGray;
             note(remind);
 
-            section("Audio");
+            section(L.SetPanel_Audio);
             note(Audio);
-            CaptureBox.Items.AddRange(new object[] { "Process loopback (no virtual cable needed)", "Virtual cable (VB-CABLE)" });
-            row("Game audio capture", CaptureBox);
+            CaptureBox.Items.AddRange(new object[] { L.SetPanel_ProcessLoopback, L.SetPanel_VirtualCable });
+            row(L.SetPanel_GameAudioCapture, CaptureBox);
             note(Mic);
             Mic.Click += (s, e) => { if (Mic.Checked && AudioRoute.FindMicrophoneCable() == null && !string.Equals(Environment.GetEnvironmentVariable("AIRFRAMEXR_TEST_NO_DIALOG"), "1")) using (var f = new CableForm(true)) { f.ShowDialog(this); if (AudioRoute.FindMicrophoneCable() == null) Mic.Checked = false; } };
             note(Mute);
 
-            section("Network and controllers");
+            section(L.SetPanel_NetworkAndControllers);
             Proto.Items.AddRange(new object[] { "Udp", "Tcp" });
-            row("Stream protocol", flow(Proto, Ui.Line("UDP is what the headset normally uses")), Proto);
-            row("Packet size (bytes)", Packet);
-            row("Haptics strength", Haptics);
+            row(L.SetPanel_StreamProtocol, flow(Proto, Ui.Line(L.SetPanel_UdpNote)), Proto);
+            row(L.SetPanel_PacketSize, Packet);
+            row(L.SetPanel_HapticsStrength, Haptics);
             RecenterKey.Items.AddRange(new object[] { "End", "Home", "Pause", "F9", "Ctrl+Alt+R", "off" });
-            row("Recenter key (while playing)", RecenterKey);
-            var keyNote = Ui.Line("Turns the tracking space so you face forward at your current spot, in any game. End is used by no mod we know of (UEVR uses Insert, Luke Pause, Mutar F11). Type another key (F1-F24, a letter, Ctrl+Alt+R) or off.");
+            row(L.SetPanel_RecenterKey, RecenterKey);
+            var keyNote = Ui.Line(L.SetPanel_RecenterKeyNote);
             keyNote.ForeColor = Color.DimGray;
             note(keyNote);
 
-            section("System");
-            row("Windows power plan while streaming", PowerPlanBox);
-            var planNote = Ui.Line("The streamer switches to this plan when it starts and puts the previous one back when it closes.");
+            section(L.SetPanel_System);
+            row(L.SetPanel_PowerPlan, PowerPlanBox);
+            var planNote = Ui.Line(L.SetPanel_PowerPlanNote);
             planNote.ForeColor = Color.DimGray;
             note(planNote);
 
-            var more = Ui.Line("Everything else (ALVR's advanced options) stays in config\\session.base.json.");
+            var more = Ui.Line(L.SetPanel_EverythingElse);
             more.ForeColor = Color.DimGray;
             note(more);
             Controls.Add(g);

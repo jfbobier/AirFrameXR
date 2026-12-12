@@ -68,7 +68,7 @@ namespace AirFrameXR
 
         public string Start(string args)
         {
-            if (!File.Exists(Paths.Host)) return "alvr_host.exe is missing from " + Paths.Dir;
+            if (!File.Exists(Paths.Host)) return L.Host_MissingFrom + Paths.Dir;
             var psi = new ProcessStartInfo(Paths.Host, args)
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -94,7 +94,7 @@ namespace AirFrameXR
                 try { OnExit?.Invoke(SafeExitCode()); }
                 catch (InvalidOperationException) { }   // the window that listened closed during the wait above (its BeginInvoke has no handle any more)
             };
-            try { p.Start(); } catch (Exception e) { return "cannot start alvr_host.exe: " + e.Message; }
+            try { p.Start(); } catch (Exception e) { return L.Host_CannotStart + e.Message; }
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             return null;
@@ -185,7 +185,7 @@ namespace AirFrameXR
         /// The "Meta Quest on a USB cable?" link for the bottom of a headset page: hidden, shown by `Arm` when nothing was found after a few seconds.
         public static LinkLabel Hint(Action onClick)
         {
-            var l = new LinkLabel { Text = "Meta Quest on a USB cable?", AutoSize = true, Font = Ui.Body, Margin = new Padding(3, 8, 3, 3), Visible = false };
+            var l = new LinkLabel { Text = L.Host_QuestOnUsbCable, AutoSize = true, Font = Ui.Body, Margin = new Padding(3, 8, 3, 3), Visible = false };
             l.LinkClicked += (s, e) => onClick();
             return l;
         }
@@ -203,7 +203,7 @@ namespace AirFrameXR
         {
             using (var f = new DpiForm())
             {
-                f.Text = "AirFrameXR \u2013 Meta Quest over USB";
+                f.Text = L.Host_QuestOverUsbTitle;
                 f.Icon = Ui.AppIcon();
                 f.AutoScaleDimensions = new SizeF(96F, 96F);
                 f.AutoScaleMode = AutoScaleMode.Dpi;
@@ -216,19 +216,18 @@ namespace AirFrameXR
                 f.AutoSize = true;
                 f.AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(12) };
-                var title = Ui.Line("Meta Quest over a USB cable", Ui.Big);
+                var title = Ui.Line(L.Host_QuestOverUsbCable, Ui.Big);
                 title.ForeColor = Ui.Accent;
                 p.Controls.Add(title);
-                p.Controls.Add(Ui.Line("A Quest on a USB cable is not on the network, so it is not found by itself. Two ways:"));
-                p.Controls.Add(Ui.Line("1. USB tethering (Quest: Settings, Network). The headset then has a network address like any other: use Search again."));
-                p.Controls.Add(Ui.Line("2. ADBForwarder (a small program from the ALVR project): download it, run it with the Quest plugged in and Developer Mode on, " +
-                                       "open the headset app, then use " + Address + " as the headset address (button below)."));
+                p.Controls.Add(Ui.Line(L.Host_QuestNotOnNetwork));
+                p.Controls.Add(Ui.Line(L.Host_UsbTethering));
+                p.Controls.Add(Ui.Line(string.Format(L.Host_AdbForwarder, Address)));
                 var link = new LinkLabel { Text = DownloadUrl, AutoSize = true, Font = Ui.Body, Margin = new Padding(3) };
                 link.LinkClicked += (s, e) => { try { System.Diagnostics.Process.Start(DownloadUrl); } catch { } };
                 p.Controls.Add(link);
                 var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 0) };
-                var cancel = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.Cancel };
-                var use = new Button { Text = "Use " + Address + " as the headset address", AutoSize = true, Font = Ui.Bold, DialogResult = DialogResult.OK };
+                var cancel = new Button { Text = L.Host_Close, AutoSize = true, DialogResult = DialogResult.Cancel };
+                var use = new Button { Text = string.Format(L.Host_UseAddress, Address), AutoSize = true, Font = Ui.Bold, DialogResult = DialogResult.OK };
                 buttons.Controls.Add(cancel);
                 buttons.Controls.Add(use);
                 p.Controls.Add(buttons);

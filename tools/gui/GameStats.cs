@@ -23,7 +23,7 @@ namespace AirFrameXR
         public StatsPage(string select)
         {
             // the one preference (debug logging and the logs folder are in the window's footer since 2.0)
-            var autoDel = new CheckBox { Text = "Delete the records of games that are no longer installed", AutoSize = true, Checked = settings.AutoDeleteGameLogs, Margin = new Padding(3, 4, 3, 4) };
+            var autoDel = new CheckBox { Text = L.Stats_DeleteUninstalledRecords, AutoSize = true, Checked = settings.AutoDeleteGameLogs, Margin = new Padding(3, 4, 3, 4) };
             autoDel.CheckedChanged += (s, e) => { bool on = autoDel.Checked; settings.Change(st => st.AutoDeleteGameLogs = on); if (autoDel.Checked) { Scan(); Fill(null); } };
             var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(10, 2, 10, 4), BackColor = Color.FromArgb(0xF3, 0xF5, 0xF9) };
             bottom.Controls.Add(autoDel);
@@ -90,7 +90,7 @@ namespace AirFrameXR
             right.Controls.Clear();
             if (games.SelectedIndex < 0 || games.SelectedIndex >= stems.Count)
             {
-                right.Controls.Add(Ui.Line("No game has been recorded yet. Play one with the streamer running (a run of 20 seconds or more is recorded when the game ends).", Ui.Body));
+                right.Controls.Add(Ui.Line(L.Stats_NoGameRecorded, Ui.Body));
                 right.ResumeLayout(); return;
             }
             var stem = stems[games.SelectedIndex];
@@ -102,11 +102,11 @@ namespace AirFrameXR
 
             var sessions = g.TryGetValue("sessions", out var so) && so is object[] sa ? sa.OfType<Dictionary<string, object>>().ToList() : new List<Dictionary<string, object>>();
             if (sessions.Count == 0)
-                right.Controls.Add(Ui.Line("No session stored for this game yet (migrated from an older version: the next run fills this in).", Ui.Body));
+                right.Controls.Add(Ui.Line(L.Stats_NoSessionStored, Ui.Body));
             else
             {
                 var last = sessions[sessions.Count - 1];
-                right.Controls.Add(new Label { Text = $"Last session: {When(last)}, {N(Json.Val(last, "seconds") / 60)} min on {Json.Text(last, "headset")}, {Mode(Json.Text(last, "level"))}", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 0, 3, 4) });
+                right.Controls.Add(new Label { Text = string.Format(L.Stats_LastSession, When(last), N(Json.Val(last, "seconds") / 60), Json.Text(last, "headset"), Mode(Json.Text(last, "level"))), AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 0, 3, 4) });
                 int wrap = Math.Max(400, Ui.Design(right, right.ClientSize.Width - 40));
                 var sharp = SharpnessLine(last, HmdProfiles.LoadAll());
                 if (sharp != null) right.Controls.Add(new Label { Text = sharp, AutoSize = true, MaximumSize = new Size(wrap, 0), Margin = new Padding(3, 0, 3, 2) });
@@ -118,28 +118,28 @@ namespace AirFrameXR
                 right.Controls.Add(Details(last));
                 if (sessions.Count >= 2)
                 {
-                    right.Controls.Add(new Label { Text = $"Trends over the last {sessions.Count} sessions", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 8, 3, 4) });
+                    right.Controls.Add(new Label { Text = string.Format(L.Stats_TrendsOverLast, sessions.Count), AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 8, 3, 4) });
                     right.Controls.Add(Trends(sessions));
                 }
                 var timeline = Timeline(LogTimeline.ForRecord(Paths.Logs, Json.Text(last, "log"), exe));
                 if (timeline != null)
                 {
-                    right.Controls.Add(new Label { Text = "The last run over time (what the run's log recorded: logs\\games\\<game>\\)", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 8, 3, 4) });
+                    right.Controls.Add(new Label { Text = L.Stats_LastRunOverTime, AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 8, 3, 4) });
                     right.Controls.Add(timeline);
                 }
-                right.Controls.Add(new Label { Text = $"Sessions (the last {sessions.Count}, newest first)", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 8, 3, 4) });
+                right.Controls.Add(new Label { Text = string.Format(L.Stats_SessionsLastNewest, sessions.Count), AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 8, 3, 4) });
                 right.Controls.Add(SessionList(sessions));
             }
             var tools = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-            var export = new Button { Text = "Export log...", AutoSize = true };
+            var export = new Button { Text = L.Stats_ExportLog, AutoSize = true };
             var exported = new Label { AutoSize = true, Visible = false, Margin = new Padding(3, 4, 3, 0), MaximumSize = new Size(Math.Max(400, Ui.Design(right, right.ClientSize.Width - 40)), 0) };
-            var reveal = new LinkLabel { Text = "Open folder", AutoSize = true, Visible = false, Margin = new Padding(3, 4, 3, 0) };
+            var reveal = new LinkLabel { Text = L.Stats_OpenFolder, AutoSize = true, Visible = false, Margin = new Padding(3, 4, 3, 0) };
             reveal.LinkClicked += (s, e) => LogExport.Reveal(reveal.Tag as string);
             export.Click += (s, e) => LogExport.Run(this, stem, exported, reveal);
-            var del = new Button { Text = "Forget this game", AutoSize = true };
+            var del = new Button { Text = L.Stats_ForgetGame, AutoSize = true };
             del.Click += (s, e) =>
             {
-                if (MessageBox.Show(this, "Delete the stored record of " + games.SelectedItem + "? (The game itself is not touched.)", "AirFrameXR", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                if (MessageBox.Show(this, string.Format(L.Stats_ConfirmForget, games.SelectedItem), "AirFrameXR", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
                 try { File.Delete(Games.FileOf(exe)); } catch { }
                 Fill(null);
             };
@@ -163,16 +163,16 @@ namespace AirFrameXR
         {
             double engines = Json.Val(nv, "engines"), want = Json.Val(nv, "expected_strips"), seen = Json.Val(nv, "slices_seen"), mode = Json.Val(nv, "split_mode"), cond = Json.Val(nv, "conditions_met");
             if (nv == null || double.IsNaN(engines) || engines < 1 || double.IsNaN(seen) || seen <= 0) return (Split.None, null);
-            if (engines < 2) return (Split.OneEngine, "Split encoding: not available, this GPU has one NVENC engine (each frame is encoded whole).");
+            if (engines < 2) return (Split.OneEngine, L.Stats_SplitNotAvailable);
             // the strips this GPU should give: the encoder's own expectation when it is two or more; else (switched off, a condition not met, the driver's automatic mode)
             // what the default three-strip mode gives on these engines
             double target = want >= 2 ? want : want < 0 ? 2 : Math.Min(3, engines);   // -1: the driver's automatic mode, any split counts
             if (mode != 15 && seen + 0.05 >= target)
-                return (Split.Engaged, $"Split encoding engaged: each frame in {N(seen, "0")} strips on the GPU's {N(engines, "0")} NVENC engines.");
-            string why = mode == 15 ? " Split encoding was switched off (video.split_encode in airframexr.json)."
-                       : cond == 0 ? " A feature NVIDIA's encoder does not allow with split encoding was in use."
-                       : " The streamer asked for it and the driver did not split.";
-            return (Split.NotEngaged, $"Split encoding did not engage: {N(seen, "0.#")} strip(s) a frame although the GPU has {N(engines, "0")} NVENC engines ({N(target, "0")} expected).{why}");
+                return (Split.Engaged, string.Format(L.Stats_SplitEngaged, N(seen, "0"), N(engines, "0")));
+            string why = mode == 15 ? L.Stats_SplitWhyOff
+                       : cond == 0 ? L.Stats_SplitWhyFeature
+                       : L.Stats_SplitWhyDriver;
+            return (Split.NotEngaged, string.Format(L.Stats_SplitDidNotEngage, N(seen, "0.#"), N(engines, "0"), N(target, "0"), why));
         }
 
         /// Sharpness in pixels per degree (PPD) across (owner 2026-12-05, asked by a Vision Pro user), per platform:
@@ -204,26 +204,26 @@ namespace AirFrameXR
             double Ppd(int px, double outer, double inner) => centre ? px / (outer + inner) * Math.PI / 180
                                                              : panel ? px / (double)prof.DisplayPanelW * prof.DisplayPpd * boxDeg / Deg(outer, inner)
                                                              : px / Deg(outer, inner);
-            var parts = new List<(string Name, double Ppd)> { ("the stream", Ppd(eye[0], box[0], box[1])) };
+            var parts = new List<(string Name, double Ppd)> { (L.Stats_TheStream, Ppd(eye[0], box[0], box[1])) };
             var game = I2(p, "game_render");
             if (game != null && game[0] > 0)
             {
                 double[] sc = { 1, 1, 1, 1 };
                 try { if (p.TryGetValue("fov_scale", out var so) && so is object[] sa && sa.Length >= 4) sc = sa.Take(4).Select(x => Convert.ToDouble(x, CultureInfo.InvariantCulture)).ToArray(); } catch { }
-                if (sc.All(x => x > 0 && x <= 1.5)) parts.Insert(0, ("the game", Ppd(game[0], box[0] * sc[0], box[1] * sc[1])));
+                if (sc.All(x => x > 0 && x <= 1.5)) parts.Insert(0, (L.Stats_TheGame, Ppd(game[0], box[0] * sc[0], box[1] * sc[1])));
             }
             var hsName = prof == null ? "" : prof.DisplayName.Split('(')[0].Replace("Apple ", "").Replace("Meta ", "").Trim();
-            if (centre) parts.Add(("the " + hsName + "'s limit", prof.CentrePpd));
-            else if (prof != null && prof.DisplayPpd > 0) parts.Add(("the " + hsName + "'s display", prof.DisplayPpd));
+            if (centre) parts.Add((string.Format(L.Stats_TheHeadsetLimit, hsName), prof.CentrePpd));
+            else if (prof != null && prof.DisplayPpd > 0) parts.Add((string.Format(L.Stats_TheHeadsetDisplay, hsName), prof.DisplayPpd));
             double low = parts.Min(x => x.Ppd);
             var tied = parts.Where(x => x.Ppd - low < 0.05).Select(x => x.Name).ToList();   // a tie (the game told the stream's own size, a stream of the panel's width) names each
-            var by = new List<string> { tied.Count <= 2 ? string.Join(" and ", tied) : string.Join(", ", tied.Take(tied.Count - 1)) + " and " + tied[tied.Count - 1] };
+            var by = new List<string> { tied.Count <= 2 ? string.Join(L.Stats_And, tied) : string.Join(", ", tied.Take(tied.Count - 1)) + L.Stats_And + tied[tied.Count - 1] };
             var list = string.Join(", ", parts.Select(x => x.Name + " " + N(x.Ppd)));
-            return centre ? $"Sharpness at the centre of the view: {N(low)} pixels per degree (PPD) across, set by {string.Join(" and ", by)} ({list})."
-                          : $"Sharpness: {N(low)} pixels per degree (PPD) across the view, set by {string.Join(" and ", by)} ({list}).";
+            return centre ? string.Format(L.Stats_SharpnessCentre, N(low), string.Join(L.Stats_And, by), list)
+                          : string.Format(L.Stats_SharpnessView, N(low), string.Join(L.Stats_And, by), list);
         }
 
-        static string Mode(string level) => level == "off" ? "generation off" : "generation " + Ui.FgName(level);
+        static string Mode(string level) => level == "off" ? L.Stats_GenerationOff : L.Stats_Generation + Ui.FgName(level);
         static string When(Dictionary<string, object> ses)
         {
             var t = Json.Val(ses, "start");
@@ -244,17 +244,17 @@ namespace AirFrameXR
             var rep = HeadsetShown.Repeated(s) * 100; var hostRep = Json.Val(s, "host_repeats_typ") * 100; var resub = HeadsetShown.Resubmits(s) * 100;
             var strip = new PipelineStrip();
             var game = Json.Val(s, "rendered_fps_low");
-            strip.Stages.Add(new Stage { Title = "Game", Value = N(Json.Val(s, "rendered_fps")) + " fps", Note = "slowest tenth " + N(game) + (I2(pipe, "game_render") != null ? ", " + X(I2(pipe, "game_render")) + " per eye" : "") });
+            strip.Stages.Add(new Stage { Title = L.Stats_Game, Value = N(Json.Val(s, "rendered_fps")) + " fps", Note = L.Stats_SlowestTenth + N(game) + (I2(pipe, "game_render") != null ? ", " + X(I2(pipe, "game_render")) + L.Stats_PerEyeSuffix : "") });
             var lvl = Json.Text(s, "level");
-            strip.Stages.Add(new Stage { Title = "Generation", Value = N(Json.Val(s, "streamed_fps")) + " fps", Note = (lvl == "off" || lvl.Length == 0 ? "off" : Ui.FgName(lvl)) + ", host repeats " + N(hostRep) + " %", Alarm = hostRep >= 5 ? Color.Firebrick : (Color?)null });
+            strip.Stages.Add(new Stage { Title = L.Stats_GenerationTitle, Value = N(Json.Val(s, "streamed_fps")) + " fps", Note = (lvl == "off" || lvl.Length == 0 ? L.Stats_Off : Ui.FgName(lvl)) + L.Stats_HostRepeatsSuffix + N(hostRep) + " %", Alarm = hostRep >= 5 ? Color.Firebrick : (Color?)null });
             double enc = Json.Val(net, "encode_ms"), tr = Json.Val(net, "network_ms"), dec = Json.Val(net, "decode_ms");
             bool foveated = pipe != null && pipe.TryGetValue("foveated", out var fv) && fv is bool fvb && fvb;
             double seen = Json.Val(nv, "slices_seen"), want = Json.Val(nv, "expected_strips"); bool split = !double.IsNaN(seen) && !double.IsNaN(want) && want > 0 && seen + 0.05 < want;
-            strip.Stages.Add(new Stage { Title = "Encode", Value = N(enc, "0") + " ms", Note = split ? "split encoding did not engage: " + N(seen, "0") + " strip(s), " + N(want, "0") + " expected" : ((nv != null ? "NVENC p95 " + N(Json.Val(nv, "encode_p95_ms")) + " ms, " : "") + (pipe == null ? "" : foveated ? X(I2(pipe, "encoded")) + " foveated" : "full frame")), Alarm = split ? Color.Firebrick : (Color?)null });
+            strip.Stages.Add(new Stage { Title = L.Stats_Encode, Value = N(enc, "0") + " ms", Note = split ? string.Format(L.Stats_SplitNoteNotEngaged, N(seen, "0"), N(want, "0")) : ((nv != null ? "NVENC p95 " + N(Json.Val(nv, "encode_p95_ms")) + " ms, " : "") + (pipe == null ? "" : foveated ? X(I2(pipe, "encoded")) + L.Stats_FoveatedSuffix : L.Stats_FullFrame)), Alarm = split ? Color.Firebrick : (Color?)null });
             var lost = Json.Val(net, "packets_lost");
-            strip.Stages.Add(new Stage { Title = "Network", Value = net != null ? N(Json.Val(net, "bitrate_mbps"), "0") + " Mbps" : "-", Note = $"{N(tr, "0")} ms, {N(lost, "0")} packets lost", Alarm = lost > 0 ? Color.Firebrick : (Color?)null });
-            strip.Stages.Add(new Stage { Title = "Decode", Value = N(dec, "0") + " ms", Note = "on the headset" });
-            strip.Stages.Add(new Stage { Title = "Headset", Value = net != null ? N(HeadsetShown.Fps(s)) + " fps" : "-", Note = "shown, repeated periods " + N(rep) + " %" + (resub > 0 ? " (" + N(resub) + " % resubmits)" : "") + ", " + N(Json.Val(net, "displayed_fps"), "0") + " reported by timestamp", Alarm = rep >= 5 ? Color.Firebrick : (Color?)null });
+            strip.Stages.Add(new Stage { Title = L.Stats_Network, Value = net != null ? N(Json.Val(net, "bitrate_mbps"), "0") + " Mbps" : "-", Note = string.Format(L.Stats_MsPacketsLost, N(tr, "0"), N(lost, "0")), Alarm = lost > 0 ? Color.Firebrick : (Color?)null });
+            strip.Stages.Add(new Stage { Title = L.Stats_Decode, Value = N(dec, "0") + " ms", Note = L.Stats_OnTheHeadset });
+            strip.Stages.Add(new Stage { Title = L.Stats_Headset, Value = net != null ? N(HeadsetShown.Fps(s)) + " fps" : "-", Note = L.Stats_ShownRepeatedPeriods + N(rep) + " %" + (resub > 0 ? " (" + N(resub) + L.Stats_PctResubmits : "") + ", " + N(Json.Val(net, "displayed_fps"), "0") + L.Stats_ReportedByTimestamp, Alarm = rep >= 5 ? Color.Firebrick : (Color?)null });
             if (net != null)
             {
                 bool bad = Latency.Absurd(Json.Val(net, "latency_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) || Latency.Absurd(Json.Val(net, "latency_p95_ms")) || double.IsNaN(enc) || double.IsNaN(tr) || double.IsNaN(dec);
@@ -270,20 +270,20 @@ namespace AirFrameXR
             int maxW = Math.Max(400, Ui.Design(right, right.ClientSize.Width - 40));
             var more = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(maxW, 0), Margin = new Padding(0) };
             var rep = HeadsetShown.Repeated(s) * 100; var hostRep = Json.Val(s, "host_repeats_typ") * 100;
-            more.Controls.Add(Ui.MakeTile("Streamed", N(Json.Val(s, "streamed_fps")) + " fps", "display " + N(Json.Val(s, "display_hz"), "0") + " Hz"));
-            more.Controls.Add(Ui.MakeTile("Host repeats", N(hostRep) + " %", "of its outputs"));
+            more.Controls.Add(Ui.MakeTile(L.Stats_Streamed, N(Json.Val(s, "streamed_fps")) + " fps", L.Stats_DisplaySpace + N(Json.Val(s, "display_hz"), "0") + " Hz"));
+            more.Controls.Add(Ui.MakeTile(L.Stats_HostRepeats, N(hostRep) + " %", L.Stats_OfItsOutputs));
             if (net != null)
             {
-                more.Controls.Add(Ui.MakeTile("Bitrate", N(Json.Val(net, "bitrate_mbps"), "0") + " Mbps", "sent " + N(Json.Val(net, "throughput_mbps"), "0")));
+                more.Controls.Add(Ui.MakeTile(L.Stats_Bitrate, N(Json.Val(net, "bitrate_mbps"), "0") + " Mbps", L.Stats_Sent + N(Json.Val(net, "throughput_mbps"), "0")));
                 var lost = Json.Val(net, "packets_lost");
-                more.Controls.Add(Ui.MakeTile("Packets lost", N(lost, "0"), "during the session", lost > 0 ? Color.Firebrick : (Color?)null));
+                more.Controls.Add(Ui.MakeTile(L.Stats_PacketsLost, N(lost, "0"), L.Stats_DuringSession, lost > 0 ? Color.Firebrick : (Color?)null));
                 var p95 = Json.Val(net, "latency_p95_ms");
-                more.Controls.Add(Ui.MakeTile("Latency p95", Latency.Absurd(p95) ? "n/a" : N(p95, "0") + " ms", "slowest twentieth"));
+                more.Controls.Add(Ui.MakeTile(L.Stats_LatencyP95, Latency.Absurd(p95) ? "n/a" : N(p95, "0") + " ms", L.Stats_SlowestTwentieth));
             }
             var all = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0) };
             var pipe = Json.Obj(s, "pipeline");
-            if (pipe != null) all.Controls.Add(Ui.Expander("Frame pipeline details (sizes and settings)", PipelineRow(pipe, net, maxW, rep)));
-            all.Controls.Add(Ui.Expander("More numbers", more));
+            if (pipe != null) all.Controls.Add(Ui.Expander(L.Stats_FramePipelineDetails, PipelineRow(pipe, net, maxW, rep)));
+            all.Controls.Add(Ui.Expander(L.Stats_MoreNumbers, more));
             return all;
         }
 
@@ -297,16 +297,16 @@ namespace AirFrameXR
             if (run.PerfT.Count >= 2 && run.App.Concat(run.Stream).Any(v => v > 0))
             {
                 LogTimeline.Downsample(run.PerfT, run.App, 240, out var pt, out var pa); LogTimeline.Downsample(run.PerfT, run.Stream, 240, out _, out var ps);
-                var fps = new TrendChart { Title = "Frames per second", Labels = pt.Select(Lbl).ToArray(), AxisLabel = l => l.Substring(11, 5) };
-                fps.Series.Add(new TrendSeries { Name = "game", Color = blue, V = pa.ToArray() });
-                fps.Series.Add(new TrendSeries { Name = "streamed", Color = orange, V = ps.ToArray() });
+                var fps = new TrendChart { Title = L.Stats_FramesPerSecond, Labels = pt.Select(Lbl).ToArray(), AxisLabel = l => l.Substring(11, 5) };
+                fps.Series.Add(new TrendSeries { Name = L.Stats_SeriesGame, Color = blue, V = pa.ToArray() });
+                fps.Series.Add(new TrendSeries { Name = L.Stats_SeriesStreamed, Color = orange, V = ps.ToArray() });
                 charts.Add(fps);
             }
             if (run.GpuT.Count >= 2)
             {
                 LogTimeline.Downsample(run.GpuT, run.GpuMb, 240, out var gt, out var gv);
-                var gpu = new TrendChart { Title = "GPU memory in use (MB)", Unit = " MB", Labels = gt.Select(Lbl).ToArray(), AxisLabel = l => l.Substring(11, 5) };
-                gpu.Series.Add(new TrendSeries { Name = "used", Color = blue, V = gv.ToArray() });
+                var gpu = new TrendChart { Title = L.Stats_GpuMemoryInUse, Unit = " MB", Labels = gt.Select(Lbl).ToArray(), AxisLabel = l => l.Substring(11, 5) };
+                gpu.Series.Add(new TrendSeries { Name = L.Stats_SeriesUsed, Color = blue, V = gv.ToArray() });
                 charts.Add(gpu);
             }
             if (charts.Count == 0) return null;
@@ -324,17 +324,17 @@ namespace AirFrameXR
             double[] V(Func<Dictionary<string, object>, double> f) => sessions.Select(f).ToArray();
             double Lat(Dictionary<string, object> x) { var n = Json.Obj(x, "net"); return n == null || Latency.Absurd(Json.Val(n, "latency_ms"), Json.Val(n, "latency_outliers"), Json.Val(n, "latency_samples")) ? double.NaN : Json.Val(n, "latency_ms"); }
             double Str(Dictionary<string, object> x) { var n = Json.Obj(x, "net"); return n == null ? double.NaN : Latency.Streamer(Json.Val(n, "encode_ms"), Json.Val(n, "network_ms"), Json.Val(n, "decode_ms"), Json.Val(n, "latency_outliers"), Json.Val(n, "latency_samples")) ?? double.NaN; }
-            var labels = sessions.Select(x => When(x) + "  " + (Json.Text(x, "level") == "off" || Json.Text(x, "level").Length == 0 ? "no generation" : Ui.FgName(Json.Text(x, "level")))).ToArray();
+            var labels = sessions.Select(x => When(x) + "  " + (Json.Text(x, "level") == "off" || Json.Text(x, "level").Length == 0 ? L.Stats_NoGeneration : Ui.FgName(Json.Text(x, "level")))).ToArray();
             var blue = Ui.Accent; var orange = Color.FromArgb(0xF5, 0x8A, 0x1F); var grey = Color.FromArgb(0x7A, 0x84, 0x99);
-            var fps = new TrendChart { Title = "Frames per second", Unit = "", Labels = labels };
-            fps.Series.Add(new TrendSeries { Name = "game", Color = blue, V = V(x => Json.Val(x, "rendered_fps")) });
-            fps.Series.Add(new TrendSeries { Name = "headset shows", Color = orange, V = V(x => Json.Obj(x, "net") == null ? double.NaN : HeadsetShown.Fps(x)) });
-            var lat = new TrendChart { Title = "Latency (ms)", Unit = " ms", Labels = labels };
-            lat.Series.Add(new TrendSeries { Name = "total", Color = blue, V = V(Lat) });
-            lat.Series.Add(new TrendSeries { Name = "enc + net + dec", Color = grey, V = V(Str) });
-            var rpt = new TrendChart { Title = "Repeated frames (%)", Unit = " %", Labels = labels };
-            rpt.Series.Add(new TrendSeries { Name = "headset", Color = orange, V = V(x => HeadsetShown.Repeated(x) * 100) });
-            rpt.Series.Add(new TrendSeries { Name = "host", Color = grey, V = V(x => Json.Val(x, "host_repeats_typ") * 100) });
+            var fps = new TrendChart { Title = L.Stats_FramesPerSecond, Unit = "", Labels = labels };
+            fps.Series.Add(new TrendSeries { Name = L.Stats_SeriesGame, Color = blue, V = V(x => Json.Val(x, "rendered_fps")) });
+            fps.Series.Add(new TrendSeries { Name = L.Stats_SeriesHeadsetShows, Color = orange, V = V(x => Json.Obj(x, "net") == null ? double.NaN : HeadsetShown.Fps(x)) });
+            var lat = new TrendChart { Title = L.Stats_LatencyMs, Unit = " ms", Labels = labels };
+            lat.Series.Add(new TrendSeries { Name = L.Stats_SeriesTotal, Color = blue, V = V(Lat) });
+            lat.Series.Add(new TrendSeries { Name = L.Stats_SeriesEncNetDec, Color = grey, V = V(Str) });
+            var rpt = new TrendChart { Title = L.Stats_RepeatedFrames, Unit = " %", Labels = labels };
+            rpt.Series.Add(new TrendSeries { Name = L.Stats_SeriesHeadset, Color = orange, V = V(x => HeadsetShown.Repeated(x) * 100) });
+            rpt.Series.Add(new TrendSeries { Name = L.Stats_SeriesHost, Color = grey, V = V(x => Json.Val(x, "host_repeats_typ") * 100) });
             var row = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Margin = new Padding(3, 0, 3, 6), Tag = "noscale", Height = Ui.Px(this, 140) };
             for (int i = 0; i < 3; i++) row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
             row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -353,35 +353,35 @@ namespace AirFrameXR
         {
             var row = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(maxW, 0), Margin = new Padding(0) };
             var q = Json.Val(p, "render_quality");
-            row.Controls.Add(Ui.MakeTile("Game", X(I2(p, "game_render")), "per eye" + (double.IsNaN(q) ? "" : ", quality " + N(q * 100, "0") + " %")));
+            row.Controls.Add(Ui.MakeTile(L.Stats_Game, X(I2(p, "game_render")), L.Stats_PerEye + (double.IsNaN(q) ? "" : L.Stats_QualitySuffix + N(q * 100, "0") + " %")));
             var eye = I2(p, "stream_eye");
-            row.Controls.Add(Ui.MakeTile("Frame", eye == null ? "-" : X(new[] { 2 * eye[0], eye[1] }), "stream over the headset's box"));
+            row.Controls.Add(Ui.MakeTile(L.Stats_Frame, eye == null ? "-" : X(new[] { 2 * eye[0], eye[1] }), L.Stats_StreamOverBox));
             var fg = Json.Obj(p, "frame_gen");
             bool fgOn = fg != null && fg.TryGetValue("on", out var fo) && fo is bool fb && fb;
-            row.Controls.Add(Ui.MakeTile("Generation", fgOn ? "on" : "off", fgOn ? "flow " + X(I2(fg, "flow_size")) + ", " + N(Json.Val(fg, "flow_ms")) + " ms" : ""));
+            row.Controls.Add(Ui.MakeTile(L.Stats_GenerationTitle, fgOn ? L.Stats_On : L.Stats_Off, fgOn ? L.Stats_FlowSpace + X(I2(fg, "flow_size")) + ", " + N(Json.Val(fg, "flow_ms")) + " ms" : ""));
             bool fov = p.TryGetValue("foveated", out var fv) && fv is bool fvb && fvb;
-            row.Controls.Add(Ui.MakeTile("Foveation", fov ? X(I2(p, "encoded")) : "full frame", ""));
+            row.Controls.Add(Ui.MakeTile(L.Stats_Foveation, fov ? X(I2(p, "encoded")) : L.Stats_FullFrame, ""));
             var nv = Json.Obj(p, "nvenc");
             double seen = Json.Val(nv, "slices_seen"), want = Json.Val(nv, "expected_strips");
             bool bad = !double.IsNaN(seen) && !double.IsNaN(want) && want > 0 && seen + 0.05 < want;
             var preset = Json.Val(nv, "preset");
-            row.Controls.Add(Ui.MakeTile("Encoder", N(Json.Val(nv, "encode_p50_ms")) + " ms", $"p95 {N(Json.Val(nv, "encode_p95_ms"))} ms, {N(seen)} strip(s) seen, {N(want, "0")} expected" + (double.IsNaN(preset) ? "" : ", P" + N(preset, "0")), bad ? Color.Firebrick : (Color?)null));
-            row.Controls.Add(Ui.MakeTile("Network", net != null ? N(Json.Val(net, "bitrate_mbps"), "0") + " Mbps" : "-", ""));
-            row.Controls.Add(Ui.MakeTile("Headset", net != null ? "decode " + N(Json.Val(net, "decode_ms"), "0") + " ms" : "-", "repeated " + N(repeatedPct) + " %"));
+            row.Controls.Add(Ui.MakeTile(L.Stats_Encoder, N(Json.Val(nv, "encode_p50_ms")) + " ms", string.Format(L.Stats_EncoderNote, N(Json.Val(nv, "encode_p95_ms")), N(seen), N(want, "0")) + (double.IsNaN(preset) ? "" : ", P" + N(preset, "0")), bad ? Color.Firebrick : (Color?)null));
+            row.Controls.Add(Ui.MakeTile(L.Stats_Network, net != null ? N(Json.Val(net, "bitrate_mbps"), "0") + " Mbps" : "-", ""));
+            row.Controls.Add(Ui.MakeTile(L.Stats_Headset, net != null ? L.Stats_DecodeSpace + N(Json.Val(net, "decode_ms"), "0") + " ms" : "-", L.Stats_RepeatedSpace + N(repeatedPct) + " %"));
             return row;
         }
 
         Control SessionList(List<Dictionary<string, object>> sessions)
         {
             var lv = new ListView { View = View.Details, FullRowSelect = true, GridLines = false, Height = 150, Width = Math.Max(400, Ui.Design(right, right.ClientSize.Width - 40)), HeaderStyle = ColumnHeaderStyle.Nonclickable, Margin = new Padding(3) };
-            string[] cols = { "Date", "Headset", "Gen.", "Min", "Game fps", "Shown fps", "Repeat %", "Lat. ms", "E+N+D ms" };   // short headers: the nine fit the page without a sideways bar (Gen. = frame generation level, Repeat = repeated periods, E+N+D = encoder + network + decoder)
+            string[] cols = { L.Stats_ColDate, L.Stats_Headset, L.Stats_ColGen, L.Stats_ColMin, L.Stats_ColGameFps, L.Stats_ColShownFps, L.Stats_ColRepeatPct, L.Stats_ColLatMs, L.Stats_ColEndMs };   // short headers: the nine fit the page without a sideways bar (Gen. = frame generation level, Repeat = repeated periods, E+N+D = encoder + network + decoder)
             int[] w = { 125, 125, 55, 45, 55, 60, 75, 65, 90 };
             for (int i = 0; i < cols.Length; i++) Ui.Col(lv, cols[i], w[i]);
             Ui.FitWidth(lv, 1600);   // the page's width (and again when the window changes), not the width the page had when this list was built
             foreach (var s in Enumerable.Reverse(sessions))
             {
                 var net = Json.Obj(s, "net");
-                lv.Items.Add(new ListViewItem(new[] { When(s), Json.Text(s, "headset"), Mode(Json.Text(s, "level")).Replace("generation ", ""), N(Json.Val(s, "seconds") / 60), N(Json.Val(s, "rendered_fps")), net != null ? N(HeadsetShown.Fps(s)) : "-",
+                lv.Items.Add(new ListViewItem(new[] { When(s), Json.Text(s, "headset"), (Json.Text(s, "level") == "off" ? L.Stats_Off : Ui.FgName(Json.Text(s, "level"))), N(Json.Val(s, "seconds") / 60), N(Json.Val(s, "rendered_fps")), net != null ? N(HeadsetShown.Fps(s)) : "-",
                     N(HeadsetShown.Repeated(s) * 100), net != null ? Latency.Text(Json.Val(net, "latency_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) : "-",
                     net != null ? (Latency.Streamer(Json.Val(net, "encode_ms"), Json.Val(net, "network_ms"), Json.Val(net, "decode_ms"), Json.Val(net, "latency_outliers"), Json.Val(net, "latency_samples")) is double sl ? N(sl, "0") : "n/a") : "-" }));
             }

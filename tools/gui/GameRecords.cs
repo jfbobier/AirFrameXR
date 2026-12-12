@@ -93,10 +93,10 @@ namespace AirFrameXR
             try
             {
                 Write(path, stem);
-                status.ForeColor = Color.SeaGreen; status.Text = "Saved to " + path;
+                status.ForeColor = Color.SeaGreen; status.Text = L.Records_SavedTo + path;
                 open.Tag = path; open.Visible = true;
             }
-            catch (Exception ex) { status.ForeColor = Color.Firebrick; status.Text = "Export failed: " + ex.Message; open.Visible = false; Log.Write("ERROR", "log export failed: " + ex.Message); }
+            catch (Exception ex) { status.ForeColor = Color.Firebrick; status.Text = L.Records_ExportFailed + ex.Message; open.Visible = false; Log.Write("ERROR", "log export failed: " + ex.Message); }
             status.Visible = true;
         }
 
@@ -123,8 +123,7 @@ namespace AirFrameXR
         public static double Repeated(Dictionary<string, object> s) { var c = Calc(s); return c.rep + c.resub; }
         /// the share of display periods that showed the game's resubmit of its last picture (0: none seen)
         public static double Resubmits(Dictionary<string, object> s) => Calc(s).resub;
-        public const string ResubmitWhy = "This game sends its last picture again when it has no new one (a game clock below the headset's rate, e.g. 60 fps on 100 Hz). "
-            + "The headset counts those as frames; shown and repeated count new pictures only, like a game that leaves the refresh empty. Frame generation fills them.";
+        public static string ResubmitWhy => L.Records_ResubmitWhy;
 
         static (double fps, double rep, double resub) Calc(Dictionary<string, object> s)
         {
@@ -144,19 +143,19 @@ namespace AirFrameXR
     /// by the engine's aggregator as garbage (`latency_outliers` of `samples`; docs/permanent_record/PLAN_0.5.md U7).
     public static class Latency
     {
-        public const string Why = "n/a: the headset's latency samples were not usable (a duration that wrapped, or too many dropped). The other numbers are fine.";
+        public static string Why => L.Records_LatencyWhy;
         public static bool Absurd(double ms, double outliers = 0, double samples = 0) =>
             ms < 0 || ms > 1000 || (samples > 0 && !double.IsNaN(outliers) && outliers / samples > 0.10);
         /// ALVR's own breakdown of the streamer's share of the latency: encoder + transport (network) + decoder, in ms; null when any part is missing or not believable.
         public static double? Streamer(double enc, double net, double dec, double outliers = 0, double samples = 0) =>
             double.IsNaN(enc) || double.IsNaN(net) || double.IsNaN(dec) || Absurd(enc, outliers, samples) || Absurd(net, outliers, samples) || Absurd(dec, outliers, samples) ? (double?)null : enc + net + dec;
-        public const string Meaning = "ALVR's total: from the head pose the headset sent to the picture shown on it. The streamer's own share (encode + network + decode) is small; the rest is the game's time from that pose to its frame (its render queue, the frame-generation hold) and the headset's queues. A low streamer share next to a high total means the time is spent before the encoder, not in the stream.";
+        public static string Meaning => L.Records_LatencyMeaning;
         /// "enc 6 + net 7 + dec 6 + game and queues 78": the total split so it adds up (what the streamer does, then the remainder).
         public static string Split(double total, double enc, double net, double dec, string fmt = "0")
         {
             if (double.IsNaN(total) || double.IsNaN(enc) || double.IsNaN(net) || double.IsNaN(dec)) return "";
             var rest = Math.Max(0, total - enc - net - dec);
-            return $"enc {enc.ToString(fmt, CultureInfo.InvariantCulture)} + net {net.ToString(fmt, CultureInfo.InvariantCulture)} + dec {dec.ToString(fmt, CultureInfo.InvariantCulture)} + game and queues {rest.ToString(fmt, CultureInfo.InvariantCulture)}";
+            return string.Format(L.Records_LatencySplit, enc.ToString(fmt, CultureInfo.InvariantCulture), net.ToString(fmt, CultureInfo.InvariantCulture), dec.ToString(fmt, CultureInfo.InvariantCulture), rest.ToString(fmt, CultureInfo.InvariantCulture));
         }
         /// "-" when nothing was measured, "n/a" when it was and is not believable, else the number.
         public static string Text(double ms, double outliers = 0, double samples = 0, string fmt = "0") =>

@@ -118,78 +118,78 @@ namespace AirFrameXR
             var s = new List<Suggestion>();
             facts = facts ?? new LogFacts();
             double period = fps > 0 ? 1000.0 / fps : 11.1;
-            string logSrc = facts.Windows > 0 ? $"from your logs (debug session {facts.Run}, {facts.Windows} windows of streaming)" : "";
+            string logSrc = facts.Windows > 0 ? string.Format(L.Advice_FromYourLogs, facts.Run, facts.Windows) : "";
 
             // encoder headroom: the generator needs 1-3 ms per output on top of the encode (docs: GPU and encoder family)
-            double enc = r != null && r.EncodeP95 > 0 ? r.EncodeP95 : double.NaN; string encSrc = "from the wizard's encoder test";
+            double enc = r != null && r.EncodeP95 > 0 ? r.EncodeP95 : double.NaN; string encSrc = L.Advice_FromEncoderTest;
             if (!double.IsNaN(facts.EncodeP95) && (double.IsNaN(enc) || r == null)) { enc = facts.EncodeP95; encSrc = logSrc; }
             if (!double.IsNaN(enc) && enc >= AdviceLimits.EncodeHintShare * period)
-                s.Add(new Suggestion { Sev = enc >= AdviceLimits.EncodeWarnShare * period ? Sev.Warn : Sev.Hint, Knob = "NVENC preset / resolution", Source = encSrc,
-                    Title = "The encoder leaves little room for frame generation",
-                    Measured = $"encode p95 {F(enc)} ms of a {F(period)} ms period ({F(100 * enc / period, "0")} %); the generator adds about 1-3 ms per output",
-                    Do = "keep the P2/P3 low-latency preset and foveated encoding; if you use frame generation, a lower resolution per eye buys the room" });
+                s.Add(new Suggestion { Sev = enc >= AdviceLimits.EncodeWarnShare * period ? Sev.Warn : Sev.Hint, Knob = L.Advice_KnobNvencPreset, Source = encSrc,
+                    Title = L.Advice_EncoderLittleRoom,
+                    Measured = string.Format(L.Advice_EncoderMeasured, F(enc), F(period), F(100 * enc / period, "0")),
+                    Do = L.Advice_EncoderDo });
 
             // tracking spacing = Wi-Fi quality in one number
             double gapP95 = double.NaN; string gapSrc = "";
-            if (r != null && r.SceneRan && r.HeadGapP95Ms > 0) { gapP95 = r.HeadGapP95Ms; gapSrc = "from the wizard's scene test"; }
+            if (r != null && r.SceneRan && r.HeadGapP95Ms > 0) { gapP95 = r.HeadGapP95Ms; gapSrc = L.Advice_FromSceneTest; }
             else if (!double.IsNaN(facts.TrackGapP95)) { gapP95 = facts.TrackGapP95; gapSrc = logSrc; }
             bool lowRate = r != null && r.SceneRan && fps > 0 && r.HeadSamplesPerS > 0 && r.HeadSamplesPerS < AdviceLimits.HeadSampleShare * fps;
             bool burstLogs = !double.IsNaN(facts.TrackOver15Share) && facts.TrackOver15Share > AdviceLimits.TrackBurstShare;
             if ((!double.IsNaN(gapP95) && gapP95 > AdviceLimits.TrackGapP95Ms) || lowRate || burstLogs)
-                s.Add(new Suggestion { Sev = Sev.Warn, Knob = "the wireless link", Source = gapSrc.Length > 0 ? gapSrc : logSrc,
-                    Title = "The headset's tracking arrives in bursts",
-                    Measured = (double.IsNaN(gapP95) ? "" : $"tracking gaps p95 {F(gapP95)} ms (a regular stream is under 12) ") + (burstLogs ? $"{F(100 * facts.TrackOver15Share, "0.0")} % of gaps over 15 ms " : "") + (lowRate ? $"{F(r.HeadSamplesPerS, "0")} samples/s against {F(fps, "0")} Hz" : ""),
-                    Do = "this is the Wi-Fi: a 5 GHz or 6 GHz channel without neighbours (a neighbour's network cost one night its smoothness; channel 149 cured it), the PC on Ethernet, the router in the room" });
+                s.Add(new Suggestion { Sev = Sev.Warn, Knob = L.Advice_KnobWirelessLink, Source = gapSrc.Length > 0 ? gapSrc : logSrc,
+                    Title = L.Advice_TrackingBursts,
+                    Measured = (double.IsNaN(gapP95) ? "" : string.Format(L.Advice_TrackingGapsP95, F(gapP95))) + (burstLogs ? string.Format(L.Advice_GapsOver15Ms, F(100 * facts.TrackOver15Share, "0.0")) : "") + (lowRate ? string.Format(L.Advice_SamplesAgainstHz, F(r.HeadSamplesPerS, "0"), F(fps, "0")) : ""),
+                    Do = L.Advice_WifiDo });
             if (r != null && r.SceneRan && r.SameTsPct >= AdviceLimits.SameSamplePct)
-                s.Add(new Suggestion { Sev = Sev.Hint, Knob = "the headset's tracking stamps", Source = "from the wizard's scene test",
-                    Title = "Some frames carry the same head sample as the one before",
-                    Measured = $"{F(r.SameTsPct, "0.0")} % of frames share the previous frame's tracking timestamp",
-                    Do = "the headset skips them (shown fps a little under the host's). Seen on the Vision Pro in heavy games: the game reads its pose in bursts; nothing to set here" });
+                s.Add(new Suggestion { Sev = Sev.Hint, Knob = L.Advice_KnobTrackingStamps, Source = L.Advice_FromSceneTest,
+                    Title = L.Advice_SameHeadSample,
+                    Measured = string.Format(L.Advice_SameSampleMeasured, F(r.SameTsPct, "0.0")),
+                    Do = L.Advice_SameSampleDo });
 
             // GPU power state: a laptop GPU that idles while it streams makes the encode slow
             if (facts.GpuSamples >= AdviceLimits.GpuMinSamples && !double.IsNaN(facts.VideoMhz) && facts.VideoMhz > 0 && facts.VideoMhz < AdviceLimits.GpuVideoClockMhz && facts.GpuPct < AdviceLimits.GpuBusyPct)
                 s.Add(new Suggestion { Sev = Sev.Warn, Knob = "--gpu-keepalive", Source = logSrc,
-                    Title = "The GPU sits in a low power state while streaming",
-                    Measured = $"power state {facts.Pstate}, video clock {F(facts.VideoMhz, "0")} MHz, GPU {F(facts.GpuPct, "0")} % busy (a laptop at P8 took 30 ms to encode what P0 does in 9)",
-                    Do = "a small load (90 % duty) that keeps the GPU out of idle: the button sets it for the next streamer start (video.gpu_keepalive); or set the Windows power mode and the NVIDIA power management to maximum performance",
-                    Apply = () => { var st = new AppSettings(); st.GpuKeepalive = 90; st.Save(); }, ApplyText = "Keep the GPU awake (next start)" });
+                    Title = L.Advice_GpuLowPower,
+                    Measured = string.Format(L.Advice_GpuMeasured, facts.Pstate, F(facts.VideoMhz, "0"), F(facts.GpuPct, "0")),
+                    Do = L.Advice_GpuDo,
+                    Apply = () => { var st = new AppSettings(); st.GpuKeepalive = 90; st.Save(); }, ApplyText = L.Advice_KeepGpuAwake });
 
             // the display rate in force
             if (hs != null && hs.Rates != null && hs.Rates.Count > 1)
-                s.Add(new Suggestion { Sev = Sev.Info, Knob = "display refresh rate", Source = "from the headset's handshake",
-                    Title = $"The headset can run at {string.Join(" / ", hs.Rates.Select(x => F(x, "0")))} Hz",
-                    Measured = (hs.IsVisionPro ? "the Vision Pro switches between 90 and 100 Hz as visionOS decides (100 under 50 Hz lighting); " : "the rate in force is the one the headset or its app set; ") + "the generation caps move with it (30 fps at 90 Hz, 33 at 100)",
-                    Do = hs.IsVisionPro ? "nothing to choose: if a game flips between clean and dirty with the room's lighting, that is why" : "nothing to choose here: the rate is set in the headset or its app" });
+                s.Add(new Suggestion { Sev = Sev.Info, Knob = L.Advice_KnobRefreshRate, Source = L.Advice_FromHandshake,
+                    Title = string.Format(L.Advice_HeadsetCanRunAt, string.Join(" / ", hs.Rates.Select(x => F(x, "0")))),
+                    Measured = (hs.IsVisionPro ? L.Advice_RateVisionPro : L.Advice_RateInForce) + L.Advice_RateCapsMove,
+                    Do = hs.IsVisionPro ? L.Advice_RateDoVisionPro : L.Advice_RateDoOther });
 
             // debug logging costs send delay
             if (debugOn)
-                s.Add(new Suggestion { Sev = Sev.Hint, Knob = "Debug logging", Source = "your settings",
-                    Title = "Debug logging is on",
-                    Measured = "it cost 4.6 ms of send delay per frame on the reference PC (encode p95 4.3 -> 9.0 ms); the debug sessions this page reads exist because it was on",
-                    Do = "leave it on only while investigating, then turn it off", Apply = turnDebugOff, ApplyText = "Turn debug logging off" });
+                s.Add(new Suggestion { Sev = Sev.Hint, Knob = L.Advice_KnobDebugLogging, Source = L.Advice_YourSettings,
+                    Title = L.Advice_DebugLoggingOn,
+                    Measured = L.Advice_DebugMeasured,
+                    Do = L.Advice_DebugDo, Apply = turnDebugOff, ApplyText = L.Advice_TurnDebugOff });
 
             // per game, from the records
             foreach (var g in facts.Games)
             {
                 string who = $"{g.Name} ({g.When:yyyy-MM-dd})";
-                string src = $"from your records, last session of {who} on {g.Headset}";
+                string src = string.Format(L.Advice_FromYourRecords, who, g.Headset);
                 bool gen = g.Level.Length > 0 && g.Level != "off";
                 string lvl = g.Level == "off" ? "off" : Ui.FgName(g.Level);
                 if (!gen && g.Hz > 0 && g.Fps > 0 && g.Fps < AdviceLimits.GameBelowRate * g.Hz && g.RepTyp > AdviceLimits.RepeatedPct)
-                    s.Add(new Suggestion { Sev = Sev.Hint, Knob = "Frame generation", Source = src, Title = $"{g.Name}: frame generation would probably help",
-                        Measured = $"it ran at {F(g.Fps, "0")} fps on a {F(g.Hz, "0")} Hz panel and the headset repeated {F(g.RepTyp)} % of its refreshes",
-                        Do = "switch Frame generation on in the streamer window and leave it on Auto; some games look better raw (a 56 fps game was preferred to generated frames), so it is a taste, not a rule",
-                        Apply = () => { var st = new AppSettings(); st.FrameGen = true; st.FrameGenRecommended = true; st.Save(); }, ApplyText = "Turn frame generation on (Auto)" });
+                    s.Add(new Suggestion { Sev = Sev.Hint, Knob = L.Advice_KnobFrameGen, Source = src, Title = string.Format(L.Advice_FrameGenWouldHelp, g.Name),
+                        Measured = string.Format(L.Advice_FrameGenMeasured, F(g.Fps, "0"), F(g.Hz, "0"), F(g.RepTyp)),
+                        Do = L.Advice_FrameGenDo,
+                        Apply = () => { var st = new AppSettings(); st.FrameGen = true; st.FrameGenRecommended = true; st.Save(); }, ApplyText = L.Advice_TurnFrameGenOn });
                 if (gen && g.HostRep >= AdviceLimits.RepeatedPct)
-                    s.Add(new Suggestion { Sev = Sev.Hint, Knob = "Frame generation rate", Source = src, Title = $"{g.Name}: the game could not keep up with its rate ({lvl})",
-                        Measured = $"the streamer re-sent {F(g.HostRep)} % of its outputs because the game had not delivered (frozen content the headset counts as shown); the headset itself repeated {F(g.RepTyp)} %",
-                        Do = "choose the next lower rate (x3 under x2): Auto does it after one more run",
+                    s.Add(new Suggestion { Sev = Sev.Hint, Knob = L.Advice_KnobFrameGenRate, Source = src, Title = string.Format(L.Advice_GameCouldNotKeepUp, g.Name, lvl),
+                        Measured = string.Format(L.Advice_ReSentMeasured, F(g.HostRep), F(g.RepTyp)),
+                        Do = L.Advice_LowerRateDo,
                         Apply = g.Level == "half" ? (Action)(() => { var st = new AppSettings(); st.FrameGen = true; st.FrameGenRate = "third"; st.FrameGenRecommended = false; st.Save(); }) : null,
-                        ApplyText = "Use x3" });
+                        ApplyText = L.Advice_UseX3 });
                 else if (gen && g.RepTyp >= AdviceLimits.RepeatedPct)
-                    s.Add(new Suggestion { Sev = Sev.Hint, Knob = "Arrival / Wi-Fi", Source = src, Title = $"{g.Name}: the headset still repeated {F(g.RepTyp)} % of its refreshes at {lvl}",
-                        Measured = $"typical window {F(g.RepTyp)} %, heavy parts {F(g.RepP90)} %, host repeats {F(g.HostRep)} %",
-                        Do = "the game is keeping up, so look at the wireless link: a 5 GHz or 6 GHz channel without neighbours, the PC on Ethernet, the router in the room" });
+                    s.Add(new Suggestion { Sev = Sev.Hint, Knob = L.Advice_KnobArrivalWifi, Source = src, Title = string.Format(L.Advice_StillRepeated, g.Name, F(g.RepTyp), lvl),
+                        Measured = string.Format(L.Advice_RepeatsMeasured, F(g.RepTyp), F(g.RepP90), F(g.HostRep)),
+                        Do = L.Advice_KeepingUpDo });
             }
             return s.OrderByDescending(x => (int)x.Sev).ToList();
         }
@@ -198,10 +198,10 @@ namespace AirFrameXR
         public static Control Panel(List<Suggestion> list, int top = 0)
         {
             var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-            var head = Ui.Line("Suggestions", Ui.Big); head.ForeColor = Ui.Accent; p.Controls.Add(head);
-            var note = Ui.Line("From docs\\PERFORMANCE_KNOBS.md, with this PC's measurements: the wizard's tests of this run and, when there are any, your logs and game records. Each says what it measured; nothing is changed unless you press a button.");
+            var head = Ui.Line(L.Advice_Suggestions, Ui.Big); head.ForeColor = Ui.Accent; p.Controls.Add(head);
+            var note = Ui.Line(L.Advice_PanelNote);
             note.ForeColor = Color.DimGray; p.Controls.Add(note);
-            if (list.Count == 0) { p.Controls.Add(Ui.Line("Nothing to suggest: no measurement points to a knob worth changing.")); return p; }
+            if (list.Count == 0) { p.Controls.Add(Ui.Line(L.Advice_NothingToSuggest)); return p; }
             // `top` > 0: the first few (the list is ordered, warnings first) and the rest behind "More suggestions"
             var more = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true };
             int n = 0;
@@ -212,19 +212,19 @@ namespace AirFrameXR
                 var t = Ui.Line((x.Sev == Sev.Warn ? "⚠  " : x.Sev == Sev.Info ? "✓  " : "•  ") + x.Title, Ui.Bold);
                 t.ForeColor = x.Sev == Sev.Warn ? Color.Firebrick : x.Sev == Sev.Info ? Color.SeaGreen : Color.Black;
                 box.Controls.Add(t);
-                var m = Ui.Line("Measured: " + x.Measured); m.ForeColor = Color.DimGray; box.Controls.Add(m);
-                box.Controls.Add(Ui.Line("What to do: " + x.Do));
-                var src = Ui.Line(x.Source + (x.Knob.Length > 0 ? "   ·   knob: " + x.Knob : ""), new Font("Segoe UI", 8.5f)); src.ForeColor = Color.DimGray; box.Controls.Add(src);
+                var m = Ui.Line(L.Advice_Measured + x.Measured); m.ForeColor = Color.DimGray; box.Controls.Add(m);
+                box.Controls.Add(Ui.Line(L.Advice_WhatToDo + x.Do));
+                var src = Ui.Line(x.Source + (x.Knob.Length > 0 ? L.Advice_Knob + x.Knob : ""), new Font("Segoe UI", 8.5f)); src.ForeColor = Color.DimGray; box.Controls.Add(src);
                 if (x.Apply != null)
                 {
-                    var b = new Button { Text = x.ApplyText ?? "Apply", AutoSize = true, Margin = new Padding(3, 2, 3, 2) };
+                    var b = new Button { Text = x.ApplyText ?? L.Advice_Apply, AutoSize = true, Margin = new Padding(3, 2, 3, 2) };
                     var ap = x.Apply;
-                    b.Click += (s, e) => { ap(); b.Enabled = false; b.Text = "Done"; };
+                    b.Click += (s, e) => { ap(); b.Enabled = false; b.Text = L.Advice_Done; };
                     box.Controls.Add(b);
                 }
                 into.Controls.Add(box);
             }
-            if (more.Controls.Count > 0) p.Controls.Add(Ui.Expander("More suggestions (" + more.Controls.Count + ")", more));
+            if (more.Controls.Count > 0) p.Controls.Add(Ui.Expander(L.Advice_MoreSuggestions + more.Controls.Count + ")", more));
             return p;
         }
     }

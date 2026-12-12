@@ -474,27 +474,27 @@ namespace AirFrameXR
 
         public CableForm(bool forMicrophone = false)
         {
-            Text = "AirFrameXR \u2013 Virtual audio cable";
+            Text = L.Audio_Title;
             Font = Ui.Body; Icon = Ui.AppIcon();
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.White;
             var col = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14) };
-            col.Controls.Add(new Label { Text = forMicrophone ? "The microphone needs a virtual audio cable" : "No virtual audio cable found", AutoSize = true, Font = Ui.Big });
+            col.Controls.Add(new Label { Text = forMicrophone ? L.Audio_MicNeedsCable : L.Audio_NoCableFound, AutoSize = true, Font = Ui.Big });
             col.Controls.Add(new Label
             {
                 Text = (forMicrophone
-                       ? "Your voice from the headset's microphone reaches games (VRChat, chat) through a virtual audio device: AirFrameXR plays it into the cable and, while it streams, makes the cable's recording side the Windows default microphone (the previous one comes back when it closes). " +
-                         "Without one, games do not hear the headset microphone.\n\n"
-                       : "The game's sound reaches the headset through a virtual audio device: AirFrameXR makes it the Windows output while it streams, mutes your speakers, and puts everything back when it closes. " +
-                         "Without one, the headset has no game sound.\n\n") +
-                       "VB-CABLE (VB-Audio) is a free virtual cable. Click \"Open the download page\", install it (administrator rights, a restart may be needed), then start the streamer again.\n\n" +
-                       "VB-CABLE is a separate product of VB-Audio Software, not part of AirFrameXR. AirFrameXR does not distribute, control or support it and accepts no responsibility for it: " +
-                       "read its licence and install it at your own risk.",
+                       ? L.Audio_MicBody1 +
+                         L.Audio_MicBody2
+                       : L.Audio_SoundBody1 +
+                         L.Audio_SoundBody2) +
+                       L.Audio_InstallVbCable +
+                       L.Audio_Disclaimer1 +
+                       L.Audio_Disclaimer2,
                 AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(3, 8, 3, 8)
             });
             var row = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-            var open = new Button { Text = "Open the download page", AutoSize = true, Font = Ui.Bold, MinimumSize = new Size(130, 30) };
-            var go = new Button { Text = forMicrophone ? "Continue without the microphone" : "Continue without game sound", AutoSize = true, MinimumSize = new Size(130, 30), DialogResult = DialogResult.Cancel };
+            var open = new Button { Text = L.Audio_OpenDownloadPage, AutoSize = true, Font = Ui.Bold, MinimumSize = new Size(130, 30) };
+            var go = new Button { Text = forMicrophone ? L.Audio_ContinueNoMic : L.Audio_ContinueNoSound, AutoSize = true, MinimumSize = new Size(130, 30), DialogResult = DialogResult.Cancel };
             open.Click += (s, e) => { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(DownloadUrl) { UseShellExecute = true }); } catch { } };
             row.Controls.Add(open); row.Controls.Add(go);
             col.Controls.Add(row);
@@ -565,16 +565,16 @@ namespace AirFrameXR
                 Marshal.WriteInt16(pv, 0, 65); Marshal.WriteInt32(pv, 8, 12); Marshal.WriteIntPtr(pv, 16, prm);
                 var h = new Handler(); var iid = typeof(IClient).GUID; IActivateAsyncOperation op;
                 ActivateAudioInterfaceAsync("VAD\\Process_Loopback", ref iid, pv, h, out op);
-                if (!h.Done.WaitOne(10000)) return "the activation timed out";
-                if (h.Hr < 0) return $"the activation was refused (0x{h.Hr:X8})";
+                if (!h.Done.WaitOne(10000)) return L.Audio_ActivationTimedOut;
+                if (h.Hr < 0) return string.Format(L.Audio_ActivationRefused, h.Hr);
                 var client = (IClient)h.Iface;
                 fmt = Marshal.AllocHGlobal(18);   // 48 kHz stereo 16-bit PCM, what the host asks for
                 Marshal.WriteInt16(fmt, 0, 1); Marshal.WriteInt16(fmt, 2, 2); Marshal.WriteInt32(fmt, 4, 48000); Marshal.WriteInt32(fmt, 8, 192000); Marshal.WriteInt16(fmt, 12, 4); Marshal.WriteInt16(fmt, 14, 16); Marshal.WriteInt16(fmt, 16, 0);
                 int hr = client.Initialize(0, 0x00020000u | 0x00040000u | 0x80000000u | 0x08000000u, 200000, 0, fmt, IntPtr.Zero);   // loopback | event | auto-convert | default SRC
-                if (hr < 0) return $"Initialize failed (0x{hr:X8})";
+                if (hr < 0) return string.Format(L.Audio_InitializeFailed, hr);
                 ev = CreateEvent(IntPtr.Zero, false, false, null); client.SetEventHandle(ev);
                 var gi = typeof(ICapture).GUID; object o; hr = client.GetService(ref gi, out o);
-                if (hr < 0) return $"GetService failed (0x{hr:X8})";
+                if (hr < 0) return string.Format(L.Audio_GetServiceFailed, hr);
                 var cap = (ICapture)o;
                 client.Start();
                 double sum = 0; long samples = 0; var end = DateTime.UtcNow.AddSeconds(seconds);

@@ -317,7 +317,7 @@ namespace AirFrameXR
         public static string CheckEye(int eyeW, int eyeH)
         {
             if (eyeW <= MaxEyeWidth && eyeH <= MaxEyeHeight) return null;
-            return $"{eyeW} x {eyeH} per eye is more than the hardware encoder can encode: HEVC takes at most {2 * MaxEyeWidth} pixels across, so {MaxEyeWidth} per eye side by side (and {MaxEyeHeight} high).";
+            return string.Format(L.Settings_EyeTooBig, eyeW, eyeH, 2 * MaxEyeWidth, MaxEyeWidth, MaxEyeHeight);
         }
     }
 

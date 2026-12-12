@@ -68,7 +68,7 @@ namespace AirFrameXR
             try
             {
                 var j = Json.Parse(Ps(ReadScript).Trim());
-                if (j.Count == 0) { rep.Headline = "The firewall could not be read."; return rep; }
+                if (j.Count == 0) { rep.Headline = L.Firewall_CouldNotRead; return rep; }
                 string[] active = j.TryGetValue("profiles", out var po0) ? (po0 is object[] pa ? pa.Select(x => Convert.ToString(x)).ToArray() : po0 is string one ? new[] { one } : new string[0]) : new string[0];
                 foreach (var d in Items(j.TryGetValue("rules", out var ro) ? ro : null))
                 {
@@ -90,24 +90,24 @@ namespace AirFrameXR
                 {
                     if (Mine(r))
                     {
-                        if (r.Action.Equals("Block", StringComparison.OrdinalIgnoreCase)) { r.Status = "BLOCKS this folder"; r.Propose = r.Enabled; }
-                        else if (!r.Enabled) { r.Status = "this folder, switched off"; }
-                        else if (!ProfileApplies(r.Profile, active)) { r.Status = "this folder, but not for the current network (" + string.Join("/", active) + ")"; }
-                        else if (r == keeper) { r.Status = "in place: lets this folder in"; r.InPlace = true; }
-                        else if (keeper != null && keeper.Protocol.Equals("Any", StringComparison.OrdinalIgnoreCase)) { r.Status = "redundant: the rule above already covers all protocols"; r.Propose = true; }
-                        else if (allows.Any(o => o != r && o.Protocol.Equals(r.Protocol, StringComparison.OrdinalIgnoreCase) && allows.IndexOf(o) < allows.IndexOf(r))) { r.Status = "duplicate of an earlier " + r.Protocol + " rule"; r.Propose = true; }
-                        else r.Status = "this folder (" + r.Protocol + ")";
+                        if (r.Action.Equals("Block", StringComparison.OrdinalIgnoreCase)) { r.Status = L.Firewall_BlocksThisFolder; r.Propose = r.Enabled; }
+                        else if (!r.Enabled) { r.Status = L.Firewall_SwitchedOff; }
+                        else if (!ProfileApplies(r.Profile, active)) { r.Status = L.Firewall_NotCurrentNetwork + string.Join("/", active) + ")"; }
+                        else if (r == keeper) { r.Status = L.Firewall_InPlace; r.InPlace = true; }
+                        else if (keeper != null && keeper.Protocol.Equals("Any", StringComparison.OrdinalIgnoreCase)) { r.Status = L.Firewall_Redundant; r.Propose = true; }
+                        else if (allows.Any(o => o != r && o.Protocol.Equals(r.Protocol, StringComparison.OrdinalIgnoreCase) && allows.IndexOf(o) < allows.IndexOf(r))) { r.Status = string.Format(L.Firewall_DuplicateOf, r.Protocol); r.Propose = true; }
+                        else r.Status = L.Firewall_ThisFolderProto + r.Protocol + ")";
                     }
-                    else if (!r.ProgramExists) { r.Status = "stale: the file is gone (" + r.Program + ")"; r.Propose = true; }
-                    else r.Status = "another copy of alvr_host.exe (left alone)";
+                    else if (!r.ProgramExists) { r.Status = L.Firewall_Stale + r.Program + ")"; r.Propose = true; }
+                    else r.Status = L.Firewall_OtherCopy;
                 }
                 int clutter = rep.Clutter;
                 rep.Headline = rep.State == FirewallState.Allowed
-                    ? (clutter == 0 ? "Windows Firewall lets this folder's alvr_host.exe in. Nothing to clean up." : $"Windows Firewall lets this folder's alvr_host.exe in. {clutter} leftover rule(s) can be removed.")
-                    : rep.State == FirewallState.Blocked ? "Windows Firewall BLOCKS this folder's alvr_host.exe: the headset will not be found and cannot connect."
-                    : "Windows Firewall has no rule for this folder's alvr_host.exe (a rule belongs to the exact folder): discovery will find nothing until it is allowed.";
+                    ? (clutter == 0 ? L.Firewall_AllowedClean : string.Format(L.Firewall_AllowedClutter, clutter))
+                    : rep.State == FirewallState.Blocked ? L.Firewall_Blocked
+                    : L.Firewall_Missing;
             }
-            catch (Exception e) { Log.Write("WARN", "firewall check: " + e.Message); rep.State = FirewallState.Unknown; rep.Headline = "The firewall could not be read."; }
+            catch (Exception e) { Log.Write("WARN", "firewall check: " + e.Message); rep.State = FirewallState.Unknown; rep.Headline = L.Firewall_CouldNotRead; }
             return rep;
         }
 
@@ -159,26 +159,26 @@ namespace AirFrameXR
     {
         readonly ListView list = new ListView { View = View.Details, CheckBoxes = true, FullRowSelect = true, Height = 240, Width = 880, HeaderStyle = ColumnHeaderStyle.Nonclickable };
         readonly Label headline = new Label { AutoSize = true, MaximumSize = new Size(880, 0), Font = Ui.Bold, Margin = new Padding(3, 6, 3, 6) };
-        readonly Button allow = new Button { Text = "Clean up", AutoSize = true, Font = Ui.Bold, MinimumSize = new Size(130, 30) };
-        readonly Button remove = new Button { Text = "Remove only the ticked rules", AutoSize = true, MinimumSize = new Size(130, 30) };
+        readonly Button allow = new Button { Text = L.Firewall_CleanUp, AutoSize = true, Font = Ui.Bold, MinimumSize = new Size(130, 30) };
+        readonly Button remove = new Button { Text = L.Firewall_RemoveTicked, AutoSize = true, MinimumSize = new Size(130, 30) };
         FwReport report;
         readonly string exe;
         public FirewallForm(FwReport demo = null)
         {
             exe = Paths.Host;
-            Text = "AirFrameXR \u2013 Firewall rules";
+            Text = L.Firewall_Title;
             Font = Ui.Body; Icon = Ui.AppIcon();
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
             BackColor = Color.White;
             var col = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14) };
-            col.Controls.Add(new Label { Text = "Windows Firewall and alvr_host.exe", AutoSize = true, Font = Ui.Big });
-            col.Controls.Add(new Label { Text = "A rule lets one exact alvr_host.exe in. Moving the folder needs a new rule, and Windows keeps the old ones (it also adds a TCP and a UDP rule at every Allow prompt). " +
-                "Ticked rules are leftovers: files that are gone, duplicates, rules that block. Rules of other copies that still exist are left alone.", AutoSize = true, MaximumSize = new Size(880, 0), Margin = new Padding(3, 4, 3, 4) });
+            col.Controls.Add(new Label { Text = L.Firewall_Heading, AutoSize = true, Font = Ui.Big });
+            col.Controls.Add(new Label { Text = L.Firewall_Intro1 +
+                L.Firewall_Intro2, AutoSize = true, MaximumSize = new Size(880, 0), Margin = new Padding(3, 4, 3, 4) });
             col.Controls.Add(headline);
-            foreach (var c in new[] { ("Rule", 190), ("Action", 70), ("Protocol", 80), ("Network", 100), ("On", 40), ("What it is", 400) }) Ui.Col(list, c.Item1, c.Item2);
+            foreach (var c in new[] { (L.Firewall_ColRule, 190), (L.Firewall_ColAction, 70), (L.Firewall_ColProtocol, 80), (L.Firewall_ColNetwork, 100), (L.Firewall_ColOn, 40), (L.Firewall_ColWhat, 400) }) Ui.Col(list, c.Item1, c.Item2);
             var row = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
-            var refresh = new Button { Text = "Refresh", AutoSize = true, MinimumSize = new Size(100, 30) };
-            var close = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.OK, MinimumSize = new Size(100, 30) };
+            var refresh = new Button { Text = L.Firewall_Refresh, AutoSize = true, MinimumSize = new Size(100, 30) };
+            var close = new Button { Text = L.Firewall_Close, AutoSize = true, DialogResult = DialogResult.OK, MinimumSize = new Size(100, 30) };
             // one action: the rule that is missing is added, the leftovers are removed (the rules themselves are in the details below)
             allow.Click += (s, e) =>
             {
@@ -194,7 +194,7 @@ namespace AirFrameXR
             det.Controls.Add(list); det.Controls.Add(detRow);
             row.Controls.Add(allow); row.Controls.Add(close);
             col.Controls.Add(row);
-            col.Controls.Add(Ui.Expander("Details: the rules", det, demo != null));
+            col.Controls.Add(Ui.Expander(L.Firewall_Details, det, demo != null));
             AcceptButton = allow;
             var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
             col.Dock = DockStyle.None; col.Location = Point.Empty;
@@ -207,7 +207,7 @@ namespace AirFrameXR
 
         void Load(object _)
         {
-            headline.Text = "Reading the firewall..."; headline.ForeColor = Color.DimGray;
+            headline.Text = L.Firewall_Reading; headline.ForeColor = Color.DimGray;
             allow.Enabled = remove.Enabled = false;
             System.Threading.Tasks.Task.Run(() => Firewall.Analyze(exe)).ContinueWith(t => { try { BeginInvoke((Action)(() => Fill(t.Result))); } catch { } });
         }
@@ -220,7 +220,7 @@ namespace AirFrameXR
             list.Items.Clear();
             foreach (var x in r.Rules.OrderByDescending(x => x.InPlace).ThenBy(x => x.Propose).ThenBy(x => x.Program))
             {
-                var it = new ListViewItem(new[] { x.DisplayName.Length > 0 ? x.DisplayName : x.Name, x.Action, x.Protocol, x.Profile, x.Enabled ? "yes" : "no", x.Status }) { Tag = x, Checked = x.Propose, ToolTipText = x.Program };
+                var it = new ListViewItem(new[] { x.DisplayName.Length > 0 ? x.DisplayName : x.Name, x.Action, x.Protocol, x.Profile, x.Enabled ? L.Firewall_Yes : L.Firewall_No, x.Status }) { Tag = x, Checked = x.Propose, ToolTipText = x.Program };
                 if (x.Propose) it.ForeColor = Color.Firebrick; else if (x.InPlace) it.ForeColor = Color.SeaGreen;
                 list.Items.Add(it);
             }

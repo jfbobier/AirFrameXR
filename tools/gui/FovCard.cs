@@ -27,14 +27,14 @@ namespace AirFrameXR
 
         double[] rect, declared, mask; IList<double[]> window = new List<double[]>(); Color rectColor = Ui.Accent;
 
-        public FovMap() { DoubleBuffered = true; BackColor = Color.White; Size = new Size(520, 340); AccessibleName = "Field of view map"; }
+        public FovMap() { DoubleBuffered = true; BackColor = Color.White; Size = new Size(520, 340); AccessibleName = L.FovCard_MapName; }
 
         /// The calibration result page's picture: the rectangle, the measured window and its rays.
         public static FovMap FromResult(FovFitResult r) => new FovMap
         {
             Rectangle = new[] { r.Rectangle.Outer, r.Rectangle.Inner, r.Rectangle.Upper, r.Rectangle.Lower },
             Window = r.Window.Select(w => new[] { w.X, w.Y }).ToList(),
-            AccessibleName = "Your visible window with the measured rays",
+            AccessibleName = L.FovCard_ResultMapName,
         };
 
         protected override void OnPaint(PaintEventArgs e)
@@ -76,8 +76,8 @@ namespace AirFrameXR
             }
             using (var f = new Font(Font.FontFamily, 8.5f))
             {
-                g.DrawString("nose", f, Brushes.DimGray, 4, c.Y + 2); g.DrawString("outer", f, Brushes.DimGray, Width - 38, c.Y + 2);
-                g.DrawString("up", f, Brushes.DimGray, c.X + 4, 2); g.DrawString("down", f, Brushes.DimGray, c.X + 4, Height - 16);
+                g.DrawString(L.FovCard_MapNose, f, Brushes.DimGray, 4, c.Y + 2); g.DrawString(L.FovCard_MapOuter, f, Brushes.DimGray, Width - 38, c.Y + 2);
+                g.DrawString(L.FovCard_Up, f, Brushes.DimGray, c.X + 4, 2); g.DrawString(L.FovCard_Down, f, Brushes.DimGray, c.X + 4, Height - 16);
             }
         }
 
@@ -91,17 +91,17 @@ namespace AirFrameXR
         readonly string storePath;
         readonly double[] declared;
         readonly AppSettings settings = new AppSettings();
-        readonly ListBox list = new ListBox { Width = 320, Height = 150, IntegralHeight = false, FormattingEnabled = true, AccessibleName = "My field of view profiles" };
+        readonly ListBox list = new ListBox { Width = 320, Height = 150, IntegralHeight = false, FormattingEnabled = true, AccessibleName = L.FovCard_ListName };
         readonly FovMap map = new FovMap { Size = new Size(300, 230), Margin = new Padding(12, 3, 3, 3) };
         readonly Label details, message, note;
-        readonly Button delete = new Button { Text = "Delete", AutoSize = true }, rename = new Button { Text = "Rename...", AutoSize = true };
-        readonly Button add = new Button { Text = "Add to my profiles", AutoSize = true, Enabled = false, Margin = new Padding(12, 2, 3, 3) };
-        readonly Button calibrate = new Button { Text = "Calibrate (1 min, headset on)...", AutoSize = true, Margin = new Padding(3, 8, 8, 3) };
-        readonly Button import = new Button { Text = "Import a file...", AutoSize = true, Margin = new Padding(8, 8, 3, 3) };
-        readonly Button grid = new Button { Text = "Check with fovgrid...", AutoSize = true, Margin = new Padding(3, 8, 3, 3) };
-        readonly ComboBox unit = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 100, AccessibleName = "Unit of the typed values" };
+        readonly Button delete = new Button { Text = L.FovCard_Delete, AutoSize = true }, rename = new Button { Text = L.FovCard_Rename, AutoSize = true };
+        readonly Button add = new Button { Text = L.FovCard_AddToMyProfiles, AutoSize = true, Enabled = false, Margin = new Padding(12, 2, 3, 3) };
+        readonly Button calibrate = new Button { Text = L.FovCard_CalibrateButton, AutoSize = true, Margin = new Padding(3, 8, 8, 3) };
+        readonly Button import = new Button { Text = L.FovCard_ImportFile, AutoSize = true, Margin = new Padding(8, 8, 3, 3) };
+        readonly Button grid = new Button { Text = L.FovCard_CheckWithFovgrid, AutoSize = true, Margin = new Padding(3, 8, 3, 3) };
+        readonly ComboBox unit = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 100, AccessibleName = L.FovCard_UnitName };
         readonly TextBox[] box = new TextBox[4];
-        readonly TextBox name = new TextBox { Width = 170, AccessibleName = "Name of the new profile" };
+        readonly TextBox name = new TextBox { Width = 170, AccessibleName = L.FovCard_NewProfileName };
         readonly ToolTip tips = new ToolTip { AutoPopDelay = 30000, InitialDelay = 400 };
         bool loading;
 
@@ -133,7 +133,7 @@ namespace AirFrameXR
             FlowDirection = FlowDirection.TopDown; WrapContents = false; AutoSize = true; Margin = new Padding(0);
             var top = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
             var left = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0) };
-            left.Controls.Add(Ui.Line("My profiles", Ui.Bold));
+            left.Controls.Add(Ui.Line(L.FovCard_MyProfiles, Ui.Bold));
             list.Format += (s, e) => e.Value = Describe((UserFov)e.ListItem);
             list.SelectedIndexChanged += (s, e) => { if (!loading) { typedClear(); ShowSelected(); SelectionChanged?.Invoke(); Changed?.Invoke(); } };
             left.Controls.Add(list);
@@ -147,19 +147,19 @@ namespace AirFrameXR
             details = Ui.Line(""); details.ForeColor = Color.DimGray; Controls.Add(details); Ui.FitWidth(details, 700, asMaximum: true);
             message = Ui.Line(""); message.Font = Ui.Bold; Controls.Add(message); Ui.FitWidth(message, 700, asMaximum: true);
 
-            var typed = new GroupBox { Text = "Enter values by hand", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(3, 8, 3, 3), Padding = new Padding(8, 4, 8, 6) };
+            var typed = new GroupBox { Text = L.FovCard_EnterByHand, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(3, 8, 3, 3), Padding = new Padding(8, 4, 8, 6) };
             var inner = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Dock = DockStyle.Fill };
             var row1 = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
-            unit.Items.AddRange(new object[] { "Tangents", "Degrees" }); unit.SelectedIndex = 0;
+            unit.Items.AddRange(new object[] { L.FovCard_Tangents, L.FovCard_Degrees }); unit.SelectedIndex = 0;
             unit.SelectedIndexChanged += (s, e) => Typed();
-            row1.Controls.Add(new Label { Text = "Unit", AutoSize = true, Margin = new Padding(3, 6, 3, 0) }); row1.Controls.Add(unit);
-            var names = new[] { "Outer", "Inner", "Upper", "Lower" };
+            row1.Controls.Add(new Label { Text = L.FovCard_Unit, AutoSize = true, Margin = new Padding(3, 6, 3, 0) }); row1.Controls.Add(unit);
+            var names = new[] { L.FovCard_Outer, L.FovCard_Inner, L.FovCard_Upper, L.FovCard_Lower };
             for (int k = 0; k < 4; k++)
             {
                 box[k] = new TextBox { Width = 60, AccessibleName = names[k] };
                 box[k].TextChanged += (s, e) => Typed();
                 row1.Controls.Add(new Label { Text = names[k], AutoSize = true, Margin = new Padding(12, 6, 3, 0) }); row1.Controls.Add(box[k]);
-                tips.SetToolTip(box[k], names[k] + ": " + (k == 0 ? "the side away from the nose" : k == 1 ? "the side towards the nose" : k == 2 ? "up" : "down") + ". Tangents (what the Advanced window and the profiles use) or degrees from the view axis, as chosen in Unit. Never more than the headset shows.");
+                tips.SetToolTip(box[k], names[k] + ": " + (k == 0 ? L.FovCard_SideAwayFromNose : k == 1 ? L.FovCard_SideTowardsNose : k == 2 ? L.FovCard_Up : L.FovCard_Down) + L.FovCard_EdgeTipRest);
             }
             inner.Controls.Add(row1);
             var row2 = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 4, 0, 0) };
@@ -171,10 +171,10 @@ namespace AirFrameXR
 
             var rowB = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0) };
             calibrate.Click += (s, e) => Calibrate(); grid.Click += (s, e) => CheckWithGrid();
-            tips.SetToolTip(calibrate, "Four bright lines in the headset: push each edge out until the lens cuts it, one eye at a time (about a minute). The result is kept here as a new profile. Any headset.");
-            tips.SetToolTip(grid, "Starts the streamer if needed and draws the chosen rectangle on a degree grid in the headset (bench\\fovgrid.exe): the outline must sit just outside the picture you can see.");
+            tips.SetToolTip(calibrate, L.FovCard_CalibrateTip);
+            tips.SetToolTip(grid, L.FovCard_GridTip);
             import.Click += (s, e) => ImportFile();
-            tips.SetToolTip(import, "A calibration file someone shared, or the one fov_profile.exe wrote (a .profile.json with a measured field of view): it is added to your profiles.");
+            tips.SetToolTip(import, L.FovCard_ImportTip);
             rowB.Controls.Add(calibrate); rowB.Controls.Add(grid); rowB.Controls.Add(import);
             Controls.Add(rowB); Ui.FitWidth(rowB, 700, asMaximum: true);   // the three buttons wrap in a narrow window
             note = Ui.Line(""); note.ForeColor = Color.DimGray; Controls.Add(note); Ui.FitWidth(note, 700, asMaximum: true);
@@ -209,9 +209,9 @@ namespace AirFrameXR
         {
             var u = Selected;
             map.Declared = declared; map.Window = u?.Window; map.Rectangle = u?.Tan; map.Mask = u?.MaskLeft; map.RectColor = Ui.Accent;
-            if (u == null) { details.Text = list.Items.Count == 0 ? "No profile yet: calibrate, or enter values below." : ""; message.Text = ""; Layout(null); return; }
+            if (u == null) { details.Text = list.Items.Count == 0 ? L.FovCard_NoProfileYet : ""; message.Text = ""; Layout(null); return; }
             var c = FovValidator.Check(u.Tan, FovUnit.Tangent, declared);
-            details.Text = Summary(c) + "\n" + (u.Calibrated ? "Calibrated" : "Entered by hand") + (u.Created.Length >= 10 ? " on " + u.Created.Substring(0, 10) : "") + (u.Headset.Length > 0 ? " for " + u.Headset : "") + ".";
+            details.Text = Summary(c) + "\n" + (u.Calibrated ? L.FovCard_Calibrated : L.FovCard_EnteredByHand) + (u.Created.Length >= 10 ? L.FovCard_OnDate + u.Created.Substring(0, 10) : "") + (u.Headset.Length > 0 ? L.FovCard_ForHeadset + u.Headset : "") + ".";
             Layout(c);
         }
 
@@ -219,8 +219,8 @@ namespace AirFrameXR
         {
             string F(double v) => v.ToString("0.00", CultureInfo.InvariantCulture);
             string D(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
-            return $"Outer {F(c.Tan[0])}  Inner {F(c.Tan[1])}  Upper {F(c.Tan[2])}  Lower {F(c.Tan[3])} (tangents) = {D(c.Deg[0])} / {D(c.Deg[1])} / {D(c.Deg[2])} / {D(c.Deg[3])} degrees, {D(c.TotalH)} x {D(c.TotalV)} in total"
-                + (double.IsNaN(c.AreaShare) ? "." : $"; the game renders {(100 * c.AreaShare).ToString("0", CultureInfo.InvariantCulture)} % of the pixels of the headset's own view.");
+            return string.Format(L.FovCard_Summary, F(c.Tan[0]), F(c.Tan[1]), F(c.Tan[2]), F(c.Tan[3]), D(c.Deg[0]), D(c.Deg[1]), D(c.Deg[2]), D(c.Deg[3]), D(c.TotalH), D(c.TotalV))
+                + (double.IsNaN(c.AreaShare) ? "." : string.Format(L.FovCard_GameRendersShare, (100 * c.AreaShare).ToString("0", CultureInfo.InvariantCulture)));
         }
 
         void Layout(FovCheck c)
@@ -275,8 +275,8 @@ namespace AirFrameXR
             var u = Selected; if (u == null) return;
             var now = new AppSettings();   // as the file is now: the restriction is ticked in another panel (the FOV card's own copy is from when it opened)
             bool inUse = now.FovOverride && Enumerable.Range(0, 4).All(k => Math.Abs(new[] { now.FovOuter, now.FovInner, now.FovUpper, now.FovLower }[k] - u.Tan[k]) < 0.006);
-            var ask = $"Delete \"{u.Name}\"?" + (inUse ? "\n\nIt is the field of view in use now: the restriction is switched off (it needs a streamer restart to apply)." : "");
-            if (MessageBox.Show(FindForm(), ask, "Field of view profiles", MessageBoxButtons.YesNo, inUse ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
+            var ask = string.Format(L.FovCard_DeleteAsk, u.Name) + (inUse ? L.FovCard_DeleteInUse : "");
+            if (MessageBox.Show(FindForm(), ask, L.FovCard_Caption, MessageBoxButtons.YesNo, inUse ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes) return;
             UserFovStore.Remove(u.Id, storePath);
             if (inUse) { var st = new AppSettings(); Json.Remove(st.Root, "video.fov_override"); st.Save(); Log.Write("INFO", "fov profiles: the profile in use was deleted, restriction off"); }
             Log.Write("INFO", $"fov profiles: '{u.Name}' deleted");
@@ -286,7 +286,7 @@ namespace AirFrameXR
         void Rename()
         {
             var u = Selected; if (u == null) return;
-            var n = Prompt(FindForm(), "Rename the profile", u.Name);
+            var n = Prompt(FindForm(), L.FovCard_RenameTitle, u.Name);
             if (string.IsNullOrWhiteSpace(n) || n.Trim() == u.Name) return;
             UserFovStore.Rename(u.Id, n, storePath);
             Reload(u.Id);
@@ -297,7 +297,7 @@ namespace AirFrameXR
             using (var f = new Form { Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = Ui.Body, AutoScaleDimensions = new SizeF(96F, 96F), AutoScaleMode = AutoScaleMode.Dpi, Padding = new Padding(10) })
             {
                 var t = new TextBox { Text = current, Width = 280, Margin = new Padding(3, 3, 3, 8) };
-                var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true }; var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
+                var ok = new Button { Text = L.FovCard_Ok, DialogResult = DialogResult.OK, AutoSize = true }; var cancel = new Button { Text = L.FovCard_Cancel, DialogResult = DialogResult.Cancel, AutoSize = true };
                 var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
                 var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false }; row.Controls.Add(ok); row.Controls.Add(cancel);
                 col.Controls.Add(t); col.Controls.Add(row); f.Controls.Add(col); f.AcceptButton = ok; f.CancelButton = cancel;
@@ -309,7 +309,7 @@ namespace AirFrameXR
         void ImportFile()
         {
             string path;
-            using (var dlg = new OpenFileDialog { Title = "Import a calibration file", Filter = "AirFrameXR profile (*.json)|*.json|All files (*.*)|*.*", CheckFileExists = true })
+            using (var dlg = new OpenFileDialog { Title = L.FovCard_ImportTitle, Filter = L.FovCard_ImportFilter, CheckFileExists = true })
             {
                 if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
                 path = dlg.FileName;
@@ -317,10 +317,10 @@ namespace AirFrameXR
             var list = new List<HmdProfile>();
             try { list = HmdProfiles.Parse(File.ReadAllText(path), Path.GetFileName(path)); } catch (Exception e) { Log.Write("WARN", "calibration file: " + e.Message); }
             var p = list.FirstOrDefault(x => x.HasFov);
-            if (p == null) { MessageBox.Show(FindForm(), "This file has no measured field of view. Pick the .profile.json that fov_profile.exe wrote.", "Field of view profiles", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (p == null) { MessageBox.Show(FindForm(), L.FovCard_NoMeasuredFov, L.FovCard_Caption, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             var hs = settings.HeadsetName;
             if (p.NameContains.Length > 0 && hs.Length > 0 && !p.NameContains.Any(n => hs.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0)
-                && MessageBox.Show(FindForm(), $"This calibration was made for a headset named like \"{string.Join("\" / \"", p.NameContains)}\", yours is \"{hs}\". Add it anyway?", "Field of view profiles", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                && MessageBox.Show(FindForm(), string.Format(L.FovCard_OtherHeadset, string.Join("\" / \"", p.NameContains), hs), L.FovCard_Caption, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             var u = UserFovStore.Add(FromProfile(p), storePath);
             Log.Write("INFO", $"fov profiles: '{u.Name}' imported from {Path.GetFileName(path)}");
             Reload(u.Id);
@@ -332,7 +332,7 @@ namespace AirFrameXR
         {
             // a dialog of the window (2.0; calibrate.exe until then): its result is in the list when it closes
             try { using (var f = new CalibrateForm()) f.ShowDialog(FindForm()); Reload(null); }
-            catch (Exception e) { MessageBox.Show(FindForm(), "Could not start the calibration: " + e.Message, "Field of view profiles", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception e) { MessageBox.Show(FindForm(), L.FovCard_CouldNotStartCalibration + e.Message, L.FovCard_Caption, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         /// The rectangle to show on the grid: the typed values when they are complete and usable, else the selected profile.
@@ -345,19 +345,19 @@ namespace AirFrameXR
         void CheckWithGrid()
         {
             var t = GridTangents();
-            if (t == null) { note.Text = "Select a profile, or type four usable values, first."; return; }
+            if (t == null) { note.Text = L.FovCard_SelectFirst; return; }
             var bat = Path.Combine(Paths.Dir, "bench", "fovgrid.bat");
-            if (!File.Exists(bat)) { MessageBox.Show(FindForm(), "bench\\fovgrid.bat is missing from this package.", "Field of view profiles", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            if (new AppSettings().FovOverride && MessageBox.Show(FindForm(), "The field of view restriction is on. The outline is only readable with it off (with it on, the game's view is this rectangle and the outline falls on the edge of the picture): untick it in the main window and restart the streamer first.\n\nShow the grid anyway?", "Field of view profiles", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            if (!File.Exists(bat)) { MessageBox.Show(FindForm(), L.FovCard_FovgridMissing, L.FovCard_Caption, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (new AppSettings().FovOverride && MessageBox.Show(FindForm(), L.FovCard_RestrictionOnGrid, L.FovCard_Caption, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             try
             {
                 if (!StreamerProc.Running) StreamerProc.Start();
                 var arg = string.Join(",", t.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture)));
                 Process.Start(new ProcessStartInfo(bat, arg) { WorkingDirectory = Path.GetDirectoryName(bat), UseShellExecute = true });
-                note.Text = "Open the headset app: the grid starts in it once it is connected. The white outline is the rectangle " + arg + "; close the grid's console window when done.";
+                note.Text = string.Format(L.FovCard_GridStarted, arg);
                 Log.Write("INFO", "fov profiles: fovgrid with " + arg);
             }
-            catch (Exception e) { MessageBox.Show(FindForm(), "Could not start the grid: " + e.Message, "Field of view profiles", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception e) { MessageBox.Show(FindForm(), L.FovCard_CouldNotStartGrid + e.Message, L.FovCard_Caption, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
     }
 
@@ -369,7 +369,7 @@ namespace AirFrameXR
         /// storePath / declared: the UI harness uses its own profile file and headset box.
         public FovManagerForm(string storePath = null, double[] declared = null)
         {
-            Text = "AirFrameXR – Field of view profiles";
+            Text = L.FovCard_ManagerTitle;
             Icon = Ui.AppIcon();
             Font = Ui.Body;
             StartPosition = FormStartPosition.CenterScreen;
@@ -378,15 +378,15 @@ namespace AirFrameXR
             MinimumSize = new Size(640, 520);
             Ui.FitToWorkArea(this);
             var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(14, 10, 14, 10) };
-            var head = Ui.Line("Your field-of-view profiles", Ui.Big); head.ForeColor = Ui.Accent;
-            var intro = Ui.Line("Every calibration you keep and every set of values you enter is stored here, apart from the settings, so an upgrade does not lose them. Choose which one the games get in the main window (FOV restriction). A profile applies after a streamer restart.");
+            var head = Ui.Line(L.FovCard_ManagerHead, Ui.Big); head.ForeColor = Ui.Accent;
+            var intro = Ui.Line(L.FovCard_ManagerIntro);
             intro.ForeColor = Color.DimGray; Ui.FitWidth(intro, 760, asMaximum: true);
             card = new FovCard(storePath, declared) { Margin = new Padding(0, 6, 0, 0) };
             var col = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Dock = DockStyle.Top };
             col.Controls.Add(head); col.Controls.Add(intro); col.Controls.Add(card);
             scroller.Controls.Add(col);
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Padding = new Padding(10), BackColor = Color.FromArgb(0xF3, 0xF5, 0xF9) };
-            var close = new Button { Text = "Close", AutoSize = true, MinimumSize = new Size(90, 30) };
+            var close = new Button { Text = L.FovCard_Close, AutoSize = true, MinimumSize = new Size(90, 30) };
             close.Click += (s, e) => Close();
             bar.Controls.Add(close);
             Controls.Add(scroller); Controls.Add(bar);

@@ -194,8 +194,8 @@ namespace AirFrameXR
 
         /// What ALVR said about the headset, as the import dialog shows it next to the profile's expectations.
         public static string Describe(Handshake hs) =>
-            $"{hs.DisplayName} ({hs.Hostname}): panel {hs.PanelW} x {hs.PanelH} per eye, refresh rates {string.Join("/", hs.Rates.Select(x => x.ToString("0.#", CultureInfo.InvariantCulture)))} Hz, " +
-            $"foveated encoding {(hs.Foveation ? "yes" : "no")}, 10-bit {(hs.Enc10 ? "yes" : "no")}, preferred gamma {hs.Gamma:0.0#}";
+            string.Format(L.Profiles_DescribePanel, hs.DisplayName, hs.Hostname, hs.PanelW, hs.PanelH, string.Join("/", hs.Rates.Select(x => x.ToString("0.#", CultureInfo.InvariantCulture)))) +
+            string.Format(L.Profiles_DescribeEncoding, (hs.Foveation ? L.Profiles_Yes : L.Profiles_No), (hs.Enc10 ? L.Profiles_Yes : L.Profiles_No), hs.Gamma);
 
         /// Why this profile may not suit this headset (empty: it matches). Only warnings: copying a profile from a Quest 2 to a Quest 3 is usually fine,
         /// the user decides.
@@ -203,15 +203,15 @@ namespace AirFrameXR
         {
             var w = new List<string>();
             if (p.NameContains.Length > 0 && !p.NameContains.Any(n => hs.DisplayName.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0))
-                w.Add($"the profile is for a headset named like \"{string.Join("\" / \"", p.NameContains)}\", this one reports \"{hs.DisplayName}\"");
+                w.Add(string.Format(L.Profiles_NamedLike, string.Join("\" / \"", p.NameContains), hs.DisplayName));
             if (p.ViewRes != null && p.ViewRes.Count > 0 && !p.ViewRes.Any(r => hs.PanelW == r[0] && hs.PanelH == r[1]))
-                w.Add($"the profile expects a {string.Join(" or ", p.ViewRes.Select(r => r[0] + " x " + r[1]))} panel, this headset reports {hs.PanelW} x {hs.PanelH}");
+                w.Add(string.Format(L.Profiles_ExpectsPanel, string.Join(L.Profiles_Or, p.ViewRes.Select(r => r[0] + " x " + r[1])), hs.PanelW, hs.PanelH));
             var missing = p.RatesInclude.Where(r => !hs.Rates.Any(x => Math.Abs(x - r) < 0.6)).ToList();
-            if (missing.Count > 0) w.Add($"the profile expects the refresh rate(s) {string.Join(", ", missing.Select(x => x.ToString("0.#", CultureInfo.InvariantCulture)))} Hz, which this headset does not offer");
-            if (p.Fps > 0 && !hs.Rates.Any(x => Math.Abs(x - p.Fps) < 0.6)) w.Add($"the profile streams at {p.Fps:0} fps, which this headset does not list among its refresh rates");
-            if (p.EyeW > 0 && (p.EyeW > hs.PanelW * 1.25 || p.EyeH > hs.PanelH * 1.25)) w.Add($"the profile's {p.EyeW} x {p.EyeH} stream is larger than this headset's panel");
-            if (p.BitDepth >= 10 && !hs.Enc10) w.Add("the profile uses 10-bit video and this headset did not advertise 10-bit decoding");
-            if (p.Foveated && !hs.Foveation) w.Add("the profile uses foveated encoding and this headset did not advertise it");
+            if (missing.Count > 0) w.Add(string.Format(L.Profiles_ExpectsRates, string.Join(", ", missing.Select(x => x.ToString("0.#", CultureInfo.InvariantCulture)))));
+            if (p.Fps > 0 && !hs.Rates.Any(x => Math.Abs(x - p.Fps) < 0.6)) w.Add(string.Format(L.Profiles_StreamsAt, p.Fps));
+            if (p.EyeW > 0 && (p.EyeW > hs.PanelW * 1.25 || p.EyeH > hs.PanelH * 1.25)) w.Add(string.Format(L.Profiles_StreamLarger, p.EyeW, p.EyeH));
+            if (p.BitDepth >= 10 && !hs.Enc10) w.Add(L.Profiles_No10Bit);
+            if (p.Foveated && !hs.Foveation) w.Add(L.Profiles_NoFoveation);
             return w;
         }
 
@@ -222,7 +222,7 @@ namespace AirFrameXR
             try
             {
                 var list = Parse(File.ReadAllText(path), Path.GetFileName(path));
-                if (list.Count == 0) { error = "this file is not a AirFrameXR headset profile (it needs an id, a stream section and at least one network variant; see profiles\\template.profile.json)"; return null; }
+                if (list.Count == 0) { error = L.Profiles_NotAProfile; return null; }
                 warnings = Compatibility(list[0], hs);
                 return list[0];
             }

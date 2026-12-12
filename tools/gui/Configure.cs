@@ -24,11 +24,11 @@ namespace AirFrameXR
         readonly RadioButton profFull = new RadioButton { Text = MaskChoice.FullText, AutoSize = true };
         readonly NumericUpDown fcx = Dec(0.1m, 1m), fcy = Dec(0.1m, 1m), fsx = Dec(-1m, 1m), fsy = Dec(-1m, 1m), frx = Dec(1m, 10m), fry = Dec(1m, 10m);
         readonly Button idle = new Button { Width = 90, Height = 24, FlatStyle = FlatStyle.Flat };
-        readonly CheckBox chromaOn = new CheckBox { Text = "Show my room where the screen is this colour", AutoSize = true };
-        readonly CheckBox audio = new CheckBox { Text = "Stream game audio (Windows default output)", AutoSize = true };
-        readonly CheckBox mute = new CheckBox { Text = "Mute the PC speakers while streaming", AutoSize = true };
+        readonly CheckBox chromaOn = new CheckBox { Text = L.Configure_ShowMyRoom, AutoSize = true };
+        readonly CheckBox audio = new CheckBox { Text = L.Configure_StreamGameAudio, AutoSize = true };
+        readonly CheckBox mute = new CheckBox { Text = L.Configure_MuteSpeakers, AutoSize = true };
         readonly ComboBox captureBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 330 };
-        readonly CheckBox mic = new CheckBox { Text = "Headset microphone for games (VRChat voice; needs VB-CABLE)", AutoSize = true };
+        readonly CheckBox mic = new CheckBox { Text = L.Configure_HeadsetMicrophone, AutoSize = true };
         readonly ComboBox planBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
         readonly ComboBox langBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };   // the window's language (Lang.cs), each by its own name
         readonly PowerPlanBox plan;
@@ -40,9 +40,10 @@ namespace AirFrameXR
         readonly Label benchStatus = Ui.Line("");
         readonly TextBox steps = new TextBox { Text = "100,150,200,250,300,350,400,500", Width = 260 };
         readonly NumericUpDown stepSecs = Num(4, 30, 1);
-        readonly Button applyBitrate = new Button { Text = "Use recommended bitrate", AutoSize = true, Enabled = false };
+        readonly Button applyBitrate = new Button { Text = L.Configure_UseRecommendedBitrate, AutoSize = true, Enabled = false };
         HostProcess bench;
         int recommended;
+        bool encoderFailed, qualityFailed, networkFailed;   // the status line shows that test's failure ("No step passed" for the network test): its end keeps it
 
         static NumericUpDown Num(int min, int max, int inc) => new NumericUpDown { Minimum = min, Maximum = max, Increment = inc, Width = 80 };
         static NumericUpDown Dec(decimal min, decimal max) => new NumericUpDown { Minimum = min, Maximum = max, Increment = 0.05m, DecimalPlaces = 2, Width = 80 };
@@ -54,30 +55,30 @@ namespace AirFrameXR
         {
             this.check = check;
             plan = new PowerPlanBox(planBox);
-            Text = "AirFrameXR \u2013 Settings";
+            Text = L.Configure_Title;
             var body = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Padding = new Padding(16, 10, 16, 16), Location = Point.Empty };
             // the setup wizard first: how most people set the stream (a pairing and the tests' proposal), or the same tests on the settings as they are
             var top = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 2, 0, 2) };
-            var again = new Button { Text = "Run the setup wizard", AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 3, 8, 3) };
+            var again = new Button { Text = L.Configure_RunSetupWizard, AutoSize = true, Font = Ui.Bold, Margin = new Padding(3, 3, 8, 3) };
             again.Click += (s, e) => { if (!BenchBusy()) Main?.RunWizard(false); };
-            var diag = new Button { Text = "Check my setup", AutoSize = true };
+            var diag = new Button { Text = L.Configure_CheckMySetup, AutoSize = true };
             diag.Click += (s, e) => { if (!BenchBusy()) Main?.RunWizard(true); };
             top.Controls.Add(again); top.Controls.Add(diag);
             body.Controls.Add(top);
-            var topNote = Ui.Line("The wizard pairs a headset and lets its tests propose the settings below; Check my setup runs the same tests on the settings as they are. Both need the headset app open; the streamer pauses while they run.");
+            var topNote = Ui.Line(L.Configure_WizardNote);
             topNote.ForeColor = Color.DimGray;
             body.Controls.Add(topNote);
             body.Controls.Add(Ui.HRule(8, 0));
             body.Controls.Add(SettingsTable());
             var saveRow = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 10, 0, 0) };
-            var save = new Button { Text = "Save settings", AutoSize = true, Font = Ui.Bold };
+            var save = new Button { Text = L.Configure_SaveSettings, AutoSize = true, Font = Ui.Bold };
             save.Click += (s, e) => SaveSettings(true);
-            var import = new Button { Text = "Import ALVR settings...", AutoSize = true, Margin = new Padding(8, 3, 3, 3) };
-            import.Click += (s, e) => { if (AlvrImport.Run(this)) { session = Session.Load(); LoadSettings(); saveStatus.Text = "Imported: the settings show what was read from it."; saveStatus.ForeColor = Color.SeaGreen; StreamerProc.NeedsRestart("imported ALVR settings"); } };
+            var import = new Button { Text = L.Configure_ImportAlvrSettings, AutoSize = true, Margin = new Padding(8, 3, 3, 3) };
+            import.Click += (s, e) => { if (AlvrImport.Run(this)) { session = Session.Load(); LoadSettings(); saveStatus.Text = L.Configure_Imported; saveStatus.ForeColor = Color.SeaGreen; StreamerProc.NeedsRestart(L.Configure_ImportedAlvrSettings); } };
             saveRow.Controls.Add(save); saveRow.Controls.Add(import); saveRow.Controls.Add(saveStatus);
             body.Controls.Add(saveRow);
             body.Controls.Add(Ui.HRule(12, 2));
-            body.Controls.Add(Ui.Expander("Single tests: encoder, picture quality, network", TestsPanel()));
+            body.Controls.Add(Ui.Expander(L.Configure_SingleTests, TestsPanel()));
             var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
             scroller.Controls.Add(body);
             Controls.Add(scroller);
@@ -104,16 +105,16 @@ namespace AirFrameXR
             void section(string title) { var l = Ui.Section(title); l.Margin = new Padding(3, 14, 3, 4); g.Controls.Add(l); g.SetColumnSpan(l, 2); }
             Control flow(params Control[] cs) { var f = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) }; f.Controls.AddRange(cs); return f; }
 
-            section("Headset");
-            row("Paired headset", headsetName);
-            row("IP address", headsetIp);
-            var ipNote = Ui.Line("Type it when the headset is not found by itself (another network, a VPN, the Quest over USB: 127.0.0.1). The headset app must be open."); ipNote.ForeColor = Color.DimGray; ipNote.MaximumSize = new Size(560, 0);
+            section(L.Configure_Headset);
+            row(L.Configure_PairedHeadset, headsetName);
+            row(L.Configure_IpAddress, headsetIp);
+            var ipNote = Ui.Line(L.Configure_IpNote); ipNote.ForeColor = Color.DimGray; ipNote.MaximumSize = new Size(560, 0);
             row("", ipNote);
-            section("Video");
+            section(L.Configure_Video);
             sizeAuto.Click += (s, e) => SizeAutomatic();
-            row("Resolution per eye", flow(eyeW, Ui.Line("x"), eyeH));
+            row(L.Configure_ResolutionPerEye, flow(eyeW, Ui.Line("x"), eyeH));
             var otherHeadset = AppSettings.KindOf(settings.HeadsetName) is HeadsetKind kn && (kn == HeadsetKind.Quest || kn == HeadsetKind.Other);
-            var eyeNote = Ui.Line(otherHeadset ? $"At most {Nvenc.MaxEyeWidth} wide: the encoder's limit." : $"Vision Pro default 3648 x 3200, Apple's panel; at most {Nvenc.MaxEyeWidth} wide: the encoder's limit."); eyeNote.ForeColor = Color.DimGray; eyeNote.MaximumSize = new Size(560, 0);   // on a line of its own: beside the boxes the row was wider than the tab
+            var eyeNote = Ui.Line(otherHeadset ? string.Format(L.Configure_AtMostWide, Nvenc.MaxEyeWidth) : string.Format(L.Configure_VisionProDefaultSize, Nvenc.MaxEyeWidth)); eyeNote.ForeColor = Color.DimGray; eyeNote.MaximumSize = new Size(560, 0);   // on a line of its own: beside the boxes the row was wider than the tab
             row("", eyeNote);
             sizeNote.ForeColor = Color.DimGray; sizeNote.MaximumSize = new Size(560, 0);
             row("", flow(sizeAuto, sizeNote));
@@ -122,8 +123,8 @@ namespace AirFrameXR
             fps.Items.AddRange(kindRates == HeadsetKind.Quest ? new object[] { "72", "80", "90", "120" }
                              : kindRates == HeadsetKind.Other ? new object[] { "72", "80", "90", "96", "100", "120" }
                              : new object[] { "90", "96", "100" });
-            row("Refresh rate (Hz)", fps);
-            row("Bitrate (Mbps)", flow(bitrate, Ui.Line("constant; the network test below can find yours")));
+            row(L.Configure_RefreshRate, fps);
+            row(L.Configure_Bitrate, flow(bitrate, Ui.Line(L.Configure_BitrateNote)));
             var prof = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Margin = new Padding(0) };
             Ui.Exclusive(profFov, profFull);
             prof.Controls.Add(profFov);
@@ -131,37 +132,37 @@ namespace AirFrameXR
             labProfile = new LabProfileLine(profFov, profFull);
             prof.Controls.Add(labProfile.Label);
             prof.Controls.Add(MaskChoice.ExplainLine());
-            row("Encoding", prof);
-            row("Foveation center size", flow(fcx, fcy));
-            row("Foveation center shift", flow(fsx, fsy));
-            row("Foveation edge ratio", flow(frx, fry, Ui.Line(MaskChoice.EdgeRatioNote)));
+            row(L.Configure_Encoding, prof);
+            row(L.Configure_FoveationCenterSize, flow(fcx, fcy));
+            row(L.Configure_FoveationCenterShift, flow(fsx, fsy));
+            row(L.Configure_FoveationEdgeRatio, flow(frx, fry, Ui.Line(MaskChoice.EdgeRatioNote)));
             profFull.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, profFull, Six);
             idle.Click += (s, e) =>
             {
                 using (var cd = new ColorDialog { Color = idle.BackColor, FullOpen = true })
                     if (cd.ShowDialog(this) == DialogResult.OK) SetIdle(cd.Color);
             };
-            var idleReset = new Button { Text = "Recommended (#00FF00)", AutoSize = true };
+            var idleReset = new Button { Text = L.Configure_RecommendedGreen, AutoSize = true };
             idleReset.Click += (s, e) => SetIdle(ColorTranslator.FromHtml("#" + Chroma.DefaultRgb));
             chromaOn.CheckedChanged += (s, e) => { idle.Enabled = idleReset.Enabled = chromaOn.Checked; };
-            row("Chroma-key passthrough", chromaOn);
-            row("Key colour (also the idle screen)", flow(idle, idleReset));
-            var remind = Ui.Line("Optional, off by default (the desktop mirror shows between games instead). #00FF00 is recommended. The headset app takes the colour from the streamer (the AirFrameXR clients and the Quest's ALVR app do), except the stock ALVR app on the Vision Pro (App Store), whose key is fixed: keep it off there unless you set the same colour in an ALVR app that has the picker.");
+            row(L.Configure_ChromaKeyPassthrough, chromaOn);
+            row(L.Configure_KeyColour, flow(idle, idleReset));
+            var remind = Ui.Line(L.Configure_ChromaNote);
             remind.MaximumSize = new Size(560, 0);   // wraps inside its column
             remind.ForeColor = Color.DimGray;
             g.Controls.Add(new Label()); g.Controls.Add(remind);
 
-            section("Audio");
+            section(L.Configure_Audio);
             g.Controls.Add(new Label()); g.Controls.Add(audio);
             g.Controls.Add(new Label()); g.Controls.Add(mute);
-            captureBox.Items.AddRange(new object[] { "Process loopback (no virtual cable needed)", "Virtual cable (VB-CABLE)" });
-            row("Game audio capture", captureBox);
+            captureBox.Items.AddRange(new object[] { L.Configure_ProcessLoopback, L.Configure_VirtualCable });
+            row(L.Configure_GameAudioCapture, captureBox);
             g.Controls.Add(new Label()); g.Controls.Add(mic);
             mic.Click += (s, e) => { if (mic.Checked && AudioRoute.FindMicrophoneCable() == null) using (var f = new CableForm(true)) { f.ShowDialog(this); if (AudioRoute.FindMicrophoneCable() == null) mic.Checked = false; } };
 
-            section("System");
-            row("Windows power plan while streaming", planBox);
-            var planNote = Ui.Line("The streamer switches to this plan when it starts and puts the previous one back when it closes.");
+            section(L.Configure_System);
+            row(L.Configure_PowerPlan, planBox);
+            var planNote = Ui.Line(L.Configure_PowerPlanNote);
             planNote.ForeColor = Color.DimGray;
             planNote.MaximumSize = new Size(560, 0);   // wraps inside its column
             g.Controls.Add(new Label()); g.Controls.Add(planNote);
@@ -172,13 +173,13 @@ namespace AirFrameXR
             langNote.MaximumSize = new Size(560, 0);
             g.Controls.Add(new Label()); g.Controls.Add(langNote);
 
-            section("Network and controllers");
+            section(L.Configure_NetworkAndControllers);
             proto.Items.AddRange(new object[] { "Udp", "Tcp" });
-            row("Stream protocol", flow(proto, Ui.Line("UDP is what the headset normally uses")));
-            row("Packet size (bytes)", packet);
-            row("Haptics strength", haptics);
+            row(L.Configure_StreamProtocol, flow(proto, Ui.Line(L.Configure_UdpNote)));
+            row(L.Configure_PacketSize, packet);
+            row(L.Configure_HapticsStrength, haptics);
 
-            var note = Ui.Line("Everything else (ALVR's advanced options) stays in config\\session.base.json.");
+            var note = Ui.Line(L.Configure_EverythingElse);
             note.ForeColor = Color.DimGray;
             g.Controls.Add(new Label()); g.Controls.Add(note);
             return g;
@@ -186,7 +187,7 @@ namespace AirFrameXR
 
         void SetIdle(Color c) { idle.BackColor = c; idle.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}"; idle.ForeColor = c.GetBrightness() > 0.5 ? Color.Black : Color.White; }
 
-        readonly Button sizeAuto = new Button { Text = "Automatic", AutoSize = true, AccessibleName = "Stream size from the bitrate" };
+        readonly Button sizeAuto = new Button { Text = L.Configure_Automatic, AutoSize = true, AccessibleName = L.Configure_StreamSizeFromBitrate };
         readonly Label sizeNote = new Label { AutoSize = true };
 
         /// the stream size follows the bitrate again (the foveation numbers and the render choice are recomputed for it)
@@ -199,11 +200,11 @@ namespace AirFrameXR
 
         void ShowSizeNote()
         {
-            sizeNote.Text = settings.StreamSizeManual ? "Typed: this size is kept whatever the bitrate; the foveation is computed for it. Automatic gives the size the bitrate pays for." : "Automatic: the size the bitrate pays for (a Vision Pro). Typing another size here keeps it.";
+            sizeNote.Text = settings.StreamSizeManual ? L.Configure_SizeTyped : L.Configure_SizeAutomatic;
             sizeAuto.Enabled = settings.StreamSizeManual;
         }
 
-        readonly TextBox headsetIp = new TextBox { Width = 140, AccessibleName = "Headset IP address" };
+        readonly TextBox headsetIp = new TextBox { Width = 140, AccessibleName = L.Configure_HeadsetIpAddress };
         readonly Label headsetName = Ui.Line("", Ui.Bold);
 
         NumericUpDown[] Six => new[] { fcx, fcy, fsx, fsy, frx, fry };
@@ -214,7 +215,7 @@ namespace AirFrameXR
         void LoadSettings()
         {
             var hs = Session.Headset(session);
-            headsetName.Text = hs == null ? "none" : $"{hs.Item2} ({hs.Item1})";
+            headsetName.Text = hs == null ? L.Configure_None : $"{hs.Item2} ({hs.Item1})";
             headsetIp.Text = hs?.Item3 ?? "";
             ShowSizeNote();
             var v = SettingsValues.Load(settings, session);
@@ -267,9 +268,9 @@ namespace AirFrameXR
             labProfile.Saved();
             if (confirm)
             {
-                saveStatus.Text = StreamerProc.Running ? "Saved. They take effect when the streamer restarts." : "Saved. They take effect when the streamer starts.";
+                saveStatus.Text = StreamerProc.Running ? L.Configure_SavedRestart : L.Configure_SavedStart;
                 saveStatus.ForeColor = Color.SeaGreen;
-                StreamerProc.NeedsRestart("the settings");
+                StreamerProc.NeedsRestart(L.Configure_TheSettings);
             }
             return true;
         }
@@ -278,27 +279,27 @@ namespace AirFrameXR
         Control TestsPanel()
         {
             var p = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(16, 0, 0, 0) };
-            p.Controls.Add(Ui.Line("Encoder test (no headset needed): how long NVENC takes per frame with each encoding.", Ui.Bold));
-            var enc = new Button { Text = "Run encoder test", AutoSize = true };
+            p.Controls.Add(Ui.Line(L.Configure_EncoderTestTitle, Ui.Bold));
+            var enc = new Button { Text = L.Configure_RunEncoderTest, AutoSize = true };
             enc.Click += (s, e) => RunEncoderTest();
             p.Controls.Add(enc);
-            p.Controls.Add(Ui.Line("Quality benchmark (no headset, ~1.5 min): the benchmark scene through foveation + NVENC at ~30 settings, picture vs time.", Ui.Bold));
-            var qb = new Button { Text = "Run quality benchmark", AutoSize = true };
+            p.Controls.Add(Ui.Line(L.Configure_QualityBenchmarkTitle, Ui.Bold));
+            var qb = new Button { Text = L.Configure_RunQualityBenchmark, AutoSize = true };
             qb.Click += (s, e) => RunQualityTest();
             p.Controls.Add(qb);
-            var credit = Ui.Line("Scene: \"Littlest Tokyo\" by Glen Fox (glenatron), CC-BY-4.0, shown in a room tiled with its own texture (see README.txt).");
+            var credit = Ui.Line(L.Configure_SceneCredit);
             credit.ForeColor = Color.DimGray;
             p.Controls.Add(credit);
-            p.Controls.Add(Ui.Line("Network test (headset paired and the headset app open): random frames at rising bitrates; the headset shows noise.", Ui.Bold));
+            p.Controls.Add(Ui.Line(L.Configure_NetworkTestTitle, Ui.Bold));
             var f = new FlowLayoutPanel { AutoSize = true };
-            f.Controls.Add(Ui.Line("Bitrates (Mbps):")); f.Controls.Add(steps);
-            f.Controls.Add(Ui.Line("seconds per step:")); stepSecs.Value = 8; f.Controls.Add(stepSecs);
+            f.Controls.Add(Ui.Line(L.Configure_BitratesMbps)); f.Controls.Add(steps);
+            f.Controls.Add(Ui.Line(L.Configure_SecondsPerStep)); stepSecs.Value = 8; f.Controls.Add(stepSecs);
             p.Controls.Add(f);
-            var net = new Button { Text = "Run network test", AutoSize = true };
+            var net = new Button { Text = L.Configure_RunNetworkTest, AutoSize = true };
             net.Click += (s, e) => RunNetworkTest();
             p.Controls.Add(net);
             benchList.Width = 840;
-            foreach (var c in new[] { ("Test", 200), ("Mbps", 60), ("fps", 50), ("lost/s", 60), ("total ms", 70), ("encode ms", 75), ("network ms", 80), ("decode ms", 75), ("result", 160) })
+            foreach (var c in new[] { (L.Configure_ColTest, 200), ("Mbps", 60), ("fps", 50), (L.Configure_ColLostPerS, 60), (L.Configure_ColTotalMs, 70), (L.Configure_ColEncodeMs, 75), (L.Configure_ColNetworkMs, 80), (L.Configure_ColDecodeMs, 75), (L.Configure_ColResult, 160) })
                 Ui.Col(benchList, c.Item1, c.Item2);
             p.Controls.Add(benchList); Ui.FitWidth(benchList, 840);
             Ui.FitColumns(benchList);
@@ -307,10 +308,10 @@ namespace AirFrameXR
             {
                 bitrate.Value = Clamp(bitrate, recommended);
                 SaveSettings(false);
-                MessageBox.Show(this, $"Bitrate set to {recommended} Mbps and saved.", Text);
+                MessageBox.Show(this, string.Format(L.Configure_BitrateSet, recommended), Text);
             };
             p.Controls.Add(applyBitrate);
-            var help = Ui.Line("Latency = what ALVR measures: total (tracking sent -> frame shown) = game + encode + network + decode + headset queues.");
+            var help = Ui.Line(L.Configure_LatencyHelp);
             help.ForeColor = Color.DimGray;
             p.Controls.Add(help);
             return p;
@@ -319,28 +320,28 @@ namespace AirFrameXR
         /// the last line of the test host's error output, for a test that ended without a result
         string Said() => bench?.LastError != null ? ": " + bench.LastError : "";
 
-        bool BenchBusy() { if (bench != null && bench.Running) { MessageBox.Show(this, "A test is already running.", Text); return true; } return false; }
+        bool BenchBusy() { if (bench != null && bench.Running) { MessageBox.Show(this, L.Configure_TestAlreadyRunning, Text); return true; } return false; }
 
         void RunEncoderTest()
         {
             if (BenchBusy()) return;
             var profiles = new Queue<string>(new[] { "foveated", "qp-map" });
-            benchStatus.Text = "Encoder test running...";
+            benchStatus.Text = L.Configure_EncoderTestRunning; encoderFailed = false;
             void next()
             {
                 if (profiles.Count == 0)
                 {
-                    if (!benchStatus.Text.StartsWith("Encoder test failed")) benchStatus.Text = "Encoder test done. 'fits' = p95 under 90% of the frame time.";
+                    if (!encoderFailed) benchStatus.Text = L.Configure_EncoderTestDone;
                     return;
                 }
                 var prof = profiles.Dequeue();
                 bench = new HostProcess();
                 bench.OnEvent += (n, d) => BeginInvoke((Action)(() =>
                 {
-                    if (n == "setup_error") { benchStatus.Text = $"Encoder test failed: {HostTests.Message(d, "")}"; profiles.Clear(); return; }
+                    if (n == "setup_error") { benchStatus.Text = string.Format(L.Configure_EncoderTestFailed, HostTests.Message(d, "")); encoderFailed = true; profiles.Clear(); return; }
                     if (n != "bench" || d == null) return;
                     var fits = HostTests.Flag(d, "fits");
-                    var item = new ListViewItem(new[] { $"encoder {prof} {d["width"]}x{d["height"]}", "", Json.Fmt(d, "fps", "0"), "", "", $"{Json.Fmt(d, "p50_ms", "0.0")}/{Json.Fmt(d, "p95_ms", "0.0")}", "", "", fits ? "fits" : "too slow" });
+                    var item = new ListViewItem(new[] { string.Format(L.Configure_EncoderRow, prof, d["width"], d["height"]), "", Json.Fmt(d, "fps", "0"), "", "", $"{Json.Fmt(d, "p50_ms", "0.0")}/{Json.Fmt(d, "p95_ms", "0.0")}", "", "", fits ? L.Configure_Fits : L.Configure_TooSlow });
                     item.ForeColor = fits ? Color.SeaGreen : Color.Firebrick;
                     benchList.Items.Add(item);
                 }));
@@ -356,44 +357,51 @@ namespace AirFrameXR
         void RunQualityTest()
         {
             if (BenchBusy()) return;
-            if (!File.Exists(Path.Combine(Paths.Dir, "bench", "littlest_tokyo.vab"))) { MessageBox.Show(this, "bench\\littlest_tokyo.vab is missing from this folder.", Text); return; }
+            if (!File.Exists(Path.Combine(Paths.Dir, "bench", "littlest_tokyo.vab"))) { MessageBox.Show(this, L.Configure_SceneMissing, Text); return; }
             SaveSettings(false);
-            benchStatus.Text = "Quality benchmark: starting...";
+            benchStatus.Text = L.Configure_QualityStarting; qualityFailed = false;
             int n = 0;
             bench = new HostProcess();
             bench.OnEvent += (ev, d) => BeginInvoke((Action)(() =>
             {
                 switch (ev)
                 {
-                    case "bq_start": benchStatus.Text = $"Quality benchmark on {d?["gpu"]} at {Json.Fmt(d, "bitrate_mbps", "0")} Mbps..."; break;
+                    case "bq_start": benchStatus.Text = string.Format(L.Configure_QualityOn, d?["gpu"], Json.Fmt(d, "bitrate_mbps", "0")); qualityFailed = false; break;
                     case "bq_result":
                         n++;
                         var ok = HostTests.Flag(d, "realtime");
                         var ps = Json.Obj(d, "psnr"); var em = Json.Obj(d, "encode_ms");
                         var err = d != null && d.TryGetValue("error", out var e2) ? e2 as string : "";
                         var item = new ListViewItem(new[] { $"{d?["label"]}", Json.Fmt(d, "produced_mbps", "0"), "", "", "", $"{Json.Fmt(em, "p50", "0.0")}/{Json.Fmt(em, "p95", "0.0")}", "", "",
-                            string.IsNullOrEmpty(err) ? $"{Json.Fmt(ps, "weighted", "0.0")} dB {(ok ? "real time" : "too slow")}" : "not supported" });
+                            string.IsNullOrEmpty(err) ? $"{Json.Fmt(ps, "weighted", "0.0")} dB {(ok ? L.Configure_RealTime : L.Configure_TooSlow)}" : L.Configure_NotSupported });
                         item.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;
                         benchList.Items.Add(item);
                         benchList.EnsureVisible(benchList.Items.Count - 1);
-                        benchStatus.Text = $"Quality benchmark: {n} configurations measured...";
+                        benchStatus.Text = string.Format(L.Configure_QualityMeasured, n); qualityFailed = false;
                         break;
                     case "bq_summary":
                         string line(string k, string name)
                         {
                             var v = HostTests.Proposal(d, k);
-                            return v == null ? $"{name}: none" : $"{name}: {v["label"]} ({Json.Fmt(Json.Obj(v, "psnr"), "weighted", "0.0")} dB, encode {Json.Fmt(Json.Obj(v, "encode_ms"), "p95", "0.0")} ms)";
+                            return v == null ? string.Format(L.Configure_ProposalNone, name) : string.Format(L.Configure_Proposal, name, v["label"], Json.Fmt(Json.Obj(v, "psnr"), "weighted", "0.0"), Json.Fmt(Json.Obj(v, "encode_ms"), "p95", "0.0"));
+                        }
+                        string lineEn(string k, string name)   // the same in English, for the log
+                        {
+                            var v = HostTests.Proposal(d, k);
+                            return v == null ? string.Format(LE.Configure_ProposalNone, name) : string.Format(LE.Configure_Proposal, name, v["label"], Json.Fmt(Json.Obj(v, "psnr"), "weighted", "0.0"), Json.Fmt(Json.Obj(v, "encode_ms"), "p95", "0.0"));
                         }
                         var stable = !HostTests.GpuClockChanged(d);
-                        benchStatus.Text = string.Join("\n", line("lowest_latency", "Lowest latency"), line("recommended", "Recommended"), line("best_quality", "Best quality"),
-                            stable ? "Saved to config\\benchmark_quality.json. Nothing was changed: the setup wizard is what applies the recommended one." : "WARNING: the GPU clock changed during the test (laptop on battery? another GPU app?): run it again.");
-                        Log.Write("INFO", "quality benchmark: " + benchStatus.Text.Replace("\n", " | "));
+                        benchStatus.Text = string.Join("\n", line("lowest_latency", L.Configure_LowestLatency), line("recommended", L.Configure_Recommended), line("best_quality", L.Configure_BestQuality),
+                            stable ? L.Configure_BenchmarkSaved : L.Configure_GpuClockChanged);
+                        qualityFailed = false;
+                        Log.Write("INFO", "quality benchmark: " + string.Join("\n", lineEn("lowest_latency", LE.Configure_LowestLatency), lineEn("recommended", LE.Configure_Recommended), lineEn("best_quality", LE.Configure_BestQuality),
+                            stable ? LE.Configure_BenchmarkSaved : LE.Configure_GpuClockChanged).Replace("\n", " | "));
                         break;
-                    case "bq_error": benchStatus.Text = $"Quality benchmark failed: {HostTests.Message(d, "")}"; break;
-                    case "setup_error": benchStatus.Text = $"Quality benchmark failed: {HostTests.Message(d, "")}"; break;
+                    case "bq_error": benchStatus.Text = string.Format(L.Configure_QualityFailed, HostTests.Message(d, "")); qualityFailed = true; break;
+                    case "setup_error": benchStatus.Text = string.Format(L.Configure_QualityFailed, HostTests.Message(d, "")); qualityFailed = true; break;
                 }
             }));
-            bench.OnExit += c => BeginInvoke((Action)(() => { if (c != 0 && !benchStatus.Text.StartsWith("Quality benchmark failed")) benchStatus.Text = $"Quality benchmark ended (code {c}) - see logs" + Said(); }));
+            bench.OnExit += c => BeginInvoke((Action)(() => { if (c != 0 && !qualityFailed) benchStatus.Text = string.Format(L.Configure_QualityEnded, c) + Said(); }));
             var r = bench.Start(HostTests.QualityArgs);
             if (r != null) benchStatus.Text = r;
         }
@@ -401,29 +409,29 @@ namespace AirFrameXR
         void RunNetworkTest()
         {
             if (BenchBusy()) return;
-            if (Session.Headset(Session.Load()) == null) { MessageBox.Show(this, "Pair the headset first (Run the setup wizard).", Text); return; }
+            if (Session.Headset(Session.Load()) == null) { MessageBox.Show(this, L.Configure_PairFirst, Text); return; }
             var list = string.Join(",", steps.Text.Split(',').Select(x => x.Trim()).Where(x => int.TryParse(x, out _)));
-            if (list.Length == 0) { MessageBox.Show(this, "Enter bitrates in Mbps, e.g. 100,200,300", Text); return; }
+            if (list.Length == 0) { MessageBox.Show(this, L.Configure_EnterBitrates, Text); return; }
             // the test streams to the headset on the streamer's own port: the streamer pauses for it and starts again when it ends
             bool paused = false;
             if (StreamerProc.Running)
             {
-                if (StreamerProc.InProcess?.GameRunning == true && MessageBox.Show(this, "A game is running. The network test needs the headset: the game loses it until the test ends. Continue?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                if (StreamerProc.InProcess?.GameRunning == true && MessageBox.Show(this, L.Configure_GameRunningContinue, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 StreamerProc.Close(); paused = true;
             }
             SaveSettings(false);
             applyBitrate.Enabled = false;
-            benchStatus.Text = "Waiting for the headset (open the headset app)...";
+            benchStatus.Text = L.Configure_WaitingForHeadset; networkFailed = false;
             bench = new HostProcess();
             bench.OnEvent += (n, d) => BeginInvoke((Action)(() =>
             {
                 switch (n)
                 {
-                    case "client_connected": benchStatus.Text = "Headset connected; testing..."; break;
-                    case "setup_error": benchStatus.Text = $"Network test failed: {HostTests.Message(d, "")}"; break;
-                    case "bench_step_start": benchStatus.Text = $"Testing {d?["target_mbps"]} Mbps (step {Convert.ToInt32(d?["step"]) + 1})..."; break;
+                    case "client_connected": benchStatus.Text = L.Configure_HeadsetConnectedTesting; networkFailed = false; break;
+                    case "setup_error": benchStatus.Text = string.Format(L.Configure_NetworkFailed, HostTests.Message(d, "")); networkFailed = true; break;
+                    case "bench_step_start": benchStatus.Text = string.Format(L.Configure_TestingStep, d?["target_mbps"], Convert.ToInt32(d?["step"]) + 1); networkFailed = false; break;
                     case "bench_step":
-                        benchList.Items.Add(new ListViewItem(new[] { $"network {Json.Fmt(d, "target_mbps", "0")} Mbps", Json.Fmt(d, "actual_mbps", "0"), Json.Fmt(d, "client_fps", "0"),
+                        benchList.Items.Add(new ListViewItem(new[] { string.Format(L.Configure_NetworkRow, Json.Fmt(d, "target_mbps", "0")), Json.Fmt(d, "actual_mbps", "0"), Json.Fmt(d, "client_fps", "0"),
                             Json.Fmt(d, "packets_lost_per_s", "0.0"), Json.Fmt(d, "total_latency_ms", "0.0"), Json.Fmt(d, "encode_ms", "0.0"), Json.Fmt(d, "network_ms", "0.0"), Json.Fmt(d, "decode_ms", "0.0"), "" }));
                         break;
                     case "bench_result":
@@ -433,18 +441,19 @@ namespace AirFrameXR
                         {
                             var row = benchList.Items[benchList.Items.Count - arr.Length + i];
                             var ok = HostTests.Flag(arr[i], "ok");
-                            row.SubItems[8].Text = ok ? "ok" : string.Join(", ", HostTests.Why(arr[i]));
+                            row.SubItems[8].Text = ok ? L.Configure_Ok : string.Join(", ", HostTests.Why(arr[i]));
                             row.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;
                         }
                         recommended = rec;
                         applyBitrate.Enabled = rec > 0;
-                        benchStatus.Text = rec > 0 ? $"Recommended bitrate: {rec} Mbps (highest clean step minus 10%)." : "No step passed: " + (d?["note"] ?? "");
-                        Log.Write("INFO", "network benchmark: " + benchStatus.Text);
+                        benchStatus.Text = rec > 0 ? string.Format(L.Configure_RecommendedBitrate, rec) : L.Configure_NoStepPassed + (d?["note"] ?? "");
+                        networkFailed = rec <= 0;
+                        Log.Write("INFO", "network benchmark: " + (rec > 0 ? string.Format(LE.Configure_RecommendedBitrate, rec) : LE.Configure_NoStepPassed + (d?["note"] ?? "")));
                         break;
                 }
             }));
             bench.OnExit += c => BeginInvoke((Action)(() => { if (paused) StreamerProc.Start(); }));
-            bench.OnExit += c => BeginInvoke((Action)(() => { if (!applyBitrate.Enabled && !benchStatus.Text.StartsWith("No step") && !benchStatus.Text.StartsWith("Network test failed")) benchStatus.Text = $"Network test ended (code {c}) - see logs" + Said(); }));
+            bench.OnExit += c => BeginInvoke((Action)(() => { if (!applyBitrate.Enabled && !networkFailed) benchStatus.Text = string.Format(L.Configure_NetworkEnded, c) + Said(); }));
             var err = bench.Start(HostTests.NetworkArgs(list, (int)stepSecs.Value, labProfile.Kept ?? (profFull.Checked ? "qp-map" : "foveated")));   // the encoding just saved
             if (err != null) { benchStatus.Text = err; if (paused) StreamerProc.Start(); }
         }
@@ -486,7 +495,7 @@ namespace AirFrameXR
         public static string Check(string file)
         {
             var d = Json.Load(file);
-            return d.ContainsKey("session_settings") ? null : "That file is not an ALVR session (no session_settings in it).";
+            return d.ContainsKey("session_settings") ? null : L.Configure_NotAnAlvrSession;
         }
 
         /// Backs up config\session.json and replaces it. Returns the backup path, or null with `error`.
@@ -502,14 +511,14 @@ namespace AirFrameXR
                 File.Copy(file, Paths.SessionBase, true);
                 return bak ?? "";
             }
-            catch (Exception e) { error = "Cannot import: " + e.Message; return null; }
+            catch (Exception e) { error = L.Configure_CannotImport + e.Message; return null; }
         }
 
         /// The whole dialog flow: ask for the ALVR folder, pick the file, confirm. True when config\session.json was replaced.
         public static bool Run(IWin32Window owner)
         {
             string pick;
-            using (var dlg = new FolderBrowserDialog { Description = "Choose your ALVR folder (where ALVR is installed, or any folder holding the session.json that works for you).", ShowNewFolderButton = false })
+            using (var dlg = new FolderBrowserDialog { Description = L.Configure_ChooseAlvrFolder, ShowNewFolderButton = false })
             {
                 var g = Guess(); if (g.Length > 0) dlg.SelectedPath = g;
                 if (dlg.ShowDialog(owner) != DialogResult.OK) return false;
@@ -518,8 +527,8 @@ namespace AirFrameXR
             var found = Find(pick);
             if (found.Count == 0)
             {
-                MessageBox.Show(owner, "No session.json found in that folder or just below it.\nIf you know the file, choose it directly in the next window.", "Import ALVR settings", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                using (var f = new OpenFileDialog { Title = "Choose session.json", Filter = "session.json|session.json|JSON (*.json)|*.json", CheckFileExists = true })
+                MessageBox.Show(owner, L.Configure_NoSessionFound, L.Configure_ImportCaption, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                using (var f = new OpenFileDialog { Title = L.Configure_ChooseSessionJson, Filter = "session.json|session.json|JSON (*.json)|*.json", CheckFileExists = true })
                 {
                     if (f.ShowDialog(owner) != DialogResult.OK) return false;
                     found.Add(f.FileName);
@@ -529,12 +538,12 @@ namespace AirFrameXR
             if (found.Count > 1)
             {
                 var lines = string.Join("\n", found.Select((x, i) => (i + 1) + ". " + x + "  (" + File.GetLastWriteTime(x).ToString("yyyy-MM-dd HH:mm") + ")"));
-                if (MessageBox.Show(owner, "Several session.json files were found:\n\n" + lines + "\n\nUse the most recent one?\n" + found.OrderByDescending(File.GetLastWriteTime).First(), "Import ALVR settings", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+                if (MessageBox.Show(owner, L.Configure_SeveralFound + lines + L.Configure_UseMostRecent + found.OrderByDescending(File.GetLastWriteTime).First(), L.Configure_ImportCaption, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
                 file = found.OrderByDescending(File.GetLastWriteTime).First();
             }
-            if (MessageBox.Show(owner, "Import these ALVR settings?\n\n" + file + "\n\nYour current config\\session.json is kept as a backup next to it.", "Import ALVR settings", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+            if (MessageBox.Show(owner, L.Configure_ImportThese + file + L.Configure_KeptAsBackup, L.Configure_ImportCaption, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             var bak = Import(file, out var err);
-            if (bak == null) { MessageBox.Show(owner, err, "Import ALVR settings", MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
+            if (bak == null) { MessageBox.Show(owner, err, L.Configure_ImportCaption, MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
             Log.Write("INFO", "imported ALVR session " + file + (bak.Length > 0 ? ", backup " + bak : ""));
             return true;
         }

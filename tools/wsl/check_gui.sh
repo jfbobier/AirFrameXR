@@ -12,7 +12,7 @@ if [ -z "$CSC" ]; then
   STD=(/nostdlib "/r:C:\Windows\Microsoft.NET\Framework64\v4.0.30319\mscorlib.dll")
 fi
 WUSER=$(ls /mnt/c/Users | grep -vi 'public\|default\|all users' | grep -i "${WINUSER:-.}" | head -1)
-T="/mnt/c/Users/$WUSER/AppData/Local/Temp/airframexr_gui"; mkdir -p "$T" || exit 1
+T="/mnt/c/Users/$WUSER/AppData/Local/Temp/${AIRFRAMEXR_GUI_OUT:-airframexr_gui}"; mkdir -p "$T" || exit 1   # AIRFRAMEXR_GUI_OUT: another folder (a before/after comparison)
 FW='C:\Windows\Microsoft.NET\Framework64\v4.0.30319'; SRC=$(wslpath -w "$R/tools/gui"); OUT=$(wslpath -w "$T")
 REFS=(); for r in System.dll System.Core.dll System.Drawing.dll System.Windows.Forms.dll System.Web.Extensions.dll System.IO.Compression.dll System.IO.Compression.FileSystem.dll; do REFS+=("/r:$FW\\$r"); done
 rc=0

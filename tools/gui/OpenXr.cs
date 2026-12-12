@@ -39,7 +39,7 @@ namespace AirFrameXR
         /// A runtime's name for people: the manifest's "runtime.name", else the folder it is in.
         public static string Name(string manifest)
         {
-            if (string.IsNullOrEmpty(manifest)) return "none";
+            if (string.IsNullOrEmpty(manifest)) return L.OpenXr_None;
             if (string.Equals(manifest, Paths.Manifest, StringComparison.OrdinalIgnoreCase)) return "AirFrameXR";
             try
             {
@@ -95,7 +95,7 @@ namespace AirFrameXR
         public bool Enabled;
         public bool MayCaptureInput;
         public string KeyPath => @"SOFTWARE\" + (View == 32 ? @"WOW6432Node\" : "") + @"Khronos\OpenXR\1\ApiLayers\" + Section;
-        public string Where => $"{Hive} {View}-bit, {Section.ToLowerInvariant()}";
+        public string Where => string.Format(L.OpenXr_LayerWhere, Hive, View, Section.ToLowerInvariant());
     }
 
     public static class XrLayers
@@ -209,24 +209,24 @@ namespace AirFrameXR
         readonly Label status = new Label { AutoSize = true, MaximumSize = new Size(820, 0), Margin = new Padding(3, 6, 3, 6) };
         public LayersForm()
         {
-            Text = "AirFrameXR \u2013 OpenXR layers";
+            Text = L.OpenXr_Title;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = Ui.Body; Icon = Ui.AppIcon();
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
             BackColor = Color.White;
             var col = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14) };
-            col.Controls.Add(new Label { Text = "OpenXR layers on this PC", AutoSize = true, Font = Ui.Big });
-            col.Controls.Add(new Label { Text = "A layer that is enabled and implicit is loaded into every OpenXR game. Some capture or remap the controllers before the runtime (ours included) ever sees them: " +
-                "hands and controllers then do nothing in the game. Tick the ones to switch off; this only flips a switch in the registry, nothing is deleted, and Enable puts it back.", AutoSize = true, MaximumSize = new Size(820, 0), Margin = new Padding(3, 4, 3, 6) });
-            string[] cols = { "Layer", "Loads", "Where", "Note" }; int[] w = { 290, 95, 170, 230 };
+            col.Controls.Add(new Label { Text = L.OpenXr_LayersOnThisPc, AutoSize = true, Font = Ui.Big });
+            col.Controls.Add(new Label { Text = L.OpenXr_LayersIntro1 +
+                L.OpenXr_LayersIntro2, AutoSize = true, MaximumSize = new Size(820, 0), Margin = new Padding(3, 4, 3, 6) });
+            string[] cols = { L.OpenXr_ColLayer, L.OpenXr_ColLoads, L.OpenXr_ColWhere, L.OpenXr_ColNote }; int[] w = { 290, 95, 170, 230 };
             for (int i = 0; i < cols.Length; i++) Ui.Col(list, cols[i], w[i]);
             col.Controls.Add(list);
             col.Controls.Add(status);
             var row = new FlowLayoutPanel { AutoSize = true };
-            var dis = new Button { Text = "Disable ticked", AutoSize = true, Font = Ui.Bold, MinimumSize = new Size(120, 30) };
-            var en = new Button { Text = "Enable ticked", AutoSize = true, MinimumSize = new Size(120, 30) };
-            var close = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.OK, MinimumSize = new Size(100, 30) };
+            var dis = new Button { Text = L.OpenXr_DisableTicked, AutoSize = true, Font = Ui.Bold, MinimumSize = new Size(120, 30) };
+            var en = new Button { Text = L.OpenXr_EnableTicked, AutoSize = true, MinimumSize = new Size(120, 30) };
+            var close = new Button { Text = L.OpenXr_Close, AutoSize = true, DialogResult = DialogResult.OK, MinimumSize = new Size(100, 30) };
             dis.Click += (s, e) => Apply(false);
             en.Click += (s, e) => Apply(true);
             row.Controls.Add(dis); row.Controls.Add(en); row.Controls.Add(close);
@@ -246,24 +246,24 @@ namespace AirFrameXR
             list.Items.Clear();
             foreach (var l in layers)
             {
-                var loads = l.Enabled ? (l.Section == "Implicit" ? "every game" : "if asked") : "no";
-                var note = l.Enabled && l.Section == "Implicit" && l.MayCaptureInput ? "may capture controller input" : (l.Enabled && l.Section == "Implicit" ? "loads into every game" : "");
+                var loads = l.Enabled ? (l.Section == "Implicit" ? L.OpenXr_LoadsEveryGame : L.OpenXr_LoadsIfAsked) : L.OpenXr_LoadsNo;
+                var note = l.Enabled && l.Section == "Implicit" && l.MayCaptureInput ? L.OpenXr_MayCaptureInput : (l.Enabled && l.Section == "Implicit" ? L.OpenXr_LoadsIntoEveryGame : "");
                 var it = new ListViewItem(new[] { l.Name, loads, l.Where, note }) { Checked = l.Enabled && l.Section == "Implicit" && l.MayCaptureInput, ToolTipText = l.Path + "\n" + l.Description };
                 if (l.Enabled && l.Section == "Implicit" && l.MayCaptureInput) it.ForeColor = Color.Firebrick;
                 list.Items.Add(it);
             }
             var n = layers.Count(l => l.Enabled && l.Section == "Implicit");
             Ui.FitColumns(list);
-            status.Text = layers.Count == 0 ? "No OpenXR API layer is registered." : $"{n} implicit layer(s) enabled. {layers.Count(l => l.Enabled && l.Section == "Implicit" && l.MayCaptureInput)} of them may capture input.";
+            status.Text = layers.Count == 0 ? L.OpenXr_NoLayer : string.Format(L.OpenXr_LayersEnabled, n, layers.Count(l => l.Enabled && l.Section == "Implicit" && l.MayCaptureInput));
         }
 
         void Apply(bool enable)
         {
             var picked = list.CheckedItems.Cast<ListViewItem>().Select(i => layers[i.Index]).ToList();
-            if (picked.Count == 0) { status.Text = "Tick the layers first."; return; }
+            if (picked.Count == 0) { status.Text = L.OpenXr_TickFirst; return; }
             var ok = XrLayers.Set(picked, enable);
             Fill();
-            status.Text = (ok ? (enable ? "Enabled. " : "Disabled. ") : "Not changed (administrator permission declined?). ") + status.Text;
+            status.Text = (ok ? (enable ? L.OpenXr_Enabled : L.OpenXr_Disabled) : L.OpenXr_NotChanged) + status.Text;
         }
     }
 }
