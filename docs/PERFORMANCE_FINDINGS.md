@@ -160,18 +160,25 @@ the 3 x spread rule). The pass saves less than the hidden share (27 % against 41
 - **Two additions for the 3080 Ti run, from the Virtual Desktop survey (`docs/IDEAS_FROM_OTHER_STREAMERS.md` 7.3.1, 7.3.2; owner
   2026-12-13). They continue the numbering of the list above:**
   5. **NVENC options, measured.** Today's settings (P3, low-latency tuning, one pass, spatial AQ) were set by eye and never swept.
-     - **Bench change (lab commit on `perf-lab-201`).** The quality bench (`--benchmark-quality`, docs/BENCHMARK_DESIGN.md) passes
-       preset, AQ, split and QP map to the encoder. Add the encoder settings that exist but are not passed: tuning (low / ultra-low
-       latency), multi-pass (off / quarter / full), AQ mode (spatial / temporal), reference frames, weighted prediction.
+     - **Built (lab commits 63515a0 and f5e74e2 on `perf-lab-201`; not yet run on a GPU).** The quality bench's `nvenc` plan passes the
+       encoder settings it did not pass before: tuning (high quality / ultra-low latency), multi-pass (quarter / full), AQ mode (off /
+       temporal / spatial + temporal, the last a lab-only encoder value), spatial AQ strength (3 / 8 / 15; today the driver's),
+       reference frames (1 / 4), weighted prediction.
      - **Arms.** At the shipped combination's size, each option alone against today's settings. Then at equal encode time, e.g.
        P2 + two passes against P3 + one pass: the owner expects two passes to cost latency unless traded for a lower preset or half
        rate. The preset varies here on purpose; every other scenario stays at P3.
-     - **Read.** Encode p50 / p95, bits, and the bench's foveation-weighted, centre and periphery PSNR.
-     - **Metric caveat.** PSNR penalises spatial AQ by design (it moves bits to where the eye looks), so a PSNR loss alone rejects
-       nothing. The bench has no perceptual metric and writes no encoded crops: add a crop dump of the decoded frames for the leaders,
-       or judge them by eye.
-     - **Pass bar.** Better quality at equal encode time, or the same quality cheaper. A winner goes to the 5090 for latency, with a
-       headset.
+     - **Under motion.** Each sweep runs four times, with the camera on top of the scripted head (`--bq-motion`): look (the script alone,
+       up to about 30 deg/s), turn (fast head turns up to about 150 deg/s), pan (a 90 deg/s stick turn), walk (a 1 m/s strafe).
+     - **The judge.** The bench's own number (display-space luma PSNR, every 10th frame) cannot see clarity, perceptual masking or
+       anything over time, so it does not decide. Each configuration's stream comes back with the encoder's input of the same frames,
+       dumped once per sweep. `harness/nvenc_sweep.py` scores the decoded frames on the luma: XPSNR (weighted by local detail and
+       motion), VMAF, SSIM, PSNR with its worst 5 % of frames, temporal PSNR (flicker, pumping) and the edge energy kept and added
+       (clarity).
+     - **Calibration first.** Each metric is checked against what the owner's eye already decided: spatial AQ clearer than temporal AQ,
+       AQ on better than off. Only the metrics that agree rank the rest; the side-by-side clips (today | option, at full rate) give the
+       eye the last word.
+     - **Pass bar.** Better than today in every motion at equal encode time, or the same quality cheaper. A winner goes to the 5090 for
+       latency, with a headset.
   6. **Frame generation across snap turns and teleports**, no new code.
      - **Runs.** `harness/fg_judge.py --pans 900,1800` (about 20 and 40 degrees across a 22.2 ms pair) and `--walks 50,100` (a 1 to 2 m
        jump), edge and neural (`--env AIRFRAMEXR_FG_JUDGE_NEURAL=1`).
