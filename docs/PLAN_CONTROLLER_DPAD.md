@@ -77,7 +77,20 @@ The client keeps the stream Touch-shaped, so every streamer works unchanged, and
 
 Size: about 150 lines, mostly the shim and the host.
 
-## 4. To check before shipping
+## 4. The standard Xbox d-pad
+
+Owner, 2026-12-13: games get the d-pad as the standard Xbox d-pad. That means something different at each of three levels:
+
+| Level | Who reads it | State |
+| --- | --- | --- |
+| LibOVR | VDXR | Done by this plan: `ovrButton_Up` / `Down` / `Left` / `Right` are LibOVR's Xbox d-pad bits (`OVR_CAPI.h`: they "map to both XBox D-Pad and directional buttons"). |
+| OpenXR | VR games | VDXR passes the bits on through the Steam Frame profile only. It accepts bindings to `/interaction_profiles/microsoft/xbox_controller` but does not feed `/user/gamepad` (`action.cpp:628`: "We only support hands paths, not gamepad"): an Xbox-gamepad d-pad for VR games needs a VDXR change. |
+| Windows XInput | flat games, UEVR-modded games | Needs a virtual Xbox controller driver, or an XInput hook in the game process (where the shim runs). UEVR hooks XInput itself, so ours could collide with it. First check whether UEVR binds the Steam Frame profile: if it does, its own XInput emulation gives these games the d-pad at no cost. |
+
+First version: the LibOVR level (section 3). The XInput route is decided once a Frame tester shows what UEVR does with the Frame
+profile.
+
+## 5. To check before shipping
 
 - **Finger sensing.** `HmdModel` 12 also sets `useControllerFingerSensing` for hand trackers (`hand_tracking.cpp:194`). The shim
   gives no finger data: check that a game asking for hand tracking gets no hands or neutral ones, not garbage.
@@ -90,7 +103,7 @@ Size: about 150 lines, mostly the shim and the host.
   VDXR's Frame profile reads as the right controller's X/Y (one bit, both meanings). Menu: Touch left menu = `ovrButton_Enter` =
   Frame Menu. Expected right in both profiles; check in the lab.
 
-## 5. Tests
+## 6. Tests
 
 - **Unit**: `HandState::apply` maps the seven inputs to their bits; the existing Touch inputs keep theirs.
 - **Lab, no headset**: the mock client sends the seven IDs; the host log shows no `Received button not mapped` and the IPC
@@ -99,7 +112,7 @@ Size: about 150 lines, mostly the shim and the host.
 - **Headset**: a Frame tester with a game that binds the Frame profile, and a Touch-only game (regression). The Vision Pro and
   the Quest send none of the seven inputs: nothing may change for them.
 
-## 6. Later
+## 7. Later
 
 - The Frame's d-pad, View and bumper **touch** inputs (VDXR keeps d-pad touch off "until Virtual Desktop 1.35"); a right-hand
   d-pad if a controller has one (`/user/hand/right/input/dpad_*`).
