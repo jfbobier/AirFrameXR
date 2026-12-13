@@ -5,7 +5,7 @@
 #include "shared/d3drender.h"
 #include <memory>
 
-enum AdaptiveQuantizationMode { SpatialAQ = 1, TemporalAQ = 2 };
+enum AdaptiveQuantizationMode { SpatialAQ = 1, TemporalAQ = 2, SpatialTemporalAQ = 3 /* lab (perf-lab-201): both; the product never sets it */ };
 
 // Video encoder for NVIDIA NvEnc.
 class VideoEncoderNVENC : public VideoEncoder {

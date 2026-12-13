@@ -73,6 +73,7 @@ extern "C" {
     pub fn nvh_bench_run(b: *mut c_void, cfg: *const crate::bench_quality::Config, result: *mut crate::bench_quality::Result) -> i32;
     pub fn nvh_bench_close(b: *mut c_void);
     pub fn nvh_bench_set_dump(path: *const c_char);
+    pub fn nvh_bench_set_ref_dump(path: *const c_char);
     pub fn nvh_keepalive_start(duty_pct: i32) -> *mut c_void;
     pub fn nvh_keepalive_stop(k: *mut c_void);
     pub fn nvh_bench_fgj_frame(b: *mut c_void, eye_w: i32, eye_h: i32, times3: *const f64, fov8: *const f32, ipd: f32, rgba: *mut u8, q4: *mut f32) -> i32;

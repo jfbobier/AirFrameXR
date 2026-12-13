@@ -29,6 +29,7 @@ public:
     uint32_t m_nvencTuningPreset = 2;        // NV_ENC_TUNING_INFO_LOW_LATENCY
     uint32_t m_nvencMultiPass = 0;           // disabled
     uint32_t m_nvencAdaptiveQuantizationMode = 1; // SpatialAQ
+    uint32_t m_nvencAqStrength = 0;          // lab (perf-lab-201): spatial AQ strength 1..15, 0 = the driver's choice (the product's)
     int64_t m_nvencLowDelayKeyFrameScale = -1;
     int64_t m_nvencRefreshRate = -1;
     bool m_nvencEnableIntraRefresh = false;
