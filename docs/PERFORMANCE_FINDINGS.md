@@ -157,6 +157,29 @@ the 3 x spread rule). The pass saves less than the hidden share (27 % against 41
   Kept as it is: the clock's 600 us spin margin (the review's laptop measurement, no load: p99 wake lateness 131-140 us at 600 against
   271-424 at 300 and 418-573 at 150, for 69-75 % fewer cycles at 300; a change would need a loaded game on a headset).
 
+- **Two additions for the 3080 Ti run, from the Virtual Desktop survey (`docs/IDEAS_FROM_OTHER_STREAMERS.md` 7.3.1, 7.3.2; owner
+  2026-12-13). They continue the numbering of the list above:**
+  5. **NVENC options, measured.** Today's settings (P3, low-latency tuning, one pass, spatial AQ) were set by eye and never swept.
+     - **Bench change (lab commit on `perf-lab-201`).** The quality bench (`--benchmark-quality`, docs/BENCHMARK_DESIGN.md) passes
+       preset, AQ, split and QP map to the encoder. Add the encoder settings that exist but are not passed: tuning (low / ultra-low
+       latency), multi-pass (off / quarter / full), AQ mode (spatial / temporal), reference frames, weighted prediction.
+     - **Arms.** At the shipped combination's size, each option alone against today's settings. Then at equal encode time, e.g.
+       P2 + two passes against P3 + one pass: the owner expects two passes to cost latency unless traded for a lower preset or half
+       rate. The preset varies here on purpose; every other scenario stays at P3.
+     - **Read.** Encode p50 / p95, bits, and the bench's foveation-weighted, centre and periphery PSNR.
+     - **Metric caveat.** PSNR penalises spatial AQ by design (it moves bits to where the eye looks), so a PSNR loss alone rejects
+       nothing. The bench has no perceptual metric and writes no encoded crops: add a crop dump of the decoded frames for the leaders,
+       or judge them by eye.
+     - **Pass bar.** Better quality at equal encode time, or the same quality cheaper. A winner goes to the 5090 for latency, with a
+       headset.
+  6. **Frame generation across snap turns and teleports**, no new code.
+     - **Runs.** `harness/fg_judge.py --pans 900,1800` (about 20 and 40 degrees across a 22.2 ms pair) and `--walks 50,100` (a 1 to 2 m
+       jump), edge and neural (`--env AIRFRAMEXR_FG_JUDGE_NEURAL=1`).
+     - **Caveat.** The pan's truth is the midpoint of a continuous turn, while a snap's truth is one of the two frames: read each
+       synthesis against hold (repeat B) and look at the montages.
+     - **Read.** Edge falls back to the still frame beyond `motionLimit` (0.10 of the eye width). If neural scores below hold there,
+       the candidate is the same fallback for neural, judged again before any build.
+
 ## Future work on the ALVR visionOS client (why re-stamped frames tremble there and not on the Quest)
 
 Observations, 2026-10-13 night (Cyberpunk intro, same host build, A/B by the user): shim-side re-stamp (nearly every frame stamped with the

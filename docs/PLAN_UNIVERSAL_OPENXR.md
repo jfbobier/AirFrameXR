@@ -221,8 +221,10 @@ The real OFXR rows need the layer rebuilt (their scenarios load it from `D:\_ofx
 it on C:; the three scenarios in `scenarios/identity/` load `C:\_ofxr\lab` since the 1.5.4 cleanup):
 clone `djules75/OFXR-Bridge` at `382065f`, FidelityFX v1.1.4 optical flow, DLSS headers, CMake (recipe in the 2026-11-13 notes).
 
-One manual row, admin needed (VDXR reads `HKLM\SOFTWARE\Virtual Desktop, Inc.\OpenXR`): sharpen on, then `id_mod_dup`, then off.
-`reg add "HKLM\SOFTWARE\Virtual Desktop, Inc.\OpenXR" /v sharpen /t REG_DWORD /d 50 /f`, run, `... /d 0 /f`. Expected: the signal unchanged.
+One manual row, admin needed (our standalone VDXR build reads `HKLM\SOFTWARE\VirtualDesktop-OpenXR`, `instance.cpp` `getSetting`;
+`HKLM\SOFTWARE\Virtual Desktop, Inc.\OpenXR` is the key of the copy bundled with Virtual Desktop, which ours never reads): sharpen on, then
+`id_mod_dup`, then off. `reg add HKLM\SOFTWARE\VirtualDesktop-OpenXR /v sharpen /t REG_DWORD /d 50 /f`, run, `... /d 0 /f`. Expected: the
+signal unchanged.
 
 **Decision A.** `identity_signal_matches_app` passes on every modsim row (and the manual one): H1a holds, go on. A row where it fails: stop. The fork is
 ours: fix the count there (one more fork commit, the fork lab's R2-R6 again) before any engine arm. The U0 table is the baseline Phase B is judged against.
