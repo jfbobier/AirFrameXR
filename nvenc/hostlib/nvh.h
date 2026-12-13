@@ -172,6 +172,9 @@ typedef struct NvhBenchConfig {
     int max_ref_frames;           // -1: the preset's default
     int weighted_pred;            // 0 / 1
     int dump_frames;              // > 0: the bitstream of the first warmup + dump_frames frames to the file of nvh_bench_set_dump
+    int motion;                   // the camera on top of the scripted head: 0 look (the script alone), 1 turn (fast head turns), 2 pan (stick turn), 3 walk (strafe)
+    int ref_frames;               // > 0: the encoder's input of frames warmup .. warmup + ref_frames - 1 to the file of nvh_bench_set_ref_dump
+    int aq_strength;              // spatial AQ strength 1..15, 0 = the driver's
 } NvhBenchConfig;
 typedef struct NvhBenchResult {
     int enc_w, enc_h;             // the encoded frame
@@ -194,6 +197,7 @@ int nvh_bench_gpu(void* bench, char* buf, int len);
 int nvh_bench_preview(void* bench, int eye_w, int eye_h, double t, const float* fov8, float ipd, uint8_t* rgba, int len);
 int nvh_bench_run(void* bench, const NvhBenchConfig* cfg, NvhBenchResult* result);
 void nvh_bench_set_dump(const char* path);   // the next nvh_bench_run's bitstream file (Annex B, decodable from its first frame); null or "" = none
+void nvh_bench_set_ref_dump(const char* path);   // the next nvh_bench_run's encoder input as raw frames (+ path.json: pix_fmt, size, first frame, fps)
 void nvh_bench_close(void* bench);
 // Frame generation judge (tools/host/src/fg_judge.rs): the scene at eye_w x eye_h per eye, side by side, rendered at a scene time, a head position time and a head
 // orientation time (frame = times[3*k .. 3*k+2]); RGBA8, 2*eye_w x eye_h. The head's orientation (x y z w) goes to q4 when given.

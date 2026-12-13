@@ -8,8 +8,10 @@
   python3 harness/run.py all                               # every scenario, non-zero exit if any fail
   python3 harness/run.py identity [<scenario> ...]         # the frame-identity matrix (scenarios/identity), one table (docs/PLAN_UNIVERSAL_OPENXR.md)
   python3 harness/run.py report [results_dir]              # re-evaluate saved artifacts (no builder needed)
-  python3 harness/run.py bench-quality [quick|full|nvenc] [--qp on|off] [--eye WxH] [--mbps N] [--dump N]   # benchmark phase 2 headless on the builder + sanity checks
-                                                         # (nvenc: the encoder options, lab; --dump N: each configuration's bitstream, warmup + N frames)
+  python3 harness/run.py bench-quality [quick|full|nvenc] [--qp on|off] [--eye WxH] [--mbps N] [--dump N] [--motion M] [--ref-frames N]
+                                                         # benchmark phase 2 headless on the builder + sanity checks (nvenc: the encoder options, lab;
+                                                         # --dump N: each configuration's bitstream, warmup + N frames; --ref-frames N: the encoder's input
+                                                         # of those frames once, the offline metrics' reference; --motion look|turn|pan|walk: the camera)
   python3 harness/run.py test-zip                          # unzip the package into a fresh folder and run from it (logs, debug, config)
 
 Exit code: 0 all PASS, 1 any FAIL, 2 any BLOCKED (infrastructure), 3 usage.
@@ -290,12 +292,12 @@ def build(what):
     return 0
 
 
-def bench_quality(plan, qp=None, eye=None, mbps=None, dump=0):
+def bench_quality(plan, qp=None, eye=None, mbps=None, dump=0, motion=None, ref_frames=0):
     """Runs the quality sweep (tools/remote/run_bench_quality.ps1) and checks that it measured something real: the
     reconstructed frame was used and matches the input's colour conversion, quality orders sensibly, proposals exist."""
-    rid = f"bq_{plan}" + (f"_qp{qp}" if qp else "") + (f"_{eye}" if eye else "") + (f"_{mbps}mbps" if mbps else "")
+    rid = f"bq_{plan}" + (f"_qp{qp}" if qp else "") + (f"_{eye}" if eye else "") + (f"_{mbps}mbps" if mbps else "") + (f"_{motion}" if motion else "")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    outdir = lib.RESULTS / (f"{stamp}_bench_quality_{plan}" + (f"_qp{qp}" if qp else "") + (f"_{eye}" if eye else "") + (f"_{mbps}mbps" if mbps else ""))
+    outdir = lib.RESULTS / (f"{stamp}_bench_quality_{plan}" + (f"_qp{qp}" if qp else "") + (f"_{eye}" if eye else "") + (f"_{mbps}mbps" if mbps else "") + (f"_{motion}" if motion else ""))
     outdir.mkdir(parents=True, exist_ok=True)
     lib.b_run(f"if not exist runs\\{rid} mkdir runs\\{rid}")
     sess = lib.ROOT / "harness/fixtures/session.user.json"
@@ -309,7 +311,7 @@ def bench_quality(plan, qp=None, eye=None, mbps=None, dump=0):
         json.dump(d, open(sess, "w"), indent=1)
     lib.b_put(sess, f"runs/{rid}/session.json")
     frames = ["-Frames", "30", "-Warmup", "10", "-Every", "10"] if plan == "quick" else []
-    r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/run_bench_quality.ps1", "-Label", rid, "-Plan", plan, *frames, *(["-DumpFrames", str(dump)] if dump else []), *(["-QpMap", qp] if qp else []), *(["-EnvVars", os.environ["AIRFRAMEXR_BQ_ENV"]] if os.environ.get("AIRFRAMEXR_BQ_ENV") else []), *(["-Mbps", str(mbps)] if mbps else [])],
+    r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/run_bench_quality.ps1", "-Label", rid, "-Plan", plan, *frames, *(["-DumpFrames", str(dump), "-RefFrames", str(ref_frames)] if dump else []), *(["-Motion", motion] if motion else []), *(["-QpMap", qp] if qp else []), *(["-EnvVars", os.environ["AIRFRAMEXR_BQ_ENV"]] if os.environ.get("AIRFRAMEXR_BQ_ENV") else []), *(["-Mbps", str(mbps)] if mbps else [])],
                        cwd=lib.ROOT, capture_output=True, timeout=900)
     o = r.stdout.decode(errors="replace").replace("\x00", "")
     for f in ("stdout.jsonl", "stderr.txt", "bq.json", "preview.png"):
@@ -322,6 +324,10 @@ def bench_quality(plan, qp=None, eye=None, mbps=None, dump=0):
             pass
     res = [e["data"] for e in events if e.get("event") == "bq_result"]
     summ = next((e["data"] for e in events if e.get("event") == "bq_summary"), None)
+    for e in events:   # --ref-frames: the encoder's input of the dumped frames (raw) and its description
+        if e.get("event") == "bq_reference" and e["data"].get("ok"):
+            for f in ("reference.raw", "reference.raw.json"):
+                lib.b_get(f"runs/{rid}/dump/{f}", outdir / "dump" / f)
     for x in res:   # --dump: the bitstream files, beside the results (dump\NN_<label>.hevc)
         if x.get("dump"):
             name = x["dump"].replace("\\", "/").split("/")[-1]
@@ -403,7 +409,9 @@ def main(argv):
         eye = argv[argv.index("--eye") + 1] if "--eye" in argv else None
         mbps = argv[argv.index("--mbps") + 1] if "--mbps" in argv else None
         dump = int(argv[argv.index("--dump") + 1]) if "--dump" in argv else 0
-        return bench_quality(argv[2] if len(argv) > 2 and not argv[2].startswith("--") else "quick", qp, eye, mbps, dump)
+        motion = argv[argv.index("--motion") + 1] if "--motion" in argv else None
+        ref_frames = int(argv[argv.index("--ref-frames") + 1]) if "--ref-frames" in argv else 0
+        return bench_quality(argv[2] if len(argv) > 2 and not argv[2].startswith("--") else "quick", qp, eye, mbps, dump, motion, ref_frames)
     if cmd == "pacing":            # the pacing lab: every scenarios/pacing/*.json (or the named ones), then one KPI table
         names = argv[2:] or [p.stem for p in sorted((SCEN / "pacing").glob("*.json"))]
         rows = []

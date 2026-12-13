@@ -7,11 +7,13 @@
 //!   c. at the three leaders: spatial AQ toggled, split encode forced.
 //! Lab plan `nvenc` (perf-lab-201, 2026-12-13; docs/PERFORMANCE_FINDINGS.md lab plan step 5): a. then, at today's stream, the encoder options
 //! one at a time (tuning, multi-pass, AQ mode, reference frames, weighted prediction) and the slower search traded for a faster preset
-//! (P1 / P2 with two passes), to compare at equal encode time. `--bq-dump <dir>` writes each configuration's first frames as an HEVC file.
+//! (P1 / P2 with two passes), to compare at equal encode time. `--bq-dump <dir>` writes each configuration's first frames as an HEVC file;
+//! with `--bq-ref-frames N` one extra run first writes the encoder's input of the same frames (dump\reference.raw + .json), the reference of the
+//! offline metrics (harness/nvenc_sweep.py). `--bq-motion look|turn|pan|walk` moves the camera on top of the scripted head (bench.cpp).
 //! Configurations whose encode p95 exceeds 85% of the frame time are not real time (kept in the results, never proposed).
 //! The proposals use the latency known here (encode); phase 3 adds network + decode per frame size.
 use crate::{args::Args, encoder, events::event, fov, nvidia_profile, session, vision::Install};
-use crate::nvh::{cstr, nvh_bench_close, nvh_bench_gpu, nvh_bench_open, nvh_bench_preview, nvh_bench_run, nvh_bench_set_dump, nvh_gpu_sample, nvh_keepalive_start, nvh_keepalive_stop};
+use crate::nvh::{cstr, nvh_bench_close, nvh_bench_gpu, nvh_bench_open, nvh_bench_preview, nvh_bench_run, nvh_bench_set_dump, nvh_bench_set_ref_dump, nvh_gpu_sample, nvh_keepalive_start, nvh_keepalive_stop};
 use serde_json::{json, Value};
 use std::ffi::{c_char, CString};
 use std::path::{Path, PathBuf};
@@ -50,6 +52,9 @@ pub struct Config {
     pub max_ref_frames: i32,
     pub weighted_pred: i32,
     pub dump_frames: i32,
+    pub motion: i32,
+    pub ref_frames: i32,
+    pub aq_strength: i32,
 }
 
 #[repr(C)]
@@ -171,6 +176,9 @@ pub struct Options {
     /// lab: each configuration's bitstream (frames 0 .. warmup + dump_frames - 1) into this folder
     pub dump: Option<std::path::PathBuf>,
     pub dump_frames: i32,
+    /// the camera on top of the scripted head (0 look, 1 turn, 2 pan, 3 walk) and the encoder-input frames dumped once (0 = none)
+    pub motion: i32,
+    pub ref_frames: i32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -184,6 +192,7 @@ struct Knobs {
     multipass: i32,
     max_ref: i32,
     wp: i32,
+    aq_strength: i32,
 }
 
 /// Foveation levels: off, mild (edge ratio 2.5 / 3), strong (the session's geometry if it has one, else ALVR's 4 / 5). The center
@@ -198,6 +207,11 @@ fn fov_geom(base: &Base, level: u8) -> (bool, [f32; 6]) {
     }
 }
 
+/// the benchmark camera's name (Options::motion, bench.cpp RenderBenchFrame)
+fn motion_name(m: i32) -> &'static str {
+    ["look", "turn", "pan", "walk"].get(m as usize).copied().unwrap_or("?")
+}
+
 fn round32(v: f32) -> i32 {
     ((v / 32.0).round() as i32).max(1) * 32
 }
@@ -208,7 +222,7 @@ fn label(k: &Knobs) -> String {
         (k.scale * 100.0).round(),
         ["no foveation", "mild foveation", "strong foveation"][k.fov_level as usize],
         k.preset,
-        match k.aq { 1 => "on", 2 => "temporal", _ => "off" },
+        match k.aq { 1 => "on", 2 => "temporal", 3 => "spatial+temporal", _ => "off" },
         match k.split { 15 => "off".to_string(), 0 => "auto".to_string(), 1 => "forced".to_string(), n => format!("{n}") }
     );
     // the lab options only when they differ from the profile's (the labels of the other plans stay as they were)
@@ -223,6 +237,9 @@ fn label(k: &Knobs) -> String {
     }
     if k.wp != 0 {
         l += " WP";
+    }
+    if k.aq_strength != 0 {
+        l += &format!(" AQ strength {}", k.aq_strength);
     }
     l
 }
@@ -248,6 +265,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
     event(origin, "bq_start", json!({
         "gpu": cstr(&gpu), "scene": scene, "eye": [base.eye_w, base.eye_h], "display_eye": [disp_w, disp_h], "reference_eye": [ref_w, ref_h], "fps": base.fps,
         "bitrate_mbps": base.bitrate_mbps, "fov_tan": base.fov, "ipd": base.ipd, "nvenc_engines": base.engines, "plan": opt.plan,
+        "motion": motion_name(opt.motion),
         "frames": opt.frames, "warmup": opt.warmup, "metric_every": opt.metric_every, "keepalive_pct": opt.keepalive,
     }));
     if let Some(p) = &opt.preview {
@@ -312,6 +330,9 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             max_ref_frames: k.max_ref,
             weighted_pred: k.wp,
             dump_frames: if dump.is_some() { opt.dump_frames } else { 0 },
+            motion: opt.motion,
+            ref_frames: 0,
+            aq_strength: k.aq_strength,
         };
         let mut r: Result = unsafe { std::mem::zeroed() };
         let t = Instant::now();
@@ -321,7 +342,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
         let v = json!({
             "label": label(&k), "scale": k.scale, "eye": [cfg.eye_w, cfg.eye_h], "foveation": k.fov_level, "foveated": foveated,
             "geometry": g, "preset": k.preset, "aq": k.aq, "split": k.split, "qp_map": cfg.qp_map,
-            "tuning": k.tuning, "multipass": k.multipass, "max_ref_frames": k.max_ref, "weighted_pred": k.wp,
+            "tuning": k.tuning, "multipass": k.multipass, "max_ref_frames": k.max_ref, "weighted_pred": k.wp, "aq_strength": k.aq_strength, "motion": opt.motion,
             "dump": dump.as_ref().map(|p| p.to_string_lossy().to_string()), "dump_frames": cfg.dump_frames,
             "ok": ok, "error": cstr(&r.error), "note": cstr(&r.note),
             "encoded": [r.enc_w, r.enc_h], "encoded_mpix": r.enc_w as f64 * r.enc_h as f64 / 1e6,
@@ -344,8 +365,31 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
     let cur_level = if base.foveated { 2 } else { 0 };
     let today = Knobs {
         scale: 1.0, fov_level: cur_level, preset: base.preset, aq: base.aq, split: base.split,
-        tuning: base.tuning, multipass: base.multipass, max_ref: base.max_ref, wp: base.wp,
+        tuning: base.tuning, multipass: base.multipass, max_ref: base.max_ref, wp: base.wp, aq_strength: 0,
     };
+    // lab: the encoder's input of the dumped frames, once (identical for every configuration of the sweep: same stream size, foveation and
+    // camera), as the reference of the offline metrics. Its own run: the read-back stalls the GPU, so its timings are not used.
+    if let (Some(dir), true) = (&opt.dump, opt.ref_frames > 0) {
+        let (foveated, g) = fov_geom(base, today.fov_level);
+        let cfg = Config {
+            eye_w: base.eye_w, eye_h: base.eye_h, ref_w, ref_h, disp_w, disp_h, foveated: foveated as i32,
+            fov_cs: [g[0], g[1]], fov_sh: [g[2], g[3]], fov_er: [g[4], g[5]],
+            preset: today.preset, aq: today.aq, split: today.split, qp_map: (base.qp_map && foveated) as i32,
+            bitrate_mbps: base.bitrate_mbps as f32, fps: base.fps as f32, warmup: opt.warmup, frames: opt.ref_frames.max(1),
+            metric_every: opt.metric_every, metric_stride: opt.metric_stride, measure_quality: 0, t0: 2.0, fov: base.fov, ipd: base.ipd,
+            tuning: today.tuning, multipass: today.multipass, max_ref_frames: today.max_ref, weighted_pred: today.wp, dump_frames: 0,
+            motion: opt.motion, ref_frames: opt.ref_frames, aq_strength: 0,
+        };
+        let path = dir.join("reference.raw");
+        let cpath = CString::new(path.to_string_lossy().as_bytes()).unwrap();
+        let mut r: Result = unsafe { std::mem::zeroed() };
+        let ok = unsafe {
+            nvh_bench_set_ref_dump(cpath.as_ptr());
+            nvh_bench_run(b, &cfg, &mut r)
+        } != 0;
+        event(origin, "bq_reference", json!({ "path": path, "ok": ok, "error": cstr(&r.error), "note": cstr(&r.note), "encoded": [r.enc_w, r.enc_h],
+            "first_frame": opt.warmup, "frames": opt.ref_frames }));
+    }
     // a. preset curve
     for p in 1..=5 {
         measure(Knobs { preset: p, ..today }, &mut results);
@@ -359,8 +403,11 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
         for multipass in [1, 2] {
             measure(Knobs { multipass, ..today }, &mut results);
         }
-        for aq in [0, 1, 2] {
+        for aq in [0, 1, 2, 3] {
             measure(Knobs { aq, ..today }, &mut results);
+        }
+        for aq_strength in [3, 8, 15] {   // spatial AQ's strength (today: the driver's choice)
+            measure(Knobs { aq: 1, aq_strength, ..today }, &mut results);
         }
         for max_ref in [1, 4] {
             measure(Knobs { max_ref, ..today }, &mut results);
@@ -623,7 +670,10 @@ pub(crate) fn run_from_args(origin: Instant, args: &Args, layout: &alvr_filesyst
         ref_scale: args.bq_ref_scale,
         keepalive: args.gpu_keepalive.unwrap_or(60),
         dump: args.bq_dump.clone(),
-        dump_frames: args.bq_dump_frames,
+        // the streams must cover the reference's frames
+        dump_frames: if args.bq_ref_frames > 0 { args.bq_dump_frames.max(args.bq_ref_frames) } else { args.bq_dump_frames },
+        motion: args.bq_motion,
+        ref_frames: args.bq_ref_frames,
     };
     run(origin, &scene, &base, &opt, &|o, n, d| event(o, n, d))
 }

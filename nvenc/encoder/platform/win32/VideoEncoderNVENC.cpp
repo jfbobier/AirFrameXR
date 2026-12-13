@@ -417,6 +417,13 @@ void VideoEncoderNVENC::FillEncodeConfig(
         encodeConfig.rcParams.enableAQ = 1;
     } else if (Settings::Instance().m_nvencAdaptiveQuantizationMode == TemporalAQ) {
         encodeConfig.rcParams.enableTemporalAQ = 1;
+    } else if (Settings::Instance().m_nvencAdaptiveQuantizationMode == SpatialTemporalAQ) {   // lab (perf-lab-201)
+        encodeConfig.rcParams.enableAQ = 1;
+        encodeConfig.rcParams.enableTemporalAQ = 1;
+    }
+    if (encodeConfig.rcParams.enableAQ && Settings::Instance().m_nvencAqStrength > 0) {   // lab: 0 (the product) leaves it to the driver
+        const uint32_t st = Settings::Instance().m_nvencAqStrength;
+        encodeConfig.rcParams.aqStrength = st > 15u ? 15u : st;
     }
 
     if (Settings::Instance().m_nvencRateControlMode != -1) {

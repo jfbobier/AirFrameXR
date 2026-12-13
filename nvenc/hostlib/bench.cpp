@@ -206,6 +206,8 @@ bool g_paramsSent = false;
 // lab (perf-lab-201): the run's bitstream, for decoding the leaders by eye (nvh_bench_set_dump, NvhBenchConfig::dump_frames)
 static std::string g_dumpPath;
 static FILE* g_dump = nullptr;
+static std::string g_refPath;   // the encoder's input (the reference of the offline metrics), raw
+static FILE* g_ref = nullptr;
 
 // HEVC VCL NAL units (= slices) in an Annex B packet
 int CountVcl(const unsigned char* b, int n) {
@@ -309,6 +311,23 @@ void* nvh_bench_open(const char* scene, char* err, int errlen) {
 void nvh_bench_close(void* h) { delete (Bench*)h; }
 
 void nvh_bench_set_dump(const char* path) { g_dumpPath = path ? path : ""; }
+void nvh_bench_set_ref_dump(const char* path) { g_refPath = path ? path : ""; }
+
+// lab (perf-lab-201): the quality benchmark's camera on top of the scripted head (NvhBenchConfig::motion). 0 look: the script alone (up to
+// ~30 deg/s); 1 turn: fast head turns, +-30 deg of yaw at 0.8 Hz (up to ~150 deg/s); 2 pan: a stick turn, 90 deg/s back and forth over
+// +-30 deg; 3 walk: a stick strafe, 1 m/s back and forth over +-0.5 m (parallax, uncovered background). Deterministic in t.
+static double Tri(double t, double period) { const double x = t / period - floor(t / period); return x < 0.5 ? 4 * x - 1 : 3 - 4 * x; }   // -1..1, slope 4 / period
+static void RenderBenchFrame(Bench* b, ID3D11DeviceContext* ctx, Target* tg, double t, const NvhBenchConfig* c) {
+    float yaw = 0.f;
+    XMVECTOR off = XMVectorZero();
+    switch (c->motion) {
+    case 1: yaw = (float)(30.0 * sin(6.283185307179586 * 0.8 * t) * XM_PI / 180.0); break;
+    case 2: yaw = (float)(30.0 * Tri(t, 4.0 * 30.0 / 90.0) * XM_PI / 180.0); break;   // period 4 A / v: the rate is v between the reversals
+    case 3: off = XMVectorSet((float)(0.5 * Tri(t, 4.0 * 0.5 / 1.0)), 0, 0, 0); break;
+    default: break;
+    }
+    RenderSceneAt(b->scene, ctx, tg->rtv.Get(), tg->dsv.Get(), tg->w, tg->h, t, t, t, c->fov, c->ipd, yaw, c->motion == 3 ? &off : nullptr);
+}
 
 int nvh_bench_gpu(void* h, char* buf, int len) {
     auto* b = (Bench*)h;
@@ -588,6 +607,8 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         g_stubs.packet_cb = nullptr; g_stubs.params_cb = nullptr;
         if (g_dump) { fclose(g_dump); g_dump = nullptr; }
         g_dumpPath.clear();   // one file per run: the caller sets it again before the next
+        if (g_ref) { fclose(g_ref); g_ref = nullptr; }
+        g_refPath.clear();
     };
     try {
         S.m_renderWidth = (uint32_t)c->eye_w * 2; S.m_renderHeight = (uint32_t)c->eye_h;
@@ -603,6 +624,7 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         S.m_nvencMultiPass = (uint32_t)c->multipass;
         S.m_nvencMaxNumRefFrames = c->max_ref_frames;
         S.m_nvencEnableWeightedPrediction = c->weighted_pred != 0;
+        S.m_nvencAqStrength = (uint32_t)std::max(0, c->aq_strength);
         S.m_refreshRate = (int)lround(c->fps);
         const bool ten = S.m_use10bitEncoder;
         const FovVars fv = CalcFov((float)c->eye_w, (float)c->eye_h, c->fov_cs[0], c->fov_cs[1], c->fov_sh[0], c->fov_sh[1], c->fov_er[0], c->fov_er[1]);
@@ -648,6 +670,27 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         r->recon = g_nvh_recon_ptr ? 1 : 0;
         r->nvenc_engines = enc->GetEncoderEngineCount();
         if (c->dump_frames > 0 && !g_dumpPath.empty() && fopen_s(&g_dump, g_dumpPath.c_str(), "wb") != 0) g_dump = nullptr;
+        // the encoder's input, raw, for the offline metrics (one run per sweep: the read-back stalls the GPU, so that run's timings are not used)
+        ComPtr<ID3D11Texture2D> refStaging;
+        D3D11_TEXTURE2D_DESC refDesc{};
+        if (c->ref_frames > 0 && !g_refPath.empty()) {
+            ffr.GetOutputTexture()->GetDesc(&refDesc);
+            D3D11_TEXTURE2D_DESC sd = refDesc;
+            sd.Usage = D3D11_USAGE_STAGING; sd.BindFlags = 0; sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ; sd.MiscFlags = 0;
+            const char* pix = refDesc.Format == DXGI_FORMAT_R10G10B10A2_UNORM ? "x2bgr10le" : refDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ? "rgba"
+                            : refDesc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ? "rgbaf16le" : nullptr;
+            if (pix && SUCCEEDED(dev->CreateTexture2D(&sd, nullptr, &refStaging)) && fopen_s(&g_ref, g_refPath.c_str(), "wb") == 0) {
+                FILE* js = nullptr;
+                if (fopen_s(&js, (g_refPath + ".json").c_str(), "wb") == 0) {
+                    fprintf(js, "{\"pix_fmt\": \"%s\", \"width\": %u, \"height\": %u, \"first_frame\": %d, \"frames\": %d, \"fps\": %.3f, \"motion\": %d, "
+                                "\"encoded\": [%d, %d]}\n", pix, refDesc.Width, refDesc.Height, c->warmup, c->ref_frames, c->fps, c->motion, encW, encH);
+                    fclose(js);
+                }
+            } else {
+                g_ref = nullptr;
+                rc.err += std::string("reference dump not written (format ") + std::to_string((int)refDesc.Format) + "); ";
+            }
+        }
         strncpy_s(r->recon_format, rc.fmt.c_str(), _TRUNCATE);
         // metric buffers
         const uint32_t stride = (uint32_t)std::max(1, c->metric_stride);
@@ -710,7 +753,7 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         for (int i = 0; i < total; i++) {
             const double t = c->t0 + i / (double)c->fps;
             if (i == c->warmup) atWarm = g_tally;
-            RenderScene(b->scene, ctx, cand->rtv.Get(), cand->dsv.Get(), cand->w, cand->h, t, c->fov, c->ipd);
+            RenderBenchFrame(b, ctx, cand, t, c);
             ctx->ResolveSubresource(cand->resolved.Get(), 0, cand->msaa.Get(), 0, FrameFormat());
             b->finish();
             const double a = nowMs();
@@ -718,6 +761,16 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
             enc->Transmit(ffr.GetOutputTexture(), (uint64_t)i, (uint64_t)i * 11111111ull, i == 0);
             const double dt = nowMs() - a;
             if (g_dump && i + 1 >= c->warmup + c->dump_frames) { fclose(g_dump); g_dump = nullptr; }   // frames 0 .. warmup + dump_frames - 1
+            if (g_ref && i >= c->warmup) {   // frames warmup .. warmup + ref_frames - 1, rows without the pitch padding
+                ctx->CopyResource(refStaging.Get(), ffr.GetOutputTexture());
+                D3D11_MAPPED_SUBRESOURCE m;
+                if (SUCCEEDED(ctx->Map(refStaging.Get(), 0, D3D11_MAP_READ, 0, &m))) {
+                    const size_t row = (size_t)refDesc.Width * (refDesc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 8 : 4);
+                    for (UINT y = 0; y < refDesc.Height; y++) fwrite((const uint8_t*)m.pData + (size_t)y * m.RowPitch, 1, row, g_ref);
+                    ctx->Unmap(refStaging.Get(), 0);
+                }
+                if (i + 1 >= c->warmup + c->ref_frames) { fclose(g_ref); g_ref = nullptr; }
+            }
             if (i < c->warmup) continue;
             ms.push_back(dt);
             if (r->recon && (i - c->warmup) % std::max(1, c->metric_every) == 0) {
@@ -749,7 +802,7 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
                 }
                 runMetric(encInSrv.Get(), encW, encH, 0, false, 1, 1, codec);
                 if (ref) {
-                    RenderScene(b->scene, ctx, ref->rtv.Get(), ref->dsv.Get(), ref->w, ref->h, t, c->fov, c->ipd);
+                    RenderBenchFrame(b, ctx, ref, t, c);
                     ctx->ResolveSubresource(ref->resolved.Get(), 0, ref->msaa.Get(), 0, FrameFormat());
                     runMetric(ref->srv.Get(), c->disp_w * 2, c->disp_h, 0, c->foveated != 0, stride, (uint32_t)refScale, q);
                 }
