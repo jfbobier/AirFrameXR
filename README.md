@@ -52,7 +52,7 @@ AirFrameXR is for the games that are hardest on a GPU: flat games brought to VR 
 - **Apple Vision Pro**: the AirFrameXR app is on the **[App Store](https://apps.apple.com/app/airframexr/id6827774795)**.
 - **Meta Quest**: the AirFrameXR Quest client (a Vulkan rewrite of the ALVR client's renderer, with a welcome panel and a floor-height offset; controllers only, no hand pinch input) is **waiting for Meta's approval**. Until then, sideload the APK from its [releases](https://github.com/jfbobier/airframexr-metaquest/releases). Tested on a Quest 3 only.
 - **The stock ALVR apps** (20.14.x: the ALVR app on the Vision Pro, the Meta-store ALVR app on the Quest) work too, frame generation included, with fewer end-to-end optimizations (the field of view limit, the chroma-key passthrough, the timing reports).
-- **Steam Frame**: I would love to support it, if I can get a headset.
+- **Steam Frame**: an **experimental** client is out: [AirFrameXR for Steam Frame](https://github.com/jfbobier/airframexr-steamframe) ([0.1.0 alpha](https://github.com/jfbobier/airframexr-steamframe/releases/tag/v0.1.0-alpha)), a native SteamOS program with hardware video decoding, built from the Quest client. It has not run on a headset yet, so feedback from Frame owners decides what comes next: install it with its [testing guide](https://github.com/jfbobier/airframexr-steamframe/blob/main/steam_frame/TESTING.md) and tell us what works and what does not in its [issues](https://github.com/jfbobier/airframexr-steamframe/issues), with the log file the guide names.
 - Other headsets with an ALVR client (Pico, ...) are not targeted for now.
 
 ## Why build it this way?
