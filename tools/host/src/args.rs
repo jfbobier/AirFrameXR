@@ -155,6 +155,9 @@ pub(crate) struct Args {
     pub(crate) bq_out: Option<PathBuf>,
     pub(crate) bq_preview: Option<PathBuf>,
     pub(crate) bq_ref_scale: i32,
+    /// lab: each configuration's bitstream (first warmup + bq_dump_frames frames) into this folder, for decoding by eye
+    pub(crate) bq_dump: Option<PathBuf>,
+    pub(crate) bq_dump_frames: i32,
     /// `--fg-judge <dir>`: frame generation against a rendered ground truth on the benchmark scene (fg_judge.rs); eye size, number of start times, gaps of the rendered pair
     pub(crate) fg_judge: Option<PathBuf>,
     pub(crate) fgj_eye: (i32, i32),
@@ -261,6 +264,8 @@ fn defaults() -> Args {
         fgj_t: 0.5,
         bq_preview: None,
         bq_ref_scale: 1,
+        bq_dump: None,
+        bq_dump_frames: 10,
         bench_scene: None,
         #[cfg(feature = "simrig")]
         simrig: None,
@@ -327,6 +332,8 @@ pub(crate) fn parse_args_from(argv: impl Iterator<Item = String>, env: &dyn Fn(&
             "--bq-out" => a.bq_out = Some(v()?.into()),
             "--bq-preview" => a.bq_preview = Some(v()?.into()),
             "--bq-ref-scale" => a.bq_ref_scale = v()?.parse().map_err(|e| format!("{e}"))?,
+            "--bq-dump" => a.bq_dump = Some(v()?.into()),
+            "--bq-dump-frames" => a.bq_dump_frames = v()?.parse().map_err(|e| format!("{e}"))?,
             "--fg-judge" => a.fg_judge = Some(v()?.into()),
             "--fgj-eye" => {
                 let t = v()?;

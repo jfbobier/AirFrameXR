@@ -8,7 +8,8 @@
   python3 harness/run.py all                               # every scenario, non-zero exit if any fail
   python3 harness/run.py identity [<scenario> ...]         # the frame-identity matrix (scenarios/identity), one table (docs/PLAN_UNIVERSAL_OPENXR.md)
   python3 harness/run.py report [results_dir]              # re-evaluate saved artifacts (no builder needed)
-  python3 harness/run.py bench-quality [quick|full] [--qp on|off] [--eye WxH] [--mbps N]   # benchmark phase 2 headless on the builder + sanity checks
+  python3 harness/run.py bench-quality [quick|full|nvenc] [--qp on|off] [--eye WxH] [--mbps N] [--dump N]   # benchmark phase 2 headless on the builder + sanity checks
+                                                         # (nvenc: the encoder options, lab; --dump N: each configuration's bitstream, warmup + N frames)
   python3 harness/run.py test-zip                          # unzip the package into a fresh folder and run from it (logs, debug, config)
 
 Exit code: 0 all PASS, 1 any FAIL, 2 any BLOCKED (infrastructure), 3 usage.
@@ -289,7 +290,7 @@ def build(what):
     return 0
 
 
-def bench_quality(plan, qp=None, eye=None, mbps=None):
+def bench_quality(plan, qp=None, eye=None, mbps=None, dump=0):
     """Runs the quality sweep (tools/remote/run_bench_quality.ps1) and checks that it measured something real: the
     reconstructed frame was used and matches the input's colour conversion, quality orders sensibly, proposals exist."""
     rid = f"bq_{plan}" + (f"_qp{qp}" if qp else "") + (f"_{eye}" if eye else "") + (f"_{mbps}mbps" if mbps else "")
@@ -308,7 +309,7 @@ def bench_quality(plan, qp=None, eye=None, mbps=None):
         json.dump(d, open(sess, "w"), indent=1)
     lib.b_put(sess, f"runs/{rid}/session.json")
     frames = ["-Frames", "30", "-Warmup", "10", "-Every", "10"] if plan == "quick" else []
-    r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/run_bench_quality.ps1", "-Label", rid, "-Plan", plan, *frames, *(["-QpMap", qp] if qp else []), *(["-EnvVars", os.environ["AIRFRAMEXR_BQ_ENV"]] if os.environ.get("AIRFRAMEXR_BQ_ENV") else []), *(["-Mbps", str(mbps)] if mbps else [])],
+    r = subprocess.run(["bash", str(lib.BUILDER), "ps", "tools/remote/run_bench_quality.ps1", "-Label", rid, "-Plan", plan, *frames, *(["-DumpFrames", str(dump)] if dump else []), *(["-QpMap", qp] if qp else []), *(["-EnvVars", os.environ["AIRFRAMEXR_BQ_ENV"]] if os.environ.get("AIRFRAMEXR_BQ_ENV") else []), *(["-Mbps", str(mbps)] if mbps else [])],
                        cwd=lib.ROOT, capture_output=True, timeout=900)
     o = r.stdout.decode(errors="replace").replace("\x00", "")
     for f in ("stdout.jsonl", "stderr.txt", "bq.json", "preview.png"):
@@ -321,6 +322,10 @@ def bench_quality(plan, qp=None, eye=None, mbps=None):
             pass
     res = [e["data"] for e in events if e.get("event") == "bq_result"]
     summ = next((e["data"] for e in events if e.get("event") == "bq_summary"), None)
+    for x in res:   # --dump: the bitstream files, beside the results (dump\NN_<label>.hevc)
+        if x.get("dump"):
+            name = x["dump"].replace("\\", "/").split("/")[-1]
+            lib.b_get(f"runs/{rid}/dump/{name}", outdir / "dump" / name)
     ok = [x for x in res if x["ok"]]
     by = {x["label"]: x for x in ok}
     def psnr(label, k="weighted"):
@@ -337,7 +342,7 @@ def bench_quality(plan, qp=None, eye=None, mbps=None):
         ("encode_time_by_preset", p1 is not None and p5 is not None and p5["encode_ms"]["p50"] > p1["encode_ms"]["p50"],
          p1 and p5 and (round(p1["encode_ms"]["p50"], 1), round(p5["encode_ms"]["p50"], 1))),
     ]
-    if plan != "quick":
+    if plan == "full":   # the b. and c. stages (the nvenc plan has its own: harness/nvenc_sweep.py reads it)
         checks += [
             ("foveation_costs_periphery", (psnr("100% no foveation P1 AQ on split auto", "periphery") or 0) > (psnr("100% mild foveation P1 AQ on split auto", "periphery") or 99) > (psnr("100% strong foveation P1 AQ on split auto", "periphery") or 99),
              [psnr(f"100% {f} foveation P1 AQ on split auto", "periphery") for f in ("no", "mild", "strong")]),
@@ -397,7 +402,8 @@ def main(argv):
         qp = argv[argv.index("--qp") + 1] if "--qp" in argv else None   # on | off: the foveal QP delta map (default: the engine's, on)
         eye = argv[argv.index("--eye") + 1] if "--eye" in argv else None
         mbps = argv[argv.index("--mbps") + 1] if "--mbps" in argv else None
-        return bench_quality(argv[2] if len(argv) > 2 and not argv[2].startswith("--") else "quick", qp, eye, mbps)
+        dump = int(argv[argv.index("--dump") + 1]) if "--dump" in argv else 0
+        return bench_quality(argv[2] if len(argv) > 2 and not argv[2].startswith("--") else "quick", qp, eye, mbps, dump)
     if cmd == "pacing":            # the pacing lab: every scenarios/pacing/*.json (or the named ones), then one KPI table
         names = argv[2:] or [p.stem for p in sorted((SCEN / "pacing").glob("*.json"))]
         rows = []

@@ -166,6 +166,12 @@ typedef struct NvhBenchConfig {
     double t0;                    // scene time of the first frame (s)
     float fov[8];                 // per eye {left, right, up, down} tangents (positive)
     float ipd;                    // m
+    // lab (perf-lab-201, 2026-12-13): the encoder options the `nvenc` plan varies; the caller passes today's values otherwise
+    int tuning;                   // NV_ENC_TUNING_INFO: 1 high quality, 2 low latency, 3 ultra-low latency
+    int multipass;                // NV_ENC_MULTI_PASS: 0 off, 1 quarter resolution, 2 full resolution
+    int max_ref_frames;           // -1: the preset's default
+    int weighted_pred;            // 0 / 1
+    int dump_frames;              // > 0: the bitstream of the first warmup + dump_frames frames to the file of nvh_bench_set_dump
 } NvhBenchConfig;
 typedef struct NvhBenchResult {
     int enc_w, enc_h;             // the encoded frame
@@ -187,6 +193,7 @@ void* nvh_bench_open(const char* scene_path, char* err, int errlen);
 int nvh_bench_gpu(void* bench, char* buf, int len);
 int nvh_bench_preview(void* bench, int eye_w, int eye_h, double t, const float* fov8, float ipd, uint8_t* rgba, int len);
 int nvh_bench_run(void* bench, const NvhBenchConfig* cfg, NvhBenchResult* result);
+void nvh_bench_set_dump(const char* path);   // the next nvh_bench_run's bitstream file (Annex B, decodable from its first frame); null or "" = none
 void nvh_bench_close(void* bench);
 // Frame generation judge (tools/host/src/fg_judge.rs): the scene at eye_w x eye_h per eye, side by side, rendered at a scene time, a head position time and a head
 // orientation time (frame = times[3*k .. 3*k+2]); RGBA8, 2*eye_w x eye_h. The head's orientation (x y z w) goes to q4 when given.
