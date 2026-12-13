@@ -203,6 +203,9 @@ struct PacketTally { uint64_t bytes = 0; uint64_t packets = 0; uint64_t slices =
 PacketTally g_tally;
 uint64_t g_bitrate = 0; float g_fps = 90;
 bool g_paramsSent = false;
+// lab (perf-lab-201): the run's bitstream, for decoding the leaders by eye (nvh_bench_set_dump, NvhBenchConfig::dump_frames)
+static std::string g_dumpPath;
+static FILE* g_dump = nullptr;
 
 // HEVC VCL NAL units (= slices) in an Annex B packet
 int CountVcl(const unsigned char* b, int n) {
@@ -304,6 +307,8 @@ void* nvh_bench_open(const char* scene, char* err, int errlen) {
 }
 
 void nvh_bench_close(void* h) { delete (Bench*)h; }
+
+void nvh_bench_set_dump(const char* path) { g_dumpPath = path ? path : ""; }
 
 int nvh_bench_gpu(void* h, char* buf, int len) {
     auto* b = (Bench*)h;
@@ -581,6 +586,8 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         g_nvh_recon_ptr = nullptr; g_nvh_recon_enable = 0;
         if (enc) { try { enc->Shutdown(); } catch (...) {} enc.reset(); }
         g_stubs.packet_cb = nullptr; g_stubs.params_cb = nullptr;
+        if (g_dump) { fclose(g_dump); g_dump = nullptr; }
+        g_dumpPath.clear();   // one file per run: the caller sets it again before the next
     };
     try {
         S.m_renderWidth = (uint32_t)c->eye_w * 2; S.m_renderHeight = (uint32_t)c->eye_h;
@@ -592,6 +599,10 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         S.m_nvencAdaptiveQuantizationMode = (uint32_t)c->aq;
         S.m_nvencSplitEncodeMode = (uint32_t)c->split;
         S.m_qpMapEnabled = c->qp_map != 0;
+        S.m_nvencTuningPreset = (uint32_t)c->tuning;
+        S.m_nvencMultiPass = (uint32_t)c->multipass;
+        S.m_nvencMaxNumRefFrames = c->max_ref_frames;
+        S.m_nvencEnableWeightedPrediction = c->weighted_pred != 0;
         S.m_refreshRate = (int)lround(c->fps);
         const bool ten = S.m_use10bitEncoder;
         const FovVars fv = CalcFov((float)c->eye_w, (float)c->eye_h, c->fov_cs[0], c->fov_cs[1], c->fov_sh[0], c->fov_sh[1], c->fov_er[0], c->fov_er[1]);
@@ -611,7 +622,10 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         nvh_build_qp_map(encW, encH);
         g_tally = {}; g_bitrate = (uint64_t)(c->bitrate_mbps * 1e6); g_fps = c->fps; g_paramsSent = false;
         g_stubs.user = nullptr;
-        g_stubs.packet_cb = [](void*, const unsigned char* d, int l, unsigned long long, bool) { g_tally.bytes += l; g_tally.packets++; g_tally.slices += CountVcl(d, l); };
+        g_stubs.packet_cb = [](void*, const unsigned char* d, int l, unsigned long long, bool) {
+            g_tally.bytes += l; g_tally.packets++; g_tally.slices += CountVcl(d, l);
+            if (g_dump) fwrite(d, 1, (size_t)l, g_dump);
+        };
         g_stubs.params_cb = [](void*, unsigned long long* br, float* fr) -> bool { if (g_paramsSent) return false; g_paramsSent = true; *br = g_bitrate; *fr = g_fps; return true; };
         // the encoder, with reconstructed-frame output when the quality is measured (retried without it if NVENC refuses the
         // combination, e.g. with split encode: timing and size are still worth having)
@@ -633,6 +647,7 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         }
         r->recon = g_nvh_recon_ptr ? 1 : 0;
         r->nvenc_engines = enc->GetEncoderEngineCount();
+        if (c->dump_frames > 0 && !g_dumpPath.empty() && fopen_s(&g_dump, g_dumpPath.c_str(), "wb") != 0) g_dump = nullptr;
         strncpy_s(r->recon_format, rc.fmt.c_str(), _TRUNCATE);
         // metric buffers
         const uint32_t stride = (uint32_t)std::max(1, c->metric_stride);
@@ -702,6 +717,7 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
             ffr.Render();
             enc->Transmit(ffr.GetOutputTexture(), (uint64_t)i, (uint64_t)i * 11111111ull, i == 0);
             const double dt = nowMs() - a;
+            if (g_dump && i + 1 >= c->warmup + c->dump_frames) { fclose(g_dump); g_dump = nullptr; }   // frames 0 .. warmup + dump_frames - 1
             if (i < c->warmup) continue;
             ms.push_back(dt);
             if (r->recon && (i - c->warmup) % std::max(1, c->metric_every) == 0) {

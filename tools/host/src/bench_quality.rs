@@ -5,10 +5,13 @@
 //!   a. preset curve P1..P5 at the current settings;
 //!   b. resolution {0.8, 1.0, 1.2} x foveation {off, mild, strong} with the two best presets;
 //!   c. at the three leaders: spatial AQ toggled, split encode forced.
+//! Lab plan `nvenc` (perf-lab-201, 2026-12-13; docs/PERFORMANCE_FINDINGS.md lab plan step 5): a. then, at today's stream, the encoder options
+//! one at a time (tuning, multi-pass, AQ mode, reference frames, weighted prediction) and the slower search traded for a faster preset
+//! (P1 / P2 with two passes), to compare at equal encode time. `--bq-dump <dir>` writes each configuration's first frames as an HEVC file.
 //! Configurations whose encode p95 exceeds 85% of the frame time are not real time (kept in the results, never proposed).
 //! The proposals use the latency known here (encode); phase 3 adds network + decode per frame size.
 use crate::{args::Args, encoder, events::event, fov, nvidia_profile, session, vision::Install};
-use crate::nvh::{cstr, nvh_bench_close, nvh_bench_gpu, nvh_bench_open, nvh_bench_preview, nvh_bench_run, nvh_gpu_sample, nvh_keepalive_start, nvh_keepalive_stop};
+use crate::nvh::{cstr, nvh_bench_close, nvh_bench_gpu, nvh_bench_open, nvh_bench_preview, nvh_bench_run, nvh_bench_set_dump, nvh_gpu_sample, nvh_keepalive_start, nvh_keepalive_stop};
 use serde_json::{json, Value};
 use std::ffi::{c_char, CString};
 use std::path::{Path, PathBuf};
@@ -41,6 +44,12 @@ pub struct Config {
     pub t0: f64,
     pub fov: [f32; 8],
     pub ipd: f32,
+    // lab (nvh.h): the encoder options of the `nvenc` plan, today's values otherwise
+    pub tuning: i32,
+    pub multipass: i32,
+    pub max_ref_frames: i32,
+    pub weighted_pred: i32,
+    pub dump_frames: i32,
 }
 
 #[repr(C)]
@@ -133,6 +142,11 @@ pub struct Base {
     pub preset: i32,
     pub aq: i32,
     pub split: i32,
+    /// NVENC tuning (2 low latency), multi-pass (0 off), reference frames (-1 the preset's), weighted prediction (0 off): today's profile
+    pub tuning: i32,
+    pub multipass: i32,
+    pub max_ref: i32,
+    pub wp: i32,
     pub qp_map: bool,
     pub bitrate_mbps: f64,
     pub fov: [f32; 8],
@@ -154,6 +168,9 @@ pub struct Options {
     pub ref_scale: i32,
     /// GPU keep-alive duty (%, 0 = off): a lightly loaded GPU drops to P2/P3 and NVENC slows down ~1.5x, as without a game
     pub keepalive: i32,
+    /// lab: each configuration's bitstream (frames 0 .. warmup + dump_frames - 1) into this folder
+    pub dump: Option<std::path::PathBuf>,
+    pub dump_frames: i32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -163,6 +180,10 @@ struct Knobs {
     preset: i32,
     aq: i32,
     split: i32,
+    tuning: i32,
+    multipass: i32,
+    max_ref: i32,
+    wp: i32,
 }
 
 /// Foveation levels: off, mild (edge ratio 2.5 / 3), strong (the session's geometry if it has one, else ALVR's 4 / 5). The center
@@ -182,14 +203,28 @@ fn round32(v: f32) -> i32 {
 }
 
 fn label(k: &Knobs) -> String {
-    format!(
+    let mut l = format!(
         "{}% {} P{} AQ {} split {}",
         (k.scale * 100.0).round(),
         ["no foveation", "mild foveation", "strong foveation"][k.fov_level as usize],
         k.preset,
-        if k.aq == 1 { "on" } else { "off" },
+        match k.aq { 1 => "on", 2 => "temporal", _ => "off" },
         match k.split { 15 => "off".to_string(), 0 => "auto".to_string(), 1 => "forced".to_string(), n => format!("{n}") }
-    )
+    );
+    // the lab options only when they differ from the profile's (the labels of the other plans stay as they were)
+    if k.tuning != 2 {
+        l += match k.tuning { 1 => " tuning HQ", 3 => " tuning ULL", _ => " tuning ?" };
+    }
+    if k.multipass != 0 {
+        l += if k.multipass == 1 { " 2-pass quarter" } else { " 2-pass full" };
+    }
+    if k.max_ref != -1 {
+        l += &format!(" refs {}", k.max_ref);
+    }
+    if k.wp != 0 {
+        l += " WP";
+    }
+    l
 }
 
 pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dyn Fn(Instant, &str, Value)) -> i32 {
@@ -232,10 +267,20 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
         std::thread::sleep(std::time::Duration::from_millis(2500)); // the driver raises the clocks over ~1-2 s of load
     }
     let mut results: Vec<(Knobs, Value)> = vec![];
+    if let Some(d) = &opt.dump {
+        std::fs::create_dir_all(d).ok();
+    }
     let measure = |k: Knobs, results: &mut Vec<(Knobs, Value)>| -> Option<Value> {
         if let Some((_, v)) = results.iter().find(|(x, _)| *x == k) {
             return Some(v.clone());
         }
+        // lab: this configuration's bitstream file (set before each run: the C side forgets it after one)
+        let dump = opt.dump.as_ref().filter(|_| opt.dump_frames > 0).map(|d| {
+            let name: String = label(&k).chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+            d.join(format!("{:02}_{name}.hevc", results.len()))
+        });
+        let cdump = dump.as_ref().map(|p| CString::new(p.to_string_lossy().as_bytes()).unwrap());
+        unsafe { nvh_bench_set_dump(cdump.as_ref().map_or(std::ptr::null(), |c| c.as_ptr())) };
         let (foveated, g) = fov_geom(base, k.fov_level);
         let cfg = Config {
             eye_w: round32(base.eye_w as f32 * k.scale),
@@ -262,6 +307,11 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             t0: 2.0,
             fov: base.fov,
             ipd: base.ipd,
+            tuning: k.tuning,
+            multipass: k.multipass,
+            max_ref_frames: k.max_ref,
+            weighted_pred: k.wp,
+            dump_frames: if dump.is_some() { opt.dump_frames } else { 0 },
         };
         let mut r: Result = unsafe { std::mem::zeroed() };
         let t = Instant::now();
@@ -271,6 +321,8 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
         let v = json!({
             "label": label(&k), "scale": k.scale, "eye": [cfg.eye_w, cfg.eye_h], "foveation": k.fov_level, "foveated": foveated,
             "geometry": g, "preset": k.preset, "aq": k.aq, "split": k.split, "qp_map": cfg.qp_map,
+            "tuning": k.tuning, "multipass": k.multipass, "max_ref_frames": k.max_ref, "weighted_pred": k.wp,
+            "dump": dump.as_ref().map(|p| p.to_string_lossy().to_string()), "dump_frames": cfg.dump_frames,
             "ok": ok, "error": cstr(&r.error), "note": cstr(&r.note),
             "encoded": [r.enc_w, r.enc_h], "encoded_mpix": r.enc_w as f64 * r.enc_h as f64 / 1e6,
             "encode_ms": { "avg": r.encode_avg_ms, "p50": r.encode_p50_ms, "p95": r.encode_p95_ms, "max": r.encode_max_ms },
@@ -290,12 +342,36 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
     let valid = |v: &Value| v["realtime"] == true && v["recon"] == 1 && v["metric_frames"].as_i64().unwrap_or(0) > 0;
 
     let cur_level = if base.foveated { 2 } else { 0 };
-    let today = Knobs { scale: 1.0, fov_level: cur_level, preset: base.preset, aq: base.aq, split: base.split };
+    let today = Knobs {
+        scale: 1.0, fov_level: cur_level, preset: base.preset, aq: base.aq, split: base.split,
+        tuning: base.tuning, multipass: base.multipass, max_ref: base.max_ref, wp: base.wp,
+    };
     // a. preset curve
     for p in 1..=5 {
         measure(Knobs { preset: p, ..today }, &mut results);
     }
-    if opt.plan != "quick" {
+    if opt.plan == "nvenc" {
+        // d. (lab) one option at a time at today's stream and preset, then the slower search traded for a faster preset: the pairs to read
+        // at equal encode time (P1 / P2 with two passes against P3 / P4 with one, the preset curve above)
+        for tuning in [1, 3] {
+            measure(Knobs { tuning, ..today }, &mut results);
+        }
+        for multipass in [1, 2] {
+            measure(Knobs { multipass, ..today }, &mut results);
+        }
+        for aq in [0, 1, 2] {
+            measure(Knobs { aq, ..today }, &mut results);
+        }
+        for max_ref in [1, 4] {
+            measure(Knobs { max_ref, ..today }, &mut results);
+        }
+        measure(Knobs { wp: if today.wp == 0 { 1 } else { 0 }, ..today }, &mut results);
+        for preset in [1, 2] {
+            for multipass in [1, 2] {
+                measure(Knobs { preset, multipass, ..today }, &mut results);
+            }
+        }
+    } else if opt.plan != "quick" {
         // the two best presets: the best quality that is real time, and the fastest within 0.3 dB of it
         let curve: Vec<(i32, Value)> = results.iter().map(|(k, v)| (k.preset, v.clone())).collect();
         let rt: Vec<&(i32, Value)> = curve.iter().filter(|(_, v)| valid(v)).collect();
@@ -525,6 +601,10 @@ pub(crate) fn run_from_args(origin: Instant, args: &Args, layout: &alvr_filesyst
         preset: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_quality_preset").map(|(_, v)| *v as i32).unwrap_or(3),
         aq: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_adaptive_quantization_mode").map(|(_, v)| *v as i32).unwrap_or(1),
         split: args.split_encode as i32,
+        tuning: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_tuning_preset").map(|(_, v)| *v as i32).unwrap_or(2),
+        multipass: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_multi_pass").map(|(_, v)| *v as i32).unwrap_or(0),
+        max_ref: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "max_num_ref_frames").map(|(_, v)| *v as i32).unwrap_or(-1),
+        wp: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_enable_weighted_prediction").map(|(_, v)| *v as i32).unwrap_or(0),
         qp_map: qp_on,
         bitrate_mbps: args.bench_mbps.map(|m| m as f64).or(s["session_settings"]["video"]["bitrate"]["mode"]["ConstantMbps"].as_f64()).unwrap_or(250.0),
         fov,
@@ -542,6 +622,8 @@ pub(crate) fn run_from_args(origin: Instant, args: &Args, layout: &alvr_filesyst
         plan: args.bq_plan.clone(),
         ref_scale: args.bq_ref_scale,
         keepalive: args.gpu_keepalive.unwrap_or(60),
+        dump: args.bq_dump.clone(),
+        dump_frames: args.bq_dump_frames,
     };
     run(origin, &scene, &base, &opt, &|o, n, d| event(o, n, d))
 }
