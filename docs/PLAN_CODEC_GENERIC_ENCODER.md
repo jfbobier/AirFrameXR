@@ -224,11 +224,28 @@ honours `codec`; the Statistics page shows the codec of the session and, on a re
 4. **Headsets**: the owner's Quest 3 (AV1 10-bit decode, decode time and total latency at 150 / 250 Mbps, the QP map by eye, HEVC against AV1 by eye);
    an M5 Vision Pro if a tester has one. **[owner]** decides whether the release offers AV1; HEVC stays the default.
 
-Not in this plan: Steam Frame AV1 (Valve first; its driver's AV1 decode was 8-bit only in the patches seen, and ALVR v20's capabilities cannot say
-"10-bit HEVC, 8-bit AV1"); a codec change inside a session; the HEVC lab items of `perf-p3p4` (P4 by default, unidirectional B), which keep their own
-decision.
+Not in this plan: Steam Frame AV1 (parked, section 9); a codec change inside a session; the HEVC lab items of `perf-p3p4` (P4 by default,
+unidirectional B), which keep their own decision.
 
 ## 8. Open decisions [owner]
 
 1. The section's name and place in Settings, and whether the wizard proposes QP map for 2+-engine GPUs (section 5).
 2. The once-per-session rule for size, rate and foveation too (today they rebuild at connect), or the codec only (4.2).
+
+## 9. Later: AV1 on the Steam Frame (parked, owner 2026-12-15)
+
+**TODO when Valve's video driver on the Frame decodes AV1** (10-bit, as the stream is today). Until then the Frame stays on HEVC and nothing changes in
+its client.
+
+- **Why it is parked.** The Frame's client reports `encoder_av1` from a device check copied from the Quest client (Quest 3 / 3S only,
+  `alvr/client_openxr/src/lib.rs:265` in `jfbobier/airframexr-steamframe`), so the streamer never offers it AV1. The silicon (Snapdragon 8 Gen 3) very
+  likely decodes AV1; what decides is the Linux V4L2 driver Valve ships. The upstream driver's AV1 support (Qualcomm Iris, a patch series at v10 in
+  December 2025) was 8-bit 4:2:0 only, its 10-bit test streams failing; one report says Valve's own Steam client on Linux Arm never offers AV1 for
+  streaming. Nothing public says which codec Valve's own streaming to the Frame uses. The owner expects AV1 10-bit to work out of the box: unverified.
+- **The check that unparks it (a Frame owner, about 5 minutes).** `v4l2-ctl --list-devices`, then `v4l2-ctl -d /dev/videoN --list-formats-out` on the
+  decoder: an AV1 entry (`AV01`, the format the client asks for, `video_decoder/linux.rs:79`). Then decode a 10-bit and an 8-bit AV1 file at the Quest
+  size (from the 5090 captures of 2026-12-14) with the Frame's V4L2 decoder.
+- **The work once it passes.** The client reports `encoder_av1` when the decoder lists AV1 (from the V4L2 format list, not the device name); the
+  streamer side needs nothing beyond this plan (section 5 proposes AV1 to any headset that reports it). If the driver turns out 8-bit only: the Frame
+  stays on HEVC, because ALVR v20's capabilities have one 10-bit flag for every codec ("10-bit HEVC, 8-bit AV1" cannot be said) and the stream is 10-bit;
+  a per-codec bit depth would be its own decision.
