@@ -8,8 +8,9 @@ auto mode; no setting without a measurement (section 1 is it); say what was test
 **Owner decisions (2026-12-14):**
 - The streamer side only. **Nothing changes in the clients**: they carry ALVR's AV1 decode paths; the Steam Frame stays on HEVC until Valve ships
   proper AV1 decode (its client never reports AV1). No H.264 (2026-11-27).
-- **One codec per streamer session**: the encoder is built once, at start; a codec change needs a streamer restart (4.2). The client could not
-  follow a change in the middle of a session anyway.
+- **One encoder per streamer session**: the encoder is built once, at start, with its codec and its foveation (Warp or QP map: one "Encoding and
+  foveation" choice); a change of either needs a streamer restart (4.2). The client could not follow a codec change in the middle of a session anyway,
+  and the foveation is tied to the QP-map toggle (owner, 2026-12-15).
 - **A short "Encoding and foveation" choice**, proposed from the GPU and the headset, not ALVR's long list; foveation is folded into it, with the QP
   map as the more elegant alternative to ALVR's warp for the GPUs that can carry it (section 5).
 - The AV1 QP map is calibrated now (done, 4.3); the two wrapper bugs found on the way are fixed by the generalised encoder (4.3); the AV1 decoder
@@ -56,7 +57,7 @@ Streamer and engine:
   `slices_per_frame`), `split_access_units` (the `--file` replay).
 - `set_video_config_nals(.., CodecType::Hevc)` at `main.rs:1057` (file replay), `encoder.rs:165` and `pipeline.rs:1180` (live).
 - `main.rs:778`: the encoder is rebuilt at a connect whose negotiated stream (resolution, refresh rate, foveation) differs (after the game exits if one
-  runs). The codec will not join that rule (4.2).
+  runs). Codec and foveation leave that rule (4.2).
 - `main.rs:397`: the 8192-pixel message names HEVC.
 - `nvenc/encoder/platform/win32/VideoEncoderNVENC.cpp`: `FillEncodeConfig` already has ALVR's AV1 branch (`:344`); `Transmit` strips the IVF headers
   the wrapper writes for AV1 (`:151-160`); `DescribeConfig` (`:440`) and `GetEncoderEngineCount` (`:477`) query the HEVC GUID and HEVC fields.
@@ -93,7 +94,7 @@ C++ (`nvenc/encoder/platform/win32/CodecTraits.h`, one table) and Rust (`tools/h
 | Parts per frame (the split check) | VCL NAL units | frame + tile-group OBUs |
 | File extension (dumps, fixtures) | `.hevc` | `.ivf` |
 
-### 4.2 One codec per streamer session
+### 4.2 One encoder per streamer session: codec and foveation
 
 - The codec is read **once, at the streamer's start**, from the "Encoding and foveation" choice (section 5): AV1 only if the GPU encodes it
   (`nvh_codec_supported`, `nvEncGetEncodeGUIDs`, recorded in `airframexr_gpu.json` as `av1_encode`); otherwise HEVC and one log line ("AV1 asked;
@@ -102,8 +103,14 @@ C++ (`nvenc/encoder/platform/win32/CodecTraits.h`, one table) and Rust (`tools/h
 - At connect server_core (unchanged) negotiates: AV1 only for a headset that reports `encoder_av1`. If the result is not the encoder's codec (a
   headset without AV1 on a streamer started with AV1), **the host sends nothing and says why**, in the streamer window and the log: "this headset
   cannot decode AV1: choose HEVC in Encoding and foveation and restart the streamer". Nothing is rebuilt.
-- The codec is part of what the host checks at connect (`StreamCfg`), but only to refuse; the existing rebuild of `main.rs:778` (size, rate,
-  foveation) is left as it is **[owner: the once-per-session rule for those too is a separate decision]**.
+- **The foveation is fixed at start the same way** (owner, 2026-12-15: it is tied to the QP-map toggle). The "Encoding and foveation" choice (Warp or
+  QP map, section 5) is written into the session at start (`apply_encode_profile` already does it), with the warp's geometry from the session's own
+  settings, and the encoder is built with it. At connect server_core enables the warp only for a headset that supports foveated encoding
+  (`supports_foveated_encoding`, or the setting's `force_enable`, `connection.rs:583`). If the negotiated foveation is not the encoder's, the host sends
+  nothing and says why: "this headset cannot use the warp: choose QP map in Encoding and foveation and restart the streamer". All three of our clients
+  support it, so this is a guard rather than a path.
+- Codec and foveation are what the host checks at connect (`StreamCfg`), only to refuse. Resolution and refresh rate keep today's rebuild at connect
+  (`main.rs:778`, after the game exits if one runs) **[owner: open, section 8]**.
 - 10-bit stays forced for both codecs (`server_overrides_use_10bit`).
 
 ### 4.3 Encoder core (C++)
@@ -190,7 +197,8 @@ honours `codec`; the Statistics page shows the codec of the session and, on a re
 
 1. **Codec as a scenario axis**: `"codec": "av1"` in a scenario sets the streamer's choice and the mock client's new `--av1` flag (`encoder_av1`), so
    server_core negotiates AV1 in the loop exactly as with a headset. AV1 checks: `codec` "AV1", `codec_name` "av1", `profile` "Main", `pix_fmt`
-   yuv420p10le. **The refusal is a scenario too**: a streamer started with AV1 and a client without it gets no stream and the message (4.2).
+   yuv420p10le. **The refusals are scenarios too**: a streamer started with AV1 and a client without it, and a streamer started with the warp and a
+   client without foveated encoding, get no stream and the message (4.2).
 2. **Mock client**: writes `client.ivf` for AV1 (it knows the frame boundaries), `client.hevc` for HEVC (no churn); one helper `stream_name(codec)` in
    `lib_run.py` / `lib_analyse.py` and the other readers (`frames.py`, `stamp_check.py`, `mirror_screenshot.py`).
 3. **Decoding**: ffprobe / ffmpeg find the demuxer from the file (IVF is self-describing); AV1 decodes in software (dav1d, present in WSL) until
@@ -224,13 +232,13 @@ honours `codec`; the Statistics page shows the codec of the session and, on a re
 4. **Headsets**: the owner's Quest 3 (AV1 10-bit decode, decode time and total latency at 150 / 250 Mbps, the QP map by eye, HEVC against AV1 by eye);
    an M5 Vision Pro if a tester has one. **[owner]** decides whether the release offers AV1; HEVC stays the default.
 
-Not in this plan: Steam Frame AV1 (parked, section 9); a codec change inside a session; the HEVC lab items of `perf-p3p4` (P4 by default,
+Not in this plan: Steam Frame AV1 (parked, section 9); a codec or foveation change inside a session; the HEVC lab items of `perf-p3p4` (P4 by default,
 unidirectional B), which keep their own decision.
 
 ## 8. Open decisions [owner]
 
 1. The section's name and place in Settings, and whether the wizard proposes QP map for 2+-engine GPUs (section 5).
-2. The once-per-session rule for size, rate and foveation too (today they rebuild at connect), or the codec only (4.2).
+2. Resolution and refresh rate: keep today's rebuild at connect, or fix them per session too (codec and foveation are per session, owner 2026-12-15; 4.2).
 
 ## 9. Later: AV1 on the Steam Frame (parked, owner 2026-12-15)
 
