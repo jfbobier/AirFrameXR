@@ -175,6 +175,7 @@ typedef struct NvhBenchConfig {
     int motion;                   // the camera on top of the scripted head: 0 look (the script alone), 1 turn (fast head turns), 2 pan (stick turn), 3 walk (strafe)
     int ref_frames;               // > 0: the encoder's input of frames warmup .. warmup + ref_frames - 1 to the file of nvh_bench_set_ref_dump
     int aq_strength;              // spatial AQ strength 1..15, 0 = the driver's
+    int unidir_b;                 // 0 off; n > 0: HEVC unidirectional B-frames with frameIntervalP = n (2 = one B between P frames)
 } NvhBenchConfig;
 typedef struct NvhBenchResult {
     int enc_w, enc_h;             // the encoded frame

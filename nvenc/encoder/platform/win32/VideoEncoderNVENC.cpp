@@ -242,6 +242,10 @@ void VideoEncoderNVENC::FillEncodeConfig(
 
     initializeParams.enableWeightedPrediction
         = Settings::Instance().m_nvencEnableWeightedPrediction;
+    // lab: HEVC unidirectional B-frames (both references in the past: no reordering, made for low latency)
+    if (Settings::Instance().m_nvencUniDirectionalB > 0 && Settings::Instance().m_codec == ALVR_CODEC_HEVC) {
+        initializeParams.enableUniDirectionalB = 1;
+    }
 
     // 16 is recommended when using reference frame invalidation. But it has caused bad visual
     // quality. Now, use 0 (use default).
@@ -385,6 +389,9 @@ void VideoEncoderNVENC::FillEncodeConfig(
 
     if (Settings::Instance().m_nvencPFrameStrategy != -1) {
         encodeConfig.frameIntervalP = Settings::Instance().m_nvencPFrameStrategy;
+    }
+    if (initializeParams.enableUniDirectionalB) {
+        encodeConfig.frameIntervalP = (int)Settings::Instance().m_nvencUniDirectionalB;
     }
 
     switch (Settings::Instance().m_rateControlMode) {
