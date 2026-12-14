@@ -22,6 +22,8 @@ static inline bool operator!=(const GUID &guid1, const GUID &guid2) {
 }
 #endif
 
+bool g_afxUniKeepDelay = false;   // lab: keep the wrapper's frameIntervalP output delay with unidirectional B (diagnostic)
+
 NvEncoder::NvEncoder(NV_ENC_DEVICE_TYPE eDeviceType, void *pDevice, uint32_t nWidth, uint32_t nHeight, NV_ENC_BUFFER_FORMAT eBufferFormat,
                             uint32_t nExtraOutputDelay, bool bMotionEstimationOnly, bool bOutputInVideoMemory, bool bDX12Encode, bool bUseIVFContainer) :
     m_pDevice(pDevice), 
@@ -346,7 +348,7 @@ void NvEncoder::CreateEncoder(const NV_ENC_INITIALIZE_PARAMS* pEncoderParams)
     m_nEncoderBuffer = m_encodeConfig.frameIntervalP + m_encodeConfig.rcParams.lookaheadDepth + m_nExtraOutputDelay;
     m_nOutputDelay = m_nEncoderBuffer - 1;
     // lab: unidirectional B-frames are coded in display order: the encoder holds nothing back, so this wrapper must not either (frameIntervalP only sizes the ring)
-    if (m_initializeParams.enableUniDirectionalB) m_nOutputDelay = m_nExtraOutputDelay;
+    if (m_initializeParams.enableUniDirectionalB && !g_afxUniKeepDelay) m_nOutputDelay = m_nExtraOutputDelay;
 
     if (!m_bOutputInVideoMemory)
     {

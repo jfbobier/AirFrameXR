@@ -1,4 +1,5 @@
 #include "VideoEncoderNVENC.h"
+extern bool g_afxUniKeepDelay;   // NvEncoder.cpp (lab)
 #include <cstdio>
 #include <string>
 extern "C" { extern int8_t* g_nvh_qp_map; extern uint32_t g_nvh_qp_map_size; extern void* g_nvh_recon_ptr; extern int g_nvh_recon_enable; extern void* g_nvh_prepared_input; }
@@ -391,7 +392,10 @@ void VideoEncoderNVENC::FillEncodeConfig(
         encodeConfig.frameIntervalP = Settings::Instance().m_nvencPFrameStrategy;
     }
     if (initializeParams.enableUniDirectionalB) {
-        encodeConfig.frameIntervalP = (int)Settings::Instance().m_nvencUniDirectionalB;
+        // 2 / 3: frameIntervalP; 12 / 13: the same, with the wrapper's output delay kept (diagnostic: does the mode work at all, and what does the delay cost)
+        const int v = (int)Settings::Instance().m_nvencUniDirectionalB;
+        g_afxUniKeepDelay = v >= 10;
+        encodeConfig.frameIntervalP = v >= 10 ? v - 10 : v;
     }
 
     switch (Settings::Instance().m_rateControlMode) {
@@ -474,7 +478,7 @@ std::string VideoEncoderNVENC::DescribeConfig() {
         "{\"hevc\":%d,\"size\":[%u,%u],\"fps\":%.1f,\"preset_tuning\":%d,\"rc_mode\":%d,\"avg_bps\":%u,\"max_bps\":%u,\"vbv\":%u,\"aq_spatial\":%d,\"aq_temporal\":%d,\"multi_pass\":%d,"
         "\"qp_map_mode\":%d,\"gop\":%u,\"frame_interval_p\":%d,\"idr_period\":%u,\"bit_depth_out\":%d,\"chroma_idc\":%u,\"cu_min\":%d,\"cu_max\":%d,"
         "\"split\":{\"requested_mode\":%u,\"engines\":%d,\"conditions_met\":%d,\"weighted_pred\":%d,\"alpha\":%d,\"subframe_write\":%d,\"vidmem_output\":%d,\"timing_sei\":%d,\"expected_strips\":%d},"
-        "\"caps\":{\"width_max\":%d,\"height_max\":%d,\"width_min\":%d,\"height_min\":%d,\"10bit\":%d,\"dyn_bitrate_change\":%d,\"dyn_res_change\":%d,\"lookahead\":%d,\"temporal_aq\":%d,\"weighted_pred\":%d,\"mb_per_sec_max\":%d,\"multi_ref\":%d,\"recon_output\":%d,\"output_stats\":%d}}",
+        "\"caps\":{\"width_max\":%d,\"height_max\":%d,\"width_min\":%d,\"height_min\":%d,\"10bit\":%d,\"dyn_bitrate_change\":%d,\"dyn_res_change\":%d,\"lookahead\":%d,\"temporal_aq\":%d,\"weighted_pred\":%d,\"mb_per_sec_max\":%d,\"multi_ref\":%d,\"recon_output\":%d,\"output_stats\":%d,\"unidir_b\":%d,\"unidir_b_on\":%d}}",
         isHevc ? 1 : 0, ip.encodeWidth, ip.encodeHeight, ip.frameRateDen ? (double)ip.frameRateNum / ip.frameRateDen : 0.0, (int)ip.tuningInfo,
         (int)cfg.rcParams.rateControlMode, cfg.rcParams.averageBitRate, cfg.rcParams.maxBitRate, cfg.rcParams.vbvBufferSize,
         (int)cfg.rcParams.enableAQ, (int)cfg.rcParams.enableTemporalAQ, (int)cfg.rcParams.multiPass,
@@ -484,7 +488,7 @@ std::string VideoEncoderNVENC::DescribeConfig() {
         cap(NV_ENC_CAPS_WIDTH_MAX), cap(NV_ENC_CAPS_HEIGHT_MAX), cap(NV_ENC_CAPS_WIDTH_MIN), cap(NV_ENC_CAPS_HEIGHT_MIN), cap(NV_ENC_CAPS_SUPPORT_10BIT_ENCODE),
         cap(NV_ENC_CAPS_SUPPORT_DYN_BITRATE_CHANGE), cap(NV_ENC_CAPS_SUPPORT_DYN_RES_CHANGE), cap(NV_ENC_CAPS_SUPPORT_LOOKAHEAD), cap(NV_ENC_CAPS_SUPPORT_TEMPORAL_AQ),
         cap(NV_ENC_CAPS_SUPPORT_WEIGHTED_PREDICTION), cap(NV_ENC_CAPS_MB_PER_SEC_MAX), cap(NV_ENC_CAPS_SUPPORT_MULTIPLE_REF_FRAMES),
-        cap(NV_ENC_CAPS_OUTPUT_RECON_SURFACE), cap(NV_ENC_CAPS_OUTPUT_BLOCK_STATS));
+        cap(NV_ENC_CAPS_OUTPUT_RECON_SURFACE), cap(NV_ENC_CAPS_OUTPUT_BLOCK_STATS), cap(NV_ENC_CAPS_SUPPORT_UNIDIRECTIONAL_B), (int)ip.enableUniDirectionalB);
     return b;
 }
 
