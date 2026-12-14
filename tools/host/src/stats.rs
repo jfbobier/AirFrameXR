@@ -221,7 +221,7 @@ pub(crate) fn pipeline_facts(views: Option<&([f32; 8], [f32; 6])>, args: &Args, 
     };
     let gen: serde_json::Value = fg_stats.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(json!({}));
     let split = &nvenc_cfg["nvenc"]["split"];
-    let preset = nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_quality_preset").map(|(_, v)| *v).unwrap_or(3);
+    let preset = nvidia_profile::nvenc_preset();
     let round2 = |x: f64| (x * 100.0).round() / 100.0;
     json!({
         "declared_fov": fov8, "fov_scale": scale, "render_quality": args.fov_quality,
