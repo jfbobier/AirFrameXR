@@ -48,6 +48,7 @@ int nvh_set(const char* key, int64_t v) {
         {"rc_max_bitrate", [&](int64_t x) { S.m_nvencRcMaxBitrate = x; }},
         {"rc_average_bitrate", [&](int64_t x) { S.m_nvencRcAverageBitrate = x; }},
         {"nvenc_enable_weighted_prediction", [&](int64_t x) { S.m_nvencEnableWeightedPrediction = x != 0; }},
+        {"nvenc_unidirectional_b", [&](int64_t x) { S.m_nvencUniDirectionalB = x; }},   // lab
         {"nvenc_split_encode_mode", [&](int64_t x) { S.m_nvencSplitEncodeMode = (uint32_t)x; }},
         {"nvenc_qp_map", [&](int64_t x) { S.m_qpMapEnabled = x != 0; }},
         {"qp_map_center_delta", [&](int64_t x) { S.m_qpMapCenterDelta = (int)x; }},

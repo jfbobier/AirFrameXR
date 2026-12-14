@@ -345,6 +345,8 @@ void NvEncoder::CreateEncoder(const NV_ENC_INITIALIZE_PARAMS* pEncoderParams)
 
     m_nEncoderBuffer = m_encodeConfig.frameIntervalP + m_encodeConfig.rcParams.lookaheadDepth + m_nExtraOutputDelay;
     m_nOutputDelay = m_nEncoderBuffer - 1;
+    // lab: unidirectional B-frames are coded in display order: the encoder holds nothing back, so this wrapper must not either (frameIntervalP only sizes the ring)
+    if (m_initializeParams.enableUniDirectionalB) m_nOutputDelay = m_nExtraOutputDelay;
 
     if (!m_bOutputInVideoMemory)
     {
