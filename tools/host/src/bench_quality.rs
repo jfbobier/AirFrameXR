@@ -331,7 +331,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             frames: opt.frames,
             metric_every: opt.metric_every,
             metric_stride: opt.metric_stride,
-            measure_quality: if k.codec == 2 { 0 } else { 1 },   // lab: no reconstruction output for AV1 (timing only)
+            measure_quality: 1,   // lab: AV1 too (its arms stalled until 2026-12-14 night because of a struct order bug, not the recon output)
             t0: 2.0,
             fov: base.fov,
             ipd: base.ipd,
