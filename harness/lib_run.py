@@ -290,6 +290,11 @@ def run_scenario(sc, outdir: Path, log=print):
         # stability harness: per process RAM / handles / dedicated VRAM once a second (harness/stability/memsample.ps1) -> mem.csv
         b_put(ROOT / "harness" / "stability" / "memsample.ps1", f"runs/{rid}/memsample.ps1")
         mem_p = b_popen(f"powershell -NoProfile -ExecutionPolicy Bypass -File {rd}\\memsample.ps1 -Out {rd}\\mem.csv -StopFile {rd}\\mem.stop")
+    cpu_p = None
+    if sc.get("sample_cpu"):
+        # lab: the host's CPU seconds once a second (harness/cpusample.ps1) -> cpu.csv
+        b_put(ROOT / "harness" / "cpusample.ps1", f"runs/{rid}/cpusample.ps1")
+        cpu_p = b_popen(f"powershell -NoProfile -ExecutionPolicy Bypass -File {rd}\\cpusample.ps1 -Out {rd}\\cpu.csv -StopFile {rd}\\cpu.stop")
     host_exe = HOST_EXE
     if sc.get("install"):
         # the portable folder exactly as a user unzips it (no registry: the app gets XR_RUNTIME_JSON); the host runs from it
@@ -510,6 +515,8 @@ def run_scenario(sc, outdir: Path, log=print):
         _audio_restore(audio_state, rid, log)
     if mem_p:
         b_run(f"echo x > {rd}\\mem.stop")
+    if cpu_p:
+        b_run(f"echo x > {rd}\\cpu.stop")
         time.sleep(2)
     if ballast_started:
         b_run(f"echo x > {rd}\\ballast.stop")
@@ -530,6 +537,8 @@ def run_scenario(sc, outdir: Path, log=print):
         want.append(("gpu.csv", "gpu.csv"))
     if mem_p:
         want.append(("mem.csv", "mem.csv"))
+    if cpu_p:
+        want.append(("cpu.csv", "cpu.csv"))
     if ballast_started:
         want.append(("ballast.log", "ballast.log"))
     want += [(fl, fl) for fl in fault_logs]
