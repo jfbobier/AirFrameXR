@@ -57,6 +57,10 @@ pub struct Config {
     pub aq_strength: i32,
     pub unidir_b: i32,
     pub codec: i32,
+    // lab (AV1 QP map calibration, 2026-12-14): APPEND ONLY, the order of nvh.h NvhBenchConfig (checked at the start: nvh_bench_config_size)
+    pub qp_center: i32,
+    pub qp_edge: i32,
+    pub qp_trans: f32,   // <= 0: the session's constants
 }
 
 #[repr(C)]
@@ -197,6 +201,11 @@ struct Knobs {
     aq_strength: i32,
     unidir_b: i32,
     codec: i32,
+    qp: i32,      // lab (qpcal): -1 the plan's rule (foveated HEVC only), 0 off, 1 on
+    qpc: i32,     // the map's centre / edge delta and transition for this arm; qpt <= 0: the session's
+    qpe: i32,
+    qpt: f32,
+    mbps: f32,    // > 0: this arm's bitrate (else the session's)
 }
 
 /// Foveation levels: off, mild (edge ratio 2.5 / 3), strong (the session's geometry if it has one, else ALVR's 4 / 5). The center
@@ -251,6 +260,14 @@ fn label(k: &Knobs) -> String {
     if k.aq_strength != 0 {
         l += &format!(" AQ strength {}", k.aq_strength);
     }
+    if k.qp == 0 {
+        l += " map off";
+    } else if k.qp == 1 {
+        l += &if k.qpt > 0.0 { format!(" map {}/{} T{}", k.qpc, k.qpe, k.qpt) } else { " map".to_string() };
+    }
+    if k.mbps > 0.0 {
+        l += &format!(" @{}", k.mbps);
+    }
     l
 }
 
@@ -294,6 +311,13 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
     if !keep.is_null() {
         std::thread::sleep(std::time::Duration::from_millis(2500)); // the driver raises the clocks over ~1-2 s of load
     }
+    // lab: the C and Rust bench configs must be the same struct (2026-12-14: a field added in two places ran "AV1" as HEVC unidirectional B)
+    let c_size = unsafe { crate::nvh::nvh_bench_config_size() };
+    if c_size != std::mem::size_of::<Config>() {
+        event(origin, "bq_error", json!({ "message": format!("bench config layout differs: C {c_size} bytes, Rust {} bytes (nvh.h against bench_quality.rs)", std::mem::size_of::<Config>()) }));
+        unsafe { nvh_bench_close(b) };
+        return 1;
+    }
     let mut results: Vec<(Knobs, Value)> = vec![];
     if let Some(d) = &opt.dump {
         std::fs::create_dir_all(d).ok();
@@ -324,8 +348,8 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             preset: k.preset,
             aq: k.aq,
             split: k.split,
-            qp_map: (base.qp_map && foveated && k.codec != 2) as i32,   // lab: AV1 without the QP delta map first (does the map stall it?)
-            bitrate_mbps: base.bitrate_mbps as f32,
+            qp_map: if k.qp >= 0 { k.qp } else { (base.qp_map && foveated && k.codec != 2) as i32 },   // lab: the av1 plan's AV1 arms without the map
+            bitrate_mbps: if k.mbps > 0.0 { k.mbps } else { base.bitrate_mbps as f32 },
             fps: base.fps as f32,
             warmup: opt.warmup,
             frames: opt.frames,
@@ -345,6 +369,9 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             motion: opt.motion,
             ref_frames: 0,
             aq_strength: k.aq_strength,
+            qp_center: k.qpc,
+            qp_edge: k.qpe,
+            qp_trans: k.qpt,
         };
         let mut r: Result = unsafe { std::mem::zeroed() };
         let t = Instant::now();
@@ -355,6 +382,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             "label": label(&k), "scale": k.scale, "eye": [cfg.eye_w, cfg.eye_h], "foveation": k.fov_level, "foveated": foveated,
             "geometry": g, "preset": k.preset, "aq": k.aq, "split": k.split, "qp_map": cfg.qp_map,
             "tuning": k.tuning, "multipass": k.multipass, "max_ref_frames": k.max_ref, "weighted_pred": k.wp, "unidir_b": k.unidir_b, "codec": k.codec, "aq_strength": k.aq_strength, "motion": opt.motion,
+            "qp_center": k.qpc, "qp_edge": k.qpe, "qp_trans": k.qpt, "bitrate_target": cfg.bitrate_mbps,
             "dump": dump.as_ref().map(|p| p.to_string_lossy().to_string()), "dump_frames": cfg.dump_frames,
             "ok": ok, "error": cstr(&r.error), "note": cstr(&r.note),
             "encoded": [r.enc_w, r.enc_h], "encoded_mpix": r.enc_w as f64 * r.enc_h as f64 / 1e6,
@@ -378,6 +406,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
     let today = Knobs {
         scale: 1.0, fov_level: cur_level, preset: base.preset, aq: base.aq, split: base.split,
         tuning: base.tuning, multipass: base.multipass, max_ref: base.max_ref, wp: base.wp, aq_strength: 0, unidir_b: 0, codec: 1,
+        qp: -1, qpc: 0, qpe: 0, qpt: 0.0, mbps: 0.0,
     };
     // lab: the encoder's input of the dumped frames, once (identical for every configuration of the sweep: same stream size, foveation and
     // camera), as the reference of the offline metrics. Its own run: the read-back stalls the GPU, so its timings are not used.
@@ -390,7 +419,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             bitrate_mbps: base.bitrate_mbps as f32, fps: base.fps as f32, warmup: opt.warmup, frames: opt.ref_frames.max(1),
             metric_every: opt.metric_every, metric_stride: opt.metric_stride, measure_quality: 0, t0: 2.0, fov: base.fov, ipd: base.ipd,
             tuning: today.tuning, multipass: today.multipass, max_ref_frames: today.max_ref, weighted_pred: today.wp, dump_frames: 0,
-            motion: opt.motion, ref_frames: opt.ref_frames, aq_strength: 0, unidir_b: 0, codec: 1,
+            motion: opt.motion, ref_frames: opt.ref_frames, aq_strength: 0, unidir_b: 0, codec: 1, qp_center: 0, qp_edge: 0, qp_trans: 0.0,
         };
         let path = dir.join("reference.raw");
         let cpath = CString::new(path.to_string_lossy().as_bytes()).unwrap();
@@ -403,8 +432,31 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             "first_frame": opt.warmup, "frames": opt.ref_frames }));
     }
     // a. preset curve
-    for p in 1..=5 {
-        measure(Knobs { preset: p, ..today }, &mut results);
+    // lab (TEMPORARY, AV1 stall, 2026-12-14): AIRFRAMEXR_BQ_SKIP_HEVC skips the HEVC preset curve (the av1 plan's AV1 arms run first)
+    if std::env::var_os("AIRFRAMEXR_BQ_SKIP_HEVC").is_none() {
+        for p in 1..=5 {
+            measure(Knobs { preset: p, ..today }, &mut results);
+        }
+    }
+    if opt.plan == "qpcal" {
+        // lab (2026-12-14): the AV1 QP map's deltas against HEVC's, at P4 split 3 (the arms of docs/QP_MAP_TUNING.md: each map arm at two
+        // targets, read at the bits of the codec's map-off arm). Whole frame = the qp-map profile (T 0.25); warped = the foveated profile (T 1.0).
+        let base_mbps = base.bitrate_mbps as f32;
+        let hi = (base.bitrate_mbps * 1.3).round() as f32;
+        for (fov_level, t) in [(0u8, 0.25f32), (2u8, 1.0f32)] {
+            let w = Knobs { fov_level, preset: 4, split: 3, ..today };
+            measure(Knobs { codec: 1, qp: 0, mbps: base_mbps, ..w }, &mut results);
+            for m in [base_mbps, hi] {
+                measure(Knobs { codec: 1, qp: 1, qpc: -3, qpe: 6, qpt: t, mbps: m, ..w }, &mut results);
+            }
+            measure(Knobs { codec: 2, qp: 0, mbps: base_mbps, ..w }, &mut results);
+            let scales: &[i32] = if fov_level == 0 { &[1, 2, 3, 4] } else { &[2, 4] };
+            for &sc in scales {
+                for m in [base_mbps, hi] {
+                    measure(Knobs { codec: 2, qp: 1, qpc: -3 * sc, qpe: 6 * sc, qpt: t, mbps: m, ..w }, &mut results);
+                }
+            }
+        }
     }
     if opt.plan == "av1" {
         // lab (2026-12-14): AV1 against HEVC at the presets in use, timing and the benchmark's own numbers (the AV1 bitstream is not decoded offline here)
@@ -453,7 +505,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
                 measure(Knobs { preset, split, ..today }, &mut results);
             }
         }
-    } else if opt.plan != "quick" && opt.plan != "av1" {
+    } else if opt.plan != "quick" && opt.plan != "av1" && opt.plan != "qpcal" {
         // the two best presets: the best quality that is real time, and the fastest within 0.3 dB of it
         let curve: Vec<(i32, Value)> = results.iter().map(|(k, v)| (k.preset, v.clone())).collect();
         let rt: Vec<&(i32, Value)> = curve.iter().filter(|(_, v)| valid(v)).collect();

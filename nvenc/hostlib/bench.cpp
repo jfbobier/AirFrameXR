@@ -591,6 +591,8 @@ int nvh_bench_fgj_caps(void* jh, char* out, int outlen) {
 // One configuration of the quality sweep: the scene at eye_w x eye_h through ALVR's foveation pass and NVENC (the Settings singleton
 // is set from the config; everything else stays as the host configured it), the reconstructed frame compared, in display space,
 // with the scene rendered at ref_w x ref_h.
+size_t nvh_bench_config_size(void) { return sizeof(NvhBenchConfig); }
+
 int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
     auto* b = (Bench*)h;
     *r = {};
@@ -628,6 +630,11 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         S.m_codec = c->codec == 2 ? ALVR_CODEC_AV1 : ALVR_CODEC_HEVC;
         S.m_nvencAqStrength = (uint32_t)std::max(0, c->aq_strength);
         S.m_refreshRate = (int)lround(c->fps);
+        {   // lab (AV1 QP map calibration, 2026-12-14): the map's constants per run (the qpcal plan); the session's (read at the first run) otherwise
+            static const int baseC = S.m_qpMapCenterDelta, baseE = S.m_qpMapEdgeDelta; static const float baseT = S.m_qpMapTransition;
+            if (c->qp_trans > 0) { S.m_qpMapCenterDelta = c->qp_center; S.m_qpMapEdgeDelta = c->qp_edge; S.m_qpMapTransition = c->qp_trans; }
+            else { S.m_qpMapCenterDelta = baseC; S.m_qpMapEdgeDelta = baseE; S.m_qpMapTransition = baseT; }
+        }
         const bool ten = S.m_use10bitEncoder;
         const FovVars fv = CalcFov((float)c->eye_w, (float)c->eye_h, c->fov_cs[0], c->fov_cs[1], c->fov_sh[0], c->fov_sh[1], c->fov_er[0], c->fov_er[1]);
         const int encW = c->foveated ? (int)fv.optW * 2 : c->eye_w * 2, encH = c->foveated ? (int)fv.optH : c->eye_h;

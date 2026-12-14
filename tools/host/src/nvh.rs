@@ -70,6 +70,7 @@ extern "C" {
     pub fn nvh_bench_open(scene: *const c_char, err: *mut c_char, errlen: i32) -> *mut c_void;
     pub fn nvh_bench_gpu(b: *mut c_void, buf: *mut c_char, len: i32) -> i32;
     pub fn nvh_bench_preview(b: *mut c_void, eye_w: i32, eye_h: i32, t: f64, fov8: *const f32, ipd: f32, rgba: *mut u8, len: i32) -> i32;
+    pub fn nvh_bench_config_size() -> usize;   // lab: sizeof(NvhBenchConfig), checked against Rust's Config at the bench's start
     pub fn nvh_bench_run(b: *mut c_void, cfg: *const crate::bench_quality::Config, result: *mut crate::bench_quality::Result) -> i32;
     pub fn nvh_bench_close(b: *mut c_void);
     pub fn nvh_bench_set_dump(path: *const c_char);
