@@ -53,3 +53,14 @@ check's stubs), then the MSVC build of the release package. Open upstream: PR #5
 and constant buffer"): VDXR recreates a compute shader and a constant buffer on every alpha correction of a secondary layer (games with HUD
 quads: every frame); the PR creates them once. Our fork has the same code. **Not taken** (the rule above): it comes in with the merge after upstream merges it. Our experiment branch
 `airframexr-slices` (`dffe237`, texture-array slices) adds a flag to `OVR_Ext.h`, which upstream deleted: it conflicts there if revived.
+
+**Our pull requests to upstream (the owner's go, 2026-12-14):** two of our fork's commits, rebased onto upstream `main` as one commit each
+(branches `pr/skip-unchanged-slice-copy` and `pr/cube-all-faces` on the fork), opened by the owner's account, neither measured separately and
+not built outside the fork's own history:
+- **#57** "Skip the copy and commit of a resolved swapchain slice when the app released nothing new" (our `06a8a9e`): the copy path commits only
+  what the app released, as the direct path does; a resubmitted frame costs no GPU copy.
+- **#58** "Copy every face and mip of a cube swapchain" (our `0be69e3`): upstream copies subresource 0 only.
+
+The other fork commits (`eyeVisibility` in Oculus-runtime mode, the cube extension flag, running start off, `ovrshim_Trace`, display name) depend
+on our shim and are not proposed. When upstream merges one of them, it comes in with the next merge (rule above) and our own commit for it
+becomes redundant; if the maintainer asks for changes, the fork keeps its commit until the merge.
