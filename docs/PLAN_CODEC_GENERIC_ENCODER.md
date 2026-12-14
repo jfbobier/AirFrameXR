@@ -15,6 +15,10 @@ auto mode; no setting without a measurement (section 1 is it); say what was test
   map as the more elegant alternative to ALVR's warp for the GPUs that can carry it (section 5).
 - The AV1 QP map is calibrated now (done, 4.3); the two wrapper bugs found on the way are fixed by the generalised encoder (4.3); the AV1 decoder
   config is decided by the documentation (4.4).
+- **Agreed 2026-12-15**: "Encoding and foveation" where today's Encoding radio is, the wizard's two rules (section 5), Warp + HEVC without the wizard;
+  AV1 at the same Mbps as HEVC, a cap only after one AV1 run at 250 Mbps on the Quest 3; P4 by default in 2.0.3 (both headsets decoded P4 with
+  unidirectional B on 2026-12-14); `openvr_config` leaves the host, the GUI and the harness (4.6); `session.json` itself is a later, separate plan
+  (section 10).
 
 ## 1. Why: what was measured (RTX 5090, 2026-12-14)
 
@@ -118,10 +122,10 @@ log: "this headset runs 72 / 80 / 90 / 120 Hz, the streamer was built for 100 Hz
 decode AV1: choose HEVC in Encoding and foveation and restart the streamer", "this headset cannot use the warp: choose QP map ...". The wizard and the
 settings only offer what the paired headset reported, so this is a guard, not a path.
 
-**The rebuild at connect goes** (`main.rs:764-830`: `deferred_reconfig`, the rebuild branch, the `reconfigured` / `reconfigure_deferred` events). A
-first connect after a settings change still sees ALVR drop the connection once (it persists the new negotiation and asks for a restart, the case of
-`e2e_stale_cache`); the headset reconnects and the stream matches the encoder without a rebuild. The NVENC reconfigure of the bitrate and the rate
-control's frame rate (the rate fill loop, `GetDynamicEncoderParams`) stays: it changes no size and no buffer.
+**The rebuild at connect goes** (`main.rs:764-830`: `deferred_reconfig`, the rebuild branch, the `reconfigured` / `reconfigure_deferred` events). Our
+ALVR fork already stopped dropping the first connection when the negotiation changes (`connection.rs:752-756`: no SteamVR driver to restart), so the
+first connect after a settings change streams at once. The NVENC reconfigure of the bitrate and the rate control's frame rate (the rate fill loop,
+`GetDynamicEncoderParams`) stays: it changes no size and no buffer.
 
 ### 4.3 Encoder core (C++)
 
@@ -176,6 +180,22 @@ Host side:
 - `--file` replay: the format from the content (IVF `DKIF`/`AV01`, else Annex B); AV1 units from the IVF frame headers, the key unit = the one with a
   sequence header; `CodecType` from the file.
 - The 8192-pixel message from the active codec's caps.
+
+### 4.6 No more `openvr_config` on our side (agreed 2026-12-15)
+
+`openvr_config` is ALVR's cache of the last negotiation for its SteamVR driver, which this project does not have. With the encoder built from the
+session's settings at start (4.2) its last real reader goes, so it leaves everything we own:
+- **Host** (6 files): the stream from `session_settings` at start (4.2); at connect the negotiated stream comes from server_core itself, not from the
+  file: our fork adds ALVR's `NegotiatedStreamingConfig` and the codec to the `ClientConnected` event (a few lines in `alvr/server_core`). Also the
+  encoding gamma (`session.rs:150`), the foveation geometry (`encoder.rs:81`, `fov.rs:151`) and the stream line of the log (`session.rs:108`).
+- **GUI** (5 files): it stops writing `openvr_config` (`Settings.cs:251`, `SettingsValues.cs:163`, `PipelineModel.cs:450 / 873`) and reads the stream
+  size from `session_settings` (`PipelineModel.cs:917`).
+- **Harness**: about 180 scenarios set `openvr_config.eye_resolution_*`, `target_eye_resolution_*`, `enable_foveated_encoding` and the foveation
+  numbers in their session overrides; a script rewrites them to `session_settings.video.transcoding_view_resolution` /
+  `emulated_headset_view_resolution` / `foveated_encoding` / `preferred_fps` (reviewed, then the suite run); `e2e_stale_cache` has nothing left to test
+  and goes (or becomes "a stale `openvr_config` is ignored").
+- **ALVR's own struct stays**: the whole `SessionConfig` is sent to the headset (`alvr/packets/src/lib.rs:146`) and the clients merge it leniently;
+  server_core keeps computing `openvr_config` (no cost), nobody reads it. No fork change beyond the event.
 
 ## 5. Encoding and foveation (Settings, wizard)
 
@@ -234,7 +254,7 @@ honours `codec`; the Statistics page shows the codec of the session and, on a re
 ## 7. Steps, each with its gate
 
 1. **Foundation, HEVC only, no change in what is encoded**: the encoder built once per session from the compiled session, the refusals at connect and
-   the rebuild removed (4.2); the traits (C++ and Rust), `bitstream/` with HEVC moved, the codec in `StreamCfg`, capabilities by
+   the rebuild removed (4.2), `openvr_config` out of the host, the GUI and the harness (4.6); the traits (C++ and Rust), `bitstream/` with HEVC moved, the codec in `StreamCfg`, capabilities by
    the active GUID, the map's block and constants from the traits, the two wrapper fixes, the FFI guard, the harness helpers (stream name, demuxer from
    the file, oracle parameters from `nvenc_config`). Gate: byte-identical HEVC, baseline equal, full suite PASS on both rigs.
 2. **AV1 in the streamer, behind the choice (default HEVC)**: IVF off, the sequence header flags, the config contract, `--file` AV1, the GPU check and
@@ -244,15 +264,14 @@ honours `codec`; the Statistics page shows the codec of the session and, on a re
 4. **Headsets**: the owner's Quest 3 (AV1 10-bit decode, decode time and total latency at 150 / 250 Mbps, the QP map by eye, HEVC against AV1 by eye);
    an M5 Vision Pro if a tester has one. **[owner]** decides whether the release offers AV1; HEVC stays the default.
 
-Not in this plan: Steam Frame AV1 (parked, section 9); any change of the stream inside a session; the HEVC lab items of `perf-p3p4` (P4 by default,
-unidirectional B), which keep their own decision.
+Not in this plan: Steam Frame AV1 (parked, section 9); any change of the stream inside a session; the HEVC lab items of `perf-p3p4` (P4 by default:
+agreed for 2.0.3; unidirectional B: the owner's call), which come with the 2.0.3 branch.
 
 ## 8. Open decisions [owner]
 
-1. The section's name and place in Settings, and whether the wizard proposes QP map for 2+-engine GPUs (section 5).
-2. AV1's bitrate: the same Mbps as HEVC (the bits AV1 saves buy quality, +1.5 to +2 dB) or a lower default for AV1 (less load on the decoder and
-   the network). The Quest 3's HEVC decoder saturated at 284 Mbps (decode median 27.8 ms, against 11.4 ms at 150 Mbps, 2026-12-14); AV1's limit is
-   not measured (one AV1 run at 250 Mbps on the Quest 3 shows it).
+None left in this plan (2026-12-15): the placement and the wizard's rules, AV1's bitrate (same Mbps; a cap only after the 250 Mbps run on the Quest 3)
+and the scope of the per-session encoder are agreed (see the top). Measurements still owed: the Quest 3 HEVC run at the AV1 run's size (decode time,
+like for like) and one AV1 run at 250 Mbps on the Quest 3.
 
 ## 9. Later: AV1 on the Steam Frame (parked, owner 2026-12-15)
 
@@ -271,3 +290,13 @@ its client.
   streamer side needs nothing beyond this plan (section 5 proposes AV1 to any headset that reports it). If the driver turns out 8-bit only: the Frame
   stays on HEVC, because ALVR v20's capabilities have one 10-bit flag for every codec ("10-bit HEVC, 8-bit AV1" cannot be said) and the stream is 10-bit;
   a per-codec bit depth would be its own decision.
+
+## 10. Later: no `session.json` (a separate plan, after 2.0.3)
+
+The goal is right (one settings file, `airframexr.json`; no cache to go stale; no partial or BOM-damaged file to survive), but not inside this plan:
+- ALVR's settings cannot disappear, only the file: the whole session is part of the wire protocol (`encode_stream_config` sends `SessionConfig` as
+  JSON, the headsets merge it into their defaults), and server_core negotiates from it and keeps the pairing (`client_connections`) in it.
+- So it means: an in-memory session built from a golden default compiled into the host plus `airframexr.json`; the pairing moved to a file of our own
+  (with a migration of the users' paired headsets); the GUI's settings windows, the wizard and the profiles writing `airframexr.json` only; the
+  harness's session-based configuration (`fixtures/session.user.json`, the `session_overrides` of about 200 scenarios) rebuilt.
+- After this plan the host reads the session once, at start, and never `openvr_config`: that is what makes the removal a clean, separate step.
