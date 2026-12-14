@@ -429,7 +429,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
         measure(Knobs { preset: 4, multipass: 1, ..today }, &mut results);
         // unidirectional B-frames (frameIntervalP 2 and 3), at P3 and P4, one band and the split the GPU can do
         for preset in [3, 4] {
-            for unidir_b in [2, 3] {
+            for unidir_b in [1, 12] {
                 measure(Knobs { preset, unidir_b, ..today }, &mut results);
             }
         }
