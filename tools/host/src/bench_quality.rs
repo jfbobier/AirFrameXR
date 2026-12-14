@@ -56,6 +56,7 @@ pub struct Config {
     pub ref_frames: i32,
     pub aq_strength: i32,
     pub unidir_b: i32,
+    pub codec: i32,
 }
 
 #[repr(C)]
@@ -195,6 +196,7 @@ struct Knobs {
     wp: i32,
     aq_strength: i32,
     unidir_b: i32,
+    codec: i32,
 }
 
 /// Foveation levels: off, mild (edge ratio 2.5 / 3), strong (the session's geometry if it has one, else ALVR's 4 / 5). The center
@@ -230,6 +232,9 @@ fn label(k: &Knobs) -> String {
     // the lab options only when they differ from the profile's (the labels of the other plans stay as they were)
     if k.unidir_b > 0 {
         l += &format!(" uniB{}", k.unidir_b);
+    }
+    if k.codec == 2 {
+        l += " AV1";
     }
     if k.tuning != 2 {
         l += match k.tuning { 1 => " tuning HQ", 3 => " tuning ULL", _ => " tuning ?" };
@@ -319,14 +324,14 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             preset: k.preset,
             aq: k.aq,
             split: k.split,
-            qp_map: (base.qp_map && foveated) as i32,
+            qp_map: (base.qp_map && foveated && k.codec != 2) as i32,   // lab: AV1 without the QP delta map first (does the map stall it?)
             bitrate_mbps: base.bitrate_mbps as f32,
             fps: base.fps as f32,
             warmup: opt.warmup,
             frames: opt.frames,
             metric_every: opt.metric_every,
             metric_stride: opt.metric_stride,
-            measure_quality: 1,
+            measure_quality: if k.codec == 2 { 0 } else { 1 },   // lab: no reconstruction output for AV1 (timing only)
             t0: 2.0,
             fov: base.fov,
             ipd: base.ipd,
@@ -335,6 +340,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             max_ref_frames: k.max_ref,
             weighted_pred: k.wp,
             unidir_b: k.unidir_b,
+            codec: k.codec,
             dump_frames: if dump.is_some() { opt.dump_frames } else { 0 },
             motion: opt.motion,
             ref_frames: 0,
@@ -348,7 +354,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
         let v = json!({
             "label": label(&k), "scale": k.scale, "eye": [cfg.eye_w, cfg.eye_h], "foveation": k.fov_level, "foveated": foveated,
             "geometry": g, "preset": k.preset, "aq": k.aq, "split": k.split, "qp_map": cfg.qp_map,
-            "tuning": k.tuning, "multipass": k.multipass, "max_ref_frames": k.max_ref, "weighted_pred": k.wp, "unidir_b": k.unidir_b, "aq_strength": k.aq_strength, "motion": opt.motion,
+            "tuning": k.tuning, "multipass": k.multipass, "max_ref_frames": k.max_ref, "weighted_pred": k.wp, "unidir_b": k.unidir_b, "codec": k.codec, "aq_strength": k.aq_strength, "motion": opt.motion,
             "dump": dump.as_ref().map(|p| p.to_string_lossy().to_string()), "dump_frames": cfg.dump_frames,
             "ok": ok, "error": cstr(&r.error), "note": cstr(&r.note),
             "encoded": [r.enc_w, r.enc_h], "encoded_mpix": r.enc_w as f64 * r.enc_h as f64 / 1e6,
@@ -371,7 +377,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
     let cur_level = if base.foveated { 2 } else { 0 };
     let today = Knobs {
         scale: 1.0, fov_level: cur_level, preset: base.preset, aq: base.aq, split: base.split,
-        tuning: base.tuning, multipass: base.multipass, max_ref: base.max_ref, wp: base.wp, aq_strength: 0, unidir_b: 0,
+        tuning: base.tuning, multipass: base.multipass, max_ref: base.max_ref, wp: base.wp, aq_strength: 0, unidir_b: 0, codec: 1,
     };
     // lab: the encoder's input of the dumped frames, once (identical for every configuration of the sweep: same stream size, foveation and
     // camera), as the reference of the offline metrics. Its own run: the read-back stalls the GPU, so its timings are not used.
@@ -384,7 +390,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             bitrate_mbps: base.bitrate_mbps as f32, fps: base.fps as f32, warmup: opt.warmup, frames: opt.ref_frames.max(1),
             metric_every: opt.metric_every, metric_stride: opt.metric_stride, measure_quality: 0, t0: 2.0, fov: base.fov, ipd: base.ipd,
             tuning: today.tuning, multipass: today.multipass, max_ref_frames: today.max_ref, weighted_pred: today.wp, dump_frames: 0,
-            motion: opt.motion, ref_frames: opt.ref_frames, aq_strength: 0, unidir_b: 0,
+            motion: opt.motion, ref_frames: opt.ref_frames, aq_strength: 0, unidir_b: 0, codec: 1,
         };
         let path = dir.join("reference.raw");
         let cpath = CString::new(path.to_string_lossy().as_bytes()).unwrap();
@@ -399,6 +405,15 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
     // a. preset curve
     for p in 1..=5 {
         measure(Knobs { preset: p, ..today }, &mut results);
+    }
+    if opt.plan == "av1" {
+        // lab (2026-12-14): AV1 against HEVC at the presets in use, timing and the benchmark's own numbers (the AV1 bitstream is not decoded offline here)
+        for preset in [3, 4, 5] {
+            measure(Knobs { preset, codec: 2, ..today }, &mut results);
+        }
+        for split in [15, 0, 2] {   // off, auto, two bands: is it the split that stalls AV1?
+            measure(Knobs { preset: 4, codec: 2, split, ..today }, &mut results);
+        }
     }
     if opt.plan == "nvenc" {
         // d. (lab) one option at a time at today's stream and preset, then the slower search traded for a faster preset: the pairs to read
@@ -438,7 +453,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
                 measure(Knobs { preset, split, ..today }, &mut results);
             }
         }
-    } else if opt.plan != "quick" {
+    } else if opt.plan != "quick" && opt.plan != "av1" {
         // the two best presets: the best quality that is real time, and the fastest within 0.3 dB of it
         let curve: Vec<(i32, Value)> = results.iter().map(|(k, v)| (k.preset, v.clone())).collect();
         let rt: Vec<&(i32, Value)> = curve.iter().filter(|(_, v)| valid(v)).collect();
