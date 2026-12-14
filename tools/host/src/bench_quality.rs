@@ -418,6 +418,14 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
                 measure(Knobs { preset, multipass, ..today }, &mut results);
             }
         }
+        // e. (lab, the 2026-12-14 report) P4 with the quarter-resolution pass, and the split modes at P3 and P4 (off, auto, forced, two, three bands: a
+        // GPU with fewer engines reports the ones it cannot run as size-limited)
+        measure(Knobs { preset: 4, multipass: 1, ..today }, &mut results);
+        for preset in [3, 4] {
+            for split in [15, 0, 1, 2, 3] {
+                measure(Knobs { preset, split, ..today }, &mut results);
+            }
+        }
     } else if opt.plan != "quick" {
         // the two best presets: the best quality that is real time, and the fastest within 0.3 dB of it
         let curve: Vec<(i32, Value)> = results.iter().map(|(k, v)| (k.preset, v.clone())).collect();
