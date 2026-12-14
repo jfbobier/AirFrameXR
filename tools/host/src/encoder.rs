@@ -51,8 +51,10 @@ pub(crate) fn configure_encoder(session_path: &Path, split_mode: i64, qp_map: bo
     }
     for (k, n) in nvidia_profile::NVH_KEYS {
         let ck = std::ffi::CString::new(*k).unwrap();
-        unsafe { nvh::nvh_set(ck.as_ptr(), *n) };
+        let n = if *k == "nvenc_quality_preset" { nvidia_profile::nvenc_preset() } else { *n };   // env AIRFRAMEXR_NVENC_PRESET (lab / headset A/B)
+        unsafe { nvh::nvh_set(ck.as_ptr(), n) };
     }
+    unsafe { nvh::nvh_set(c"nvenc_unidirectional_b".as_ptr(), nvidia_profile::nvenc_unidir_b()) };
     let fset = &s["session_settings"]["video"]["foveated_encoding"]["content"];
     for (k, sk) in [
         ("foveation_center_size_x", "center_size_x"), ("foveation_center_size_y", "center_size_y"),

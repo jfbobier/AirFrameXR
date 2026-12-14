@@ -33,7 +33,7 @@ fn session_profile() -> Vec<(&'static str, Value)> {
         ("encoder_config.hdr.server_overrides_enable_hdr", json!(true)),
         ("encoder_config.hdr.force_hdr_srgb_correction", json!(false)),
         ("encoder_config.hdr.clamp_hdr_extended_range", json!(false)),
-        ("encoder_config.nvenc.quality_preset.variant", json!("P3")),
+        ("encoder_config.nvenc.quality_preset.variant", json!(format!("P{}", nvenc_preset()))),
         ("encoder_config.nvenc.tuning_preset.variant", json!("LowLatency")),
         ("encoder_config.nvenc.multi_pass.variant", json!("Disabled")),
         ("encoder_config.nvenc.adaptive_quantization_mode.variant", json!("Spatial")),
@@ -74,13 +74,25 @@ fn constant_bitrate(video: &mut Value) -> Option<String> {
     Some(format!("bitrate.mode: session=Adaptive forced=ConstantMbps {mbps} ({from}; AirFrameXR streams at a constant bitrate)"))
 }
 
+/// The NVENC preset in force: the profile's (P4) or env AIRFRAMEXR_NVENC_PRESET=1..7 (3 = the 2.0.x value, for a headset A/B).
+pub fn nvenc_preset() -> i64 {
+    std::env::var("AIRFRAMEXR_NVENC_PRESET").ok().and_then(|v| v.trim().parse::<i64>().ok()).filter(|p| (1..=7).contains(p))
+        .unwrap_or_else(|| NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_quality_preset").map(|(_, v)| *v).unwrap_or(4))
+}
+
+/// HEVC unidirectional B-frames (both references in the past, coded in display order): off unless env AIRFRAMEXR_NVENC_UNIDIR_B=1. Experimental:
+/// measured +0.4 dB over P4 for +0.3..0.6 ms on the 5090 (2026-12-14), the headsets' decoders not yet tried; with P3 it loses 0.7 dB.
+pub fn nvenc_unidir_b() -> i64 {
+    std::env::var("AIRFRAMEXR_NVENC_UNIDIR_B").ok().and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v == 1).unwrap_or(0)
+}
+
 /// Numeric keys for the NVENC code (same names as ALVR's `openvr_config`). Booleans are 0/1.
 pub const NVH_KEYS: &[(&str, i64)] = &[
     ("codec", 1), // HEVC
     ("use_10bit_encoder", 1),
     ("use_full_range_encoding", 1),
     ("enable_hdr", 0),
-    ("nvenc_quality_preset", 3), // P3
+    ("nvenc_quality_preset", 4), // P4 (the 5090 and 3080 Ti benches of 2026-12-14: +1 dB at the same encode time on the 5090; env AIRFRAMEXR_NVENC_PRESET=1..7 overrides)
     ("rate_control_mode", 0),    // CBR
     ("filler_data", 0),
     ("entropy_coding", 0), // CABAC
@@ -276,7 +288,7 @@ mod tests {
         assert_eq!(s["session_settings"]["connection"]["stream_port"], json!(9944), "nothing else of the connection settings is touched");
         assert!(changed.contains(&"connection.max_queued_server_video_frames: session=1024 forced=6".to_string()), "{changed:?}");
         assert!(changed.iter().any(|c| c.starts_with("preferred_codec.variant: session=null forced=\"Hevc\"")), "the encoder profile is still forced: {changed:?}");
-        assert_eq!(s["session_settings"]["video"]["encoder_config"]["nvenc"]["quality_preset"]["variant"], json!("P3"));
+        assert_eq!(s["session_settings"]["video"]["encoder_config"]["nvenc"]["quality_preset"]["variant"], json!("P4"));
         // a second pass changes nothing; the lab's depth is forced the same way
         assert!(force_session(&mut s, VIDEO_QUEUE_FRAMES).is_empty());
         assert_eq!(force_session(&mut s, 64), vec!["connection.max_queued_server_video_frames: session=6 forced=64".to_string()]);
