@@ -625,6 +625,7 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         S.m_nvencMaxNumRefFrames = c->max_ref_frames;
         S.m_nvencEnableWeightedPrediction = c->weighted_pred != 0;
         S.m_nvencUniDirectionalB = c->unidir_b;
+        S.m_codec = c->codec == 2 ? ALVR_CODEC_AV1 : ALVR_CODEC_HEVC;
         S.m_nvencAqStrength = (uint32_t)std::max(0, c->aq_strength);
         S.m_refreshRate = (int)lround(c->fps);
         const bool ten = S.m_use10bitEncoder;
