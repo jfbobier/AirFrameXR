@@ -9,7 +9,6 @@ use crate::{
     Shared,
 };
 use alvr_server_core::ServerCoreContext;
-use alvr_session::CodecType;
 use serde_json::json;
 use std::{
     path::{Path, PathBuf},
@@ -36,8 +35,8 @@ pub(crate) fn configure_encoder(session_path: &Path, split_mode: i64, qp_map: bo
     unsafe {
         nvh::nvh_set(c"nvenc_split_encode_mode".as_ptr(), split_mode);
         nvh::nvh_set(c"nvenc_qp_map".as_ptr(), (qp_map || mask.is_some()) as i64);
-        nvh::nvh_set(c"qp_map_center_delta".as_ptr(), if ramp { nvidia_profile::QP_MAP_CENTER_DELTA } else { 0 });
-        nvh::nvh_set(c"qp_map_edge_delta".as_ptr(), if ramp { nvidia_profile::QP_MAP_EDGE_DELTA } else { 0 });
+        nvh::nvh_set(c"qp_map_center_delta".as_ptr(), if ramp { nvidia_profile::QP_MAP_CENTER_DELTA * nvidia_profile::qp_map_scale() } else { 0 });
+        nvh::nvh_set(c"qp_map_edge_delta".as_ptr(), if ramp { nvidia_profile::QP_MAP_EDGE_DELTA * nvidia_profile::qp_map_scale() } else { 0 });
         nvh::nvh_set_f(c"qp_map_transition".as_ptr(), transition);
         nvh::nvh_set_f(c"mask_band".as_ptr(), nvidia_profile::mask_band());
         nvh::nvh_set(c"mask_fill".as_ptr(), (mask_fill && mask.is_some()) as i64);
@@ -52,6 +51,8 @@ pub(crate) fn configure_encoder(session_path: &Path, split_mode: i64, qp_map: bo
     for (k, n) in nvidia_profile::NVH_KEYS {
         let ck = std::ffi::CString::new(*k).unwrap();
         let n = if *k == "nvenc_quality_preset" { nvidia_profile::nvenc_preset() } else { *n };   // env AIRFRAMEXR_NVENC_PRESET (lab / headset A/B)
+        // lab: env AIRFRAMEXR_CODEC=av1 / AIRFRAMEXR_ENC_8BIT=1 (nvidia_profile::codec_av1 / enc_8bit)
+        let n = if *k == "codec" && nvidia_profile::codec_av1() { 2 } else if *k == "use_10bit_encoder" && nvidia_profile::enc_8bit() { 0 } else { n };
         unsafe { nvh::nvh_set(ck.as_ptr(), n) };
     }
     unsafe { nvh::nvh_set(c"nvenc_unidirectional_b".as_ptr(), nvidia_profile::nvenc_unidir_b()) };
@@ -159,12 +160,14 @@ pub(crate) extern "C" fn on_packet(user: *mut std::ffi::c_void, data: *const u8,
     let live = unsafe { &mut *(user as *mut LiveCtx) };
     let buf = unsafe { std::slice::from_raw_parts(data, len as usize) };
     let ts = Duration::from_nanos(ts_ns);
-    let (config, frame) = split_config(buf);
+    // lab (AV1): no config split; the decoder config is EMPTY (ALVR's contract for AV1: the key frame carries the sequence header), set with
+    // every key frame (the same bytes each time, so a headset never rebuilds its decoder for it)
+    let (config, frame) = if nvidia_profile::codec_av1() { (if is_idr != 0 { Some(&buf[..0]) } else { None }, buf) } else { split_config(buf) };
     if live.hold_now {
         live.pending.push((ts, frame.to_vec(), is_idr != 0, config.map(|c| c.to_vec())));   // the pipeline's encoder thread sends and counts it
     } else {
         if let Some(c) = config {
-            live.ctx.set_video_config_nals(c.to_vec(), CodecType::Hevc);
+            live.ctx.set_video_config_nals(c.to_vec(), nvidia_profile::codec_type());
             live.shared.config_sent.fetch_add(1, Ordering::Relaxed);
         }
         live.ctx.send_video_nal(ts, frame.to_vec(), is_idr != 0);

@@ -27,7 +27,6 @@ use crate::{
 };
 use alvr_common::parking_lot::{Condvar, Mutex};
 use alvr_server_core::ServerCoreContext;
-use alvr_session::CodecType;
 use serde_json::json;
 use std::{
     collections::VecDeque,
@@ -1320,7 +1319,7 @@ impl Pipeline {
             for (k, (pts, frame, is_idr, config)) in pending.into_iter().enumerate() {
                 let last = k + 1 == n;   // the last packet of the frame: the frame is counted, timed and logged once, with it
                 if let Some(c) = config {
-                    self.ctx.set_video_config_nals(c, CodecType::Hevc);
+                    self.ctx.set_video_config_nals(c, crate::nvidia_profile::codec_type());
                     self.shared.config_sent.fetch_add(1, Ordering::Relaxed);
                 }
                 #[cfg(feature = "simrig")]

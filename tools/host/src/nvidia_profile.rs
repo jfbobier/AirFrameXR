@@ -16,16 +16,37 @@
 use serde_json::{json, Value};
 use std::path::Path;
 
+/// lab (2026-12-14, the Quest 3 decode test; plan docs/PLAN_CODEC_GENERIC_ENCODER.md on plan-codec-generic): env AIRFRAMEXR_CODEC=av1 makes the
+/// session prefer AV1 and the encoder encode AV1, with the calibrated AV1 QP map (four times HEVC's constants). server_core still gives HEVC to a
+/// headset that does not report AV1: then the stream cannot be decoded (restart without the variable). Unset: HEVC as always.
+pub fn codec_av1() -> bool {
+    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var("AIRFRAMEXR_CODEC").map(|v| v.trim().eq_ignore_ascii_case("av1")).unwrap_or(false))
+}
+/// lab: env AIRFRAMEXR_ENC_8BIT=1 encodes 8-bit (whether the Quest 3 decodes 10-bit AV1 is not documented). Unset: 10-bit as always.
+pub fn enc_8bit() -> bool {
+    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var("AIRFRAMEXR_ENC_8BIT").map(|v| v.trim() == "1").unwrap_or(false))
+}
+/// The codec the encoder runs (lab switch above), as ALVR names it in the decoder config sent to the headset.
+pub fn codec_type() -> alvr_session::CodecType {
+    if codec_av1() { alvr_session::CodecType::AV1 } else { alvr_session::CodecType::Hevc }
+}
+/// The QP map's constants scale with the codec: AV1's q index is about four times HEVC's QP (5090 calibration, 2026-12-14, perf-p3p4 ffe2445).
+pub fn qp_map_scale() -> i64 {
+    if codec_av1() { 4 } else { 1 }
+}
+
 /// (path below `session_settings.video`, forced value)
 fn session_profile() -> Vec<(&'static str, Value)> {
     vec![
-        ("preferred_codec.variant", json!("Hevc")),
+        ("preferred_codec.variant", json!(if codec_av1() { "AV1" } else { "Hevc" })),
         ("encoder_config.rate_control_mode.variant", json!("Cbr")),
         ("encoder_config.h264_profile.variant", json!("High")),
         ("encoder_config.entropy_coding.variant", json!("Cabac")),
         ("encoder_config.filler_data", json!(false)),
         ("encoder_config.enable_vbaq", json!(false)),
-        ("encoder_config.use_10bit", json!(true)),
+        ("encoder_config.use_10bit", json!(!enc_8bit())),
         ("encoder_config.server_overrides_use_10bit", json!(true)),
         ("encoder_config.use_full_range", json!(true)),
         ("encoder_config.server_overrides_use_full_range", json!(true)),
