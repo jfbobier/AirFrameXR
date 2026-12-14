@@ -156,7 +156,9 @@ int main(int argc, char** argv) {
     FILE* inLog = inputLogPath.empty() ? nullptr : fopen(inputLogPath.c_str(), "w");
     if (inLog) fprintf(inLog, "wall_ns,event,detail\n");
     auto wallNs = [] { FILETIME ft; GetSystemTimePreciseAsFileTime(&ft); return (long long)((((unsigned long long)ft.dwHighDateTime << 32) | ft.dwLowDateTime) - 116444736000000000ull) * 100ll; };
-    auto event = [&](const char* name, const char* detail) { L("%s %s", name, detail); if (inLog) { fprintf(inLog, "%lld,%s,%s\n", wallNs(), name, detail); fflush(inLog); } };
+    // Every input event goes to the input log (the harness's timing checks); the general log follows the rest of the system's levels: a button press, a
+    // click, an arrow key or a scroll tick is a per-event line (Debug: --log-level debug), a change of who holds the pointer or of the recentre an Info line.
+    auto event = [&](const char* name, const char* detail, aflog::Level lv = aflog::Debug) { g_w.log(lv, "%s %s", name, detail); if (inLog) { fprintf(inLog, "%lld,%s,%s\n", wallNs(), name, detail); fflush(inLog); } };
     // the shim of a game that starts sets it. Explicit security: the default one lets only this process's own integrity level and account in, so a game that
     // runs at another level (the streamer elevated and the game not, or the reverse) could not open the event and the mirror stayed over the game
     SECURITY_ATTRIBUTES evSa{ sizeof(evSa), nullptr, FALSE };
@@ -312,7 +314,7 @@ int main(int argc, char** argv) {
                 auto btn = [&](XrAction a, int h) { gi.subactionPath = hands[h]; gi.action = a; XrActionStateBoolean st{ XR_TYPE_ACTION_STATE_BOOLEAN }; xrGetActionStateBoolean(sess, &gi, &st); return st.isActive && st.currentState; };
                 auto tracked = [&](int h, XrSpaceLocation& al) { al = XrSpaceLocation{ XR_TYPE_SPACE_LOCATION }; xrLocateSpace(aimSpace[h], space, fs.predictedDisplayTime, &al); return (al.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) && (al.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT); };
                 float grip[2]; bool gripNew = false;   // a grip on either controller puts the screen in front of the user again (a firm squeeze, once)
-                for (int h = 0; h < 2; h++) { grip[h] = flt(aSqueeze, h); const bool d = gripDown(grip[h], gripWas[h]); if (d && !gripWas[h]) { gripNew = true; event("recentre", h ? "right grip" : "left grip"); } gripWas[h] = d; }
+                for (int h = 0; h < 2; h++) { grip[h] = flt(aSqueeze, h); const bool d = gripDown(grip[h], gripWas[h]); if (d && !gripWas[h]) { gripNew = true; event("recentre", h ? "right grip" : "left grip", aflog::Info); } gripWas[h] = d; }
                 if (gripNew) replace = true;
                 if (!haveScreen || replace) { screen = placeFacing(facingYaw(headYaw(hq)), hp, aspect); haveScreen = true; replace = false; }
                 {   // a press of the trigger on the other controller takes the beam over (that press does not click)
@@ -386,8 +388,8 @@ int main(int argc, char** argv) {
                         // until a button press or a deliberate sweep of the beam (120 desktop pixels from where it was) takes it back; a hand's small tremor does not
                         POINT cp; const bool haveCp = GetCursorPos(&cp) != 0;
                         const bool beamDown = trig > 0.3f || prim[0] || prim[1];
-                        if (!yielded && haveSent && haveCp && std::hypot((float)(cp.x - sent.x), (float)(cp.y - sent.y)) > 4.f && !left) { yielded = true; yU = su; yV = sv_; event("mouse_takes", "physical mouse moved"); }
-                        if (yielded && hit && (beamDown || std::hypot((su - yU) * mirror.DesktopW(), (sv_ - yV) * mirror.DesktopH()) > 120.f)) { yielded = false; haveSent = false; event("beam_takes", beamDown ? "press" : "sweep"); }
+                        if (!yielded && haveSent && haveCp && std::hypot((float)(cp.x - sent.x), (float)(cp.y - sent.y)) > 4.f && !left) { yielded = true; yU = su; yV = sv_; event("mouse_takes", "physical mouse moved", aflog::Info); }
+                        if (yielded && hit && (beamDown || std::hypot((su - yU) * mirror.DesktopW(), (sv_ - yV) * mirror.DesktopH()) > 120.f)) { yielded = false; haveSent = false; event("beam_takes", beamDown ? "press" : "sweep", aflog::Info); }
                         if (yielded && haveCp) { const float mu = (float)(cp.x - g_mon.left) / (float)std::max<LONG>(1, g_mon.right - g_mon.left - 1), mv = (float)(cp.y - g_mon.top) / (float)std::max<LONG>(1, g_mon.bottom - g_mon.top - 1); if (mu >= 0 && mu <= 1 && mv >= 0 && mv <= 1) { cu = mu; cv = mv; } else { cu = -1; cv = -1; } }
                         else if (hit) { sent = mouseTo(su, sv_); haveSent = true; }
                     }
