@@ -205,7 +205,11 @@ void nvh_build_qp_map(int W, int H) {
     g_maskRects.clear(); g_maskHidden = 0; g_maskBlocks = 0; g_maskTop = 0;
     const bool masked = g_maskUv[0].size() >= 6 || g_maskUv[1].size() >= 6;
     if ((!S.m_qpMapEnabled && !masked) || W <= 0 || H <= 0) return;
-    g_qpW = W; g_qpH = H; g_qpCols = (W + 31) / 32; g_qpRows = (H + 31) / 32;
+    // lab (perf-p3p4, AV1 QP map calibration 2026-12-14): the map's block is the codec's (HEVC CTB 32 px, AV1 superblock 64 px, nvEncodeAPI.h
+    // qpDeltaMap), the top value the codec's (HEVC QP 51; AV1's q index delta, capped to the map's int8)
+    const bool av1 = S.m_codec == ALVR_CODEC_AV1;
+    const int B = av1 ? 64 : 32, QMAX = av1 ? 127 : 51;
+    g_qpW = W; g_qpH = H; g_qpCols = (W + B - 1) / B; g_qpRows = (H + B - 1) / B;
     g_qpFoveated = S.m_enableFoveatedEncoding;
     float cx = S.m_foveationCenterSizeX, cy = S.m_foveationCenterSizeY, sx = S.m_foveationCenterShiftX, sy = S.m_foveationCenterShiftY;
     float rx = 1.f, ry = 1.f, ratioX = 1.f, ratioY = 1.f;
@@ -248,7 +252,7 @@ void nvh_build_qp_map(int W, int H) {
         for (int i = 0; i <= g_qpCols; i++) {
             bool hidden = false, top = false;
             if (i < g_qpCols) {
-                float px = std::min((i + 0.5f) * 32.f, (float)W - 0.5f), py = std::min((j + 0.5f) * 32.f, (float)H - 0.5f);
+                float px = std::min((i + 0.5f) * B, (float)W - 0.5f), py = std::min((j + 0.5f) * B, (float)H - 0.5f);
                 const bool left = px < eyeW;
                 float pe = left ? px / eyeW : (W - px) / eyeW;     // eye-local x (the right eye is mirrored in the frame)
                 float ex = pe / ratioX, ey = (py / H) / ratioY;
@@ -260,7 +264,7 @@ void nvh_build_qp_map(int W, int H) {
                 const auto& poly = g_maskUv[left ? 0 : 1];
                 if (poly.size() >= 6) {
                     // the whole block's footprint: its four edges through the inverted foveation (monotonic per axis)
-                    float x0 = i * 32.f, x1 = std::min((i + 1) * 32.f, (float)W), y0 = j * 32.f, y1 = std::min((j + 1) * 32.f, (float)H);
+                    float x0 = (float)(i * B), x1 = std::min((float)((i + 1) * B), (float)W), y0 = (float)(j * B), y1 = std::min((float)((j + 1) * B), (float)H);
                     float pa = left ? x0 / eyeW : (W - x1) / eyeW, pb = left ? x1 / eyeW : (W - x0) / eyeW;
                     float u0 = srcX(pa), u1 = srcX(pb), v0 = srcY(y0), v1 = srcY(y1);
                     if (u0 > u1) std::swap(u0, u1);
@@ -271,17 +275,17 @@ void nvh_build_qp_map(int W, int H) {
                         // past the outline the QP climbs from the block's own ramp value to the highest across the band (gradual), then stays there
                         g_maskHidden++;
                         const float sep = bandPx > 0 ? footprintSeparation(poly, u0, u1, v0, v1, srcEyeW, srcEyeH) : 0.f;
-                        if (bandPx > 0 && sep < bandPx) v = (int)lroundf((float)v + (51.f - (float)v) * sep / bandPx);
-                        else v = 51;
-                        top = v >= 51;
+                        if (bandPx > 0 && sep < bandPx) v = (int)lroundf((float)v + ((float)QMAX - (float)v) * sep / bandPx);
+                        else v = QMAX;
+                        top = v >= QMAX;
                         if (top) g_maskTop++;
                     }
                 }
-                g_qpMap[(size_t)j * g_qpCols + i] = (int8_t)std::max(-51, std::min(51, v));
+                g_qpMap[(size_t)j * g_qpCols + i] = (int8_t)std::max(-QMAX, std::min(QMAX, v));
             }
             if (top && runStart < 0) runStart = i;
             if (!top && runStart >= 0) {
-                g_maskRects.push_back(D3D11_RECT{ runStart * 32, j * 32, std::min(i * 32, W), std::min((j + 1) * 32, H) });
+                g_maskRects.push_back(D3D11_RECT{ runStart * B, j * B, std::min(i * B, W), std::min((j + 1) * B, H) });
                 runStart = -1;
             }
         }

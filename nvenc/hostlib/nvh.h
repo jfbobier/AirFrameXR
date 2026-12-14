@@ -2,6 +2,7 @@
 // frame generation, GPU and memory sampling, and the lab's benchmark and judge.
 #pragma once
 #include <stdint.h>
+#include <stddef.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -178,6 +179,11 @@ typedef struct NvhBenchConfig {
     int unidir_b;                 // 0 off; n > 0: HEVC unidirectional B-frames with frameIntervalP = n (2 = one B between P frames)
     int codec;                    // lab: 0 / 1 = HEVC (the default), 2 = AV1 (the encoder wrapper has its AV1 path). After unidir_b: the
                                   // order of bench_quality.rs Config (until 2026-12-14 night it was before it: "AV1" ran as HEVC unidirectional B)
+    // lab (AV1 QP map calibration, 2026-12-14): the map's constants for this run; qp_trans <= 0 keeps the session's. APPEND ONLY, in the same
+    // order as bench_quality.rs Config (nvh_bench_config_size is checked against Rust's size at the bench's start)
+    int qp_center;
+    int qp_edge;
+    float qp_trans;
 } NvhBenchConfig;
 typedef struct NvhBenchResult {
     int enc_w, enc_h;             // the encoded frame
@@ -198,6 +204,7 @@ typedef struct NvhBenchResult {
 void* nvh_bench_open(const char* scene_path, char* err, int errlen);
 int nvh_bench_gpu(void* bench, char* buf, int len);
 int nvh_bench_preview(void* bench, int eye_w, int eye_h, double t, const float* fov8, float ipd, uint8_t* rgba, int len);
+size_t nvh_bench_config_size(void);   // sizeof(NvhBenchConfig): the bench refuses to run when Rust's Config differs
 int nvh_bench_run(void* bench, const NvhBenchConfig* cfg, NvhBenchResult* result);
 void nvh_bench_set_dump(const char* path);   // the next nvh_bench_run's bitstream file (Annex B, decodable from its first frame); null or "" = none
 void nvh_bench_set_ref_dump(const char* path);   // the next nvh_bench_run's encoder input as raw frames (+ path.json: pix_fmt, size, first frame, fps)
