@@ -286,6 +286,13 @@ honours `codec`; the Statistics page shows the codec of the session and, on a re
    the rebuild removed (4.2), `openvr_config` out of the host, the GUI and the harness (4.6); the traits (C++ and Rust), `bitstream/` with HEVC moved, the codec in `StreamCfg`, capabilities by
    the active GUID, the map's block and constants from the traits, the two wrapper fixes, the FFI guard, the harness helpers (stream name, demuxer from
    the file, oracle parameters from `nvenc_config`). Gate: byte-identical HEVC, baseline equal, full suite PASS on both rigs.
+   **Status 2026-12-15 (branch `2.0.3-codec`, laptop, no GPU):** built: the encoder once per session from the settings with the refusals and no
+   rebuild (`0a7c1a6`), the C++ traits, the two wrapper fixes and the struct guard (`5b05658`), AV1's split count from the tile rows
+   (`97c27a8`), `openvr_config` out of the GUI and the harness with the host's `stream_built` event (`d80f533`), the QP oracle per codec
+   with AV1 maps in the local check (`1e85152`), the mock client's `client.ivf` (`476aa9b`), the refusal scenarios (`1ec0cdc`), the setup's
+   rustc pin (`9d0f2d2`). Tested on the laptop: `check_cpp`, `check_msvc` (9 QP maps equal the port, 3 of them AV1), `check_host` x3,
+   `test_host` (86 + 2), `check_gui`, `harness_selftest`. Owed: the gate on the GPUs (byte-identical HEVC, the suite on both rigs), the
+   bounded teardown with a lost frame injected, the GUI's `uitest`.
 2. **AV1 in the streamer, behind the choice (default HEVC)**: IVF off, the sequence header flags, the config contract, `--file` AV1, the GPU check and
    the preference write, the refusal at connect, the AV1 map (-12 / +24). Gate: the AV1 scenarios on the 5090, AV1 file replay on the 3080 Ti, the
    numbers of section 1 and 4.3 in `docs/PERFORMANCE_FINDINGS.md`.
