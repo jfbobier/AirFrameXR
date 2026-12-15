@@ -219,6 +219,15 @@ namespace AirFrameXR
 
         /// The configuration of a community profile (profiles\\hmd_profiles.json) for one network variant: nothing is searched or scaled, the tests
         /// verify it. `scale` shrinks the resolution (the wizard's scale box), `fps` and `foveated` are the user's own choices on the previous page.
+        /// The codec the wizard proposes (docs/PLAN_CODEC_GENERIC_ENCODER.md 5, owner 2026-12-15): AV1 when this GPU encodes it (airframexr_gpu.json, written at the
+        /// streamer's start) and the headset decodes it (its handshake); otherwise HEVC, with the headset family's advice.
+        public static string ChooseCodec(Handshake hs, out string why)
+        {
+            if (hs.EncAv1 && PipelineModel.ReadAv1Encode() == true) { why = L.WizModel_CodecAv1; return "av1"; }
+            why = hs.Profile.CodecAdvice;
+            return "hevc";
+        }
+
         public static Proposal FromProfile(Handshake hs, HmdProfile prof, string variantId, double fps, double scale, bool foveated)
         {
             var v = prof.Variant(variantId);
@@ -235,6 +244,8 @@ namespace AirFrameXR
             p.why["foveation"] = (foveated ? L.WizModel_FoveatedYourChoice : L.WizModel_FullFrameYourChoice) + string.Format(L.WizModel_TheProfileSpace, src) + (prof.Foveated ? L.WizModel_UsesFoveation : L.WizModel_UsesFullFrame);
             p.why["codec"] = $"{prof.Codec.ToUpperInvariant()}" + (prof.BitDepth > 0 ? $", {prof.BitDepth}-bit" : "") + (prof.Gamma > 0 ? $", gamma {prof.Gamma:0.0#}" : "") + $" (the {src}; what it leaves out stays at ALVR's default)";
             p.why["audio"] = L.WizModel_GameAudio;
+            // the profile's codec when this PC and the headset can run it (a community profile records what it was tested with)
+            p.Codec = prof.Codec == "av1" && hs.EncAv1 && PipelineModel.ReadAv1Encode() == true ? "av1" : "hevc";
             p.Profile = prof;
             return p;
         }
@@ -302,7 +313,8 @@ namespace AirFrameXR
             }
             else { p.BitrateMbps = want; p.why["bitrate"] = string.Format(L.WizModel_BitrateTwiceNoTest, want, tg.GoodMbps, ew, eh, p.Fps); }
             p.Foveated = fov;
-            p.why["codec"] = hs.Profile.CodecAdvice;
+            p.Codec = ChooseCodec(hs, out var codecWhy);
+            p.why["codec"] = codecWhy;
             p.why["foveation"] = !hs.Foveation ? L.WizModel_FovNotAdvertised
                 : fov ? L.WizModel_FovRecommended
                 : L.WizModel_FullFrameYourChoiceEngines;

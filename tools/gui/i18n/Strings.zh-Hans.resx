@@ -1287,7 +1287,7 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="Wizard_ResolutionScale" xml:space="preserve"><value>分辨率比例（%）</value></data>
   <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% 表示面板原生分辨率；降低比例会减少渲染和串流像素</value></data>
   <data name="Wizard_UseIt" xml:space="preserve"><value>启用</value></data>
-  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>边缘像素更少；不勾选则为“全帧”：保留每个像素，中心分配更多码率（需要 2 个以上 NVENC 引擎）</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>边缘像素更少；不勾选则为“全帧 + QP 图”（中心更多码率）</value></data>
   <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>头显未声明支持</value></data>
   <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>导入头显配置文件</value></data>
   <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>AirFrameXR 配置文件 (*.json)|*.json|所有文件 (*.*)|*.*</value></data>
@@ -1387,10 +1387,11 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="WizModel_UnknownHeadset" xml:space="preserve"><value>未知头显</value></data>
   <data name="WizModel_CodecHevc10Bit" xml:space="preserve"><value>HEVC (H.265) 10 位</value></data>
   <data name="WizModel_WifiGeneric" xml:space="preserve"><value>5 GHz 或 6 GHz Wi-Fi，宽信道，电脑使用以太网</value></data>
-  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10 位。此头显也能解码 AV1（较新的芯片）：AirFrameXR 目前编码 HEVC。从不推荐 H.264。</value></data>
+  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10 位。此头显也能解码 AV1（较新的芯片），编码 AV1 需要 RTX 40 或更新的显卡。从不推荐 H.264。</value></data>
+  <data name="WizModel_CodecAv1" xml:space="preserve"><value>AV1 10 位：此 GPU 可以编码、头显可以解码（比 HEVC 少约五分之一的码率）。从不推荐 H.264。</value></data>
   <data name="WizModel_CodecAvpM2" xml:space="preserve"><value>HEVC 10 位（强烈推荐用于 M2 Vision Pro；它没有 AV1 解码器；从不推荐 H.264）</value></data>
   <data name="WizModel_WifiAvp" xml:space="preserve"><value>第一代 Vision Pro（M2）仅支持 5 GHz 的 Wi-Fi 6（不支持 6 GHz）：使用 5 GHz、160 MHz 信道的 Wi-Fi 6 路由器，靠近头显，电脑使用以太网；较新的型号也可使用 6 GHz</value></data>
-  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10 位（Quest 3 搭配 RTX 40 GPU 也可使用 AV1：AirFrameXR 目前编码 HEVC；H.264 需要 3-4 倍码率）</value></data>
+  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10 位（Quest 3 也能解码 AV1，编码 AV1 需要 RTX 40 或更新的显卡；H.264 需要 3-4 倍码率）</value></data>
   <data name="WizModel_WifiQuest3" xml:space="preserve"><value>6 GHz 频段的 Wi-Fi 6E，靠近头显，电脑使用以太网</value></data>
   <data name="WizModel_CodecQuest2" xml:space="preserve"><value>HEVC 10 位（此头显不支持 AV1；H.264 需要 3-4 倍码率）</value></data>
   <data name="WizModel_WifiQuest2" xml:space="preserve"><value>Wi-Fi 6 或 5 GHz Wi-Fi 5，80-160 MHz 信道，靠近头显，电脑使用以太网</value></data>

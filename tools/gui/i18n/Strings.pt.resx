@@ -1287,7 +1287,7 @@ O AirFrameXR transmite com o codificador por hardware da NVIDIA (NVENC): exige u
   <data name="Wizard_ResolutionScale" xml:space="preserve"><value>Resolução (%)</value></data>
   <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% = resolução do painel; menos renderiza e transmite menos</value></data>
   <data name="Wizard_UseIt" xml:space="preserve"><value>usar</value></data>
-  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>menos pixels nas bordas; desmarcado: Quadro inteiro, todo pixel com mais bits no centro (requer 2+ NVENC)</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>menos pixels nas bordas; senão: Quadro inteiro + mapa QP (mais bits no centro)</value></data>
   <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>não anunciada pelo headset</value></data>
   <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>Importar um perfil de headset</value></data>
   <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>Perfil do AirFrameXR (*.json)|*.json|Todos os arquivos (*.*)|*.*</value></data>
@@ -1387,10 +1387,11 @@ Compartilhe este arquivo (por exemplo no Discord do AirFrameXR). Quem o importar
   <data name="WizModel_UnknownHeadset" xml:space="preserve"><value>headset desconhecido</value></data>
   <data name="WizModel_CodecHevc10Bit" xml:space="preserve"><value>HEVC (H.265), 10-bit</value></data>
   <data name="WizModel_WifiGeneric" xml:space="preserve"><value>Wi-Fi de 5 GHz ou 6 GHz, um canal largo, o PC via Ethernet</value></data>
-  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10-bit. Seu headset também decodifica AV1 (chip novo): o AirFrameXR usa HEVC hoje. H.264 nunca é recomendado.</value></data>
+  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10-bit. Seu headset também decodifica AV1 (chip novo), com uma RTX 40 ou mais nova. H.264 nunca é recomendado.</value></data>
+  <data name="WizModel_CodecAv1" xml:space="preserve"><value>AV1 10-bit: esta GPU o codifica e o headset o decodifica (20 % menos bits que HEVC). H.264 nunca é recomendado.</value></data>
   <data name="WizModel_CodecAvpM2" xml:space="preserve"><value>HEVC 10-bit (muito recomendado no Vision Pro M2, sem decodificador AV1; H.264 nunca é recomendado)</value></data>
   <data name="WizModel_WifiAvp" xml:space="preserve"><value>o primeiro Vision Pro (M2) tem Wi-Fi 6 só em 5 GHz (sem 6 GHz): um roteador Wi-Fi 6 em 5 GHz com canal de 160 MHz, perto do headset, o PC via Ethernet; modelos mais novos também podem usar 6 GHz</value></data>
-  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10-bit (AV1 também roda no Quest 3 com RTX 40: o AirFrameXR codifica HEVC hoje; H.264 precisa de 3-4x o bitrate)</value></data>
+  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10-bit (o Quest 3 também decodifica AV1, com uma RTX 40 ou mais nova; H.264 precisa de 3-4x o bitrate)</value></data>
   <data name="WizModel_WifiQuest3" xml:space="preserve"><value>Wi-Fi 6E na banda de 6 GHz, perto do headset, o PC via Ethernet</value></data>
   <data name="WizModel_CodecQuest2" xml:space="preserve"><value>HEVC 10-bit (sem AV1 neste headset; H.264 pede 3-4x o bitrate)</value></data>
   <data name="WizModel_WifiQuest2" xml:space="preserve"><value>Wi-Fi 6 ou Wi-Fi 5 em 5 GHz com canal de 80-160 MHz, perto do headset, o PC via Ethernet</value></data>

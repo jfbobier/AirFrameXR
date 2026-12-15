@@ -1287,7 +1287,7 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="Wizard_ResolutionScale" xml:space="preserve"><value>Разрешение (%)</value></data>
   <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% = разрешение панели; меньше — легче рендер и поток</value></data>
   <data name="Wizard_UseIt" xml:space="preserve"><value>вкл.</value></data>
-  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>меньше пикселей по краям; без флажка: «Полный кадр» — все пиксели, больше битов центру (2+ блока NVENC)</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>меньше пикселей по краям; без флажка: «Полный кадр + карта QP» (центр чётче)</value></data>
   <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>не заявлено шлемом</value></data>
   <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>Импорт профиля шлема</value></data>
   <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>Профиль AirFrameXR (*.json)|*.json|Все файлы (*.*)|*.*</value></data>
@@ -1387,10 +1387,11 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="WizModel_UnknownHeadset" xml:space="preserve"><value>неизвестный шлем</value></data>
   <data name="WizModel_CodecHevc10Bit" xml:space="preserve"><value>HEVC (H.265), 10-bit</value></data>
   <data name="WizModel_WifiGeneric" xml:space="preserve"><value>Wi-Fi 5 GHz или 6 GHz, широкий канал, ПК по Ethernet</value></data>
-  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10-bit. Шлем декодирует и AV1 (новый чип), но AirFrameXR сейчас кодирует HEVC. H.264 — никогда.</value></data>
+  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10-bit. Шлем декодирует и AV1 (новый чип); для кодирования AV1 нужна RTX 40 или новее. H.264 — никогда.</value></data>
+  <data name="WizModel_CodecAv1" xml:space="preserve"><value>AV1 10-bit: видеокарта его кодирует, шлем декодирует (на 20 % меньше битов, чем HEVC). H.264 — никогда.</value></data>
   <data name="WizModel_CodecAvpM2" xml:space="preserve"><value>HEVC 10-bit (настоятельно на Vision Pro M2: декодера AV1 нет; H.264 — никогда)</value></data>
   <data name="WizModel_WifiAvp" xml:space="preserve"><value>у первого Vision Pro (M2) Wi-Fi 6 только на 5 GHz (без 6 GHz): роутер Wi-Fi 6 на 5 GHz с каналом 160 MHz рядом со шлемом, ПК по Ethernet; новые модели могут использовать и 6 GHz</value></data>
-  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10-bit (AV1 тоже работает на Quest 3 с RTX 40, но AirFrameXR кодирует HEVC; H.264 требует 3-4x битрейта)</value></data>
+  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10-bit (Quest 3 декодирует и AV1; для кодирования нужна RTX 40 или новее; H.264 требует 3-4x битрейта)</value></data>
   <data name="WizModel_WifiQuest3" xml:space="preserve"><value>Wi-Fi 6E в диапазоне 6 GHz, рядом со шлемом, ПК по Ethernet</value></data>
   <data name="WizModel_CodecQuest2" xml:space="preserve"><value>HEVC 10-bit (AV1 нет; H.264 требует 3-4x битрейта)</value></data>
   <data name="WizModel_WifiQuest2" xml:space="preserve"><value>Wi-Fi 6 или Wi-Fi 5 на 5 GHz с каналом 80-160 MHz, рядом со шлемом, ПК по Ethernet</value></data>

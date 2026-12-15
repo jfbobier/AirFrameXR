@@ -1287,7 +1287,7 @@ AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC)
   <data name="Wizard_ResolutionScale" xml:space="preserve"><value>Resolución (%)</value></data>
   <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% = resolución del panel; menos renderiza y envía menos</value></data>
   <data name="Wizard_UseIt" xml:space="preserve"><value>usar</value></data>
-  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>menos píxeles en bordes; desmarcado: Imagen completa, todos los píxeles y más bits al centro (2+ motores NVENC)</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>menos píxeles en bordes; si no: Imagen completa + mapa QP (centro priorizado)</value></data>
   <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>el visor no la anuncia</value></data>
   <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>Importar un perfil de visor</value></data>
   <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>Perfil de AirFrameXR (*.json)|*.json|Todos los archivos (*.*)|*.*</value></data>
@@ -1387,10 +1387,11 @@ Comparte este archivo (por ejemplo en el Discord de AirFrameXR). Quien lo import
   <data name="WizModel_UnknownHeadset" xml:space="preserve"><value>visor desconocido</value></data>
   <data name="WizModel_CodecHevc10Bit" xml:space="preserve"><value>HEVC (H.265), 10-bit</value></data>
   <data name="WizModel_WifiGeneric" xml:space="preserve"><value>Wi-Fi de 5 GHz o 6 GHz, un canal ancho, el PC por Ethernet</value></data>
-  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10-bit. Tu visor también decodifica AV1 (chip nuevo): AirFrameXR codifica HEVC hoy. H.264 nunca se recomienda.</value></data>
+  <data name="WizModel_CodecAvpAv1" xml:space="preserve"><value>HEVC 10-bit. Tu visor también decodifica AV1 (chip nuevo), con una RTX 40 o posterior. H.264 nunca se recomienda.</value></data>
+  <data name="WizModel_CodecAv1" xml:space="preserve"><value>AV1 10-bit: esta GPU lo codifica y el visor lo decodifica (un 20 % menos de bits que HEVC). H.264 nunca se recomienda.</value></data>
   <data name="WizModel_CodecAvpM2" xml:space="preserve"><value>HEVC 10-bit (muy recomendado en el Vision Pro M2; no tiene decodificador AV1; H.264 nunca se recomienda)</value></data>
   <data name="WizModel_WifiAvp" xml:space="preserve"><value>el primer Vision Pro (M2) tiene Wi-Fi 6 solo en 5 GHz (sin 6 GHz): un router Wi-Fi 6 en 5 GHz con canal de 160 MHz, cerca del visor, el PC por Ethernet; los modelos nuevos también pueden usar 6 GHz</value></data>
-  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10-bit (AV1 también funciona en Quest 3 con una RTX 40: AirFrameXR codifica HEVC hoy; H.264 necesita 3-4x el bitrate)</value></data>
+  <data name="WizModel_CodecQuest3" xml:space="preserve"><value>HEVC 10-bit (el Quest 3 también decodifica AV1, con una RTX 40 o posterior; H.264 necesita 3-4x el bitrate)</value></data>
   <data name="WizModel_WifiQuest3" xml:space="preserve"><value>Wi-Fi 6E en la banda de 6 GHz, cerca del visor, el PC por Ethernet</value></data>
   <data name="WizModel_CodecQuest2" xml:space="preserve"><value>HEVC 10-bit (sin AV1 en este visor; H.264 necesita 3-4x el bitrate)</value></data>
   <data name="WizModel_WifiQuest2" xml:space="preserve"><value>Wi-Fi 6 o Wi-Fi 5 a 5 GHz con canal de 80-160 MHz, cerca del visor, el PC por Ethernet</value></data>

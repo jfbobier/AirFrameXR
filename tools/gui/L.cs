@@ -1297,6 +1297,7 @@ namespace AirFrameXR
         public static string WizModel_CodecHevc10Bit => Lang.Text("WizModel_CodecHevc10Bit");
         public static string WizModel_WifiGeneric => Lang.Text("WizModel_WifiGeneric");
         public static string WizModel_CodecAvpAv1 => Lang.Text("WizModel_CodecAvpAv1");
+        public static string WizModel_CodecAv1 => Lang.Text("WizModel_CodecAv1");
         public static string WizModel_CodecAvpM2 => Lang.Text("WizModel_CodecAvpM2");
         public static string WizModel_WifiAvp => Lang.Text("WizModel_WifiAvp");
         public static string WizModel_CodecQuest3 => Lang.Text("WizModel_CodecQuest3");
@@ -2725,6 +2726,7 @@ namespace AirFrameXR
         public static string WizModel_CodecHevc10Bit => Lang.English("WizModel_CodecHevc10Bit");
         public static string WizModel_WifiGeneric => Lang.English("WizModel_WifiGeneric");
         public static string WizModel_CodecAvpAv1 => Lang.English("WizModel_CodecAvpAv1");
+        public static string WizModel_CodecAv1 => Lang.English("WizModel_CodecAv1");
         public static string WizModel_CodecAvpM2 => Lang.English("WizModel_CodecAvpM2");
         public static string WizModel_WifiAvp => Lang.English("WizModel_WifiAvp");
         public static string WizModel_CodecQuest3 => Lang.English("WizModel_CodecQuest3");
