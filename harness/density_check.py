@@ -23,6 +23,13 @@ def setp(d, path, v):
     d[ks[-1]] = v
 
 
+def stream_eye(s):
+    """The stream's per-eye size as the host builds it (2.0.3: from the settings, once per streamer start): the Absolute transcoding size floored
+    to 32 (server_core's align32). ALVR's openvr_config cache is no longer read or written by anything of ours."""
+    return (int(getp(s, V + "transcoding_view_resolution.Absolute.width", 0)) // 32 * 32,
+            int(getp(s, V + "transcoding_view_resolution.Absolute.height.content", 0)) // 32 * 32)
+
+
 def getp(d, path, default=None):
     for k in path.split("."):
         if not isinstance(d, dict) or k not in d:
@@ -79,7 +86,7 @@ def main():
         box = (F[0] * sl[0], F[1] * sl[0], F[2] * sl[1], F[3] * sl[1])
         for mode in ("bitrate", "performance", "balanced", "sharp"):
             comp, line = compile_case(work, mode, box, W)
-            eye = (int(getp(comp, "openvr_config.eye_resolution_width", 0)), int(getp(comp, "openvr_config.eye_resolution_height", 0)))
+            eye = stream_eye(comp)
             g = [getp(comp, V + "foveated_encoding.content." + k, 0) for k in ("center_size_x", "center_size_y", "center_shift_x", "center_shift_y", "edge_ratio_x", "edge_ratio_y")]
             if mode == "bitrate":
                 want_eye, want_g, _ = m.choose_eye(box, rm, 275, 100, W)

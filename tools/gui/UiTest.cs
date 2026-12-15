@@ -466,12 +466,12 @@ namespace AirFrameXR
                 sc.EncodeProfile = name; UserFovStore.Apply(prof, sc, null, "Apple Vision Pro");
                 var ses = new Dictionary<string, object>(); J.Set(ses, "session_settings.video.foveated_encoding.enabled", name != "foveated");   // the compile must set it
                 var line = PipelineModel.MaskEncoding.Apply(sc, ses, view, store);
-                bool warp = J.Bool(ses, "session_settings.video.foveated_encoding.enabled", name != "foveated"), warp2 = J.Bool(ses, "openvr_config.enable_foveated_encoding", name != "foveated");
+                bool warp = J.Bool(ses, "session_settings.video.foveated_encoding.enabled", name != "foveated");
                 bool mask = J.Get(sc.Root, PipelineModel.MaskEncoding.Key) != null;
                 var inp = new PipelineModel.Inputs(); J.Set(ses, "session_settings.video.foveated_encoding.enabled", true); sc.SplitEncode = false;
                 PipelineModel.ReadEncoder(sc, ses, inp);
                 bool wantWarp = name == "foveated", wantMask = true;
-                check($"compile, {name}: the warp {(wantWarp ? "on" : "off")}, the mask {(wantMask ? "compiled" : "none")}", warp == wantWarp && warp2 == wantWarp && mask == wantMask, $"warp {warp}/{warp2} mask {mask}: {line}");
+                check($"compile, {name}: the warp {(wantWarp ? "on" : "off")}, the mask {(wantMask ? "compiled" : "none")}", warp == wantWarp && mask == wantMask, $"warp {warp} mask {mask}: {line}");
                 check($"pipeline model, {name}: {(wantWarp ? "foveated" : "the full frame in 3 strips")}", inp.Foveated == wantWarp && inp.SplitMode == (wantWarp ? 15 : 3), $"foveated {inp.Foveated} split {inp.SplitMode}");
                 check($"compile, {name}: the log line says it", name == "foveated" ? line.StartsWith("encoding: foveated from the mask of 'Fit'") : line.StartsWith("encoding: full frame, foveated by the encoder's QP map only from the mask of 'Fit'"), line);
             }

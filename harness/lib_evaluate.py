@@ -39,8 +39,12 @@ def evaluate(sc, a):
             chk("host_connected", h.get("connected"), h.get("connected"), True)
             if "host_min_frames" in ck:
                 chk("host_frames_sent", h["frames_sent"] >= ck["host_min_frames"], h["frames_sent"], f">={ck['host_min_frames']}")
-            if "host_min_reconfigurations" in ck:
-                chk("host_reconfigured_for_negotiated_stream", h.get("reconfigurations", 0) >= ck["host_min_reconfigurations"], h.get("reconfigurations"), f">={ck['host_min_reconfigurations']} (encoder rebuilt from the negotiated stream parameters)")
+            if "host_max_stream_refusals" in ck:   # 2.0.3: the stream is built once per streamer session; a headset that negotiates another gets none
+                chk("host_stream_refusals", h.get("stream_refusals", 0) <= ck["host_max_stream_refusals"], h.get("stream_refusals"), f"<={ck['host_max_stream_refusals']}")
+    if "stream_built" in ck:   # what the host built its encoder with, at its start (its stream_built event)
+        b = a.get("stream_built") or {}
+        for k, v in ck["stream_built"].items():
+            chk(f"stream_built.{k}", b.get(k) == v, b.get(k), v)
     chk("client_streaming", c.get("connected"), c.get("connected"), True)
     if "client_min_frames" in ck:
         chk("client_frames", c["frames"] >= ck["client_min_frames"], c["frames"], f">={ck['client_min_frames']}")

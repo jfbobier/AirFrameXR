@@ -73,5 +73,21 @@ for label, g, want in (("counters missing (an older shim)", None, {"shim_gpu_cou
     r = {c["name"]: c["ok"] for c in evaluate(ck, {"client": {"connected": True, "frames": 600}, "shim_gpu": g}) if c["name"].startswith("shim_gpu")}
     check(f"shim_gpu verdicts, {label}", r == want, r)
 
+# 4. the stream the oracles expect (2.0.3): the host's stream_built event, under openvr_config's key names; ALVR's cache only for an older host
+import tempfile, json as _json
+from lib_analyse import negotiated_cfg
+with tempfile.TemporaryDirectory() as td:
+    td = Path(td)
+    built = {"eye_width": 3552, "eye_height": 3200, "fps": 90.0, "foveated": True, "codec": "av1", "center_size_x": 0.45, "center_size_y": 0.4,
+             "center_shift_x": 0.4, "center_shift_y": 0.1, "edge_ratio_x": 4.0, "edge_ratio_y": 5.0}
+    (td / "host_stdout.txt").write_text('{"t_ms":1.0,"event":"game_audio","data":{}}\n' + _json.dumps({"t_ms": 2.0, "event": "stream_built", "data": built}) + "\n")
+    (td / "session.json").write_text(_json.dumps({"openvr_config": {"eye_resolution_width": 1776, "eye_resolution_height": 1600}, "session_settings": {}}))   # stale on purpose
+    cfg = negotiated_cfg(td)
+    check("negotiated_cfg reads the host's stream_built, not ALVR's cache",
+          (cfg["eye_resolution_width"], cfg["eye_resolution_height"], cfg["refresh_rate"], cfg["enable_foveated_encoding"], cfg["codec"], cfg["foveation_edge_ratio_y"])
+          == (3552, 3200, 90.0, True, 2, 5.0), cfg)
+    (td / "host_stdout.txt").write_text("")
+    check("negotiated_cfg falls back to ALVR's cache for an older host", negotiated_cfg(td)["eye_resolution_width"] == 1776, negotiated_cfg(td))
+
 print("harness_selftest:", "PASS" if fails == 0 else f"FAIL ({fails})")
 sys.exit(1 if fails else 0)

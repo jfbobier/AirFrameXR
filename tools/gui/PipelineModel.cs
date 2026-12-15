@@ -24,7 +24,7 @@ namespace AirFrameXR
             public double[] Declared;
             /// the rectangle the game is told (the override's tangents), null = the declared box
             public double[] Rect;
-            /// the stream's per-eye size in the session (openvr_config.eye_resolution_*)
+            /// the stream's per-eye size in the session (StreamEye: the Absolute transcoding size floored to 32)
             public int[] Eye;
             /// the density reference: the eye size the user chose and the box the headset declared then (video.stream_reference_eye / _fov); null = none saved
             public int[] ReferenceEye;
@@ -437,7 +437,7 @@ namespace AirFrameXR
                 return new[] { Align32Floor(Math.Min(rawX, limX)), Align32Floor(Math.Min(rawY, limY)) };
             }
 
-            /// writes the six foveation numbers where the host reads them (session_settings.video.foveated_encoding.content.* and ALVR's cache openvr_config.foveation_*),
+            /// writes the six foveation numbers where the host reads them (session_settings.video.foveated_encoding.content.*),
             /// rounded to 3 decimals as the scenarios carry them
             public static void ApplyGeometry(Dictionary<string, object> session, double[] g)
             {
@@ -447,7 +447,6 @@ namespace AirFrameXR
                     if (double.IsNaN(g[k]) || double.IsInfinity(g[k])) continue;   // never write a number JSON cannot hold: the file keeps what it had for this key
                     var v = Math.Round(g[k], 3);
                     Json.Set(session, "session_settings.video.foveated_encoding.content." + keys[k], v);
-                    Json.Set(session, "openvr_config.foveation_" + keys[k], v);
                 }
             }
         }
@@ -699,7 +698,7 @@ namespace AirFrameXR
                 // a restriction as wide as the frame draws everywhere too: nothing outside it to compress, so the foveation follows Apple's map alone (with the window it came out as a
                 // centre as large as the frame, no foveation at all, and the stream sized for the bitrate fell to 1984 x 1600 over a 0.6 box)
                 var fovea = window != null && Enumerable.Range(0, 4).All(k => window[k] >= view[k] - 1e-6) ? null : window;
-                var eye = StreamEyeExpected(session);
+                var eye = StreamEye(session);
                 var golden = eye;
                 var c = CultureInfo.InvariantCulture;
                 string sized = "";
@@ -870,7 +869,6 @@ namespace AirFrameXR
                 {
                     bool on = !EncodeProfiles.FullFrame(scratch.EncodeProfile);   // the warp: off for the whole frame (qp-map, as the host sets it at its start)
                     Json.Set(session, "session_settings.video.foveated_encoding.enabled", on);
-                    Json.Set(session, "openvr_config.enable_foveated_encoding", on);
                 }
                 var u = Active(scratch, out var why, store);
                 Dictionary<string, object> m = null; double hl = 0, hr = 0;
@@ -911,19 +909,12 @@ namespace AirFrameXR
             catch { return -1; }
         }
 
-        /// the stream's per-eye size from the session (openvr_config, the negotiated cache the host reads too), null when unknown
+        /// the stream's per-eye size: the Absolute transcoding size floored to 32 on both axes (server_core align32), what the host builds its encoder with at its start
+        /// (2.0.3: once per streamer session, from the settings; ALVR's negotiated cache, openvr_config, is no longer read); null when the session has no Absolute size
         public static int[] StreamEye(Dictionary<string, object> session)
         {
-            int w = (int)Json.Num(session, "openvr_config.eye_resolution_width", 0), h = (int)Json.Num(session, "openvr_config.eye_resolution_height", 0);
-            return w > 0 && h > 0 ? new[] { w, h } : null;
-        }
-
-        /// the stream's per-eye size as the next connection negotiates it: the Absolute transcoding size floored to 32 on both axes (server_core align32), else ALVR's
-        /// negotiated cache from the last connection. The setting first: the cache is stale between a save and the next connection (a user saw the old size in the FOV card, 2026-11-05)
-        public static int[] StreamEyeExpected(Dictionary<string, object> session)
-        {
             var e = SessionEye(session);
-            return e != null ? new[] { e[0] / 32 * 32, e[1] / 32 * 32 } : StreamEye(session);
+            return e != null ? new[] { e[0] / 32 * 32, e[1] / 32 * 32 } : null;
         }
 
         /// The per-eye size the user chose (the wizard's settings panel, the Settings window): it becomes the density reference of the stream fit (stream_reference_eye, with the
@@ -946,7 +937,7 @@ namespace AirFrameXR
         /// caller saves the settings and the session.
         public static int[] SaveTypedEye(Dictionary<string, object> session, AppSettings settings, int w, int h)
         {
-            var was = StreamEyeExpected(session);
+            var was = StreamEye(session);
             if (was != null && (was[0] != w || was[1] != h)) { settings.StreamSizeManual = true; settings.RenderReferenceEye = new[] { w, h }; }
             return SaveEyeChoice(session, settings, w, h);
         }
@@ -960,7 +951,7 @@ namespace AirFrameXR
             return w > 0 && h > 0 ? new[] { w, h } : null;
         }
 
-        /// writes the stream's per-eye size everywhere the Settings panel does (both resolution keys, Absolute, and ALVR's negotiated cache)
+        /// writes the stream's per-eye size everywhere the Settings panel does (both resolution keys, Absolute)
         public static void WriteStreamEye(Dictionary<string, object> session, int w, int h) => Session.SetStreamEye(session, w, h);
     }
 }

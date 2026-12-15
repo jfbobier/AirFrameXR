@@ -15,8 +15,7 @@
       "variant": "Custom",
       "Custom": 16777216
     },
-    "session_settings.video.foveated_encoding.enabled": false,
-    "openvr_config.enable_foveated_encoding": false
+    "session_settings.video.foveated_encoding.enabled": false
   },
   "host": {
     "shim": true,

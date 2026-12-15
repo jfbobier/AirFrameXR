@@ -7,7 +7,6 @@
   },
   "session_overrides": {
     "session_settings.video.foveated_encoding.enabled": false,
-    "openvr_config.enable_foveated_encoding": false,
     "session_settings.connection.client_recv_buffer_bytes": {
       "variant": "Custom",
       "Custom": 16777216

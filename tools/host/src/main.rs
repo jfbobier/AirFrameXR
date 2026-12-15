@@ -358,6 +358,7 @@ fn main() {
         Ok(c) => c,
         Err(m) => setup_fail(origin, &m),
     };
+    event(origin, "stream_built", cur_cfg.to_json());
     let host_keys = [
         (c"idle_rgb", args.idle_rgb.unwrap_or(0x00FF00) as i64),
         (c"gpu_thread_priority", args.gpu_priority.unwrap_or(0)),

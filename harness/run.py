@@ -304,8 +304,8 @@ def bench_quality(plan, qp=None, eye=None, mbps=None, dump=0, motion=None, ref_f
     if eye:   # --eye WxH: the base eye size of the sweep (the fixture is the Vision Pro's 3552x3200; 2064x2208 = Meta Quest 3, lighter for a laptop GPU)
         w, h = (int(x) for x in eye.lower().split("x"))
         d = json.load(open(sess))
-        for k in ("eye_resolution", "target_eye_resolution"):
-            d["openvr_config"][k + "_width"], d["openvr_config"][k + "_height"] = w, h
+        for k in ("transcoding_view_resolution", "emulated_headset_view_resolution"):   # the bench's stream, as the host builds it (2.0.3: the settings, floored to 32)
+            d["session_settings"]["video"][k] = {**d["session_settings"]["video"][k], "variant": "Absolute", "Absolute": {"width": w, "height": {"set": True, "content": h}}}
         sess = lib.CACHE / f"session_bq_{w}x{h}.json"
         sess.parent.mkdir(parents=True, exist_ok=True)
         json.dump(d, open(sess, "w"), indent=1)

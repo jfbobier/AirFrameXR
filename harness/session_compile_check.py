@@ -159,7 +159,6 @@ def main():
             if eye(out) != want: fails.append((n, f"session.json eye {eye(out)} != fit {want}"))
             if eye(base) != [3552, 3200]: fails.append((n, f"golden resolution changed: {eye(base)}"))
             if base != c["base"]: fails.append((n, "the master differs from what the case wrote"))
-            if [out.get("openvr_config", {}).get("eye_resolution_width"), out.get("openvr_config", {}).get("eye_resolution_height")] != want: fails.append((n, "openvr_config size is not the compiled size"))
         elif n in ("fit_off", "fit_preset"):
             if eye(out) != [3552, 3200]: fails.append((n, f"typed size not kept: {eye(out)}"))
             if base != c["base"]: fails.append((n, "the master changed"))

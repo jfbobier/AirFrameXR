@@ -1,5 +1,5 @@
 {
- "description": "STALE CACHE: the session's derived openvr_config cache (eye size 1776x1600, 72 Hz, foveation off) differs from what ALVR negotiates (3552x3200, 90 Hz, foveation on). ALVR drops the first connection (it asks SteamVR to restart, which does not exist here); the host must rebuild its encoder from the negotiated stream on the retry, before the app starts, and the app must see the negotiated resolution/FoV",
+ "description": "STALE CACHE: ALVR's openvr_config cache of the last negotiation (eye size 1776x1600, 72 Hz, foveation off) differs from the session's settings (3552x3200, 90 Hz, foveation on). Since 2.0.3 the host builds its encoder once, at its start, from the settings, and never reads the cache: it must build 3552x3200 / 90 Hz / foveated, the headset's negotiation (the same settings) must match it at the first connection (no refusal, no rebuild), and the app must see that resolution / FoV",
  "topology": {
   "host": "builder",
   "client": "builder",
@@ -75,7 +75,13 @@
   },
   "foveation": true,
   "max_encode_ms_p95": 16,
-  "host_min_reconfigurations": 1
- },
- "keep_cache_stale": true
+  "host_max_stream_refusals": 0,
+  "stream_built": {
+   "eye_width": 3552,
+   "eye_height": 3200,
+   "fps": 90.0,
+   "foveated": true,
+   "codec": "hevc"
+  }
+ }
 }

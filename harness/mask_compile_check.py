@@ -12,7 +12,7 @@ compiled foveation numbers read-only.
 import json, shutil, subprocess, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from density_check import DEFAULT, V, setp, getp, windows_temp, build_gui
+from density_check import DEFAULT, V, setp, getp, stream_eye, windows_temp, build_gui
 
 ROOT = Path(__file__).resolve().parent.parent
 AVP_BOX_AT_FOV1 = [1.7909, 1.02175, 1.2211, 1.02175]   # PipelineModel.StreamDensity.AvpBoxAtFov1
@@ -166,7 +166,7 @@ def encoded_matches(comp, line, warped):
         return False
     ew, eh, cw, ch = (int(x) for x in m1.groups())
     bpp, mbps, fps = float(m2.group(1)), float(m2.group(2)), float(m2.group(3))
-    sw, sh = int(getp(comp, "openvr_config.eye_resolution_width", 0)), int(getp(comp, "openvr_config.eye_resolution_height", 0))
+    sw, sh = stream_eye(comp)
     size_ok = (ew, eh) == (sw, sh) and (((cw, ch) == (sw, sh)) if not warped else (cw <= sw and ch <= sh))
     return size_ok and abs(bpp - mbps * 1e6 / (fps * 2 * cw * ch)) <= 0.006
 
@@ -195,7 +195,7 @@ def main():
     for name, headset, box, prof, restr, enc, view, fov_on in cases:
         comp, st, line, ui = compile_case(work, name, headset, box, prof, restr, enc)
         got = getp(st, "video.encode_mask")
-        checks = {"session_foveation": getp(comp, "session_settings.video.foveated_encoding.enabled") is fov_on and getp(comp, "openvr_config.enable_foveated_encoding") is fov_on}
+        checks = {"session_foveation": getp(comp, "session_settings.video.foveated_encoding.enabled") is fov_on}
         if view is None:
             checks["no_mask"] = got is None
             checks["log"] = "no mask" in line

@@ -11,10 +11,30 @@ from lib_artifacts import (jload, report_from_stdout, ffprobe_props, win, framem
 SHIM_GPU_RE = re.compile(r"GPU completions over 50 ms (\d+), frames not sent: GPU unfinished (\d+), no free slot (\d+)")
 
 
+def stream_built(outdir):
+    """The host's `stream_built` event (2.0.3: the encoder is built once per streamer session, from the session's settings), or None (an older host)."""
+    p = outdir / "host_stdout.txt"
+    if p.exists():
+        for line in open(p, errors="replace"):
+            if '"stream_built"' in line:
+                try:
+                    return json.loads(line)["data"]
+                except (ValueError, KeyError):
+                    pass
+    return None
+
+
 def negotiated_cfg(outdir):
-    """openvr_config the oracles expect: what ALVR persisted after negotiating with the client (the input session's copy is only
-    a cache and may be stale on purpose). Foveation geometry that ALVR zeroed (foveation off) is filled from the session's
-    foveation settings, as the host does."""
+    """The stream the oracles expect, under openvr_config's key names (the oracles' own vocabulary): since 2.0.3 the host's `stream_built`
+    event (a headset that negotiates another stream gets none, so the built stream is the one streamed); for an older host, what ALVR
+    persisted after negotiating with the client, with the foveation geometry that ALVR zeroed (foveation off) filled from the session's
+    foveation settings, as the host did."""
+    b = stream_built(outdir)
+    if b:
+        return {"eye_resolution_width": b["eye_width"], "eye_resolution_height": b["eye_height"], "target_eye_resolution_width": b["eye_width"],
+                "target_eye_resolution_height": b["eye_height"], "refresh_rate": b["fps"], "enable_foveated_encoding": b["foveated"],
+                "codec": {"hevc": 1, "av1": 2}.get(b["codec"], 1),
+                **{"foveation_" + k: b[k] for k in ("center_size_x", "center_size_y", "center_shift_x", "center_shift_y", "edge_ratio_x", "edge_ratio_y")}}
     try:
         s = json.load(open(outdir / "host_session_final.json"))
     except (OSError, ValueError):
@@ -825,6 +845,7 @@ def analyse_tool(sc, outdir):
 def analyse(sc, outdir: Path):
     a = {}
     a["host"] = jload(outdir / "host_report.json") or report_from_stdout(outdir / "host_stdout.txt")
+    a["stream_built"] = stream_built(outdir)
     a["client"] = jload(outdir / "client_report.json")
     a["rig"] = (outdir / "rig.txt").read_text(errors="replace").strip() if (outdir / "rig.txt").exists() else ""
     # Frames sent before the first tracking sample arrived carry the host's own clock (like ALVR's driver: time since connect), which is not the client's: only the frames from the

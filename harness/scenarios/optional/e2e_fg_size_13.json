@@ -7,10 +7,6 @@
   "host_launch": "interactive"
  },
  "session_overrides": {
-  "openvr_config.eye_resolution_width": 1888,
-  "openvr_config.eye_resolution_height": 1696,
-  "openvr_config.target_eye_resolution_width": 1888,
-  "openvr_config.target_eye_resolution_height": 1696,
   "session_settings.connection.client_recv_buffer_bytes": {
    "variant": "Custom",
    "Custom": 16777216
@@ -42,19 +38,12 @@
    "variant": "Absolute"
   },
   "session_settings.video.foveated_encoding.enabled": true,
-  "openvr_config.enable_foveated_encoding": true,
   "session_settings.video.foveated_encoding.content.center_size_x": 0.946,
-  "openvr_config.foveation_center_size_x": 0.946,
   "session_settings.video.foveated_encoding.content.center_size_y": 0.888,
-  "openvr_config.foveation_center_size_y": 0.888,
   "session_settings.video.foveated_encoding.content.center_shift_x": 1.0,
-  "openvr_config.foveation_center_shift_x": 1.0,
   "session_settings.video.foveated_encoding.content.center_shift_y": 0.183,
-  "openvr_config.foveation_center_shift_y": 0.183,
   "session_settings.video.foveated_encoding.content.edge_ratio_x": 3.2,
-  "openvr_config.foveation_edge_ratio_x": 3.2,
-  "session_settings.video.foveated_encoding.content.edge_ratio_y": 4.0,
-  "openvr_config.foveation_edge_ratio_y": 4.0
+  "session_settings.video.foveated_encoding.content.edge_ratio_y": 4.0
  },
  "host": {
   "shim": true,

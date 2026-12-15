@@ -15,10 +15,6 @@
       "variant": "Custom",
       "Custom": 16777216
     },
-    "openvr_config.eye_resolution_width": 3168,
-    "openvr_config.eye_resolution_height": 2496,
-    "openvr_config.target_eye_resolution_width": 3168,
-    "openvr_config.target_eye_resolution_height": 2496,
     "session_settings.video.transcoding_view_resolution": {
       "Scale": 1.0,
       "Absolute": {
@@ -41,8 +37,7 @@
       },
       "variant": "Absolute"
     },
-    "session_settings.video.foveated_encoding.enabled": false,
-    "openvr_config.enable_foveated_encoding": false
+    "session_settings.video.foveated_encoding.enabled": false
   },
   "host": {
     "shim": true,

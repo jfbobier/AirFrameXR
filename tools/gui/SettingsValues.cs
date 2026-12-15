@@ -159,9 +159,6 @@ namespace AirFrameXR
                     settings.FoveationManual = true;   // until a picture-edges choice is made again
                 for (int k = 0; k < 6; k++) Json.Set(s, Fe + FoveationKeys[k], Foveation[k]);
             }
-            // ALVR's negotiated-stream cache (the eye size is written with the size above): rewritten at every connection, but the encoder tests (no headset) read it as it is
-            Json.Set(s, "openvr_config.refresh_rate", Fps);
-            if (!keepProfile) Json.Set(s, "openvr_config.enable_foveated_encoding", Foveated);
             Json.Set(s, "session_settings.audio.game_audio.enabled", Audio);
             Json.Set(s, "session_settings.audio.microphone.enabled", Mic);
             Json.Set(s, "session_settings.connection.stream_protocol.variant", Protocol);

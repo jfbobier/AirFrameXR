@@ -532,7 +532,7 @@ def run_scenario(sc, outdir: Path, log=print):
         else:
             want += [("host_cfg/session_log.txt", "host_session_log.txt"), ("host_cfg/session.json", "host_session_final.json")]
         if h.get("dump_qpmap"):
-            want.append(("qpmap.json", "qpmap.json"))   # what ALVR negotiated (openvr_config)
+            want.append(("qpmap.json", "qpmap.json"))   # the map the host built (its dump)
     if gpu_p:
         want.append(("gpu.csv", "gpu.csv"))
     if mem_p:

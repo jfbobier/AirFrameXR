@@ -9,11 +9,6 @@
   },
   "session_overrides": {
     "session_settings.video.foveated_encoding.enabled": false,
-    "openvr_config.enable_foveated_encoding": false,
-    "openvr_config.eye_resolution_width": 1760,
-    "openvr_config.eye_resolution_height": 1600,
-    "openvr_config.target_eye_resolution_width": 1760,
-    "openvr_config.target_eye_resolution_height": 1600,
     "session_settings.connection.client_recv_buffer_bytes": {
       "variant": "Custom",
       "Custom": 16777216

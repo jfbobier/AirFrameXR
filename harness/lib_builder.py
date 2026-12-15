@@ -163,10 +163,6 @@ def derive_session(sc, dst: Path, pin=None):
         for k in keys[:-1]:
             d = d[k]
         d[keys[-1]] = val
-    oc = s["openvr_config"]
-    if not oc.get("enable_foveated_encoding") and not sc.get("keep_cache_stale"):
-        for k in [k for k in oc if k.startswith("foveation_")]:    # what ALVR itself persists when foveation is off
-            oc[k] = 0.0
     cmp_ = sc.get("compile")
     if cmp_ is not None:
         # the scenario runs the session the streamer would compile from this one as the golden master (SessionCompiler itself, on the builder), not the fixture as it is

@@ -23,7 +23,7 @@ namespace AirFrameXR
         {
             var s = Clone(golden);
             scratch = new AppSettings();   // a private copy: the derived values below never reach the file but the one named in Compile
-            var chosen = PipelineModel.SessionEye(s) ?? PipelineModel.StreamEye(s) ?? scratch.StreamReferenceEye;
+            var chosen = PipelineModel.SessionEye(s) ?? scratch.StreamReferenceEye;
             log = null;
             if (chosen == null) return s;
             var eye = chosen;

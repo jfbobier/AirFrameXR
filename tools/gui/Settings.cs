@@ -238,7 +238,8 @@ namespace AirFrameXR
             return Json.Load(Paths.SessionBase);
         }
 
-        /// The stream's per-eye size everywhere the Settings panel writes it (both resolution keys, Absolute, and ALVR's negotiated cache).
+        /// The stream's per-eye size everywhere the Settings panel writes it (both resolution keys, Absolute). Not ALVR's negotiated cache (openvr_config): since
+        /// 2.0.3 the host builds the stream from these settings and nothing of ours reads the cache.
         public static void SetStreamEye(Dictionary<string, object> session, int w, int h)
         {
             foreach (var k in new[] { "session_settings.video.transcoding_view_resolution", "session_settings.video.emulated_headset_view_resolution" })
@@ -248,10 +249,6 @@ namespace AirFrameXR
                 Json.Set(session, k + ".Absolute.height.set", true);
                 Json.Set(session, k + ".Absolute.height.content", h);
             }
-            Json.Set(session, "openvr_config.eye_resolution_width", w);
-            Json.Set(session, "openvr_config.eye_resolution_height", h);
-            Json.Set(session, "openvr_config.target_eye_resolution_width", w);
-            Json.Set(session, "openvr_config.target_eye_resolution_height", h);
         }
 
         /// Writes the golden master (atomic). The streamer's session.json is not written by the windows: SessionCompiler makes it at the next start.

@@ -8,9 +8,7 @@
  },
  "session_overrides": {
   "session_settings.video.foveated_encoding.content.edge_ratio_x": 2.5,
-  "session_settings.video.foveated_encoding.content.edge_ratio_y": 3.0,
-  "openvr_config.foveation_edge_ratio_x": 2.5,
-  "openvr_config.foveation_edge_ratio_y": 3.0
+  "session_settings.video.foveated_encoding.content.edge_ratio_y": 3.0
  },
  "host": {
   "shim": true,

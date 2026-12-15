@@ -154,6 +154,16 @@ pub(crate) struct StreamCfg {
     pub(crate) codec: Codec,
 }
 
+impl StreamCfg {
+    /// The `stream_built` event's data: what the encoder was built with, once per streamer session (the harness's oracles read the stream here,
+    /// not from ALVR's openvr_config cache).
+    pub(crate) fn to_json(&self) -> serde_json::Value {
+        let g = self.geom;
+        serde_json::json!({ "eye_width": self.eye_w, "eye_height": self.eye_h, "fps": self.fps, "foveated": self.foveated, "codec": self.codec.name(),
+            "center_size_x": g[0], "center_size_y": g[1], "center_shift_x": g[2], "center_shift_y": g[3], "edge_ratio_x": g[4], "edge_ratio_y": g[5] })
+    }
+}
+
 /// ALVR's `align32` (connection.rs): the stream's eye size is a multiple of 32, rounded down.
 fn align32(v: f64) -> i64 {
     ((v / 32.0).floor() * 32.0) as i64

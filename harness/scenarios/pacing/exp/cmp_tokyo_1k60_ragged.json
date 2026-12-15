@@ -8,11 +8,6 @@
  },
  "session_overrides": {
   "session_settings.video.foveated_encoding.enabled": false,
-  "openvr_config.enable_foveated_encoding": false,
-  "openvr_config.eye_resolution_width": 1024,
-  "openvr_config.eye_resolution_height": 1024,
-  "openvr_config.target_eye_resolution_width": 1024,
-  "openvr_config.target_eye_resolution_height": 1024,
   "session_settings.connection.client_recv_buffer_bytes": {
    "variant": "Custom",
    "Custom": 16777216
@@ -43,7 +38,6 @@
    },
    "variant": "Absolute"
   },
-  "openvr_config.refresh_rate": 60,
   "session_settings.video.preferred_fps": 60.0
  },
  "host": {
