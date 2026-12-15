@@ -205,6 +205,7 @@ void* nvh_bench_open(const char* scene_path, char* err, int errlen);
 int nvh_bench_gpu(void* bench, char* buf, int len);
 int nvh_bench_preview(void* bench, int eye_w, int eye_h, double t, const float* fov8, float ipd, uint8_t* rgba, int len);
 size_t nvh_bench_config_size(void);   // sizeof(NvhBenchConfig): the bench refuses to run when Rust's Config differs
+size_t nvh_bench_result_size(void);   // sizeof(NvhBenchResult): the same for Rust's Result (the field order: bench_quality.rs ffi_layout_tests)
 int nvh_bench_run(void* bench, const NvhBenchConfig* cfg, NvhBenchResult* result);
 void nvh_bench_set_dump(const char* path);   // the next nvh_bench_run's bitstream file (Annex B, decodable from its first frame); null or "" = none
 void nvh_bench_set_ref_dump(const char* path);   // the next nvh_bench_run's encoder input as raw frames (+ path.json: pix_fmt, size, first frame, fps)

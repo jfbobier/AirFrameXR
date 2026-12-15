@@ -205,10 +205,9 @@ void nvh_build_qp_map(int W, int H) {
     g_maskRects.clear(); g_maskHidden = 0; g_maskBlocks = 0; g_maskTop = 0;
     const bool masked = g_maskUv[0].size() >= 6 || g_maskUv[1].size() >= 6;
     if ((!S.m_qpMapEnabled && !masked) || W <= 0 || H <= 0) return;
-    // lab (perf-p3p4, AV1 QP map calibration 2026-12-14): the map's block is the codec's (HEVC CTB 32 px, AV1 superblock 64 px, nvEncodeAPI.h
-    // qpDeltaMap), the top value the codec's (HEVC QP 51; AV1's q index delta, capped to the map's int8)
-    const bool av1 = S.m_codec == ALVR_CODEC_AV1;
-    const int B = av1 ? 64 : 32, QMAX = av1 ? 127 : 51;
+    // the map's block and top value are the codec's (CodecTraits.h: HEVC CTB 32 px and QP 51, AV1 superblock 64 px and the int8's 127)
+    const CodecTraits& tr = CodecTraitsOf(S.m_codec);
+    const int B = tr.qpBlock, QMAX = tr.qpMax;
     g_qpW = W; g_qpH = H; g_qpCols = (W + B - 1) / B; g_qpRows = (H + B - 1) / B;
     g_qpFoveated = S.m_enableFoveatedEncoding;
     float cx = S.m_foveationCenterSizeX, cy = S.m_foveationCenterSizeY, sx = S.m_foveationCenterShiftX, sy = S.m_foveationCenterShiftY;

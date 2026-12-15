@@ -592,6 +592,7 @@ int nvh_bench_fgj_caps(void* jh, char* out, int outlen) {
 // is set from the config; everything else stays as the host configured it), the reconstructed frame compared, in display space,
 // with the scene rendered at ref_w x ref_h.
 size_t nvh_bench_config_size(void) { return sizeof(NvhBenchConfig); }
+size_t nvh_bench_result_size(void) { return sizeof(NvhBenchResult); }
 
 int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
     auto* b = (Bench*)h;

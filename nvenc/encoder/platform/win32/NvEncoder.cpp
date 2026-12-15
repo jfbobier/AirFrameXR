@@ -10,6 +10,9 @@
 */
 
 #include "NvEncoder.h"
+#include <chrono>
+#include <future>
+#include <thread>
 
 #ifndef _WIN32
 #include <cstring>
@@ -21,8 +24,6 @@ static inline bool operator!=(const GUID &guid1, const GUID &guid2) {
     return !(guid1 == guid2);
 }
 #endif
-
-bool g_afxUniKeepDelay = false;   // lab: keep the wrapper's frameIntervalP output delay with unidirectional B (diagnostic)
 
 NvEncoder::NvEncoder(NV_ENC_DEVICE_TYPE eDeviceType, void *pDevice, uint32_t nWidth, uint32_t nHeight, NV_ENC_BUFFER_FORMAT eBufferFormat,
                             uint32_t nExtraOutputDelay, bool bMotionEstimationOnly, bool bOutputInVideoMemory, bool bDX12Encode, bool bUseIVFContainer) :
@@ -346,9 +347,11 @@ void NvEncoder::CreateEncoder(const NV_ENC_INITIALIZE_PARAMS* pEncoderParams)
     m_nMaxEncodeHeight = m_initializeParams.maxEncodeHeight;
 
     m_nEncoderBuffer = m_encodeConfig.frameIntervalP + m_encodeConfig.rcParams.lookaheadDepth + m_nExtraOutputDelay;
-    m_nOutputDelay = m_nEncoderBuffer - 1;
-    // lab: unidirectional B-frames are coded in display order: the encoder holds nothing back, so this wrapper must not either (frameIntervalP only sizes the ring)
-    if (m_initializeParams.enableUniDirectionalB && !g_afxUniKeepDelay) m_nOutputDelay = m_nExtraOutputDelay;
+    // The frames NVENC holds back (B-frames, lookahead) are not waited for here: EncodeFrame collects nothing on NV_ENC_ERR_NEED_MORE_INPUT
+    // and everything pending on the next success, the programming guide's rule. So the output delay is only the caller's own pipelining
+    // (0 for the streamer: each frame is collected as soon as it is encoded). The SDK sample's delay of m_nEncoderBuffer - 1 waited for held
+    // frames whenever it was sized wrong (the 2026-12-14 "AV1 stall": frameIntervalP 2 with a delay of 0, a 20 s timeout per frame).
+    m_nOutputDelay = m_nExtraOutputDelay;
 
     if (!m_bOutputInVideoMemory)
     {
@@ -490,15 +493,37 @@ void NvEncoder::EncodeFrame(std::vector<std::vector<uint8_t>> &vPacket, NV_ENC_P
 
     NVENCSTATUS nvStatus = DoEncode(m_vMappedInputBuffers[bfrIdx], m_vBitstreamOutputBuffer[bfrIdx], pPicParams);
 
-    if (nvStatus == NV_ENC_SUCCESS || nvStatus == NV_ENC_ERR_NEED_MORE_INPUT)
+    if (nvStatus == NV_ENC_SUCCESS)
     {
         m_iToSend++;
         GetEncodedPacket(m_vBitstreamOutputBuffer, vPacket, true);
+    }
+    else if (nvStatus == NV_ENC_ERR_NEED_MORE_INPUT)
+    {
+        m_iToSend++;   // NVENC holds this frame (B-frames, lookahead): its output comes with a later NV_ENC_SUCCESS, so nothing to collect yet
     }
     else
     {
         NVENC_THROW_ERROR("nvEncEncodePicture API failed", nvStatus);
     }
+}
+
+bool NvEncoder::DestroyEncoderWithin(uint32_t lostTimeoutMs)
+{
+    if (!m_lost)
+    {
+        DestroyEncoder();
+        return true;
+    }
+    // After a lost frame the driver's teardown can block for ever (nvEncDestroyEncoder, seen twice on 2026-12-14): it runs on its own thread
+    // and is given lostTimeoutMs. Past that it is left running, and this object with it: the caller must then never destroy this object.
+    auto done = std::make_shared<std::promise<void>>();
+    std::future<void> finished = done->get_future();
+    std::thread([this, done]() {
+        try { DestroyEncoder(); } catch (...) {}
+        done->set_value();
+    }).detach();
+    return finished.wait_for(std::chrono::milliseconds(lostTimeoutMs)) == std::future_status::ready;
 }
 
 void NvEncoder::RunMotionEstimation(std::vector<uint8_t> &mvData)

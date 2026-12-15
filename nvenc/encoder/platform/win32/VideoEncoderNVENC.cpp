@@ -1,5 +1,5 @@
 #include "VideoEncoderNVENC.h"
-extern bool g_afxUniKeepDelay;   // NvEncoder.cpp (lab)
+#include "CodecTraits.h"
 #include <cstdio>
 #include <string>
 extern "C" { extern int8_t* g_nvh_qp_map; extern uint32_t g_nvh_qp_map_size; extern void* g_nvh_recon_ptr; extern int g_nvh_recon_enable; extern void* g_nvh_prepared_input; }
@@ -11,7 +11,7 @@ extern "C" { extern int8_t* g_nvh_qp_map; extern uint32_t g_nvh_qp_map_size; ext
 
 VideoEncoderNVENC::VideoEncoderNVENC(std::shared_ptr<CD3DRender> pD3DRender, int width, int height)
     : m_pD3DRender(pD3DRender)
-    , m_codec(Settings::Instance().m_codec)
+    , m_codec(CodecTraitsOf(Settings::Instance().m_codec).alvr)   // HEVC or AV1 (CodecTraits.h)
     , m_refreshRate(Settings::Instance().m_refreshRate)
     , m_renderWidth(width)
     , m_renderHeight(height)
@@ -85,7 +85,12 @@ void VideoEncoderNVENC::Shutdown() {
         }
     }
     if (m_NvNecoder) {
-        m_NvNecoder->DestroyEncoder();
+        if (!m_NvNecoder->DestroyEncoderWithin(5000)) {
+            // a lost frame and a driver teardown that does not end: its thread still uses the encoder, which is kept (never freed) so the
+            // process can go on to exit instead of hanging here
+            Error("NVENC: the encoder's teardown after a lost frame did not finish in 5 s; it is left to the driver\n");
+            new std::shared_ptr<NvEncoder>(m_NvNecoder);
+        }
         m_NvNecoder.reset();
     }
 
@@ -182,18 +187,7 @@ void VideoEncoderNVENC::FillEncodeConfig(
 ) {
     auto& encodeConfig = *initializeParams.encodeConfig;
 
-    GUID encoderGUID;
-    switch (m_codec) {
-    case ALVR_CODEC_H264:
-        encoderGUID = NV_ENC_CODEC_H264_GUID;
-        break;
-    case ALVR_CODEC_HEVC:
-        encoderGUID = NV_ENC_CODEC_HEVC_GUID;
-        break;
-    case ALVR_CODEC_AV1:
-        encoderGUID = NV_ENC_CODEC_AV1_GUID;
-        break;
-    }
+    const GUID encoderGUID = CodecTraitsOf(m_codec).guid;
 
     GUID qualityPreset;
     // See recommended NVENC settings for low-latency encoding.
@@ -261,51 +255,6 @@ void VideoEncoderNVENC::FillEncodeConfig(
     }
 
     switch (m_codec) {
-    case ALVR_CODEC_H264: {
-        auto& config = encodeConfig.encodeCodecConfig.h264Config;
-        config.repeatSPSPPS = 1;
-        config.enableIntraRefresh = Settings::Instance().m_nvencEnableIntraRefresh;
-
-        if (Settings::Instance().m_nvencIntraRefreshPeriod != -1) {
-            config.intraRefreshPeriod = Settings::Instance().m_nvencIntraRefreshPeriod;
-        }
-        if (Settings::Instance().m_nvencIntraRefreshCount != -1) {
-            config.intraRefreshCnt = Settings::Instance().m_nvencIntraRefreshCount;
-        }
-
-        switch (Settings::Instance().m_entropyCoding) {
-        case ALVR_CABAC:
-            config.entropyCodingMode = NV_ENC_H264_ENTROPY_CODING_MODE_CABAC;
-            break;
-        case ALVR_CAVLC:
-            config.entropyCodingMode = NV_ENC_H264_ENTROPY_CODING_MODE_CAVLC;
-            break;
-        }
-
-        config.maxNumRefFrames = maxNumRefFrames;
-        config.idrPeriod = gopLength;
-
-        if (Settings::Instance().m_fillerData) {
-            config.enableFillerDataInsertion = Settings::Instance().m_rateControlMode == ALVR_CBR;
-        }
-
-        config.h264VUIParameters.videoSignalTypePresentFlag = 1;
-        config.h264VUIParameters.videoFormat = NV_ENC_VUI_VIDEO_FORMAT_UNSPECIFIED;
-        config.h264VUIParameters.videoFullRangeFlag
-            = Settings::Instance().m_useFullRangeEncoding ? 1 : 0;
-        config.h264VUIParameters.colourDescriptionPresentFlag = 1;
-        if (Settings::Instance().m_enableHdr) {
-            config.h264VUIParameters.colourPrimaries = NV_ENC_VUI_COLOR_PRIMARIES_BT2020;
-            config.h264VUIParameters.transferCharacteristics
-                = NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SRGB;
-            config.h264VUIParameters.colourMatrix = NV_ENC_VUI_MATRIX_COEFFS_BT2020_NCL;
-        } else {
-            config.h264VUIParameters.colourPrimaries = NV_ENC_VUI_COLOR_PRIMARIES_BT709;
-            config.h264VUIParameters.transferCharacteristics
-                = NV_ENC_VUI_TRANSFER_CHARACTERISTIC_SRGB;
-            config.h264VUIParameters.colourMatrix = NV_ENC_VUI_MATRIX_COEFFS_BT709;
-        }
-    } break;
     case ALVR_CODEC_HEVC: {
         auto& config = encodeConfig.encodeCodecConfig.hevcConfig;
         config.repeatSPSPPS = 1;
@@ -392,10 +341,9 @@ void VideoEncoderNVENC::FillEncodeConfig(
         encodeConfig.frameIntervalP = Settings::Instance().m_nvencPFrameStrategy;
     }
     if (initializeParams.enableUniDirectionalB) {
-        // 2 / 3: frameIntervalP; 12 / 13: the same, with the wrapper's output delay kept (diagnostic: does the mode work at all, and what does the delay cost)
-        const int v = (int)Settings::Instance().m_nvencUniDirectionalB;
-        g_afxUniKeepDelay = v >= 10;
-        encodeConfig.frameIntervalP = v >= 10 ? v - 10 : v;
+        // the value is frameIntervalP (1: every frame B, both references in the past; 2 and up: NVENC holds frames back, which the wrapper
+        // handles through NV_ENC_ERR_NEED_MORE_INPUT, NvEncoder::EncodeFrame)
+        encodeConfig.frameIntervalP = (int)Settings::Instance().m_nvencUniDirectionalB;
     }
 
     switch (Settings::Instance().m_rateControlMode) {
@@ -461,12 +409,22 @@ std::string VideoEncoderNVENC::DescribeConfig() {
     NV_ENC_CONFIG cfg = { NV_ENC_CONFIG_VER };
     ip.encodeConfig = &cfg;
     m_NvNecoder->GetInitializeParams(&ip);
-    const GUID hevc = NV_ENC_CODEC_HEVC_GUID;
-    auto cap = [&](NV_ENC_CAPS c) { return m_NvNecoder->GetCapabilityValue(hevc, c); };
+    const CodecTraits& tr = CodecTraitsOf(m_codec);
+    auto cap = [&](NV_ENC_CAPS c) { return m_NvNecoder->GetCapabilityValue(tr.guid, c); };
+    const bool isHevc = m_codec == ALVR_CODEC_HEVC;
+    // the codec's own config (a union: read only the active member); the HEVC-only fields read 0 for AV1
     const auto& hv = cfg.encodeCodecConfig.hevcConfig;
-    const bool isHevc = memcmp(&ip.encodeGUID, &hevc, sizeof(GUID)) == 0;
+    const auto& av = cfg.encodeCodecConfig.av1Config;
+    const uint32_t idrPeriod = isHevc ? hv.idrPeriod : av.idrPeriod;
+    const int bitDepthOut = isHevc ? (int)hv.outputBitDepth : (int)av.outputBitDepth;
+    const uint32_t chromaIdc = isHevc ? hv.chromaFormatIDC : av.chromaFormatIDC;
+    const int cuMin = isHevc ? (int)hv.minCUSize : 0, cuMax = isHevc ? (int)hv.maxCUSize : 0;
+    const int alpha = isHevc ? (int)hv.enableAlphaLayerEncoding : 0, timingSei = isHevc ? (int)hv.outputPictureTimingSEI : 0;
     const int engines = cap(NV_ENC_CAPS_NUM_ENCODER_ENGINES);
-    const bool conditions = isHevc && !ip.enableWeightedPrediction && !hv.enableAlphaLayerEncoding && !ip.enableSubFrameWrite && !ip.enableOutputInVidmem;
+    // split encoding's conditions (nvEncodeAPI.h, splitEncodeMode): HEVC: no weighted prediction, alpha layer, subframe mode or video-memory
+    // output; AV1: no video-memory output
+    const bool conditions = isHevc ? (!ip.enableWeightedPrediction && !alpha && !ip.enableSubFrameWrite && !ip.enableOutputInVidmem)
+                                   : !ip.enableOutputInVidmem;
     const uint32_t mode = ip.splitEncodeMode;
     int strips = 1;
     if (!conditions || mode == 15) strips = 1;
@@ -475,16 +433,16 @@ std::string VideoEncoderNVENC::DescribeConfig() {
     else strips = -1;   // auto / auto-forced: chosen by the driver
     char b[3600];
     snprintf(b, sizeof b,
-        "{\"hevc\":%d,\"size\":[%u,%u],\"fps\":%.1f,\"preset_tuning\":%d,\"rc_mode\":%d,\"avg_bps\":%u,\"max_bps\":%u,\"vbv\":%u,\"aq_spatial\":%d,\"aq_temporal\":%d,\"multi_pass\":%d,"
+        "{\"codec\":\"%s\",\"hevc\":%d,\"qp_block\":%d,\"qp_max\":%d,\"size\":[%u,%u],\"fps\":%.1f,\"preset_tuning\":%d,\"rc_mode\":%d,\"avg_bps\":%u,\"max_bps\":%u,\"vbv\":%u,\"aq_spatial\":%d,\"aq_temporal\":%d,\"multi_pass\":%d,"
         "\"qp_map_mode\":%d,\"gop\":%u,\"frame_interval_p\":%d,\"idr_period\":%u,\"bit_depth_out\":%d,\"chroma_idc\":%u,\"cu_min\":%d,\"cu_max\":%d,"
         "\"split\":{\"requested_mode\":%u,\"engines\":%d,\"conditions_met\":%d,\"weighted_pred\":%d,\"alpha\":%d,\"subframe_write\":%d,\"vidmem_output\":%d,\"timing_sei\":%d,\"expected_strips\":%d},"
         "\"caps\":{\"width_max\":%d,\"height_max\":%d,\"width_min\":%d,\"height_min\":%d,\"10bit\":%d,\"dyn_bitrate_change\":%d,\"dyn_res_change\":%d,\"lookahead\":%d,\"temporal_aq\":%d,\"weighted_pred\":%d,\"mb_per_sec_max\":%d,\"multi_ref\":%d,\"recon_output\":%d,\"output_stats\":%d,\"unidir_b\":%d,\"unidir_b_on\":%d}}",
-        isHevc ? 1 : 0, ip.encodeWidth, ip.encodeHeight, ip.frameRateDen ? (double)ip.frameRateNum / ip.frameRateDen : 0.0, (int)ip.tuningInfo,
+        tr.name, isHevc ? 1 : 0, tr.qpBlock, tr.qpMax, ip.encodeWidth, ip.encodeHeight, ip.frameRateDen ? (double)ip.frameRateNum / ip.frameRateDen : 0.0, (int)ip.tuningInfo,
         (int)cfg.rcParams.rateControlMode, cfg.rcParams.averageBitRate, cfg.rcParams.maxBitRate, cfg.rcParams.vbvBufferSize,
         (int)cfg.rcParams.enableAQ, (int)cfg.rcParams.enableTemporalAQ, (int)cfg.rcParams.multiPass,
-        (int)cfg.rcParams.qpMapMode, cfg.gopLength, (int)cfg.frameIntervalP, hv.idrPeriod, (int)hv.outputBitDepth, hv.chromaFormatIDC, (int)hv.minCUSize, (int)hv.maxCUSize,
-        mode, engines, conditions ? 1 : 0, (int)ip.enableWeightedPrediction, (int)hv.enableAlphaLayerEncoding, (int)ip.enableSubFrameWrite, (int)ip.enableOutputInVidmem,
-        (int)hv.outputPictureTimingSEI, strips,
+        (int)cfg.rcParams.qpMapMode, cfg.gopLength, (int)cfg.frameIntervalP, idrPeriod, bitDepthOut, chromaIdc, cuMin, cuMax,
+        mode, engines, conditions ? 1 : 0, (int)ip.enableWeightedPrediction, alpha, (int)ip.enableSubFrameWrite, (int)ip.enableOutputInVidmem,
+        timingSei, strips,
         cap(NV_ENC_CAPS_WIDTH_MAX), cap(NV_ENC_CAPS_HEIGHT_MAX), cap(NV_ENC_CAPS_WIDTH_MIN), cap(NV_ENC_CAPS_HEIGHT_MIN), cap(NV_ENC_CAPS_SUPPORT_10BIT_ENCODE),
         cap(NV_ENC_CAPS_SUPPORT_DYN_BITRATE_CHANGE), cap(NV_ENC_CAPS_SUPPORT_DYN_RES_CHANGE), cap(NV_ENC_CAPS_SUPPORT_LOOKAHEAD), cap(NV_ENC_CAPS_SUPPORT_TEMPORAL_AQ),
         cap(NV_ENC_CAPS_SUPPORT_WEIGHTED_PREDICTION), cap(NV_ENC_CAPS_MB_PER_SEC_MAX), cap(NV_ENC_CAPS_SUPPORT_MULTIPLE_REF_FRAMES),
@@ -493,5 +451,5 @@ std::string VideoEncoderNVENC::DescribeConfig() {
 }
 
 int VideoEncoderNVENC::GetEncoderEngineCount() {
-    return m_NvNecoder ? m_NvNecoder->GetCapabilityValue(NV_ENC_CODEC_HEVC_GUID, NV_ENC_CAPS_NUM_ENCODER_ENGINES) : 0;
+    return m_NvNecoder ? m_NvNecoder->GetCapabilityValue(CodecTraitsOf(m_codec).guid, NV_ENC_CAPS_NUM_ENCODER_ENGINES) : 0;
 }

@@ -101,7 +101,7 @@ C++ (`nvenc/encoder/platform/win32/CodecTraits.h`, one table) and Rust (`tools/h
 | Split, auto mode minimum height | 2112 rows | 2048 rows |
 | Bitstream out | Annex B | low-overhead OBUs, size fields on |
 | Decoder config sent to the client | VPS + SPS + PPS of the key frame | empty (4.4) |
-| Parts per frame (the split check) | VCL NAL units | tiles, from the frame header's tile info (with split 3 NVENC puts the three strips in ONE tile-group OBU, measured 2026-12-15: counting OBUs cannot see the split) |
+| Parts per frame (the split check) | VCL NAL units | tile rows, from the frame header's tile info. Split 3 on the 5090 (2026-12-15): 2432x1152 = 1 x 3 tiles, 4224x1664 = 2 x 3, 7104x3200 = 2 x 6 (NVENC puts all tiles in ONE tile-group OBU: counting OBUs cannot see the split; the columns come from AV1's 4096 px tile width). Without split: not measured |
 | File extension (dumps, fixtures) | `.hevc` | `.ivf` |
 
 ### 4.2 One encoder per streamer session
@@ -162,9 +162,13 @@ first connect after a settings change streams at once. The NVENC reconfigure of 
 - **The two wrapper bugs, fixed in the generalised encoder** (owner, 2026-12-14):
   - Any configuration that holds a frame back (B-frames, lookahead, a wrong output delay) deadlocks the wrapper: `EncodePicture` answers
     `NV_ENC_ERR_NEED_MORE_INPUT` and the wrapper waits for that frame anyway (the "AV1 stall" of 2026-12-14 was this, through a struct bug). The
-    wrapper treats `NEED_MORE_INPUT` as "nothing to collect yet" and sizes its output delay from the configuration NVENC was given.
+    wrapper treats `NEED_MORE_INPUT` as "nothing to collect yet" and collects everything pending at the next success (the programming guide's
+    rule); its output delay is only the caller's own pipelining (0 for the streamer). Done 2026-12-15 (`NvEncoder::EncodeFrame`), the lab's
+    keep-delay diagnostic (`g_afxUniKeepDelay`, values 12 / 13) removed; the bench's unidirectional-B arm 2 is the check (owed on the 5090).
   - `nvEncDestroyEncoder` hung forever twice after a lost frame (`Shutdown` -> `DestroyHWEncoder`). Teardown after a lost frame gets a bounded wait
-    (a worker with a timeout; past it the host reports and exits rather than hangs). Reproduced first in the lab with the fault injected.
+    (a worker with a timeout; past it the host reports and exits rather than hangs). Done 2026-12-15 (`NvEncoder::DestroyEncoderWithin`, 5 s,
+    only after a lost frame: the normal teardown is unchanged; past the limit the encoder object is kept, never freed, and the host logs an
+    ERROR). Not reproduced in the lab yet: that needs a lost frame injected on a GPU.
 
 ### 4.4 Packets and the client contract (Rust)
 

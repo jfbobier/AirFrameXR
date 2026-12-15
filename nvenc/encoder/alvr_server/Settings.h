@@ -38,7 +38,7 @@ public:
     int64_t m_nvencMaxNumRefFrames = -1;
     int64_t m_nvencGopLength = -1;
     int64_t m_nvencPFrameStrategy = -1;
-    int64_t m_nvencUniDirectionalB = 0;   // lab (2026-12-14): > 0 = HEVC unidirectional B-frames, the value = frameIntervalP (2: one B between the P frames); 0 off
+    int64_t m_nvencUniDirectionalB = 0;   // lab (2026-12-14): > 0 = HEVC unidirectional B-frames, the value = frameIntervalP (1: every frame B; 2: one held back); 0 off
     int64_t m_nvencRateControlMode = -1;
     int64_t m_nvencRcBufferSize = -1;
     int64_t m_nvencRcInitialDelay = -1;

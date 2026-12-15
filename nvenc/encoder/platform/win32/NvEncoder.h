@@ -102,6 +102,12 @@ public:
     virtual void DestroyEncoder();
 
     /**
+    *  @brief  DestroyEncoder, bounded after a lost frame (AirFrameXR): returns false when the driver's teardown did not finish within
+    *  lostTimeoutMs. It then goes on on its own thread, which still uses this object: the caller must never destroy it.
+    */
+    bool DestroyEncoderWithin(uint32_t lostTimeoutMs);
+
+    /**
     *  @brief  This function is used to reconfigure an existing encoder session.
     *  Application can use this function to dynamically change the bitrate,
     *  resolution and other QOS parameters. If the application changes the

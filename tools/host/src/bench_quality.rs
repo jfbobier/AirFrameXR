@@ -57,7 +57,7 @@ pub struct Config {
     pub aq_strength: i32,
     pub unidir_b: i32,
     pub codec: i32,
-    // lab (AV1 QP map calibration, 2026-12-14): APPEND ONLY, the order of nvh.h NvhBenchConfig (checked at the start: nvh_bench_config_size)
+    // lab (AV1 QP map calibration, 2026-12-14). The fields of Config and Result are nvh.h's, in its order (ffi_layout_tests)
     pub qp_center: i32,
     pub qp_edge: i32,
     pub qp_trans: f32,   // <= 0: the session's constants
@@ -311,10 +311,12 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
     if !keep.is_null() {
         std::thread::sleep(std::time::Duration::from_millis(2500)); // the driver raises the clocks over ~1-2 s of load
     }
-    // lab: the C and Rust bench configs must be the same struct (2026-12-14: a field added in two places ran "AV1" as HEVC unidirectional B)
-    let c_size = unsafe { crate::nvh::nvh_bench_config_size() };
-    if c_size != std::mem::size_of::<Config>() {
-        event(origin, "bq_error", json!({ "message": format!("bench config layout differs: C {c_size} bytes, Rust {} bytes (nvh.h against bench_quality.rs)", std::mem::size_of::<Config>()) }));
+    // the C and Rust bench structs must be the same (2026-12-14: a field added in two places ran "AV1" as HEVC unidirectional B). The field
+    // order is checked by the unit test ffi_layout_tests; this catches a C++ library built from other sources
+    let (c_cfg, c_res) = unsafe { (crate::nvh::nvh_bench_config_size(), crate::nvh::nvh_bench_result_size()) };
+    if c_cfg != std::mem::size_of::<Config>() || c_res != std::mem::size_of::<Result>() {
+        event(origin, "bq_error", json!({ "message": format!("bench struct layout differs (nvh.h against bench_quality.rs): Config C {c_cfg} / Rust {} bytes, Result C {c_res} / Rust {} bytes",
+            std::mem::size_of::<Config>(), std::mem::size_of::<Result>()) }));
         unsafe { nvh_bench_close(b) };
         return 1;
     }
@@ -494,9 +496,10 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
         // e. (lab, the 2026-12-14 report) P4 with the quarter-resolution pass, and the split modes at P3 and P4 (off, auto, forced, two, three bands: a
         // GPU with fewer engines reports the ones it cannot run as size-limited)
         measure(Knobs { preset: 4, multipass: 1, ..today }, &mut results);
-        // unidirectional B-frames (frameIntervalP 2 and 3), at P3 and P4, one band and the split the GPU can do
+        // unidirectional B-frames at P3 and P4: frameIntervalP 1 (every frame B, nothing held back) and 2 (NVENC holds one frame: the wrapper's
+        // NEED_MORE_INPUT path, the 2026-12-14 stall)
         for preset in [3, 4] {
-            for unidir_b in [1, 12] {
+            for unidir_b in [1, 2] {
                 measure(Knobs { preset, unidir_b, ..today }, &mut results);
             }
         }
@@ -766,4 +769,62 @@ pub(crate) fn run_from_args(origin: Instant, args: &Args, layout: &alvr_filesyst
         ref_frames: args.bq_ref_frames,
     };
     run(origin, &scene, &base, &opt, &|o, n, d| event(o, n, d))
+}
+
+/// The bench's two structs cross the Rust / C++ boundary as they are: the same fields, in the same order, of the same types on both sides
+/// (nvh.h NvhBenchConfig / NvhBenchResult against Config / Result here). 2026-12-14: one field added in a different place on each side ran
+/// every "AV1" arm as HEVC unidirectional B, with no error; a size check cannot see two swapped fields of one type.
+#[cfg(test)]
+mod ffi_layout_tests {
+    /// (name, element type, array length) of each field of `typedef struct <name> { ... } <name>;` in C
+    fn c_fields(src: &str, name: &str) -> Vec<(String, String, usize)> {
+        let start = src.find(&format!("typedef struct {name} {{")).expect("C struct") + name.len() + 17;
+        let end = start + src[start..].find(&format!("}} {name};")).expect("C struct end");
+        let body: String = src[start..end].lines().map(|l| l.split("//").next().unwrap()).collect::<Vec<_>>().join(" ");
+        let mut out = vec![];
+        for stmt in body.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+            let (ty, decls) = stmt.split_once(char::is_whitespace).expect("type and names");
+            let ty = match ty { "int" => "i32", "float" => "f32", "double" => "f64", "char" => "c_char", t => panic!("C type {t} has no mapping here") };
+            for d in decls.split(',').map(str::trim) {
+                match d.split_once('[') {
+                    Some((n, len)) => out.push((n.trim().to_string(), ty.to_string(), len.trim_end_matches(']').trim().parse().unwrap())),
+                    None => out.push((d.to_string(), ty.to_string(), 1)),
+                }
+            }
+        }
+        out
+    }
+
+    /// the same for `pub struct <name> { pub field: type, ... }` in Rust
+    fn rust_fields(src: &str, name: &str) -> Vec<(String, String, usize)> {
+        let start = src.find(&format!("pub struct {name} {{")).expect("Rust struct") + name.len() + 13;
+        let end = start + src[start..].find("\n}").expect("Rust struct end");
+        let mut out = vec![];
+        for l in src[start..end].lines().map(|l| l.split("//").next().unwrap().trim()).filter(|l| !l.is_empty()) {
+            let (n, ty) = l.trim_start_matches("pub ").trim_end_matches(',').split_once(':').expect("name: type");
+            let ty = ty.trim();
+            match ty.strip_prefix('[').and_then(|t| t.strip_suffix(']')).and_then(|t| t.split_once(';')) {
+                Some((t, len)) => out.push((n.to_string(), t.trim().to_string(), len.trim().parse().unwrap())),
+                None => out.push((n.to_string(), ty.to_string(), 1)),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_bench_structs_match_nvh_h() {
+        let c = include_str!("../../../nvenc/hostlib/nvh.h");
+        let rust = include_str!("bench_quality.rs");
+        for (cn, rn) in [("NvhBenchConfig", "Config"), ("NvhBenchResult", "Result")] {
+            let (cf, rf) = (c_fields(c, cn), rust_fields(rust, rn));
+            assert!(cf.len() > 10, "{cn}: parsed {} fields", cf.len());
+            assert_eq!(cf, rf, "nvh.h {cn} and bench_quality.rs {rn} differ (same fields, same order, same types)");
+        }
+    }
+
+    #[test]
+    fn the_cpp_library_was_built_with_the_same_structs() {
+        let (cfg, res) = unsafe { (crate::nvh::nvh_bench_config_size(), crate::nvh::nvh_bench_result_size()) };
+        assert_eq!((cfg, res), (std::mem::size_of::<super::Config>(), std::mem::size_of::<super::Result>()));
+    }
 }

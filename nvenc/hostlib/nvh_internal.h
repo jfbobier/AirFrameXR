@@ -4,6 +4,7 @@
 #define NOMINMAX
 #include "nvh.h"
 #include "VideoEncoderNVENC.h"
+#include "CodecTraits.h"
 #include "alvr_server/Settings.h"
 #include "ALVR-common/exception.h"
 #include "alvr_stubs.h"
