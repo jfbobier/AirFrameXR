@@ -120,6 +120,16 @@ def main():
     lost += [f for x in outside for f in sorted(p.relative_to(ROOT).as_posix() for p in (ws / x).resolve().rglob("*") if p.is_file()) if f not in single]
     lost += [f for f in ("alvr/Cargo.toml", "alvr/Cargo.lock") if f not in single]
     chk(f"the manifest's workspace target uploads the whole workspace ({len(trees)} trees, {len(single)} files)", not lost, ", ".join(lost[:5]))
+
+    # the helpers: a stage script runs from the builder's _tmp, where tools/builder.sh `ps` copies it with a fixed list of helpers; a script it calls from
+    # $PSScriptRoot that is not in the list exists only in a checkout (2.0.2's i18n_resources.ps1: the GUI built on the laptop, failed over ssh)
+    m = re.search(r"for helper in ([^;]+);", (ROOT / "tools/builder.sh").read_text())
+    shipped = set(m.group(1).split()) if m else set()
+    called = set()
+    for ps in sorted((ROOT / "tools/remote").glob("*.ps1")):
+        called |= set(re.findall(r"\$PSScriptRoot\\([A-Za-z0-9_]+\.ps1)", ps.read_text(errors="replace")))
+    missing = sorted(called - shipped)
+    chk(f"tools/builder.sh copies every helper the stage scripts call from their folder ({len(called)}: {', '.join(sorted(called))})", m is not None and not missing, ", ".join(missing))
     return 0 if ok else 1
 
 

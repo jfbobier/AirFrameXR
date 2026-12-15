@@ -88,8 +88,10 @@ case "$mode" in
     rcmd "if not exist $BASEW\\$ROOTNAME\\_tmp mkdir $BASEW\\$ROOTNAME\\_tmp" 2>&1 | filter   # mkdir creates openxr too
     base="$(basename "$script")"
     xput "$script" "_tmp/$base" 2>&1 | filter
-    # vs.ps1 (finds Visual Studio) and version.ps1 (version information of the binaries) are dot-sourced by the stage scripts from their own folder
-    for helper in vs.ps1 version.ps1; do
+    # vs.ps1 (finds Visual Studio), version.ps1 (version information of the binaries) and i18n_resources.ps1 (the window's texts, build_gui.ps1;
+    # missing over ssh from 2.0.2 to 2.0.3: the GUI could only be built on the laptop) are called by the stage scripts from their own folder
+    # (harness/build_manifest_check.py checks that every $PSScriptRoot script is in this list)
+    for helper in vs.ps1 version.ps1 i18n_resources.ps1; do
       hsrc="$(dirname "$script")/$helper"; [[ -f "$hsrc" ]] || hsrc="$HERE/remote/$helper"   # a script kept elsewhere (harness/cache) uses the repo's copy
       xput "$hsrc" "_tmp/$helper" 2>&1 | filter
     done
