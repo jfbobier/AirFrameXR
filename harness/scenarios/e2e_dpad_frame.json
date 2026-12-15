@@ -1,5 +1,5 @@
 {
- "description": "STEAM FRAME D-PAD (2.0.3, docs/PLAN_CONTROLLER_DPAD.md): the mock headset says it is a Steam Frame and holds the left d-pad's four directions, View and both bumpers in turn (MOCK_DPAD); the probe asks for VDXR's Steam Frame profile (XR_PROBE_FRAME_PROFILE). Every hop: ALVR passes the seven inputs through, the host's controller table gives model 12, the shim answers VDXR's HmdModel with 12 and sets LibOVR's d-pad / Back / shoulder bits, VDXR gives the game /interaction_profiles/valve/frame_controller_valve and the game reads each input. Also: the game's GPU time (VDXR fork 6364782) reaches the host's statistics windows",
+ "description": "STEAM FRAME D-PAD (2.0.3, docs/PLAN_CONTROLLER_DPAD.md): the mock headset says it is a Steam Frame and holds the left d-pad's four directions, View and both bumpers in turn (MOCK_DPAD); the probe asks for VDXR's Steam Frame profile (XR_PROBE_FRAME_PROFILE). Every hop: ALVR passes the seven inputs through, the host's controller table gives model 12, the shim answers VDXR's HmdModel with 12 and sets LibOVR's d-pad / Back / shoulder bits, VDXR gives the game /interaction_profiles/valve/frame_controller_valve and the game reads each input. Also: the game's GPU time (VDXR fork 6364782) reaches the host's statistics windows (the probe runs about 5 s: one or two of the host's 2-s windows)",
  "topology": {
   "host": "builder",
   "client": "builder",
@@ -113,7 +113,7 @@
    "min_frames_each": 5
   },
   "game_gpu": {
-   "min_windows": 3
+   "min_windows": 1
   }
  }
 }
