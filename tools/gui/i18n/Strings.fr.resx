@@ -896,14 +896,14 @@ AirFrameXR streame avec l'encodeur vidéo matériel de NVIDIA (NVENC) : il faut
   <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>« {0} » n'est pas une adresse IP (par exemple 192.168.1.30).</value></data>
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>Impossible d'écrire config\session.base.json : </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Les coins masqués reçoivent le quantificateur le plus élevé de l'encodeur (presque aucun bit) ; l'image visible les récupère.</value></data>
-  <data name="SetValues_FovText" xml:space="preserve"><value>Fovéal : moins de pixels aux bords (recommandé)</value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>Fovéal : moins de pixels aux bords (défaut)</value></data>
   <data name="SetValues_FullText" xml:space="preserve"><value>Image complète + carte QP (centre favorisé)</value></data>
   <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Image complète (haut débit conseillé)</value></data>
   <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Fovéal et Image complète + carte QP dépensent plus de débit là où vous regardez ; Fovéal réduit aussi les bords de l'image avant l'encodage (moins de pixels à encoder, envoyer et décoder). </value></data>
   <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Image complète garde tous les pixels, bits répartis partout : il faut un haut débit.</value></data>
   <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(si Fovéal : plus haut = moins de pixels aux bords)</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>Calculé à chaque démarrage à partir du cadre du casque et de la carte d'Apple (le masque ne les change pas : ce sont une courbe en largeur et une en hauteur).</value></data>
-  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Fovéal depuis le masque de '{0}' (recommandé)</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Fovéal, masque de '{0}' (par défaut)</value></data>
   <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Image complète + carte QP, masque de '{0}' (centre favorisé)</value></data>
   <data name="SetValues_MaskLine" xml:space="preserve"><value>Fovéal et Image complète + carte QP sont calculés depuis le profil de masque '{0}' : ses bords d'image fixent la fovéation, son contour les blocs qui ne reçoivent presque aucun bit. Image complète n'utilise ni l'un ni l'autre.</value></data>
   <data name="SetValues_MaskLineNone" xml:space="preserve"><value>Sans profil de masque, Fovéal et Image complète + carte QP suivent la fovéation ci-dessous, sans masque.</value></data>

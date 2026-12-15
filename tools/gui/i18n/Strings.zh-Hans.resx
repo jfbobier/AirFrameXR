@@ -896,14 +896,14 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>“{0}”不是 IP 地址（例如 192.168.1.30）。</value></data>
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>无法写入 config\session.base.json： </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>遮罩隐藏的角落使用编码器的最高量化参数（几乎不占码率）；码率留给可见画面。</value></data>
-  <data name="SetValues_FovText" xml:space="preserve"><value>注视点：边缘像素更少（推荐）</value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>注视点：边缘像素更少（默认）</value></data>
   <data name="SetValues_FullText" xml:space="preserve"><value>全帧 + QP 图（中心更多码率）</value></data>
   <data name="SetValues_AsRenderedText" xml:space="preserve"><value>全帧（建议高码率）</value></data>
   <data name="SetValues_ExplainBoth" xml:space="preserve"><value>注视点和全帧 + QP 图都会将更多码率分配给视线所在区域；注视点编码还会在编码前缩小画面边缘（需要编码、发送和解码的像素更少）。 </value></data>
   <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>全帧保留每个像素，并平均分配码率：需要高码率。</value></data>
   <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>（仅注视点：数值越高，边缘像素越少）</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>每次启动时根据头显的视野范围和 Apple 的映射计算（遮罩不会改变这些值：它们是一条横向曲线和一条纵向曲线）。</value></data>
-  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>基于“{0}”遮罩的注视点编码（推荐）</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>基于“{0}”遮罩的注视点编码（默认）</value></data>
   <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>全帧 + QP 图，基于“{0}”的遮罩（中心更多码率）</value></data>
   <data name="SetValues_MaskLine" xml:space="preserve"><value>注视点和全帧 + QP 图根据遮罩配置文件“{0}”计算：其画面边缘决定注视点，其轮廓决定几乎不分配码率的区块。全帧两者都不使用。</value></data>
   <data name="SetValues_MaskLineNone" xml:space="preserve"><value>未使用遮罩配置文件：注视点和全帧 + QP 图按下方的注视点数值计算，不遮罩任何区域。</value></data>

@@ -896,14 +896,14 @@ O AirFrameXR transmite com o codificador por hardware da NVIDIA (NVENC): exige u
   <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>"{0}" não é um endereço IP (por exemplo 192.168.1.30).</value></data>
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>Não foi possível gravar config\session.base.json: </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Os cantos ocultos da máscara recebem o quantizador máximo (quase nenhum bit); a imagem visível fica com eles.</value></data>
-  <data name="SetValues_FovText" xml:space="preserve"><value>Foveado: menos pixels nas bordas (recomendado)</value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>Foveado: menos pixels nas bordas (padrão)</value></data>
   <data name="SetValues_FullText" xml:space="preserve"><value>Quadro inteiro + mapa QP (mais bits no centro)</value></data>
   <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Quadro inteiro (use bitrate alto)</value></data>
   <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Foveado e Quadro inteiro + mapa QP gastam mais bitrate onde você olha; o foveado também encolhe as bordas da imagem antes de codificar (menos pixels para codificar, enviar e decodificar). </value></data>
   <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>O quadro inteiro mantém todo pixel e reparte os bits: precisa de bitrate alto.</value></data>
   <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(Só foveado: maior = menos pixels nas bordas)</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>Calculado a cada início a partir da caixa do headset e do mapa da Apple (a máscara não muda estes: são uma curva na horizontal e uma na vertical).</value></data>
-  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Foveado pela máscara de '{0}' (recomendado)</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Foveado pela máscara de '{0}' (padrão)</value></data>
   <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Quadro inteiro + mapa QP, máscara de '{0}' (mais bits no centro)</value></data>
   <data name="SetValues_MaskLine" xml:space="preserve"><value>Foveado e Quadro inteiro + mapa QP são calculados pelo perfil de máscara '{0}': as bordas da imagem definem a foveação, o contorno, os blocos que quase não recebem bits. O quadro inteiro não usa nenhum dos dois.</value></data>
   <data name="SetValues_MaskLineNone" xml:space="preserve"><value>Sem perfil de máscara: Foveado e Quadro inteiro + mapa QP seguem a foveação abaixo, sem máscara.</value></data>

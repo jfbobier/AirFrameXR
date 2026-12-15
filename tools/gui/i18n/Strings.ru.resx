@@ -896,14 +896,14 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>«{0}» — не IP-адрес (например, 192.168.1.30).</value></data>
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>Не удалось записать config\session.base.json: </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Скрытые маской углы получают макс. квантователь (почти без битов); биты идут видимой картинке.</value></data>
-  <data name="SetValues_FovText" xml:space="preserve"><value>Фовеальное: меньше пикселей по краям (реком.)</value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>Фовеальное: меньше пикс. у края (умолч.)</value></data>
   <data name="SetValues_FullText" xml:space="preserve"><value>Полный кадр + карта QP (центр чётче)</value></data>
   <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Полный кадр (высокий битрейт)</value></data>
   <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Фовеальное и «Полный кадр + карта QP» отдают больше битрейта туда, куда вы смотрите; фовеальное ещё и ужимает края до кодирования (меньше пикселей кодировать, передавать, декодировать). </value></data>
   <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Полный кадр сохраняет все пиксели и делит биты поровну: нужен высокий битрейт.</value></data>
   <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(только фовеальное: больше = беднее края)</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>Рассчитывается при каждом запуске по рамке шлема и карте Apple (маска их не меняет: это одна кривая по ширине и одна по высоте).</value></data>
-  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Фовеальное по маске «{0}» (рекомендуется)</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Фовеальное, маска «{0}» (по умолч.)</value></data>
   <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Полный кадр + карта QP, маска «{0}» (центр чётче)</value></data>
   <data name="SetValues_MaskLine" xml:space="preserve"><value>Фовеальное и «Полный кадр + карта QP» рассчитываются по профилю маски «{0}»: его края картинки задают фовеацию, контур — блоки, почти не получающие битов. «Полный кадр» не использует ни то, ни другое.</value></data>
   <data name="SetValues_MaskLineNone" xml:space="preserve"><value>Без профиля маски: фовеальное и «Полный кадр + карта QP» следуют фовеации ниже, без маски.</value></data>
