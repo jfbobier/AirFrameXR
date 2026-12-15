@@ -243,7 +243,7 @@ namespace AirFrameXR
             fov.Text = u != null ? string.Format(L.SetValues_FoveatedFromMask, u.Name) : FovText;
             full.Text = u != null ? string.Format(L.SetValues_FullFrameWithMask, u.Name) : FullText;
             foreach (var n in six) n.Enabled = !computed;
-            EdgeRatio(computed, full, six);
+            EdgeRatio(computed, fov, six);
         }
 
         /// the edge ratio is the warp's alone (the QP map follows the centre's size and shift, nvh_build_qp_map): greyed unless Foveated is chosen
@@ -376,7 +376,6 @@ namespace AirFrameXR
         public void Label(UserFov u, bool computed, NumericUpDown[] six)
         {
             MaskChoice.Label(u, computed, Fov, QpMap, six);
-            MaskChoice.EdgeRatio(computed, Fov, six);
             maskLine.Text = u != null ? string.Format(L.SetValues_MaskLine, u.Name) : L.SetValues_MaskLineNone;
             maskLine.Visible = true;
             var gpu = PipelineModel.ReadAv1Encode();
