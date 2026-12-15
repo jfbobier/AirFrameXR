@@ -33,7 +33,7 @@ def negotiated_cfg(outdir):
     if b:
         return {"eye_resolution_width": b["eye_width"], "eye_resolution_height": b["eye_height"], "target_eye_resolution_width": b["eye_width"],
                 "target_eye_resolution_height": b["eye_height"], "refresh_rate": b["fps"], "enable_foveated_encoding": b["foveated"],
-                "codec": {"hevc": 1, "av1": 2}.get(b["codec"], 1),
+                "codec": {"hevc": 1, "av1": 2}.get(str(b["codec"]).lower(), 1),
                 **{"foveation_" + k: b[k] for k in ("center_size_x", "center_size_y", "center_shift_x", "center_shift_y", "edge_ratio_x", "edge_ratio_y")}}
     try:
         s = json.load(open(outdir / "host_session_final.json"))

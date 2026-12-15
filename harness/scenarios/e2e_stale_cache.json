@@ -81,7 +81,7 @@
    "eye_height": 3200,
    "fps": 90.0,
    "foveated": true,
-   "codec": "hevc"
+   "codec": "HEVC"
   }
  }
 }

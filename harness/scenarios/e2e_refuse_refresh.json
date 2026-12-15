@@ -1,37 +1,35 @@
 {
- "description": "REFUSAL, refresh rate (2.0.3, docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2): the session asks 90 Hz, the headset offers 72 Hz only. ALVR negotiates 72; the encoder was built once, at the start, for 90: the host sends no video, says why (stream_refused, the WARN line) and does not rebuild",
+ "description": "REFUSAL, refresh rate (2.0.3, docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2), the streamer's own path (the shim, an app): the session asks 90 Hz, the headset offers 72 Hz only. ALVR negotiates 72; the encoder was built once, at the start, for 90: the host sends no video, says why (stream_refused, the WARN line) and does not rebuild. (The live test-pattern mode without the shim does not check: a lab path)",
  "topology": {
   "host": "builder",
   "client": "builder",
-  "client_bind_ip": "127.0.0.2"
+  "client_bind_ip": "127.0.0.2",
+  "host_launch": "interactive"
  },
- "session_overrides": {
-  "session_settings.video.foveated_encoding.enabled": false,
-  "session_settings.connection.client_recv_buffer_bytes": {
-   "variant": "Custom",
-   "Custom": 16777216
-  },
-  "session_settings.connection.server_send_buffer_bytes": {
-   "variant": "Custom",
-   "Custom": 16777216
-  }
- },
+ "session_overrides": {},
  "host": {
-  "live": true,
+  "shim": true,
   "fps": 90,
-  "seconds": 20,
+  "seconds": 40,
   "connect_timeout": 45,
-  "min_frames": 0,
-  "width": 3552,
-  "height": 1600,
   "gpu_keepalive": 90
  },
  "client": {
-  "seconds": 15,
   "connect_timeout": 45,
+  "yaw_amp": 0.5,
+  "yaw_hz": 0.25,
+  "seconds": 30,
   "refresh": 72
  },
- "timeout_s": 150,
+ "client_env": {
+  "RUST_LOG": "warn"
+ },
+ "app": {
+  "frames": 300,
+  "timeout_s": 45
+ },
+ "gpu_sample": false,
+ "timeout_s": 200,
  "checks": {
   "host_events": {
    "stream_built": 1,
