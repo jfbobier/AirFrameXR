@@ -431,6 +431,7 @@ namespace AirFrameXR
                 var h = Session.Headset(session);
                 hs.Hostname = h != null ? h.Item1 : chosenHost; hs.Ip = chosenIp;
                 hs.DisplayName = h != null && h.Item2 != null && h.Item2.Length > 0 ? h.Item2 : chosenName;
+                Handshake.SaveLast(caps, hs.DisplayName);   // the settings' codec line (2.0.3)
                 hsReal = true;
                 ShowHandshakeResult(true);
                 if (auto)

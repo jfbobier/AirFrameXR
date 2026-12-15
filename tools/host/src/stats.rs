@@ -228,7 +228,7 @@ pub(crate) fn pipeline_facts(views: Option<&([f32; 8], [f32; 6])>, args: &Args, 
         "game_render": [rw, rh], "stream_eye": [eye.0, eye.1], "encoded": [enc.0, enc.1], "foveated": cfg.foveated,
         "foveation": { "center_size": [cfg.geom[0], cfg.geom[1]], "center_shift": [cfg.geom[2], cfg.geom[3]], "edge_ratio": [cfg.geom[4], cfg.geom[5]] },
         "frame_gen": { "on": fg_active, "rate": args.fg_rate.unwrap_or(FgRate::Half).name(), "flow_size": gen["flow_size"], "flow_ms": gen["flow_ms_avg"], "synth_ms": gen["synth_ms_avg"] },
-        "nvenc": { "preset": preset, "split_mode": args.split_encode, "engines": split["engines"], "expected_strips": split["expected_strips"], "conditions_met": split["conditions_met"],
+        "nvenc": { "codec": cfg.codec.key(), "preset": preset, "split_mode": args.split_encode, "engines": split["engines"], "expected_strips": split["expected_strips"], "conditions_met": split["conditions_met"],
                    "slices_seen": round2(mean("slices")), "encode_p50_ms": round2(med("p50")), "encode_p95_ms": round2(med("p95")), "ffr_ms": round2(mean("ffr")), "windows": enc_windows.len() },
         "compose_ms": round2(if compose_ms.is_empty() { 0.0 } else { compose_ms.iter().sum::<f64>() / compose_ms.len() as f64 }),
     })

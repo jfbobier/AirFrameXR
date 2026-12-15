@@ -438,10 +438,12 @@ namespace AirFrameXR
             check("the settings form's save keeps a key another window wrote since it opened", err == null && after.GpuKeepalive == 90 && !after.MuteSpeakers && J.Num(Session.Load(), "session_settings.video.bitrate.mode.ConstantMbps", 0) == 180, err ?? J.Serialize(after.Root));
             check("the form's copy is what was saved", form.GpuKeepalive == 90 && !form.MuteSpeakers);
 
-            // ---- the encode profiles: the two the forms offer (foveated, qp-map), the retired full-split read as qp-map, and one they do not offer (session)
-            check("qp-map: the whole frame; the retired full-split: read as qp-map; foveated: the warp; session: not offered",
+            // ---- the encode profiles: the three the forms offer (foveated, qp-map, full-frame: 2.0.3), the retired full-split read as qp-map, and one they do not offer (session)
+            check("qp-map and full-frame: the whole frame; full-frame alone as rendered; the retired full-split: read as qp-map; foveated: the warp; session: not offered",
                 EncodeProfiles.WholeFrame("qp-map") && EncodeProfiles.WholeFrame("full-split") && EncodeProfiles.WholeFrame("qp_map") && !EncodeProfiles.WholeFrame("foveated")
-                && EncodeProfiles.Offered("qp-map") && EncodeProfiles.Offered("full-split") && EncodeProfiles.Offered("foveated") && !EncodeProfiles.Offered("session") && EncodeProfiles.Name("full_split") == "qp-map");
+                && EncodeProfiles.WholeFrame("full-frame") && EncodeProfiles.AsRendered("full_frame") && !EncodeProfiles.AsRendered("qp-map") && !EncodeProfiles.AsRendered("full-split")
+                && EncodeProfiles.Offered("qp-map") && EncodeProfiles.Offered("full-split") && EncodeProfiles.Offered("foveated") && EncodeProfiles.Offered("full-frame")
+                && !EncodeProfiles.Offered("session") && EncodeProfiles.Name("full_split") == "qp-map");
             foreach (var lab in new[] { "session" })
             {
                 AppSettings.Update(x => x.EncodeProfile = lab);
@@ -452,15 +454,15 @@ namespace AirFrameXR
                 v.Bitrate = 200;
                 var e1 = v.Save(fm, SettingsValues.SettingsWindow);
                 check($"{lab}: a save that did not touch the choice keeps it, and the session's foveation flag", e1 == null && new AppSettings().EncodeProfile == lab && J.Bool(Session.Load(), "session_settings.video.foveated_encoding.enabled", false) && J.Num(Session.Load(), "session_settings.video.bitrate.mode.ConstantMbps", 0) == 200, e1 ?? new AppSettings().EncodeProfile);
-                v.LabProfile = null; v.Foveated = false;
+                v.LabProfile = null; v.Profile = "qp-map";
                 var e2 = v.Save(fm, SettingsValues.SettingsWindow);
-                check($"{lab}: choosing one of the two replaces it", e2 == null && new AppSettings().EncodeProfile == "qp-map" && !J.Bool(Session.Load(), "session_settings.video.foveated_encoding.enabled", true), e2 ?? new AppSettings().EncodeProfile);
+                check($"{lab}: choosing one of the three replaces it", e2 == null && new AppSettings().EncodeProfile == "qp-map" && !J.Bool(Session.Load(), "session_settings.video.foveated_encoding.enabled", true), e2 ?? new AppSettings().EncodeProfile);
             }
             // the pipeline model and the compile: the whole frame in 3 strips, the mask as for foveated (the retired name too)
             var prof = new UserFov { Id = "p1", Name = "Fit", Tan = new[] { 0.97, 0.71, 0.69, 0.63 }, MaskLeft = new[] { 0.8, 0.8, 0.8, 0.8 }, MaskRight = new[] { 0.8, 0.8, 0.8, 0.8 } };
             var store = new List<UserFov> { prof };
             var view = new[] { 1.0, 0.75, 0.72, 0.66 };
-            foreach (var name in new[] { "foveated", "full-split", "qp-map" })
+            foreach (var name in new[] { "foveated", "full-split", "qp-map", "full-frame" })
             {
                 var sc = new AppSettings(); sc.Root = new Dictionary<string, object>();
                 sc.EncodeProfile = name; UserFovStore.Apply(prof, sc, null, "Apple Vision Pro");
@@ -470,10 +472,10 @@ namespace AirFrameXR
                 bool mask = J.Get(sc.Root, PipelineModel.MaskEncoding.Key) != null;
                 var inp = new PipelineModel.Inputs(); J.Set(ses, "session_settings.video.foveated_encoding.enabled", true); sc.SplitEncode = false;
                 PipelineModel.ReadEncoder(sc, ses, inp);
-                bool wantWarp = name == "foveated", wantMask = true;
+                bool wantWarp = name == "foveated", wantMask = name != "full-frame";   // full-frame: the frame as rendered, no QP map and so no mask
                 check($"compile, {name}: the warp {(wantWarp ? "on" : "off")}, the mask {(wantMask ? "compiled" : "none")}", warp == wantWarp && mask == wantMask, $"warp {warp} mask {mask}: {line}");
                 check($"pipeline model, {name}: {(wantWarp ? "foveated" : "the full frame in 3 strips")}", inp.Foveated == wantWarp && inp.SplitMode == (wantWarp ? 15 : 3), $"foveated {inp.Foveated} split {inp.SplitMode}");
-                check($"compile, {name}: the log line says it", name == "foveated" ? line.StartsWith("encoding: foveated from the mask of 'Fit'") : line.StartsWith("encoding: full frame, foveated by the encoder's QP map only from the mask of 'Fit'"), line);
+                check($"compile, {name}: the log line says it", name == "full-frame" ? line.StartsWith("encoding: full frame as rendered, no QP map, no mask") : name == "foveated" ? line.StartsWith("encoding: foveated from the mask of 'Fit'") : line.StartsWith("encoding: full frame, foveated by the encoder's QP map only from the mask of 'Fit'"), line);
             }
             // the form: neither radio checked, a line names the profile, a save keeps it; a click on one of the two replaces it
             AppSettings.Update(x => x.EncodeProfile = "session");
@@ -482,7 +484,7 @@ namespace AirFrameXR
                 panel.Load();
                 Label Line(Control c) { foreach (Control k in c.Controls) { if (k is Label l && (l.Text.StartsWith("Lab profile") || l.Text.StartsWith("This choice replaces"))) return l; var r = Line(k); if (r != null) return r; } return null; }
                 var note = Line(panel);
-                check("the form: neither Encoding radio is checked and a line names the lab profile", !panel.ProfFov.Checked && !panel.ProfFull.Checked && note != null && note.Visible && note.Text.StartsWith("Lab profile: session"), note?.Text ?? "no line");
+                check("the form: no Foveation radio is checked and a line names the lab profile", !panel.ProfFov.Checked && !panel.ProfFull.Checked && !panel.ProfAsRendered.Checked && note != null && note.Visible && note.Text.StartsWith("Lab profile: session"), note?.Text ?? "no line");
                 var ok1 = panel.Save(out var pe1);
                 check("the form: its save keeps the lab profile", ok1 && new AppSettings().EncodeProfile == "session", pe1 ?? new AppSettings().EncodeProfile);
                 panel.ProfFov.Checked = true;
@@ -494,7 +496,7 @@ namespace AirFrameXR
             using (var panel = new SettingsPanel(new AppSettings()))
             {
                 panel.Load();
-                check("the form, an offered profile: the radio is checked as before", panel.ProfFov.Checked && !panel.ProfFull.Checked);
+                check("the form, an offered profile: the radio is checked as before", panel.ProfFov.Checked && !panel.ProfFull.Checked && !panel.ProfAsRendered.Checked);
             }
             foreach (var full in new[] { "qp-map", "full-split" })
             {
@@ -502,12 +504,23 @@ namespace AirFrameXR
                 using (var panel = new SettingsPanel(new AppSettings()))
                 {
                     panel.Load();
-                    check($"the form, {full}: the full-frame radio is checked", !panel.ProfFov.Checked && panel.ProfFull.Checked);
+                    check($"the form, {full}: the Full frame with QP map radio is checked", !panel.ProfFov.Checked && panel.ProfFull.Checked && !panel.ProfAsRendered.Checked);
                     var okf = panel.Save(out var pef);
                     check($"the form, {full}: a save writes qp-map", okf && new AppSettings().EncodeProfile == "qp-map", pef ?? new AppSettings().EncodeProfile);
                 }
             }
-            AppSettings.Update(x => x.EncodeProfile = "foveated");
+            // 2.0.3: the frame as rendered, and the codec
+            AppSettings.Update(x => { x.EncodeProfile = "full-frame"; x.Codec = "av1"; });
+            using (var panel = new SettingsPanel(new AppSettings()))
+            {
+                panel.Load();
+                check("the form, full-frame: the Full frame radio is checked", !panel.ProfFov.Checked && !panel.ProfFull.Checked && panel.ProfAsRendered.Checked);
+                check("the form, codec av1: the AV1 radio is checked", panel.CodecAv1.Checked && !panel.CodecHevc.Checked);
+                panel.CodecHevc.Checked = true;
+                var okc = panel.Save(out var pec);
+                check("the form: a save writes full-frame and the codec chosen", okc && new AppSettings().EncodeProfile == "full-frame" && new AppSettings().Codec == "hevc", pec ?? $"{new AppSettings().EncodeProfile} {new AppSettings().Codec}");
+            }
+            AppSettings.Update(x => { x.EncodeProfile = "foveated"; x.Codec = "hevc"; });
             return done();
         }
         // harness/host_errors_check.py: what the host writes to its error output reaches the general log as "[host] ERROR" and the window that started it (HostProcess,
@@ -931,13 +944,14 @@ namespace AirFrameXR
                 var found = new List<RadioButton>();
                 void Walk(Control c) { foreach (Control k in c.Controls) { if (k is RadioButton rb && (rb.Text.StartsWith("Foveated") || rb.Text.StartsWith("Full frame"))) found.Add(rb); Walk(k); } }
                 Walk(panel);
-                var fov = found.Find(r => r.Text.StartsWith("Foveated")); var full = found.Find(r => r.Text.StartsWith("Full frame"));
+                // 2.0.3: three Foveation radios (Foveated, Full frame with QP map, Full frame) and the codec's two, each set one group
+                RadioButton fov = panel.ProfFov, full = panel.ProfFull, asr = panel.ProfAsRendered;
                 var lines = new List<string> { "radios=" + found.Count };
-                if (fov != null && full != null)
-                {
-                    fov.Checked = true; full.Checked = true; lines.Add($"full_then: fov={fov.Checked} full={full.Checked}");
-                    fov.Checked = true; lines.Add($"fov_then: fov={fov.Checked} full={full.Checked}");
-                }
+                string st() => $"fov={fov.Checked} full={full.Checked} asr={asr.Checked}";
+                fov.Checked = true; full.Checked = true; lines.Add("full_then: " + st());
+                asr.Checked = true; lines.Add("asr_then: " + st());
+                fov.Checked = true; lines.Add("fov_then: " + st());
+                panel.CodecAv1.Checked = true; panel.CodecHevc.Checked = true; lines.Add($"codec_then: hevc={panel.CodecHevc.Checked} av1={panel.CodecAv1.Checked}");
                 File.WriteAllLines(Path.Combine(outDir, "encoding.txt"), lines);
                 return 0;
             }

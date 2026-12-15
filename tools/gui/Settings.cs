@@ -27,9 +27,8 @@ namespace AirFrameXR
     {
         /// the name as the host reads it: full_split, qp_map and full_frame too, the retired full-split as qp-map
         public static string Name(string p) { var n = (p ?? "").Replace('_', '-'); return n == "full-split" ? "qp-map" : n; }
-        /// one the Settings forms offer a radio for; anything else (full-frame until the Encoding and foveation section has its third radio, step 3) is shown as it
-        /// is and kept by a save (LabProfileLine)
-        public static bool Offered(string p) => Name(p) == "foveated" || Name(p) == "qp-map";
+        /// one of the three the Settings forms offer a radio for; anything else ("session") is shown as it is and kept by a save (LabProfileLine)
+        public static bool Offered(string p) => Name(p) == "foveated" || Name(p) == "qp-map" || Name(p) == "full-frame";
         /// geometry: the whole frame goes to the encoder (no foveation warp, 3 strips): qp-map and full-frame
         public static bool WholeFrame(string p) => Name(p) == "qp-map" || Name(p) == "full-frame";
         /// the frame as rendered: no QP map and no mask (full-frame)

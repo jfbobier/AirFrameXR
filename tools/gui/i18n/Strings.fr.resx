@@ -264,6 +264,7 @@
   <data name="Streamer_NotStreamed" xml:space="preserve"><value>non envoyés </value></data>
   <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>Enc. {0} / Réseau {1} / Déc. {2} ms</value></data>
   <data name="Streamer_EncodeError" xml:space="preserve"><value>Erreur d'encodage : </value></data>
+  <data name="Streamer_StreamRefused" xml:space="preserve"><value>Le casque ne reçoit pas de flux : {0}. Changez le réglage, puis redémarrez le Streamer.</value></data>
   <data name="Streamer_TheLastGame" xml:space="preserve"><value>le dernier jeu</value></data>
   <data name="Streamer_LastGameNothing" xml:space="preserve"><value>Dernier jeu {0} : rien à changer.</value></data>
   <data name="Streamer_LastGameOneFinding" xml:space="preserve"><value>Dernier jeu {0} : {1} point.</value></data>
@@ -329,7 +330,7 @@
   <data name="Configure_RefreshRate" xml:space="preserve"><value>Fréquence (Hz)</value></data>
   <data name="Configure_Bitrate" xml:space="preserve"><value>Débit (Mbps)</value></data>
   <data name="Configure_BitrateNote" xml:space="preserve"><value>constant ; le test réseau plus bas le trouve</value></data>
-  <data name="Configure_Encoding" xml:space="preserve"><value>Codage</value></data>
+  <data name="Configure_Encoding" xml:space="preserve"><value>Fovéation</value></data>
   <data name="Configure_FoveationCenterSize" xml:space="preserve"><value>Taille de la fovéa</value></data>
   <data name="Configure_FoveationCenterShift" xml:space="preserve"><value>Décalage de la fovéa</value></data>
   <data name="Configure_FoveationEdgeRatio" xml:space="preserve"><value>Ratio des bords</value></data>
@@ -622,8 +623,9 @@ Le débit reste le vôtre : les bits par pixel qu'il laisse sont affichés ; s
   <data name="FovPanel_RestrictionOtherHeadset" xml:space="preserve"><value>La restriction d'un casque au champ de vision différent ne s'applique pas à celui-ci ; cochez pour utiliser le profil choisi. </value></data>
   <data name="FovPanel_OnToldDegrees" xml:space="preserve"><value>Activé : le jeu reçoit {0} degrés (extérieur / intérieur / haut / bas), jamais plus que ceux du casque. </value></data>
   <data name="FovPanel_MaskHidden" xml:space="preserve"><value> Masque : {0} % (œil gauche) et {1} % (œil droit) de l'image sont hors de la fenêtre de vos lentilles, dans les coins</value></data>
-  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value> : l'encodeur n'y dépense presque aucun bit (Options, Codage : {0}).</value></data>
-  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>Image complète, avec le masque</value></data>
+  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value> : l'encodeur n'y dépense presque aucun bit (Options, Fovéation : {0}).</value></data>
+  <data name="FovPanel_MaskUnusedFullFrame" xml:space="preserve"><value> : les Options sont sur Image complète, l'encodeur n'utilise donc pas le masque.</value></data>
+  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>Image complète + carte QP, avec le masque</value></data>
   <data name="FovPanel_FoveatedFromMask" xml:space="preserve"><value>Fovéal depuis le masque</value></data>
   <data name="FovPanel_EncoderSpendsLab" xml:space="preserve"><value> : l'encodeur n'y dépense presque aucun bit (profil labo {0}).</value></data>
   <data name="FovPanel_GameRendersShare" xml:space="preserve"><value>Le jeu rend {0} % des pixels qu'exigerait toute la vue du casque.</value></data>
@@ -865,7 +867,9 @@ AirFrameXR streame avec l'encodeur vidéo matériel de NVIDIA (NVENC) : il faut
   <data name="SetPanel_AtMostPixelsPerEye" xml:space="preserve"><value>Max {0} px de large par œil : l'encodeur matériel prend {1} pour les deux yeux côte à côte.</value></data>
   <data name="SetPanel_RefreshRate" xml:space="preserve"><value>Fréquence (Hz)</value></data>
   <data name="SetPanel_Bitrate" xml:space="preserve"><value>Débit (Mbps)</value></data>
-  <data name="SetPanel_Encoding" xml:space="preserve"><value>Codage</value></data>
+  <data name="SetPanel_Encoding" xml:space="preserve"><value>Fovéation</value></data>
+  <data name="SetPanel_EncodingAndFoveation" xml:space="preserve"><value>Encodage et fovéation</value></data>
+  <data name="SetPanel_Codec" xml:space="preserve"><value>Codec</value></data>
   <data name="SetPanel_FrameGeneration" xml:space="preserve"><value>Génération d'images</value></data>
   <data name="SetPanel_FoveationCenterSize" xml:space="preserve"><value>Taille de la fovéa</value></data>
   <data name="SetPanel_FoveationCenterShift" xml:space="preserve"><value>Décalage de la fovéa</value></data>
@@ -893,13 +897,20 @@ AirFrameXR streame avec l'encodeur vidéo matériel de NVIDIA (NVENC) : il faut
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>Impossible d'écrire config\session.base.json : </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Les coins masqués reçoivent le quantificateur le plus élevé de l'encodeur (presque aucun bit) ; l'image visible les récupère.</value></data>
   <data name="SetValues_FovText" xml:space="preserve"><value>Fovéal : moins de pixels aux bords (recommandé)</value></data>
-  <data name="SetValues_FullText" xml:space="preserve"><value>Image complète : tous les pixels, plus de bits au centre (2+ moteurs NVENC)</value></data>
-  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Les deux dépensent plus de débit là où vous regardez. Fovéal réduit aussi les bords de l'image avant l'encodage (moins de pixels à encoder, envoyer et décoder). </value></data>
-  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Image complète garde chaque pixel en pleine résolution et donne juste moins de bits aux bords (carte QP de l'encodeur) : bords plus nets, encodage plus long.</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>Image complète + carte QP (centre favorisé)</value></data>
+  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Image complète (haut débit conseillé)</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Fovéal et Image complète + carte QP dépensent plus de débit là où vous regardez ; Fovéal réduit aussi les bords de l'image avant l'encodage (moins de pixels à encoder, envoyer et décoder). </value></data>
+  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Image complète garde tous les pixels, bits répartis partout : il faut un haut débit.</value></data>
   <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(si Fovéal : plus haut = moins de pixels aux bords)</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>Calculé à chaque démarrage à partir du cadre du casque et de la carte d'Apple (le masque ne les change pas : ce sont une courbe en largeur et une en hauteur).</value></data>
   <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Fovéal depuis le masque de '{0}' (recommandé)</value></data>
-  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Image complète, tous les pixels, masque de '{0}' (2+ moteurs NVENC)</value></data>
+  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Image complète + carte QP, masque de '{0}' (centre favorisé)</value></data>
+  <data name="SetValues_MaskLine" xml:space="preserve"><value>Fovéal et Image complète + carte QP sont calculés depuis le profil de masque '{0}' : ses bords d'image fixent la fovéation, son contour les blocs qui ne reçoivent presque aucun bit. Image complète n'utilise ni l'un ni l'autre.</value></data>
+  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>Sans profil de masque, Fovéal et Image complète + carte QP suivent la fovéation ci-dessous, sans masque.</value></data>
+  <data name="SetValues_Av1NoGpu" xml:space="preserve"><value>AV1 demande une NVIDIA RTX 40 ou plus récente : ce GPU n'encode que le HEVC.</value></data>
+  <data name="SetValues_Av1Unknown" xml:space="preserve"><value>AV1 est proposé une fois que le Streamer a tourné sur ce PC (il interroge alors le GPU).</value></data>
+  <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} décode l'AV1.</value></data>
+  <data name="SetValues_HeadsetHevcOnly" xml:space="preserve"><value>{0} ne décode que le HEVC : en AV1, il ne reçoit pas d'image.</value></data>
   <data name="SetValues_LabProfile" xml:space="preserve"><value>Profil labo : {0} (réglé dans config\airframexr.json). Enregistrer le garde ; choisir l'un des deux ci-dessus le remplace.</value></data>
   <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>Ce choix remplace le profil labo {0} au prochain enregistrement.</value></data>
   <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>(ne pas changer)</value></data>
@@ -1119,6 +1130,7 @@ AirFrameXR streame avec l'encodeur vidéo matériel de NVIDIA (NVENC) : il faut
   <data name="Guard_SplitNotInEffect" xml:space="preserve"><value>L'encodage scindé n'était pas actif : le GPU a {0} moteurs NVENC mais une image tenait en une seule tranche, donc l'encodeur travaille sur un moteur ({1} ms en médiane).</value></data>
   <data name="Guard_SplitFeatureInUse" xml:space="preserve"><value>Une fonction interdite par NVIDIA avec l'encodage scindé (prédiction pondérée, couche alpha, relecture de sous-image ou sortie en mémoire vidéo) était utilisée.</value></data>
   <data name="Guard_SplitFrameTooLow" xml:space="preserve"><value>En mode automatique, NVIDIA ne scinde que les images d'au moins 2112 pixels de haut en HEVC ; celle-ci en faisait {0}.</value></data>
+  <data name="Guard_SplitFrameTooLowAv1" xml:space="preserve"><value>En mode automatique, NVIDIA ne scinde que les images d'au moins 2048 pixels de haut en AV1 ; celle-ci en faisait {0}.</value></data>
   <data name="Guard_SplitPresetTooHigh" xml:space="preserve"><value>En mode auto, NVIDIA ne scinde qu'avec les presets P1 à P4 ; l'encodeur utilisait P{0}.</value></data>
   <data name="Guard_SplitReport" xml:space="preserve"><value>Signalez-le avec le journal de la session : le streamer demande trois bandes, et le pilote en a donné une.</value></data>
   <data name="Guard_HeadsetRepeated" xml:space="preserve"><value>Le casque a répété {0} % de ses périodes d'affichage malgré un flux plein ({1} fps) : images arrivées trop tard ou inégalement.</value></data>
@@ -1149,7 +1161,7 @@ AirFrameXR streame avec l'encodeur vidéo matériel de NVIDIA (NVENC) : il faut
   <data name="Guard_TrackingDroppedOut" xml:space="preserve"><value>Le tracking du casque a décroché : {0} % des images n'avaient pas de pose de tête fraîche. Cela vient du casque et du réseau, pas du PC.</value></data>
   <data name="Guard_YourWifiAndHeadset" xml:space="preserve"><value>Wi-Fi et casque</value></data>
   <data name="Guard_TrackingOutside" xml:space="preserve"><value>Le casque près du routeur sur un canal 5 ou 6 GHz ; pour son tracking, une pièce éclairée et des caméras propres.</value></data>
-  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>Utilisez l'encodage fovéal (Options, Codage) : l'encodeur travaille alors sur environ un tiers des pixels.</value></data>
+  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>Utilisez Fovéal (Options, Encodage et fovéation) : l'encodeur travaille alors sur environ un tiers des pixels.</value></data>
   <data name="Guard_SetRateEncoder" xml:space="preserve"><value>Réglez la fréquence sur {0} Hz : une image de {1} ms laisse à l'encodeur ses {2} ms.</value></data>
   <data name="Guard_BringStreamBack" xml:space="preserve"><value>Ramenez le flux à la taille propre du casque, {0}x{1} par œil (il était à {2}x{3}) : le casque n'affiche pas plus.</value></data>
   <data name="Guard_AlreadyPerformance" xml:space="preserve"><value>Le flux est déjà à la netteté Performance : saisissez une taille plus petite dans Options.</value></data>

@@ -320,7 +320,9 @@ namespace AirFrameXR
             fovNote.Text = string.Format(L.FovPanel_OnToldDegrees, deg) + RestartSentence;
             if (u != null && u.HasMask)   // the profile's mask (the line test's corner lines): 1.4-foundation gives it to the encoder (docs/PLAN_1_4_FOUNDATION.md F1), not to games
                 fovNote.Text += string.Format(L.FovPanel_MaskHidden, (100 * FovMask.HiddenShare(u.TanLeft ?? u.Tan, u.MaskLeft)).ToString("0", CultureInfo.InvariantCulture), (100 * FovMask.HiddenShare(u.TanRight ?? u.Tan, u.MaskRight)).ToString("0", CultureInfo.InvariantCulture))
-                    + (new AppSettings().EncodeProfile is var enc && EncodeProfiles.Offered(enc)
+                    + (new AppSettings().EncodeProfile is var enc && EncodeProfiles.AsRendered(enc)
+                       ? L.FovPanel_MaskUnusedFullFrame   // full-frame: the frame as rendered, the encoder does not use the mask (2.0.3)
+                       : EncodeProfiles.Offered(enc)
                        ? string.Format(L.FovPanel_EncoderSpendsSettings, (EncodeProfiles.WholeFrame(enc) ? L.FovPanel_FullFrameWithMask : L.FovPanel_FoveatedFromMask))
                        : string.Format(L.FovPanel_EncoderSpendsLab, enc));
             double w0 = clientFov[0] + clientFov[1], h0 = clientFov[2] + clientFov[3];

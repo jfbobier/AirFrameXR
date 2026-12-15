@@ -28,10 +28,15 @@ namespace AirFrameXR
         /// the stream's per-eye size (the golden master's: what the user chose), the refresh rate, the constant bitrate in Mbps
         public double EyeW, EyeH, Bitrate;
         public int Fps;
-        /// ALVR's foveated encoding (the "foveated" encode profile) or the full frame foveated by the encoder's QP map ("qp-map")
-        public bool Foveated;
+        /// the encode profile (video.encode_profile, EncodeProfiles): "foveated" (ALVR's foveation warp), "qp-map" (the full frame with the encoder's QP map) or
+        /// "full-frame" (the frame as rendered: no QP map, no mask)
+        public string Profile = "foveated";
+        /// ALVR's foveation warp is on (the "foveated" profile)
+        public bool Foveated => EncodeProfiles.Name(Profile) == "foveated";
+        /// the codec (video.codec): "hevc" or "av1" (the host builds AV1 only when the GPU encodes it)
+        public string Codec = "hevc";
         /// an encode profile the forms do not offer ("session": video.encode_profile set by hand), as the file has it: shown read-only, and kept
-        /// by Save (the profile and the session's foveation flag are not written). null = one of the two above, or the user chose one of them since
+        /// by Save (the profile and the session's foveation flag are not written). null = one of the three above, or the user chose one of them since
         public string LabProfile;
         /// centre size x, y, centre shift x, y, edge ratio x, y
         public double[] Foveation = new double[6];
@@ -81,8 +86,9 @@ namespace AirFrameXR
                 EyeH = Json.Num(s, V + "transcoding_view_resolution.Absolute.height.content", 3200),
                 Fps = (int)Json.Num(s, V + "preferred_fps", 90),
                 Bitrate = Json.Num(s, V + "bitrate.mode.ConstantMbps", 250),
-                Foveated = !EncodeProfiles.WholeFrame(settings.EncodeProfile),
+                Profile = EncodeProfiles.Offered(settings.EncodeProfile) ? EncodeProfiles.Name(settings.EncodeProfile) : "foveated",
                 LabProfile = EncodeProfiles.Offered(settings.EncodeProfile) ? null : settings.EncodeProfile,
+                Codec = settings.Codec,
                 Split = settings.SplitEncode, FrameGen = settings.FrameGen,
                 ChromaOn = Chroma.Enabled(s), IdleRgb = Chroma.Rgb(s),
                 Audio = Json.Bool(s, "session_settings.audio.game_audio.enabled", true),
@@ -104,8 +110,8 @@ namespace AirFrameXR
         /// Puts a proposal into the values (nothing is written until Save).
         public void Take(Proposal p)
         {
-            EyeW = p.EyeW; EyeH = p.EyeH; Fps = (int)p.Fps; Bitrate = p.BitrateMbps; Foveated = p.Foveated; Audio = p.Audio;
-            LabProfile = null;   // a proposal is a choice of one of the two
+            EyeW = p.EyeW; EyeH = p.EyeH; Fps = (int)p.Fps; Bitrate = p.BitrateMbps; Profile = p.Encoding; Codec = p.Codec; Audio = p.Audio;
+            LabProfile = null;   // a proposal is a choice of one of the three
             Split = true;   // on by default: a GPU with one engine simply ignores it
         }
 
@@ -167,7 +173,8 @@ namespace AirFrameXR
             Chroma.Apply(s, settings, ChromaOn, IdleRgb);
             try { Session.Save(s); }
             catch (Exception e) { return L.SetValues_CannotWriteSession + e.Message; }
-            if (!keepProfile) settings.EncodeProfile = Foveated ? "foveated" : "qp-map";
+            if (!keepProfile) settings.EncodeProfile = EncodeProfiles.Name(Profile);
+            settings.Codec = Codec;
             if (rules.WizardKeys)
             {
                 settings.SplitEncode = Split || (!keepProfile && !Foveated);   // the full-frame profile forces 3 strips whatever this says
@@ -239,36 +246,40 @@ namespace AirFrameXR
             EdgeRatio(computed, full, six);
         }
 
-        /// the edge ratio is the warp's alone (the Full frame's QP map follows the centre's size and shift, nvh_build_qp_map): greyed while Full frame is chosen
-        public static void EdgeRatio(bool computed, RadioButton full, NumericUpDown[] six)
+        /// the edge ratio is the warp's alone (the QP map follows the centre's size and shift, nvh_build_qp_map): greyed unless Foveated is chosen
+        public static void EdgeRatio(bool computed, RadioButton fov, NumericUpDown[] six)
         {
-            six[4].Enabled = six[5].Enabled = !computed && !full.Checked;
+            six[4].Enabled = six[5].Enabled = !computed && fov.Checked;
         }
     }
 
-    /// The Encoding choice of the two settings forms when video.encode_profile is not one of the two they offer (SettingsValues.LabProfile): neither radio is
-    /// checked and a line under them names the profile; a save keeps it unless the user chooses one of the two.
+    /// The Encoding choice of the two settings forms when video.encode_profile is not one of the three they offer (SettingsValues.LabProfile): no radio is
+    /// checked and a line under them names the profile; a save keeps it unless the user chooses one of the three.
     public sealed class LabProfileLine
     {
         public readonly Label Label = new Label { AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 2, 3, 3), MaximumSize = new Size(520, 0), Visible = false };
-        readonly RadioButton fov, full;
+        readonly RadioButton[] radios;   // in EncodeProfiles' order: foveated, qp-map, full-frame
+        static readonly string[] Names = { "foveated", "qp-map", "full-frame" };
         string lab;
-        public LabProfileLine(RadioButton fov, RadioButton full)
+        public LabProfileLine(params RadioButton[] radios)
         {
-            this.fov = fov; this.full = full;
-            fov.CheckedChanged += (s, e) => Show(); full.CheckedChanged += (s, e) => Show();
+            this.radios = radios;
+            foreach (var r in radios) r.CheckedChanged += (s, e) => Show();
         }
 
         /// the loaded choice into the radios and the line
         public void Put(SettingsValues v)
         {
             lab = v.LabProfile;
-            if (lab != null) { fov.Checked = false; full.Checked = false; } else (v.Foveated ? fov : full).Checked = true;
+            for (int k = 0; k < radios.Length; k++) radios[k].Checked = lab == null && Names[k] == EncodeProfiles.Name(v.Profile);
             Show();
         }
 
-        /// the profile a save keeps: the one set by hand, while neither of the two was chosen; null = the radios decide
-        public string Kept => lab != null && !fov.Checked && !full.Checked ? lab : null;
+        /// the profile the radios say; null = none of them is checked
+        public string Chosen { get { for (int k = 0; k < radios.Length; k++) if (radios[k].Checked) return Names[k]; return null; } }
+
+        /// the profile a save keeps: the one set by hand, while none of the three was chosen; null = the radios decide
+        public string Kept => lab != null && Chosen == null ? lab : null;
 
         /// after a save: a profile the choice replaced is gone from the file, and from the line
         public void Saved() { if (Kept == null) { lab = null; Show(); } }
@@ -308,5 +319,78 @@ namespace AirFrameXR
 
         /// the chosen plan's GUID, "" for "(leave unchanged)"; null while the list is not there (or nothing is selected): the setting is not touched
         public string Value => plans == null || box.SelectedIndex < 0 ? null : box.SelectedIndex > 0 && box.SelectedIndex <= plans.Count ? plans[box.SelectedIndex - 1].Guid : "";
+    }
+}
+
+namespace AirFrameXR
+{
+    /// The Encoding and foveation section of the two settings forms (2.0.3, docs/PLAN_CODEC_GENERIC_ENCODER.md 5): the codec (HEVC, or AV1 when this GPU encodes
+    /// it) and the foveation (Foveated: ALVR's warp; Full frame with QP map; Full frame as rendered), with the lines that say what the choices are computed from:
+    /// the mask profile in use, the GPU, the last headset that connected. One class for SettingsPanel and Configure.
+    public sealed class EncodingChoice
+    {
+        public readonly RadioButton Fov = new RadioButton { Text = MaskChoice.FovText, AutoSize = true };
+        public readonly RadioButton QpMap = new RadioButton { Text = MaskChoice.FullText, AutoSize = true };
+        public readonly RadioButton AsRendered = new RadioButton { Text = L.SetValues_AsRenderedText, AutoSize = true };
+        public readonly RadioButton Hevc = new RadioButton { Text = "HEVC", AutoSize = true };
+        public readonly RadioButton Av1 = new RadioButton { Text = "AV1", AutoSize = true };
+        public readonly LabProfileLine Lab;
+        readonly Label maskLine = Note(), codecLine = Note();
+        /// the two cells: the foveation's radios with their lines, the codec's
+        public readonly FlowLayoutPanel Foveation = Column(), Codec = Column();
+
+        static Label Note() => new Label { AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 2, 3, 3), MaximumSize = new Size(520, 0), Visible = false };
+        static FlowLayoutPanel Column() => new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0) };
+
+        public EncodingChoice()
+        {
+            Ui.Exclusive(Fov, QpMap, AsRendered);
+            Ui.Exclusive(Hevc, Av1);
+            Lab = new LabProfileLine(Fov, QpMap, AsRendered);
+            Foveation.Controls.AddRange(new Control[] { Fov, QpMap, AsRendered, Lab.Label, maskLine, MaskChoice.ExplainLine() });
+            var radios = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
+            radios.Controls.AddRange(new Control[] { Hevc, Av1 });
+            Codec.Controls.AddRange(new Control[] { radios, codecLine });
+        }
+
+        /// the values into the radios
+        public void Put(SettingsValues v)
+        {
+            Lab.Put(v);
+            (v.Codec == "av1" ? Av1 : Hevc).Checked = true;
+        }
+
+        /// the radios into the values
+        public void Get(SettingsValues v)
+        {
+            v.Profile = Lab.Chosen ?? "foveated";
+            v.LabProfile = Lab.Kept;
+            v.Codec = Av1.Checked ? "av1" : "hevc";
+        }
+
+        /// the profile chosen, or the one set by hand that a save keeps
+        public string Profile => Lab.Kept ?? Lab.Chosen ?? "foveated";
+
+        /// The labels for the mask profile in force (the radios name it, the line says what it drives), the six numbers' state, and the codec's line: AV1 is
+        /// offered when this GPU encodes it (airframexr_gpu.json); the last headset that connected says whether it decodes AV1.
+        public void Label(UserFov u, bool computed, NumericUpDown[] six)
+        {
+            MaskChoice.Label(u, computed, Fov, QpMap, six);
+            MaskChoice.EdgeRatio(computed, Fov, six);
+            maskLine.Text = u != null ? string.Format(L.SetValues_MaskLine, u.Name) : L.SetValues_MaskLineNone;
+            maskLine.Visible = true;
+            var gpu = PipelineModel.ReadAv1Encode();
+            Av1.Enabled = gpu == true || Av1.Checked;   // a saved AV1 stays choosable away from: the host falls back to HEVC on this GPU and says so
+            string line = "";
+            if (gpu == false) line = L.SetValues_Av1NoGpu;
+            else if (gpu == null) line = L.SetValues_Av1Unknown;
+            else
+            {
+                var hs = Handshake.Last(out var name);
+                if (hs != null && !string.IsNullOrEmpty(name)) line = string.Format(hs.EncAv1 ? L.SetValues_HeadsetAv1 : L.SetValues_HeadsetHevcOnly, name);
+            }
+            codecLine.Text = line;
+            codecLine.Visible = line.Length > 0;
+        }
     }
 }

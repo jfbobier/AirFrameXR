@@ -39,6 +39,8 @@ namespace AirFrameXR
             /// NVENC split mode: 0 auto, 1 auto-forced, 2 / 3 / 4 strips, 15 off
             public int SplitMode = 3;
             public int Preset = 3;
+            /// the codec (video.codec): its rows for the driver's automatic split (SplitStrips)
+            public string Codec = "hevc";
             public string Tuning = "ll";
             /// the GPU's NVENC engine count; -1 = not known yet
             public int Engines = -1;
@@ -181,7 +183,7 @@ namespace AirFrameXR
             }
             else
             {
-                r.Strips = SplitStrips(r.Encoded[1], i.SplitMode, i.Engines, i.Preset, i.Tuning ?? "ll", "hevc", out var why);
+                r.Strips = SplitStrips(r.Encoded[1], i.SplitMode, i.Engines, i.Preset, i.Tuning ?? "ll", i.Codec ?? "hevc", out var why);
                 r.StripsWhy = why;
                 if (i.Engines >= 2 && r.Strips < Math.Min(i.Engines, 3))
                     r.Warnings.Add(string.Format(L.Pipeline_SplitExpected, r.Strips, why));
@@ -900,6 +902,20 @@ namespace AirFrameXR
             i.Preset = p.Length == 2 && p[0] == 'P' && char.IsDigit(p[1]) ? p[1] - '0' : 3;
             i.Tuning = "ll";   // nvidia_profile.rs: low latency
             i.Engines = ReadEngines();
+            i.Codec = st.Codec;
+        }
+
+        /// config\airframexr_gpu.json's av1_encode (2.0.3): whether this GPU's NVENC encodes AV1; null when the streamer has not written it yet
+        public static bool? ReadAv1Encode()
+        {
+            try
+            {
+                var p = Path.Combine(Paths.Config, "airframexr_gpu.json");
+                if (!File.Exists(p)) return null;
+                var d = Json.Load(p);
+                return d.TryGetValue("av1_encode", out var v) && v is bool b ? b : (bool?)null;
+            }
+            catch { return null; }
         }
 
         /// config\airframexr_gpu.json, written by the streamer at its encoder's creation: {"name","driver","nvenc_engines"}; -1 when absent

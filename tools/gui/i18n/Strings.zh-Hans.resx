@@ -264,6 +264,7 @@
   <data name="Streamer_NotStreamed" xml:space="preserve"><value>未串流 </value></data>
   <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>编码 {0} / 网络 {1} / 解码 {2} ms</value></data>
   <data name="Streamer_EncodeError" xml:space="preserve"><value>编码错误： </value></data>
+  <data name="Streamer_StreamRefused" xml:space="preserve"><value>头显收不到串流：{0}。请更改设置，然后重启串流器。</value></data>
   <data name="Streamer_TheLastGame" xml:space="preserve"><value>上一个游戏</value></data>
   <data name="Streamer_LastGameNothing" xml:space="preserve"><value>上局：{0}：无需更改。</value></data>
   <data name="Streamer_LastGameOneFinding" xml:space="preserve"><value>上局：{0}：{1} 项发现。</value></data>
@@ -329,7 +330,7 @@
   <data name="Configure_RefreshRate" xml:space="preserve"><value>刷新率（Hz）</value></data>
   <data name="Configure_Bitrate" xml:space="preserve"><value>码率（Mbps）</value></data>
   <data name="Configure_BitrateNote" xml:space="preserve"><value>固定码率；下方的网络测试可测出合适的值</value></data>
-  <data name="Configure_Encoding" xml:space="preserve"><value>编码方式</value></data>
+  <data name="Configure_Encoding" xml:space="preserve"><value>注视点</value></data>
   <data name="Configure_FoveationCenterSize" xml:space="preserve"><value>注视点中心区域大小</value></data>
   <data name="Configure_FoveationCenterShift" xml:space="preserve"><value>注视点中心偏移</value></data>
   <data name="Configure_FoveationEdgeRatio" xml:space="preserve"><value>注视点边缘比例</value></data>
@@ -622,8 +623,9 @@
   <data name="FovPanel_RestrictionOtherHeadset" xml:space="preserve"><value>为其他视场角的头显保存的限制不会应用到此头显；勾选即可使用所选配置文件。 </value></data>
   <data name="FovPanel_OnToldDegrees" xml:space="preserve"><value>开：告知游戏 {0} 度（外侧 / 内侧 / 上侧 / 下侧），绝不超过头显的范围。 </value></data>
   <data name="FovPanel_MaskHidden" xml:space="preserve"><value> 遮罩：画面中 {0} %（左眼）和 {1} %（右眼）位于镜片窗口之外的角落</value></data>
-  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value>：编码器在那里几乎不消耗码率（设置，编码方式：{0}）。</value></data>
-  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>全帧，带遮罩</value></data>
+  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value>：编码器在那里几乎不消耗码率（设置，注视点：{0}）。</value></data>
+  <data name="FovPanel_MaskUnusedFullFrame" xml:space="preserve"><value>：设置中选择了全帧，编码器不会使用遮罩。</value></data>
+  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>全帧 + QP 图，带遮罩</value></data>
   <data name="FovPanel_FoveatedFromMask" xml:space="preserve"><value>基于遮罩的注视点编码</value></data>
   <data name="FovPanel_EncoderSpendsLab" xml:space="preserve"><value>：编码器在那里几乎不消耗码率（实验室配置 {0}）。</value></data>
   <data name="FovPanel_GameRendersShare" xml:space="preserve"><value>游戏渲染的像素为头显整个视野所需像素的 {0} %。</value></data>
@@ -865,7 +867,9 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="SetPanel_AtMostPixelsPerEye" xml:space="preserve"><value>单眼横向最多 {0} 像素：硬件编码器对左右并排的双眼画面上限为 {1}。</value></data>
   <data name="SetPanel_RefreshRate" xml:space="preserve"><value>刷新率（Hz）</value></data>
   <data name="SetPanel_Bitrate" xml:space="preserve"><value>码率（Mbps）</value></data>
-  <data name="SetPanel_Encoding" xml:space="preserve"><value>编码方式</value></data>
+  <data name="SetPanel_Encoding" xml:space="preserve"><value>注视点</value></data>
+  <data name="SetPanel_EncodingAndFoveation" xml:space="preserve"><value>编码与注视点</value></data>
+  <data name="SetPanel_Codec" xml:space="preserve"><value>编解码器</value></data>
   <data name="SetPanel_FrameGeneration" xml:space="preserve"><value>帧生成</value></data>
   <data name="SetPanel_FoveationCenterSize" xml:space="preserve"><value>注视点中心区域大小</value></data>
   <data name="SetPanel_FoveationCenterShift" xml:space="preserve"><value>注视点中心偏移</value></data>
@@ -893,13 +897,20 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>无法写入 config\session.base.json： </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>遮罩隐藏的角落使用编码器的最高量化参数（几乎不占码率）；码率留给可见画面。</value></data>
   <data name="SetValues_FovText" xml:space="preserve"><value>注视点：边缘像素更少（推荐）</value></data>
-  <data name="SetValues_FullText" xml:space="preserve"><value>全帧：保留每个像素，中心分配更多码率（需要 2 个以上 NVENC 引擎）</value></data>
-  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>两者都会将更多码率分配给视线所在区域。注视点编码还会在编码前缩小画面边缘（需要编码、发送和解码的像素更少）。 </value></data>
-  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>全帧以全分辨率保留每个像素，只给边缘分配更少的码率（编码器的 QP 图）：边缘更清晰，但编码时间更长。</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>全帧 + QP 图（中心更多码率）</value></data>
+  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>全帧（建议高码率）</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>注视点和全帧 + QP 图都会将更多码率分配给视线所在区域；注视点编码还会在编码前缩小画面边缘（需要编码、发送和解码的像素更少）。 </value></data>
+  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>全帧保留每个像素，并平均分配码率：需要高码率。</value></data>
   <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>（仅注视点：数值越高，边缘像素越少）</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>每次启动时根据头显的视野范围和 Apple 的映射计算（遮罩不会改变这些值：它们是一条横向曲线和一条纵向曲线）。</value></data>
   <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>基于“{0}”遮罩的注视点编码（推荐）</value></data>
-  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>全帧，保留每个像素，带“{0}”的遮罩（需要 2 个以上 NVENC 引擎）</value></data>
+  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>全帧 + QP 图，基于“{0}”的遮罩（中心更多码率）</value></data>
+  <data name="SetValues_MaskLine" xml:space="preserve"><value>注视点和全帧 + QP 图根据遮罩配置文件“{0}”计算：其画面边缘决定注视点，其轮廓决定几乎不分配码率的区块。全帧两者都不使用。</value></data>
+  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>未使用遮罩配置文件：注视点和全帧 + QP 图按下方的注视点数值计算，不遮罩任何区域。</value></data>
+  <data name="SetValues_Av1NoGpu" xml:space="preserve"><value>AV1 需要 NVIDIA RTX 40 或更新的显卡：此 GPU 只能编码 HEVC。</value></data>
+  <data name="SetValues_Av1Unknown" xml:space="preserve"><value>串流器在此电脑上运行过一次后才会提供 AV1（届时会询问 GPU）。</value></data>
+  <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} 可以解码 AV1。</value></data>
+  <data name="SetValues_HeadsetHevcOnly" xml:space="preserve"><value>{0} 只能解码 HEVC：选用 AV1 时它不会收到画面。</value></data>
   <data name="SetValues_LabProfile" xml:space="preserve"><value>实验室配置：{0}（在 config\airframexr.json 中设置）。保存时会保留；选择上面两项之一则会替换它。</value></data>
   <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>下次保存时，此选择将替换实验室配置 {0}。</value></data>
   <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>（保持不变）</value></data>
@@ -1119,6 +1130,7 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="Guard_SplitNotInEffect" xml:space="preserve"><value>分片编码未生效：GPU 有 {0} 个 NVENC 引擎，但每帧只有一个切片，因此编码器只在一个引擎上工作（中位数 {1} ms）。</value></data>
   <data name="Guard_SplitFeatureInUse" xml:space="preserve"><value>使用了 NVIDIA 编码器不允许与分片编码同时使用的功能（加权预测、alpha 层、子帧回读或显存输出）。</value></data>
   <data name="Guard_SplitFrameTooLow" xml:space="preserve"><value>在自动模式下，NVIDIA 仅对高度至少 2112 像素的 HEVC 帧进行分片；此帧为 {0}。</value></data>
+  <data name="Guard_SplitFrameTooLowAv1" xml:space="preserve"><value>在自动模式下，NVIDIA 仅对高度至少 2048 像素的 AV1 帧进行分片；此帧为 {0}。</value></data>
   <data name="Guard_SplitPresetTooHigh" xml:space="preserve"><value>在自动模式下，NVIDIA 仅在 P1 至 P4 预设下分片；编码器使用的是 P{0}。</value></data>
   <data name="Guard_SplitReport" xml:space="preserve"><value>请附上本次会话的日志报告此问题：串流器请求了三个条带，而驱动只给了一个。</value></data>
   <data name="Guard_HeadsetRepeated" xml:space="preserve"><value>尽管串流已满（{1} fps），头显仍重复了 {0} % 的显示周期：帧到达太晚或不均匀。</value></data>
@@ -1149,7 +1161,7 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="Guard_TrackingDroppedOut" xml:space="preserve"><value>头显跟踪出现中断：{0} % 的帧没有新的头部姿态。这是头显和网络方面的问题，与电脑无关。</value></data>
   <data name="Guard_YourWifiAndHeadset" xml:space="preserve"><value>Wi-Fi 与头显</value></data>
   <data name="Guard_TrackingOutside" xml:space="preserve"><value>头显靠近路由器并使用 5 或 6 GHz 信道；跟踪需要房间光线充足、摄像头干净。</value></data>
-  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>使用注视点编码（“设置”，“编码方式”）：编码器只需处理约三分之一的像素。</value></data>
+  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>使用注视点（“设置”，“编码与注视点”）：编码器只需处理约三分之一的像素。</value></data>
   <data name="Guard_SetRateEncoder" xml:space="preserve"><value>将刷新率设为 {0} Hz：{1} ms 的帧时间可给编码器留出所需的 {2} ms。</value></data>
   <data name="Guard_BringStreamBack" xml:space="preserve"><value>将串流恢复为头显自身的尺寸，单眼 {0}x{1}（原为 {2}x{3}）：头显显示的不会超过此尺寸。</value></data>
   <data name="Guard_AlreadyPerformance" xml:space="preserve"><value>串流已是“性能”清晰度：请在“设置”中输入更小的尺寸。</value></data>

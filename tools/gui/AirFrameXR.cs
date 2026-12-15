@@ -940,6 +940,14 @@ namespace AirFrameXR
                 case "encode_error":
                     footer.Text = L.Streamer_EncodeError + Json.Text(d, "message");
                     break;
+                case "client_capabilities":   // what the headset decodes: the settings' codec line (2.0.3)
+                    Handshake.SaveLast(d, settings.HeadsetName);
+                    break;
+                case "stream_refused":   // 2.0.3: the stream is built once per streamer start; a headset that negotiates another gets none, and why (the host's words)
+                    var why = d != null && d.TryGetValue("why", out var w) && w is object[] wa ? string.Join("; ", wa.Select(x => Convert.ToString(x, CultureInfo.InvariantCulture))) : "";
+                    footer.Text = string.Format(L.Streamer_StreamRefused, why);
+                    footer.ForeColor = Color.Firebrick;
+                    break;
             }
         }
 

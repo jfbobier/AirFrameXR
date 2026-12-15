@@ -264,6 +264,7 @@
   <data name="Streamer_NotStreamed" xml:space="preserve"><value>no enviados </value></data>
   <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>Codif. {0} / Red {1} / Decodif. {2} ms</value></data>
   <data name="Streamer_EncodeError" xml:space="preserve"><value>Error de codificación: </value></data>
+  <data name="Streamer_StreamRefused" xml:space="preserve"><value>El visor no recibe la transmisión: {0}. Cambia el ajuste y reinicia el Streamer.</value></data>
   <data name="Streamer_TheLastGame" xml:space="preserve"><value>el últ. juego</value></data>
   <data name="Streamer_LastGameNothing" xml:space="preserve"><value>Últ. juego: {0}: nada que cambiar.</value></data>
   <data name="Streamer_LastGameOneFinding" xml:space="preserve"><value>Últ. juego: {0}: {1} aviso.</value></data>
@@ -329,7 +330,7 @@
   <data name="Configure_RefreshRate" xml:space="preserve"><value>Frecuencia (Hz)</value></data>
   <data name="Configure_Bitrate" xml:space="preserve"><value>Bitrate (Mbps)</value></data>
   <data name="Configure_BitrateNote" xml:space="preserve"><value>constante; la prueba de red halla el tuyo</value></data>
-  <data name="Configure_Encoding" xml:space="preserve"><value>Codif.</value></data>
+  <data name="Configure_Encoding" xml:space="preserve"><value>Foveación</value></data>
   <data name="Configure_FoveationCenterSize" xml:space="preserve"><value>Foveación: tamaño</value></data>
   <data name="Configure_FoveationCenterShift" xml:space="preserve"><value>Foveación: desplaz.</value></data>
   <data name="Configure_FoveationEdgeRatio" xml:space="preserve"><value>Foveación: bordes</value></data>
@@ -622,8 +623,9 @@ El bitrate sigue siendo el tuyo: se muestran los bits por píxel que deja; por d
   <data name="FovPanel_RestrictionOtherHeadset" xml:space="preserve"><value>Una restricción guardada para un visor con otro campo de visión no se aplica a este; márcalo para usar el perfil elegido. </value></data>
   <data name="FovPanel_OnToldDegrees" xml:space="preserve"><value>Activado: al juego se le indican {0} grados (fuera / dentro / arriba / abajo), nunca más que los del visor. </value></data>
   <data name="FovPanel_MaskHidden" xml:space="preserve"><value> Máscara: el {0} % (ojo izquierdo) y el {1} % (ojo derecho) de la imagen quedan fuera de la ventana de tu lente, en las esquinas</value></data>
-  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value>: el codificador apenas gasta bits ahí (Ajustes, Codif.: {0}).</value></data>
-  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>Imagen completa con la máscara</value></data>
+  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value>: el codificador apenas gasta bits ahí (Ajustes, Foveación: {0}).</value></data>
+  <data name="FovPanel_MaskUnusedFullFrame" xml:space="preserve"><value>: Ajustes tiene Imagen completa, así que el codificador no usa la máscara.</value></data>
+  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>Imagen completa + mapa QP y máscara</value></data>
   <data name="FovPanel_FoveatedFromMask" xml:space="preserve"><value>Foveado con máscara</value></data>
   <data name="FovPanel_EncoderSpendsLab" xml:space="preserve"><value>: el codificador apenas gasta bits ahí (perfil de laboratorio {0}).</value></data>
   <data name="FovPanel_GameRendersShare" xml:space="preserve"><value>El juego renderiza el {0} % de los píxeles que renderizaría con toda la vista del visor.</value></data>
@@ -865,7 +867,9 @@ AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC)
   <data name="SetPanel_AtMostPixelsPerEye" xml:space="preserve"><value>Máximo {0} píxeles de ancho por ojo: el codificador por hardware admite {1} para ambos ojos en paralelo.</value></data>
   <data name="SetPanel_RefreshRate" xml:space="preserve"><value>Frecuencia (Hz)</value></data>
   <data name="SetPanel_Bitrate" xml:space="preserve"><value>Bitrate (Mbps)</value></data>
-  <data name="SetPanel_Encoding" xml:space="preserve"><value>Codif.</value></data>
+  <data name="SetPanel_Encoding" xml:space="preserve"><value>Foveación</value></data>
+  <data name="SetPanel_EncodingAndFoveation" xml:space="preserve"><value>Codificación y foveación</value></data>
+  <data name="SetPanel_Codec" xml:space="preserve"><value>Códec</value></data>
   <data name="SetPanel_FrameGeneration" xml:space="preserve"><value>Generación de fotogramas</value></data>
   <data name="SetPanel_FoveationCenterSize" xml:space="preserve"><value>Foveación: tamaño</value></data>
   <data name="SetPanel_FoveationCenterShift" xml:space="preserve"><value>Foveación: desplaz.</value></data>
@@ -893,13 +897,20 @@ AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC)
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>No se puede escribir config\session.base.json: </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Las esquinas ocultas de la máscara reciben el cuantizador más alto del codificador (casi sin bits); la imagen visible se los queda.</value></data>
   <data name="SetValues_FovText" xml:space="preserve"><value>Foveado: menos píxeles en bordes (recomendado)</value></data>
-  <data name="SetValues_FullText" xml:space="preserve"><value>Imagen completa: todos los píxeles, más bits al centro (2+ motores NVENC)</value></data>
-  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Ambos gastan más bitrate donde miras. Foveado además reduce los bordes de la imagen antes de codificar (menos píxeles que codificar, enviar y decodificar). </value></data>
-  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Imagen completa conserva cada píxel a plena resolución y solo da menos bits a los bordes (mapa QP del codificador): bordes más nítidos, codificación más larga.</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>Imagen completa + mapa QP (centro priorizado)</value></data>
+  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Imagen completa (para bitrate alto)</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Foveado e Imagen completa + mapa QP gastan más bitrate donde miras; Foveado además reduce los bordes de la imagen antes de codificar (menos píxeles que codificar, enviar y decodificar). </value></data>
+  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Imagen completa conserva cada píxel y reparte los bits: necesita bitrate alto.</value></data>
   <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(solo foveado: más = bordes con menos píxeles)</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>Se calcula en cada inicio a partir del recuadro del visor y el mapa de Apple (la máscara no los cambia: son una curva horizontal y otra vertical).</value></data>
   <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Foveado con máscara de '{0}' (recomendado)</value></data>
-  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Imagen completa con la máscara de '{0}' (requiere 2+ motores NVENC)</value></data>
+  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Imagen completa + mapa QP y máscara de '{0}' (más bits al centro)</value></data>
+  <data name="SetValues_MaskLine" xml:space="preserve"><value>Foveado e Imagen completa + mapa QP se calculan con el perfil de máscara '{0}': sus bordes de imagen fijan la foveación y su contorno, los bloques que casi no reciben bits. Imagen completa no usa ninguno.</value></data>
+  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>Sin perfil de máscara: Foveado e Imagen completa + mapa QP siguen la foveación de abajo, sin máscara.</value></data>
+  <data name="SetValues_Av1NoGpu" xml:space="preserve"><value>AV1 requiere una NVIDIA RTX 40 o posterior: esta GPU solo codifica HEVC.</value></data>
+  <data name="SetValues_Av1Unknown" xml:space="preserve"><value>AV1 se ofrece tras ejecutar el Streamer en este PC (consulta la GPU).</value></data>
+  <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} decodifica AV1.</value></data>
+  <data name="SetValues_HeadsetHevcOnly" xml:space="preserve"><value>{0} solo decodifica HEVC: con AV1 no recibe imagen.</value></data>
   <data name="SetValues_LabProfile" xml:space="preserve"><value>Perfil de laboratorio: {0} (en config\airframexr.json). Guardar lo mantiene; elegir una de las dos de arriba lo sustituye.</value></data>
   <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>Esta opción sustituye el perfil de laboratorio {0} al guardar.</value></data>
   <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>(no cambiar)</value></data>
@@ -1119,6 +1130,7 @@ AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC)
   <data name="Guard_SplitNotInEffect" xml:space="preserve"><value>La codificación dividida no estaba activa: la GPU tiene {0} motores NVENC pero cada fotograma iba en una franja, así que codifica un solo motor ({1} ms de mediana).</value></data>
   <data name="Guard_SplitFeatureInUse" xml:space="preserve"><value>Se usaba una función que NVIDIA no permite con codificación dividida (weighted prediction, capa alfa, lectura de sub-fotograma o salida a memoria de vídeo).</value></data>
   <data name="Guard_SplitFrameTooLow" xml:space="preserve"><value>En modo automático NVIDIA solo divide fotogramas de al menos 2112 píxeles de alto en HEVC; este tenía {0}.</value></data>
+  <data name="Guard_SplitFrameTooLowAv1" xml:space="preserve"><value>En modo automático NVIDIA solo divide fotogramas de al menos 2048 píxeles de alto en AV1; este tenía {0}.</value></data>
   <data name="Guard_SplitPresetTooHigh" xml:space="preserve"><value>En modo automático NVIDIA solo divide con presets P1 a P4; el codificador usó P{0}.</value></data>
   <data name="Guard_SplitReport" xml:space="preserve"><value>Infórmalo con el registro de la sesión: el streamer pide tres franjas y el driver dio una.</value></data>
   <data name="Guard_HeadsetRepeated" xml:space="preserve"><value>El visor repitió el {0} % de sus periodos aunque el stream iba completo ({1} fps): los fotogramas llegaron tarde o irregulares.</value></data>
@@ -1149,7 +1161,7 @@ AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC)
   <data name="Guard_TrackingDroppedOut" xml:space="preserve"><value>El seguimiento del visor se cortó: el {0} % de los fotogramas no tenía una pose de cabeza reciente. Es cosa del visor y la red, no del PC.</value></data>
   <data name="Guard_YourWifiAndHeadset" xml:space="preserve"><value>Tu Wi-Fi y tu visor</value></data>
   <data name="Guard_TrackingOutside" xml:space="preserve"><value>El visor cerca del router en un canal de 5 o 6 GHz; para su seguimiento, una habitación iluminada y cámaras limpias.</value></data>
-  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>Usa la codificación foveada (Ajustes, Codif.): así el codificador trabaja con un tercio de los píxeles.</value></data>
+  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>Usa Foveado (Ajustes, Codificación y foveación): así el codificador trabaja con un tercio de los píxeles.</value></data>
   <data name="Guard_SetRateEncoder" xml:space="preserve"><value>Pon la frecuencia a {0} Hz: un fotograma de {1} ms deja al codificador sus {2} ms.</value></data>
   <data name="Guard_BringStreamBack" xml:space="preserve"><value>Devuelve la transmisión al tamaño propio del visor, {0}x{1} por ojo (era {2}x{3}): el visor no muestra más que eso.</value></data>
   <data name="Guard_AlreadyPerformance" xml:space="preserve"><value>La transmisión ya está en la nitidez Rendimiento: escribe un tamaño menor en Ajustes.</value></data>

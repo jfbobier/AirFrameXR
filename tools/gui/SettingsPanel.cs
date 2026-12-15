@@ -18,8 +18,15 @@ namespace AirFrameXR
 
         public readonly NumericUpDown EyeW = Num(SettingsValues.WizardMinEye, Nvenc.MaxEyeWidth, 32), EyeH = Num(SettingsValues.WizardMinEye, Nvenc.MaxEyeHeight, 32), Bitrate = Num(SettingsValues.MinBitrate, SettingsValues.MaxBitrate, 10);
         public readonly ComboBox Fps = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
-        public readonly RadioButton ProfFov = new RadioButton { Text = MaskChoice.FovText, AutoSize = true };
-        public readonly RadioButton ProfFull = new RadioButton { Text = MaskChoice.FullText, AutoSize = true };
+        /// the Encoding and foveation section (2.0.3): the codec and the three foveation choices
+        readonly EncodingChoice enc = new EncodingChoice();
+        public RadioButton ProfFov => enc.Fov;
+        /// Full frame with QP map (encode profile qp-map)
+        public RadioButton ProfFull => enc.QpMap;
+        /// Full frame as rendered (encode profile full-frame)
+        public RadioButton ProfAsRendered => enc.AsRendered;
+        public RadioButton CodecHevc => enc.Hevc;
+        public RadioButton CodecAv1 => enc.Av1;
         public readonly CheckBox FrameGen = new CheckBox { Text = L.SetPanel_FrameGenAlsoInStreamer, AutoSize = true };
         public readonly NumericUpDown Fcx = Dec(0.1m, 1m), Fcy = Dec(0.1m, 1m), Fsx = Dec(-1m, 1m), Fsy = Dec(-1m, 1m), Frx = Dec(1m, 10m), Fry = Dec(1m, 10m);
         readonly Button idle = new Button { Width = 90, Height = 24, FlatStyle = FlatStyle.Flat };
@@ -68,20 +75,8 @@ namespace AirFrameXR
             Fps.Items.AddRange(new object[] { "60", "72", "80", "90", "96", "100", "120" });
             row(L.SetPanel_RefreshRate, Fps);
             row(L.SetPanel_Bitrate, Bitrate);
-            var prof = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Margin = new Padding(0) };
-            Ui.Exclusive(ProfFov, ProfFull);
-            prof.Controls.Add(ProfFov);
-            prof.Controls.Add(ProfFull);
-            labProfile = new LabProfileLine(ProfFov, ProfFull);
-            prof.Controls.Add(labProfile.Label);
-            prof.Controls.Add(MaskChoice.ExplainLine());
-            row(L.SetPanel_Encoding, prof, ProfFov);
             // split encoding is always on (owner, 2026-12-03): no box; the save writes it on (Get)
             row(L.SetPanel_FrameGeneration, FrameGen, FrameGen);
-            row(L.SetPanel_FoveationCenterSize, flow(Fcx, Fcy), Fcx);
-            row(L.SetPanel_FoveationCenterShift, flow(Fsx, Fsy), Fsx);
-            row(L.SetPanel_FoveationEdgeRatio, flow(Frx, Fry, Ui.Line(MaskChoice.EdgeRatioNote)), Frx);
-            ProfFull.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, ProfFull, Six);
             idle.Click += (s, e) =>
             {
                 using (var cd = new ColorDialog { Color = idle.BackColor, FullOpen = true })
@@ -95,6 +90,14 @@ namespace AirFrameXR
             var remind = Ui.Line(L.SetPanel_ChromaNote);
             remind.ForeColor = Color.DimGray;
             note(remind);
+
+            section(L.SetPanel_EncodingAndFoveation);
+            row(L.SetPanel_Codec, enc.Codec, enc.Hevc);
+            row(L.SetPanel_Encoding, enc.Foveation, enc.Fov);
+            row(L.SetPanel_FoveationCenterSize, flow(Fcx, Fcy), Fcx);
+            row(L.SetPanel_FoveationCenterShift, flow(Fsx, Fsy), Fsx);
+            row(L.SetPanel_FoveationEdgeRatio, flow(Frx, Fry, Ui.Line(MaskChoice.EdgeRatioNote)), Frx);
+            foreach (var r in new[] { enc.Fov, enc.QpMap, enc.AsRendered }) r.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, enc.Fov, Six);
 
             section(L.SetPanel_Audio);
             note(Audio);
@@ -158,7 +161,6 @@ namespace AirFrameXR
 
         NumericUpDown[] Six => new[] { Fcx, Fcy, Fsx, Fsy, Frx, Fry };
         bool foveationComputed;
-        readonly LabProfileLine labProfile;
 
         /// the values into the controls (each inside its box's limits)
         void Put(SettingsValues v)
@@ -169,7 +171,7 @@ namespace AirFrameXR
             if (!Fps.Items.Contains(f)) Fps.Items.Add(f);
             Fps.SelectedItem = f;
             Bitrate.Value = Clamp(Bitrate, v.Bitrate);
-            labProfile.Put(v);
+            enc.Put(v);
             FrameGen.Checked = v.FrameGen;
             var six = Six;
             for (int k = 0; k < 6; k++) six[k].Value = Clamp(six[k], v.Foveation[k]);
@@ -187,10 +189,11 @@ namespace AirFrameXR
         }
 
         /// the controls as values
-        SettingsValues Get() => new SettingsValues
+        SettingsValues Get() { var v = GetRest(); enc.Get(v); return v; }
+        SettingsValues GetRest() => new SettingsValues
         {
             EyeW = (double)EyeW.Value, EyeH = (double)EyeH.Value, Fps = int.Parse((string)Fps.SelectedItem, CultureInfo.InvariantCulture), Bitrate = (double)Bitrate.Value,
-            Foveated = ProfFov.Checked, LabProfile = labProfile.Kept, Split = true, FrameGen = FrameGen.Checked,
+            Split = true, FrameGen = FrameGen.Checked,
             Foveation = Six.Select(n => (double)n.Value).ToArray(), FoveationComputed = foveationComputed,
             ChromaOn = ChromaOn.Checked, IdleRgb = $"{idle.BackColor.R:x2}{idle.BackColor.G:x2}{idle.BackColor.B:x2}",
             Audio = Audio.Checked, Mic = Mic.Checked, Mute = Mute.Checked, AudioCapture = CaptureBox.SelectedIndex == 1 ? "device" : "process",
@@ -206,7 +209,7 @@ namespace AirFrameXR
             // the Vision Pro the six numbers are the compiled ones (MaskChoice)
             var u = MaskChoice.Profile(settings);
             foveationComputed = v.FoveationComputed;
-            MaskChoice.Label(u, foveationComputed, ProfFov, ProfFull, Six);
+            enc.Label(u, foveationComputed, Six);
             SetReason(ProfFov, u != null ? MaskChoice.Reason : "");
             SetReason(Fcx, foveationComputed ? MaskChoice.ComputedReason : "");
             plan.Show(settings.PowerPlan);
@@ -219,7 +222,7 @@ namespace AirFrameXR
             var v = Get();
             v.Take(p);
             Put(v);
-            MaskChoice.EdgeRatio(foveationComputed, ProfFull, Six);   // the proposal may have changed the Encoding choice
+            MaskChoice.EdgeRatio(foveationComputed, enc.Fov, Six);   // the proposal may have changed the Encoding choice
             SetReason(EyeW, p.Why("resolution"));
             SetReason(Fps, p.Why("fps"));
             SetReason(Bitrate, p.Why("bitrate"));
@@ -230,7 +233,7 @@ namespace AirFrameXR
         public bool Save(out string error)
         {
             error = Get().Save(settings, SettingsValues.Wizard);
-            if (error == null) labProfile.Saved();
+            if (error == null) enc.Lab.Saved();
             return error == null;
         }
     }

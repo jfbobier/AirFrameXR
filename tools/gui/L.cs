@@ -251,6 +251,7 @@ namespace AirFrameXR
         public static string Streamer_NotStreamed => Lang.Text("Streamer_NotStreamed");
         public static string Streamer_EncodeNetworkDecode => Lang.Text("Streamer_EncodeNetworkDecode");
         public static string Streamer_EncodeError => Lang.Text("Streamer_EncodeError");
+        public static string Streamer_StreamRefused => Lang.Text("Streamer_StreamRefused");
         public static string Streamer_TheLastGame => Lang.Text("Streamer_TheLastGame");
         public static string Streamer_LastGameNothing => Lang.Text("Streamer_LastGameNothing");
         public static string Streamer_LastGameOneFinding => Lang.Text("Streamer_LastGameOneFinding");
@@ -583,6 +584,7 @@ namespace AirFrameXR
         public static string FovPanel_OnToldDegrees => Lang.Text("FovPanel_OnToldDegrees");
         public static string FovPanel_MaskHidden => Lang.Text("FovPanel_MaskHidden");
         public static string FovPanel_EncoderSpendsSettings => Lang.Text("FovPanel_EncoderSpendsSettings");
+        public static string FovPanel_MaskUnusedFullFrame => Lang.Text("FovPanel_MaskUnusedFullFrame");
         public static string FovPanel_FullFrameWithMask => Lang.Text("FovPanel_FullFrameWithMask");
         public static string FovPanel_FoveatedFromMask => Lang.Text("FovPanel_FoveatedFromMask");
         public static string FovPanel_EncoderSpendsLab => Lang.Text("FovPanel_EncoderSpendsLab");
@@ -803,6 +805,8 @@ namespace AirFrameXR
         public static string SetPanel_RefreshRate => Lang.Text("SetPanel_RefreshRate");
         public static string SetPanel_Bitrate => Lang.Text("SetPanel_Bitrate");
         public static string SetPanel_Encoding => Lang.Text("SetPanel_Encoding");
+        public static string SetPanel_EncodingAndFoveation => Lang.Text("SetPanel_EncodingAndFoveation");
+        public static string SetPanel_Codec => Lang.Text("SetPanel_Codec");
         public static string SetPanel_FrameGeneration => Lang.Text("SetPanel_FrameGeneration");
         public static string SetPanel_FoveationCenterSize => Lang.Text("SetPanel_FoveationCenterSize");
         public static string SetPanel_FoveationCenterShift => Lang.Text("SetPanel_FoveationCenterShift");
@@ -831,12 +835,19 @@ namespace AirFrameXR
         public static string SetValues_MaskReason => Lang.Text("SetValues_MaskReason");
         public static string SetValues_FovText => Lang.Text("SetValues_FovText");
         public static string SetValues_FullText => Lang.Text("SetValues_FullText");
+        public static string SetValues_AsRenderedText => Lang.Text("SetValues_AsRenderedText");
         public static string SetValues_ExplainBoth => Lang.Text("SetValues_ExplainBoth");
         public static string SetValues_ExplainFullFrame => Lang.Text("SetValues_ExplainFullFrame");
         public static string SetValues_EdgeRatioNote => Lang.Text("SetValues_EdgeRatioNote");
         public static string SetValues_ComputedReason => Lang.Text("SetValues_ComputedReason");
         public static string SetValues_FoveatedFromMask => Lang.Text("SetValues_FoveatedFromMask");
         public static string SetValues_FullFrameWithMask => Lang.Text("SetValues_FullFrameWithMask");
+        public static string SetValues_MaskLine => Lang.Text("SetValues_MaskLine");
+        public static string SetValues_MaskLineNone => Lang.Text("SetValues_MaskLineNone");
+        public static string SetValues_Av1NoGpu => Lang.Text("SetValues_Av1NoGpu");
+        public static string SetValues_Av1Unknown => Lang.Text("SetValues_Av1Unknown");
+        public static string SetValues_HeadsetAv1 => Lang.Text("SetValues_HeadsetAv1");
+        public static string SetValues_HeadsetHevcOnly => Lang.Text("SetValues_HeadsetHevcOnly");
         public static string SetValues_LabProfile => Lang.Text("SetValues_LabProfile");
         public static string SetValues_LabProfileReplaced => Lang.Text("SetValues_LabProfileReplaced");
         public static string SetValues_LeaveUnchanged => Lang.Text("SetValues_LeaveUnchanged");
@@ -1050,6 +1061,7 @@ namespace AirFrameXR
         public static string Guard_SplitNotInEffect => Lang.Text("Guard_SplitNotInEffect");
         public static string Guard_SplitFeatureInUse => Lang.Text("Guard_SplitFeatureInUse");
         public static string Guard_SplitFrameTooLow => Lang.Text("Guard_SplitFrameTooLow");
+        public static string Guard_SplitFrameTooLowAv1 => Lang.Text("Guard_SplitFrameTooLowAv1");
         public static string Guard_SplitPresetTooHigh => Lang.Text("Guard_SplitPresetTooHigh");
         public static string Guard_SplitReport => Lang.Text("Guard_SplitReport");
         public static string Guard_HeadsetRepeated => Lang.Text("Guard_HeadsetRepeated");
@@ -1667,6 +1679,7 @@ namespace AirFrameXR
         public static string Streamer_NotStreamed => Lang.English("Streamer_NotStreamed");
         public static string Streamer_EncodeNetworkDecode => Lang.English("Streamer_EncodeNetworkDecode");
         public static string Streamer_EncodeError => Lang.English("Streamer_EncodeError");
+        public static string Streamer_StreamRefused => Lang.English("Streamer_StreamRefused");
         public static string Streamer_TheLastGame => Lang.English("Streamer_TheLastGame");
         public static string Streamer_LastGameNothing => Lang.English("Streamer_LastGameNothing");
         public static string Streamer_LastGameOneFinding => Lang.English("Streamer_LastGameOneFinding");
@@ -1999,6 +2012,7 @@ namespace AirFrameXR
         public static string FovPanel_OnToldDegrees => Lang.English("FovPanel_OnToldDegrees");
         public static string FovPanel_MaskHidden => Lang.English("FovPanel_MaskHidden");
         public static string FovPanel_EncoderSpendsSettings => Lang.English("FovPanel_EncoderSpendsSettings");
+        public static string FovPanel_MaskUnusedFullFrame => Lang.English("FovPanel_MaskUnusedFullFrame");
         public static string FovPanel_FullFrameWithMask => Lang.English("FovPanel_FullFrameWithMask");
         public static string FovPanel_FoveatedFromMask => Lang.English("FovPanel_FoveatedFromMask");
         public static string FovPanel_EncoderSpendsLab => Lang.English("FovPanel_EncoderSpendsLab");
@@ -2219,6 +2233,8 @@ namespace AirFrameXR
         public static string SetPanel_RefreshRate => Lang.English("SetPanel_RefreshRate");
         public static string SetPanel_Bitrate => Lang.English("SetPanel_Bitrate");
         public static string SetPanel_Encoding => Lang.English("SetPanel_Encoding");
+        public static string SetPanel_EncodingAndFoveation => Lang.English("SetPanel_EncodingAndFoveation");
+        public static string SetPanel_Codec => Lang.English("SetPanel_Codec");
         public static string SetPanel_FrameGeneration => Lang.English("SetPanel_FrameGeneration");
         public static string SetPanel_FoveationCenterSize => Lang.English("SetPanel_FoveationCenterSize");
         public static string SetPanel_FoveationCenterShift => Lang.English("SetPanel_FoveationCenterShift");
@@ -2247,12 +2263,19 @@ namespace AirFrameXR
         public static string SetValues_MaskReason => Lang.English("SetValues_MaskReason");
         public static string SetValues_FovText => Lang.English("SetValues_FovText");
         public static string SetValues_FullText => Lang.English("SetValues_FullText");
+        public static string SetValues_AsRenderedText => Lang.English("SetValues_AsRenderedText");
         public static string SetValues_ExplainBoth => Lang.English("SetValues_ExplainBoth");
         public static string SetValues_ExplainFullFrame => Lang.English("SetValues_ExplainFullFrame");
         public static string SetValues_EdgeRatioNote => Lang.English("SetValues_EdgeRatioNote");
         public static string SetValues_ComputedReason => Lang.English("SetValues_ComputedReason");
         public static string SetValues_FoveatedFromMask => Lang.English("SetValues_FoveatedFromMask");
         public static string SetValues_FullFrameWithMask => Lang.English("SetValues_FullFrameWithMask");
+        public static string SetValues_MaskLine => Lang.English("SetValues_MaskLine");
+        public static string SetValues_MaskLineNone => Lang.English("SetValues_MaskLineNone");
+        public static string SetValues_Av1NoGpu => Lang.English("SetValues_Av1NoGpu");
+        public static string SetValues_Av1Unknown => Lang.English("SetValues_Av1Unknown");
+        public static string SetValues_HeadsetAv1 => Lang.English("SetValues_HeadsetAv1");
+        public static string SetValues_HeadsetHevcOnly => Lang.English("SetValues_HeadsetHevcOnly");
         public static string SetValues_LabProfile => Lang.English("SetValues_LabProfile");
         public static string SetValues_LabProfileReplaced => Lang.English("SetValues_LabProfileReplaced");
         public static string SetValues_LeaveUnchanged => Lang.English("SetValues_LeaveUnchanged");
@@ -2466,6 +2489,7 @@ namespace AirFrameXR
         public static string Guard_SplitNotInEffect => Lang.English("Guard_SplitNotInEffect");
         public static string Guard_SplitFeatureInUse => Lang.English("Guard_SplitFeatureInUse");
         public static string Guard_SplitFrameTooLow => Lang.English("Guard_SplitFrameTooLow");
+        public static string Guard_SplitFrameTooLowAv1 => Lang.English("Guard_SplitFrameTooLowAv1");
         public static string Guard_SplitPresetTooHigh => Lang.English("Guard_SplitPresetTooHigh");
         public static string Guard_SplitReport => Lang.English("Guard_SplitReport");
         public static string Guard_HeadsetRepeated => Lang.English("Guard_HeadsetRepeated");

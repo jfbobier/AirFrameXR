@@ -167,7 +167,9 @@ namespace AirFrameXR
                 double encH = pipeline != null && pipeline.TryGetValue("encoded", out var encObj) && encObj is System.Collections.IList encList && encList.Count > 1 ? Convert.ToDouble(encList[1], CultureInfo.InvariantCulture) : double.NaN;
                 var f = new Finding { Id = "split", Text = string.Format(L.Guard_SplitNotInEffect, F(engines, "0"), F(encP50)) };
                 if (condMet == 0) f.Details.Add(L.Guard_SplitFeatureInUse);
-                if (splitMode <= 1 && !double.IsNaN(encH) && encH < 2112) f.Details.Add(string.Format(L.Guard_SplitFrameTooLow, F(encH, "0")));
+                bool av1 = Json.Text(nvenc, "codec") == "av1";   // 2.0.3: the run record names the codec (none before: HEVC)
+                if (splitMode <= 1 && !double.IsNaN(encH) && encH < (av1 ? PipelineModel.SplitMinRowsAv1 : PipelineModel.SplitMinRowsHevc))
+                    f.Details.Add(string.Format(av1 ? L.Guard_SplitFrameTooLowAv1 : L.Guard_SplitFrameTooLow, F(encH, "0")));
                 if (splitMode <= 1 && !double.IsNaN(preset) && preset > 4) f.Details.Add(string.Format(L.Guard_SplitPresetTooHigh, F(preset, "0")));
                 f.Streamer = L.Guard_SplitReport;
                 found.Add(f);

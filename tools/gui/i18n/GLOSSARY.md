@@ -68,6 +68,11 @@ uses that part's translation: look the English label up in Strings.resx and use 
 | log, logs | 日志 | journal, journaux | registro | log | журнал | log |
 | debug | 调试 | débogage | depuración | debug | отладка | depuração |
 | profile | 配置文件 | profil | perfil | profilo | профиль | perfil |
+| Encoding and foveation (Settings section, 2.0.3) | 编码与注视点 | Encodage et fovéation | Codificación y foveación | Codifica e foveazione | Кодирование и фовеация | Codificação e foveação |
+| Foveation (its row) | 注视点 | Fovéation | Foveación | Foveazione | Фовеация | Foveação |
+| Full frame with QP map (a Foveation choice) | 全帧 + QP 图 | Image complète + carte QP | Imagen completa + mapa QP | Frame intero con mappa QP | Полный кадр + карта QP | Quadro inteiro + mapa QP |
+| Full frame (a Foveation choice: as rendered) | 全帧 | Image complète | Imagen completa | Frame intero | Полный кадр | Quadro inteiro |
+| Codec (its row) | 编解码器 | Codec | Códec | Codec | Кодек | Codec |
 | OpenXR runtime | OpenXR 运行时 | runtime OpenXR | runtime de OpenXR | runtime OpenXR | среда выполнения OpenXR | runtime OpenXR |
 | firewall | 防火墙 | pare-feu | firewall | firewall | брандмауэр | firewall |
 | audio, microphone, speakers | 音频, 麦克风, 扬声器 | audio, micro, haut-parleurs | audio, micrófono, altavoces | audio, microfono, altoparlanti | звук, микрофон, динамики | áudio, microfone, alto-falantes |

@@ -20,6 +20,33 @@ namespace AirFrameXR
         public HeadsetProfile Profile => HeadsetProfile.From(this);
 
 
+        /// config\airframexr_headset.json: what the last headset that connected advertised (the host's client_capabilities event, saved by the streamer window and
+        /// the wizard), for the settings' codec line (2.0.3). The headset's name is kept beside it.
+        static string LastPath => System.IO.Path.Combine(Paths.Config, "airframexr_headset.json");
+        public static void SaveLast(Dictionary<string, object> caps, string name)
+        {
+            try
+            {
+                if (caps == null) return;
+                var d = new Dictionary<string, object>(caps) { ["airframexr_headset_name"] = name ?? "" };
+                Json.Save(LastPath, d);
+            }
+            catch (Exception e) { Log.Write("WARN", "the headset's capabilities could not be saved: " + e.Message); }
+        }
+        /// the last headset's capabilities and its name; null when none was saved
+        public static Handshake Last(out string name)
+        {
+            name = null;
+            try
+            {
+                if (!System.IO.File.Exists(LastPath)) return null;
+                var d = Json.Load(LastPath);
+                name = Json.Str(d, "airframexr_headset_name", "");
+                return From(d);
+            }
+            catch (Exception e) { Log.Write("WARN", "the headset's capabilities could not be read: " + e.Message); return null; }
+        }
+
         public static Handshake From(Dictionary<string, object> caps)
         {
             var h = new Handshake { FromHeadset = true };
@@ -180,6 +207,11 @@ namespace AirFrameXR
         public int EyeW, EyeH;
         public double Fps, BitrateMbps;
         public bool Foveated = true, Audio = true;
+        /// the encode profile proposed (EncodeProfiles); null = from Foveated (the warp, or the full frame with the QP map)
+        public string EncodeProfile;
+        public string Encoding => EncodeProfile ?? (Foveated ? "foveated" : "qp-map");
+        /// the codec proposed: "hevc" or "av1" (docs/PLAN_CODEC_GENERIC_ENCODER.md 5: AV1 when the GPU encodes it and the headset decodes it)
+        public string Codec = "hevc";
         readonly Dictionary<string, string> why = new Dictionary<string, string>();
         public string Why(string k) => why.TryGetValue(k, out var s) ? s : "";
 

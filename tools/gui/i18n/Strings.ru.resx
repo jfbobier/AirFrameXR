@@ -264,6 +264,7 @@
   <data name="Streamer_NotStreamed" xml:space="preserve"><value>пропущено </value></data>
   <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>Кодир. {0} / Сеть {1} / Декод. {2} ms</value></data>
   <data name="Streamer_EncodeError" xml:space="preserve"><value>Ошибка кодирования: </value></data>
+  <data name="Streamer_StreamRefused" xml:space="preserve"><value>Шлем не получает поток: {0}. Измените настройку и перезапустите Стример.</value></data>
   <data name="Streamer_TheLastGame" xml:space="preserve"><value>без имени</value></data>
   <data name="Streamer_LastGameNothing" xml:space="preserve"><value>Игра {0}: менять нечего.</value></data>
   <data name="Streamer_LastGameOneFinding" xml:space="preserve"><value>Игра {0}: {1} проблема.</value></data>
@@ -329,7 +330,7 @@
   <data name="Configure_RefreshRate" xml:space="preserve"><value>Частота (Hz)</value></data>
   <data name="Configure_Bitrate" xml:space="preserve"><value>Битрейт</value></data>
   <data name="Configure_BitrateNote" xml:space="preserve"><value>Mbps, постоянный; тест ниже подберёт ваш</value></data>
-  <data name="Configure_Encoding" xml:space="preserve"><value>Кодир.</value></data>
+  <data name="Configure_Encoding" xml:space="preserve"><value>Фовеация</value></data>
   <data name="Configure_FoveationCenterSize" xml:space="preserve"><value>Фовеация: размер</value></data>
   <data name="Configure_FoveationCenterShift" xml:space="preserve"><value>Фовеация: сдвиг</value></data>
   <data name="Configure_FoveationEdgeRatio" xml:space="preserve"><value>Фовеация: края</value></data>
@@ -622,8 +623,9 @@
   <data name="FovPanel_RestrictionOtherHeadset" xml:space="preserve"><value>Ограничение для шлема с другим полем зрения к этому не применяется; отметьте, чтобы взять выбранный профиль. </value></data>
   <data name="FovPanel_OnToldDegrees" xml:space="preserve"><value>Вкл.: игре сообщается {0} градусов (висок / нос / верх / низ), не больше, чем у шлема. </value></data>
   <data name="FovPanel_MaskHidden" xml:space="preserve"><value> Маска: {0} % (левый глаз) и {1} % (правый глаз) картинки лежат вне окна линз, по углам</value></data>
-  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value>: кодировщик почти не тратит туда битов (Настройки, Кодир.: {0}).</value></data>
-  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>Полный кадр с маской</value></data>
+  <data name="FovPanel_EncoderSpendsSettings" xml:space="preserve"><value>: кодировщик почти не тратит туда битов (Настройки, Фовеация: {0}).</value></data>
+  <data name="FovPanel_MaskUnusedFullFrame" xml:space="preserve"><value>: в настройках выбран «Полный кадр», поэтому кодировщик не использует маску.</value></data>
+  <data name="FovPanel_FullFrameWithMask" xml:space="preserve"><value>Полный кадр + карта QP, с маской</value></data>
   <data name="FovPanel_FoveatedFromMask" xml:space="preserve"><value>Фовеация по маске</value></data>
   <data name="FovPanel_EncoderSpendsLab" xml:space="preserve"><value>: кодировщик почти не тратит туда битов (лабораторный профиль {0}).</value></data>
   <data name="FovPanel_GameRendersShare" xml:space="preserve"><value>Игра рендерит {0} % пикселей от полного обзора шлема.</value></data>
@@ -865,7 +867,9 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="SetPanel_AtMostPixelsPerEye" xml:space="preserve"><value>Не больше {0} пикселей на глаз в ширину: аппаратный кодировщик берёт {1} на оба глаза бок о бок.</value></data>
   <data name="SetPanel_RefreshRate" xml:space="preserve"><value>Частота (Hz)</value></data>
   <data name="SetPanel_Bitrate" xml:space="preserve"><value>Битрейт (Mbps)</value></data>
-  <data name="SetPanel_Encoding" xml:space="preserve"><value>Кодир.</value></data>
+  <data name="SetPanel_Encoding" xml:space="preserve"><value>Фовеация</value></data>
+  <data name="SetPanel_EncodingAndFoveation" xml:space="preserve"><value>Кодирование и фовеация</value></data>
+  <data name="SetPanel_Codec" xml:space="preserve"><value>Кодек</value></data>
   <data name="SetPanel_FrameGeneration" xml:space="preserve"><value>Генерация кадров</value></data>
   <data name="SetPanel_FoveationCenterSize" xml:space="preserve"><value>Фовеация: размер</value></data>
   <data name="SetPanel_FoveationCenterShift" xml:space="preserve"><value>Фовеация: сдвиг</value></data>
@@ -893,13 +897,20 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>Не удалось записать config\session.base.json: </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Скрытые маской углы получают макс. квантователь (почти без битов); биты идут видимой картинке.</value></data>
   <data name="SetValues_FovText" xml:space="preserve"><value>Фовеальное: меньше пикселей по краям (реком.)</value></data>
-  <data name="SetValues_FullText" xml:space="preserve"><value>Полный кадр: все пиксели, больше битов в центр (нужно 2+ блока NVENC)</value></data>
-  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Оба отдают больше битрейта туда, куда вы смотрите. Фовеальное ещё и ужимает края до кодирования (меньше пикселей кодировать, передавать, декодировать). </value></data>
-  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Полный кадр сохраняет все пиксели в полном разрешении и лишь даёт краям меньше битов (карта QP кодировщика): края чётче, но кодирование дольше.</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>Полный кадр + карта QP (центр чётче)</value></data>
+  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Полный кадр (высокий битрейт)</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Фовеальное и «Полный кадр + карта QP» отдают больше битрейта туда, куда вы смотрите; фовеальное ещё и ужимает края до кодирования (меньше пикселей кодировать, передавать, декодировать). </value></data>
+  <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Полный кадр сохраняет все пиксели и делит биты поровну: нужен высокий битрейт.</value></data>
   <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(только фовеальное: больше = беднее края)</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>Рассчитывается при каждом запуске по рамке шлема и карте Apple (маска их не меняет: это одна кривая по ширине и одна по высоте).</value></data>
   <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Фовеальное по маске «{0}» (рекомендуется)</value></data>
-  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Полный кадр, все пиксели, с маской «{0}» (нужно 2+ блока NVENC)</value></data>
+  <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Полный кадр + карта QP, маска «{0}» (центр чётче)</value></data>
+  <data name="SetValues_MaskLine" xml:space="preserve"><value>Фовеальное и «Полный кадр + карта QP» рассчитываются по профилю маски «{0}»: его края картинки задают фовеацию, контур — блоки, почти не получающие битов. «Полный кадр» не использует ни то, ни другое.</value></data>
+  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>Без профиля маски: фовеальное и «Полный кадр + карта QP» следуют фовеации ниже, без маски.</value></data>
+  <data name="SetValues_Av1NoGpu" xml:space="preserve"><value>Для AV1 нужна NVIDIA RTX 40 или новее: эта видеокарта кодирует только HEVC.</value></data>
+  <data name="SetValues_Av1Unknown" xml:space="preserve"><value>AV1 появится после запуска Стримера на этом ПК (он спросит видеокарту).</value></data>
+  <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} декодирует AV1.</value></data>
+  <data name="SetValues_HeadsetHevcOnly" xml:space="preserve"><value>{0} декодирует только HEVC: с AV1 картинки не будет.</value></data>
   <data name="SetValues_LabProfile" xml:space="preserve"><value>Лаб. профиль: {0} (задан в config\airframexr.json). Сохранение его оставляет; выбор одного из вариантов выше заменит.</value></data>
   <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>Этот выбор заменит лабораторный профиль {0} при следующем сохранении.</value></data>
   <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>(не менять)</value></data>
@@ -1119,6 +1130,7 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="Guard_SplitNotInEffect" xml:space="preserve"><value>Раздельное кодирование не действовало: блоков NVENC у GPU: {0}, но кадр шёл одним куском, и кодировщик работал на одном блоке (медиана {1} ms).</value></data>
   <data name="Guard_SplitFeatureInUse" xml:space="preserve"><value>Была включена функция, недопустимая у NVIDIA при раздельном кодировании (weighted prediction, альфа-слой, sub-frame readback или вывод в видеопамять).</value></data>
   <data name="Guard_SplitFrameTooLow" xml:space="preserve"><value>В авторежиме NVIDIA делит для HEVC только кадры высотой от 2112 пикселей; этот был {0}.</value></data>
+  <data name="Guard_SplitFrameTooLowAv1" xml:space="preserve"><value>В авторежиме NVIDIA делит для AV1 только кадры высотой от 2048 пикселей; этот был {0}.</value></data>
   <data name="Guard_SplitPresetTooHigh" xml:space="preserve"><value>В авторежиме NVIDIA делит только с пресетами P1-P4; использовался P{0}.</value></data>
   <data name="Guard_SplitReport" xml:space="preserve"><value>Сообщите об этом с журналом сессии: стример просит три полосы, а драйвер дал одну.</value></data>
   <data name="Guard_HeadsetRepeated" xml:space="preserve"><value>Шлем повторил {0} % периодов дисплея при полном потоке ({1} fps): кадры приходили поздно или неравномерно.</value></data>
@@ -1149,7 +1161,7 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="Guard_TrackingDroppedOut" xml:space="preserve"><value>Трекинг шлема пропадал: у {0} % кадров не было свежей позы головы. Это сторона шлема и сети, не ПК.</value></data>
   <data name="Guard_YourWifiAndHeadset" xml:space="preserve"><value>Ваш Wi-Fi и шлем</value></data>
   <data name="Guard_TrackingOutside" xml:space="preserve"><value>Шлем ближе к роутеру на канале 5 или 6 GHz; для трекинга — освещённая комната и чистые камеры.</value></data>
-  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>Включите фовеальное кодирование («Настройки», «Кодир.»): кодировщику останется около трети пикселей.</value></data>
+  <data name="Guard_UseFoveatedEncoding" xml:space="preserve"><value>Выберите фовеальное («Настройки», «Кодирование и фовеация»): кодировщику останется около трети пикселей.</value></data>
   <data name="Guard_SetRateEncoder" xml:space="preserve"><value>Поставьте {0} Hz: кадр {1} ms оставляет кодировщику его {2} ms.</value></data>
   <data name="Guard_BringStreamBack" xml:space="preserve"><value>Верните поток к собственному размеру шлема, {0}x{1} на глаз (было {2}x{3}): больше шлем всё равно не показывает.</value></data>
   <data name="Guard_AlreadyPerformance" xml:space="preserve"><value>Поток уже на «Производительности»: введите меньший размер в «Настройках».</value></data>

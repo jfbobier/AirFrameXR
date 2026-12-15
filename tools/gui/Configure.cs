@@ -20,8 +20,8 @@ namespace AirFrameXR
         // settings controls
         readonly NumericUpDown eyeW = Num(SettingsValues.WindowMinEye, Nvenc.MaxEyeWidth, 32), eyeH = Num(SettingsValues.WindowMinEye, Nvenc.MaxEyeHeight, 32), bitrate = Num(SettingsValues.MinBitrate, SettingsValues.MaxBitrate, 10);
         readonly ComboBox fps = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
-        readonly RadioButton profFov = new RadioButton { Text = MaskChoice.FovText, AutoSize = true };
-        readonly RadioButton profFull = new RadioButton { Text = MaskChoice.FullText, AutoSize = true };
+        /// the Encoding and foveation section (2.0.3): the codec and the three foveation choices (EncodingChoice, shared with the wizard's panel)
+        readonly EncodingChoice enc = new EncodingChoice();
         readonly NumericUpDown fcx = Dec(0.1m, 1m), fcy = Dec(0.1m, 1m), fsx = Dec(-1m, 1m), fsy = Dec(-1m, 1m), frx = Dec(1m, 10m), fry = Dec(1m, 10m);
         readonly Button idle = new Button { Width = 90, Height = 24, FlatStyle = FlatStyle.Flat };
         readonly CheckBox chromaOn = new CheckBox { Text = L.Configure_ShowMyRoom, AutoSize = true };
@@ -125,18 +125,6 @@ namespace AirFrameXR
                              : new object[] { "90", "96", "100" });
             row(L.Configure_RefreshRate, fps);
             row(L.Configure_Bitrate, flow(bitrate, Ui.Line(L.Configure_BitrateNote)));
-            var prof = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Margin = new Padding(0) };
-            Ui.Exclusive(profFov, profFull);
-            prof.Controls.Add(profFov);
-            prof.Controls.Add(profFull);
-            labProfile = new LabProfileLine(profFov, profFull);
-            prof.Controls.Add(labProfile.Label);
-            prof.Controls.Add(MaskChoice.ExplainLine());
-            row(L.Configure_Encoding, prof);
-            row(L.Configure_FoveationCenterSize, flow(fcx, fcy));
-            row(L.Configure_FoveationCenterShift, flow(fsx, fsy));
-            row(L.Configure_FoveationEdgeRatio, flow(frx, fry, Ui.Line(MaskChoice.EdgeRatioNote)));
-            profFull.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, profFull, Six);
             idle.Click += (s, e) =>
             {
                 using (var cd = new ColorDialog { Color = idle.BackColor, FullOpen = true })
@@ -151,6 +139,14 @@ namespace AirFrameXR
             remind.MaximumSize = new Size(560, 0);   // wraps inside its column
             remind.ForeColor = Color.DimGray;
             g.Controls.Add(new Label()); g.Controls.Add(remind);
+
+            section(L.SetPanel_EncodingAndFoveation);
+            row(L.SetPanel_Codec, enc.Codec);
+            row(L.Configure_Encoding, enc.Foveation);
+            row(L.Configure_FoveationCenterSize, flow(fcx, fcy));
+            row(L.Configure_FoveationCenterShift, flow(fsx, fsy));
+            row(L.Configure_FoveationEdgeRatio, flow(frx, fry, Ui.Line(MaskChoice.EdgeRatioNote)));
+            foreach (var r in new[] { enc.Fov, enc.QpMap, enc.AsRendered }) r.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, enc.Fov, Six);
 
             section(L.Configure_Audio);
             g.Controls.Add(new Label()); g.Controls.Add(audio);
@@ -209,7 +205,6 @@ namespace AirFrameXR
 
         NumericUpDown[] Six => new[] { fcx, fcy, fsx, fsy, frx, fry };
         bool foveationComputed;   // 1.4-foundation F4 (MaskChoice)
-        LabProfileLine labProfile;   // an encode profile set by hand in airframexr.json (the lab's qp-map): shown, and kept by a save
 
         /// the values (SettingsValues: the golden master and the settings) into this tab's controls
         void LoadSettings()
@@ -224,12 +219,12 @@ namespace AirFrameXR
             var f = v.Fps.ToString(CultureInfo.InvariantCulture);
             fps.SelectedItem = fps.Items.Contains(f) ? f : "90";
             bitrate.Value = Clamp(bitrate, v.Bitrate);
-            labProfile.Put(v);
+            enc.Put(v);
             var six = Six;
             for (int k = 0; k < 6; k++) six[k].Value = Clamp(six[k], v.Foveation[k]);
             // 1.4-foundation F4: with a mask profile in force, the mask's foveation or none; on the Vision Pro the numbers are the compiled ones, read-only
             foveationComputed = v.FoveationComputed;
-            MaskChoice.Label(MaskChoice.Profile(settings), foveationComputed, profFov, profFull, six);
+            enc.Label(MaskChoice.Profile(settings), foveationComputed, six);
             chromaOn.Checked = v.ChromaOn;
             try { SetIdle(ColorTranslator.FromHtml("#" + v.IdleRgb)); } catch { SetIdle(Color.FromArgb(0, 255, 0)); }
             idle.Enabled = chromaOn.Checked;
@@ -248,10 +243,11 @@ namespace AirFrameXR
         static decimal Clamp(NumericUpDown n, double v) => Math.Max(n.Minimum, Math.Min(n.Maximum, (decimal)v));
 
         /// this tab's controls as values
-        SettingsValues Typed() => new SettingsValues
+        SettingsValues Typed() { var v = TypedRest(); enc.Get(v); return v; }
+        SettingsValues TypedRest() => new SettingsValues
         {
             EyeW = (double)eyeW.Value, EyeH = (double)eyeH.Value, Fps = int.Parse((string)fps.SelectedItem, CultureInfo.InvariantCulture), Bitrate = (double)bitrate.Value,
-            Foveated = profFov.Checked, LabProfile = labProfile.Kept, Foveation = Six.Select(n => (double)n.Value).ToArray(), FoveationComputed = foveationComputed,
+            Foveation = Six.Select(n => (double)n.Value).ToArray(), FoveationComputed = foveationComputed,
             ChromaOn = chromaOn.Checked, IdleRgb = $"{idle.BackColor.R:x2}{idle.BackColor.G:x2}{idle.BackColor.B:x2}",
             Audio = audio.Checked, Mic = mic.Checked, Mute = mute.Checked, AudioCapture = captureBox.SelectedIndex == 1 ? "device" : "process",
             PowerPlan = plan.Value, Protocol = (string)proto.SelectedItem, PacketSize = (double)packet.Value, Haptics = (double)haptics.Value,
@@ -265,7 +261,7 @@ namespace AirFrameXR
             session = Session.Load();   // what was written (and anything edited meanwhile, e.g. pairing)
             Seen();
             if (err != null) { MessageBox.Show(this, err, Text); return false; }
-            labProfile.Saved();
+            enc.Lab.Saved();
             if (confirm)
             {
                 saveStatus.Text = StreamerProc.Running ? L.Configure_SavedRestart : L.Configure_SavedStart;
@@ -454,7 +450,7 @@ namespace AirFrameXR
             }));
             bench.OnExit += c => BeginInvoke((Action)(() => { if (paused) StreamerProc.Start(); }));
             bench.OnExit += c => BeginInvoke((Action)(() => { if (!applyBitrate.Enabled && !networkFailed) benchStatus.Text = string.Format(L.Configure_NetworkEnded, c) + Said(); }));
-            var err = bench.Start(HostTests.NetworkArgs(list, (int)stepSecs.Value, labProfile.Kept ?? (profFull.Checked ? "qp-map" : "foveated")));   // the encoding just saved
+            var err = bench.Start(HostTests.NetworkArgs(list, (int)stepSecs.Value, enc.Profile));   // the encoding just saved
             if (err != null) { benchStatus.Text = err; if (paused) StreamerProc.Start(); }
         }
     }
