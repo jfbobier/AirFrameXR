@@ -23,6 +23,19 @@ foreach ($t in @(@('git', 'git --version'), @('cargo', 'cargo --version'), @('cm
   Step "tool_$($t[0])" ($LASTEXITCODE -eq 0 -or $v) "$v"
 }
 Step 'visual_studio' (Test-Path "$vs\MSBuild\Current\Bin\MSBuild.exe") "$vs (Desktop development with C++)"
+# the Rust compiler deps.lock.json records (toolchain_builder.rustc; build_host.ps1 refuses any other): when this PC's default differs and that
+# version is installed, this root gets a directory override (rustup override set), scoped to the root; otherwise the step fails here, before
+# the first build (2026-12-15: a fresh root on the 3080 Ti failed only at the host build, after VDXR and NVENC)
+$rustWant = [regex]::Match((Get-Content "$root\_tmp\deps.lock.json" -Raw | ConvertFrom-Json).toolchain_builder.rustc, '^\d+\.\d+\.\d+').Value
+Push-Location $root
+$rustHave = [regex]::Match("$(rustc --version 2>&1 | Select-Object -First 1)", 'rustc (\d+\.\d+\.\d+)').Groups[1].Value
+if ($rustWant -and $rustHave -ne $rustWant -and ((rustup toolchain list 2>$null) -match "^$([regex]::Escape($rustWant))-x86_64-pc-windows-msvc")) {
+  rustup override set "$rustWant-x86_64-pc-windows-msvc" 2>&1 | Out-Null
+  $rustHave = [regex]::Match("$(rustc --version 2>&1 | Select-Object -First 1)", 'rustc (\d+\.\d+\.\d+)').Groups[1].Value
+  $rustNote = " (directory override set for $root)"
+}
+Pop-Location
+Step 'tool_rustc' ($rustWant -and $rustHave -eq $rustWant) "rustc $rustHave, deps.lock.json records $rustWant$rustNote$(if ($rustHave -ne $rustWant) { ": rustup toolchain install $rustWant" })"
 Step 'dotnet_framework_48' (Test-Path 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.Windows.Forms.dll') 'WinForms assemblies (GUIs)'
 
 # ---- 2. pinned sources
