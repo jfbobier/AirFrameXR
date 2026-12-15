@@ -1,6 +1,6 @@
 # Plan: AirFrameXR 2.0.3
 
-Status: **plan** (2026-12-15), the release after 2.0.2. Branch `2.0.3` from `origin/main` (v2.0.2 + docs), with the lab commits of `perf-p3p4` carried
+Status: **built, being tested** (2026-12-15), the release after 2.0.2. Branch `2.0.3` from `origin/main` (v2.0.2 + docs), with the lab commits of `perf-p3p4` carried
 over (owner, 2026-12-14: next builds from 2.0.2, the NVENC lab work ships in 2.0.3). This page is the list and the order; each item's detail lives in
 the document it names (a fact lives in one place). Owner decisions are marked **[owner]**.
 
@@ -8,15 +8,15 @@ the document it names (a fact lives in one place). Owner decisions are marked **
 
 | # | Item | Detail | State |
 |---|---|---|---|
-| 1 | **One generic NVENC encoder, HEVC and AV1**, built once per streamer session; `openvr_config` out of the host, the GUI and the harness | `docs/PLAN_CODEC_GENERIC_ENCODER.md` (steps 1-4) | plan agreed 2026-12-15; step 1 started (worktree `openxr-203dev`, branch `2.0.3-codec`, not compiled) |
-| 2 | **Encoding and foveation** in Settings: codec HEVC / AV1; foveation Warp / QP map / **Full frame**; the line saying that Warp and QP map are computed from the headset's mask profile | `PLAN_CODEC_GENERIC_ENCODER.md` section 5 | plan |
+| 1 | **One generic NVENC encoder, HEVC and AV1**, built once per streamer session; `openvr_config` out of the host, the GUI and the harness | `docs/PLAN_CODEC_GENERIC_ENCODER.md` (steps 1-4) | **built** (steps 1-2): HEVC byte-identical, the 3080 Ti's lab passes, AV1 BLOCKED there by design; owed: AV1 on the 5090, headsets (docs/progress.md) |
+| 2 | **Encoding and foveation** in Settings: codec HEVC / AV1; foveation Warp / QP map / **Full frame**; the line saying that Warp and QP map are computed from the headset's mask profile | `PLAN_CODEC_GENERIC_ENCODER.md` section 5 | **built** (owner's labels; seven languages, widths checked); the wizard proposes the codec; **not built**: the wizard's QP-map proposal (needs its encoder test on the whole frame) |
 | 3 | **NVENC preset P4 by default** (env `AIRFRAMEXR_NVENC_PRESET=3` for the old one) | `perf-p3p4` 9b2c8b3, carried; `docs/PERFORMANCE_FINDINGS.md` gets the 5090 numbers | carried; P4 + unidirectional B decoded by the Vision Pro and the Quest 3 (2026-12-14, ~35 min) |
 | 4 | **HEVC unidirectional B-frames** (`AIRFRAMEXR_NVENC_UNIDIR_B=1`, off) | `perf-p3p4` 47c4a61 / 5508594 / 9b2c8b3 | carried as a lab switch; **[owner]** on by default or not (+0.4 dB for +0.3-0.6 ms encode, HEVC only) |
-| 5 | **Steam Frame d-pad, View and bumpers**, the VDXR way and generic | `docs/PLAN_CONTROLLER_DPAD.md`, amended in section 2 below | plan (client side built in `airframexr-steamframe` a948e0a2, never run) |
-| 6 | **The game's GPU time from VDXR** (`AppGpuTime`) to the host, for the VR guard's GPU-bound selector | `docs/IDEAS_FROM_OTHER_STREAMERS.md` section 7 (branch `docs-vd-ideas`) | decided 2026-12-13; shares the IPC bump with item 5 |
+| 5 | **Steam Frame d-pad, View and bumpers**, the VDXR way and generic | `docs/PLAN_CONTROLLER_DPAD.md`, amended in section 2 below | **built** (`eaf6a28`: IPC 42, `controllers.rs`, the shim's HmdModel, the lab's `e2e_dpad_frame` / `e2e_dpad_other_client`); owed: a Frame tester |
+| 6 | **The game's GPU time from VDXR** (`AppGpuTime`) to the host, for the VR guard's GPU-bound selector | `docs/IDEAS_FROM_OTHER_STREAMERS.md` section 7 (branch `docs-vd-ideas`) | **built** (VDXR fork `6364782`, pushed with the owner's go and pinned; the host's windows and run record); the guard's selector rule waits for the records |
 | 7 | **Desktop mirror logging**: the per-event input lines (button, click, double click, arrow, scroll, hand switch, controller confirmed) at DEBUG; who holds the pointer and the recentre stay INFO; `--input-log` unchanged | branch `mirror-log-levels` 4b3adf1 (from v2.0.2) | carried on `2.0.3` (0bad559) |
-| 8 | **The GUI builds on a remote builder again** (broken since 2.0.2) | section 3 below | fixed on `2.0.3` (the helper and its check); a fresh-root build owed on a builder |
-| 9 | **The harness follows**: the codec axis, the per-session stream, no `openvr_config`, Full frame, the i18n build and pages | `PLAN_CODEC_GENERIC_ENCODER.md` section 6 + section 4 below | plan; mock client `--av1` and `e2e_live_nvenc_av1` carried (6f18497) |
+| 8 | **The GUI builds on a remote builder again** (broken since 2.0.2) | section 3 below | **done**: a fresh root on the 3080 Ti set up and built the GUI (2026-12-15) |
+| 9 | **The harness follows**: the codec axis, the per-session stream, no `openvr_config`, Full frame, the i18n build and pages | `PLAN_CODEC_GENERIC_ENCODER.md` section 6 + section 4 below | **done** for the generic encoder, `openvr_config`, Full frame, the codec, the d-pad; `ui_matrix --langs` run on the 3080 Ti (no new finding) |
 | 10 | **Docs**: the Virtual Desktop survey and the lab plan step 5; `docs/progress.md` brought up to date with the lab of 2026-12-11 to 12-15 | branch `docs-vd-ideas` (3c79f0c, 54fb634); section 5 below | VD docs carried on `2.0.3` (fd4ed51, 7def715); progress.md to write |
 | 11 | **Lab tools carried** (off by default or harness only): the per-output trace, the early hand-over switch, the quality bench's `nvenc` / `av1` / `qpcal` plans and motions, the follow-the-frame tools | `perf-p3p4`, `perf-lab-201` 712ebbc | carried on `2.0.3` |
 
