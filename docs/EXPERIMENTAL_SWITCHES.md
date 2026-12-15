@@ -5,7 +5,7 @@ Built in 0.6 as `bin\configure.exe --switches` (launcher card **Advanced setting
 **Since 2.0 (2026-12-05, the owner's choice: the switches a user may need, nothing else) the window shows four things:** the field of view the games are told, `frame_gen_cap_fps`,
 `frame_gen_synthesis` and `drop_duplicate_frames` ("Maximum OpenXR compatibility mode"). The other keys of this page keep working for the lab
 (file, flag, variable, registry) but no window offers them: the latency and pacing switches (`phase_lock`, `running_start_ms`, `intake_gate`,
-the frame-start gate), `qp_map` (part of both encodings in 2.0; off with *Full frame* it is the retired `full-split`) and
+the frame-start gate), `qp_map` (part of Foveated and *Full frame with QP map*; off with *Full frame*, the `full-frame` profile since 2.0.3) and
 `stream_keep_panel_size` (it acts only under `stream_density` `bitrate`, which no window offers). When the file holds one of them at another
 value than the engine's default, or the gate's registry value is 1, the window names it with a button that puts the default back
 ("Back to defaults" also clears the file's keys).
@@ -116,7 +116,12 @@ Lab: `e2e_fov_restrict` (70 / 90 / 80 / 60 % of the mock's tangents, as tangents
 
 ## 4. GPU and encoder
 
-Already in the launcher: `encode_profile` (foveated / qp-map; `full-split` is retired and read as `qp-map`), `split_encode`, `gpu_keepalive` (Diagnose's Apply button), `idle_rgb`.
+Already in the launcher: `encode_profile` (Settings > Encoding and foveation since 2.0.3: `foveated` = Foveated, `qp-map` = Full frame with QP map,
+`full-frame` = Full frame, the frame as rendered: no warp, no QP map, no mask; `full-split` is retired and read as `qp-map`), `codec` (the same
+section, 2.0.3: `hevc` or `av1`; flag `--codec`; AV1 only when this GPU's NVENC encodes it, else HEVC with a WARN line; written into the session as
+`preferred_codec` at the start, and a headset that cannot decode it gets no stream and the reason), `split_encode`, `gpu_keepalive` (Diagnose's
+Apply button), `idle_rgb`. The encoder is built once per streamer start (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2): a change of any of them, of the
+stream's size, its refresh rate or its foveation, takes effect at the next start.
 
 | key | values, default | effect | what it does, what we know |
 |---|---|---|---|
