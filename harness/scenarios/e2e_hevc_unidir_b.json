@@ -1,0 +1,103 @@
+{
+ "description": "HEVC UNIDIRECTIONAL B-FRAMES (video.hevc_unidir_b, owner 2026-12-15: a setting in Encoding and foveation, off by default): --hevc-unidir-b on reaches NVENC (its config report says unidir_b_on 1, and HEVC's capability hevc_unidir_b 1 for the settings' box) and the stream still decodes in order through the whole OpenXR chain. Full frame at 2 x 1760 x 1600 so the stream's size is known; no mask. Measured gain: about +0.4 dB for 0.3-0.6 ms more encode (5090, docs/PERFORMANCE_FINDINGS.md); both headsets decoded it on 2026-12-14",
+ "topology": {
+  "host": "builder",
+  "client": "builder",
+  "client_bind_ip": "127.0.0.2",
+  "host_launch": "interactive"
+ },
+ "session_overrides": {
+  "session_settings.connection.client_recv_buffer_bytes": {
+   "variant": "Custom",
+   "Custom": 16777216
+  },
+  "session_settings.connection.server_send_buffer_bytes": {
+   "variant": "Custom",
+   "Custom": 16777216
+  },
+  "session_settings.video.transcoding_view_resolution": {
+   "Scale": 1.0,
+   "Absolute": {
+    "width": 1760,
+    "height": {
+     "set": true,
+     "content": 1600
+    }
+   },
+   "variant": "Absolute"
+  },
+  "session_settings.video.emulated_headset_view_resolution": {
+   "Scale": 1.0,
+   "Absolute": {
+    "width": 1760,
+    "height": {
+     "set": true,
+     "content": 1600
+    }
+   },
+   "variant": "Absolute"
+  }
+ },
+ "host": {
+  "shim": true,
+  "fps": 90,
+  "seconds": 60,
+  "connect_timeout": 45,
+  "gpu_keepalive": 90,
+  "exit_after_frames": 420,
+  "encode_profile": "full-frame",
+  "hevc_unidir_b": "on"
+ },
+ "client": {
+  "seconds": 55,
+  "connect_timeout": 45,
+  "yaw_amp": 0.5,
+  "yaw_hz": 0.25
+ },
+ "client_env": {
+  "RUST_LOG": "warn"
+ },
+ "app": {
+  "frames": 420,
+  "timeout_s": 60,
+  "env": {
+   "XR_PROBE_SCENE": "fovgrid"
+  }
+ },
+ "gpu_sample": true,
+ "timeout_s": 200,
+ "checks": {
+  "host_min_frames": 250,
+  "client_min_frames": 200,
+  "timestamps_monotonic": true,
+  "max_duplicate_timestamps": 400,
+  "min_delivery_ratio": 0.7,
+  "codec": "Hevc",
+  "stream": {
+   "codec_name": "hevc",
+   "profile": "Main 10",
+   "pix_fmt": "yuv420p10le",
+   "color_range": "pc",
+   "width": 3520,
+   "height": 1600
+  },
+  "decode": true,
+  "decode_frame_slack": 60,
+  "app_min_frames": 300,
+  "refresh_hz": 90,
+  "negotiated": {
+   "use_full_range": true,
+   "enable_foveated_encoding": false
+  },
+  "foveation": false,
+  "stream_built": {
+   "foveated": false,
+   "codec": "HEVC"
+  },
+  "nvenc_config": {
+   "nvenc.caps.unidir_b_on": 1,
+   "nvenc.caps.hevc_unidir_b": 1,
+   "nvenc.codec": "hevc"
+  }
+ }
+}

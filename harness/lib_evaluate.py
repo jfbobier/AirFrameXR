@@ -45,6 +45,13 @@ def evaluate(sc, a):
         b = a.get("stream_built") or {}
         for k, v in ck["stream_built"].items():
             chk(f"stream_built.{k}", b.get(k) == v, b.get(k), v)
+    if "nvenc_config" in ck:   # 2.0.3: values in the encoder's own report (the host report's nvenc_config), by dotted path, e.g. "nvenc.caps.unidir_b_on"
+        cfg = (h or {}).get("nvenc_config") or {}
+        for path, want in ck["nvenc_config"].items():
+            v = cfg
+            for p in path.split("."):
+                v = v.get(p) if isinstance(v, dict) else None
+            chk(f"nvenc_config.{path}", v == want, v, want)
     chk("client_streaming", c.get("connected"), c.get("connected"), True)
     if "client_min_frames" in ck:
         chk("client_frames", c["frames"] >= ck["client_min_frames"], c["frames"], f">={ck['client_min_frames']}")

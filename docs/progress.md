@@ -17,6 +17,16 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **2.0.3: HEVC unidirectional B-frames as a setting (2026-12-15, owner: "propose it as an option in the UI"):** `video.hevc_unidir_b`
+  (flag `--hevc-unidir-b on|off`, the lab's env `AIRFRAMEXR_NVENC_UNIDIR_B` still read), **off** by default; a box under the codec in Settings,
+  Encoding and foveation, greyed with AV1 or when NVENC reports no support (`caps.hevc_unidir_b` in `airframexr_gpu.json`, HEVC's capability
+  whatever the session's codec). **tested-pass** (3080 Ti): `e2e_hevc_unidir_b` (the encoder's report says it is on, the stream decodes in order
+  through the whole chain), `e2e_full_frame`, the settings parity, save and radio checks; laptop: `test_host`, `check_host` x3, `check_msvc`,
+  `check_gui`, i18n check and widths, `harness_selftest`. **Measured** (3080 Ti, live chain, full frame 3520x1600, P4, one NVENC engine, 3
+  alternating pairs): encode p50 **8.9 / 9.3 / 9.2 ms off, 12.4 / 12.9 / 12.7 ms on, +3.5 ms (+38 %)**, every pair the same way. The offline bench
+  of 2026-12-14 had measured +0.15 to 0.3 ms on this GPU and +0.3 to 0.6 ms on the 5090 (quality +0.24 to +0.5 dB): the gap between bench and
+  live is **not explained**. **Not tested:** the 5090 live, a headset with this build (both decoded the experimental build of 2026-12-14).
+
 - **2.0.3: the Steam Frame d-pad, View and bumpers; the game's GPU time; IPC 42 (2026-12-15, branch `2.0.3`):** the seven inputs pass through
   ALVR for any client (`passthrough_extra_inputs`), the host turns them into click bits and gives the games VDXR's Steam Frame controller
   (`HmdModel` 12) when the connected client is a Steam Frame (`controllers.rs`, one row per controller); the shim sets LibOVR's d-pad, Back and

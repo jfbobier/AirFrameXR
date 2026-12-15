@@ -911,7 +911,7 @@ AirFrameXR trasmette con l'encoder video hardware di NVIDIA (NVENC): richiede un
   <data name="SetValues_Av1Unknown" xml:space="preserve"><value>AV1 viene offerto dopo un avvio dello Streamer su questo PC (chiede alla GPU).</value></data>
   <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} decodifica AV1.</value></data>
   <data name="SetValues_HeadsetHevcOnly" xml:space="preserve"><value>{0} decodifica solo HEVC: con AV1 non riceve immagine.</value></data>
-  <data name="SetValues_HevcUnidirB" xml:space="preserve"><value>B-frame unidirezionali (HEVC): più nitido, codifica un po' più lunga</value></data>
+  <data name="SetValues_HevcUnidirB" xml:space="preserve"><value>B-frame unidirezionali (HEVC): più nitido, codifica più lunga</value></data>
   <data name="SetValues_LabProfile" xml:space="preserve"><value>Profilo lab: {0} (impostato in config\airframexr.json). Un salvataggio lo tiene; una delle due scelte sopra lo sostituisce.</value></data>
   <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>Questa scelta sostituisce il profilo di laboratorio {0} al prossimo salvataggio.</value></data>
   <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>(non cambiare)</value></data>

@@ -905,14 +905,14 @@ namespace AirFrameXR
             i.Codec = st.Codec;
         }
 
-        /// config\airframexr_gpu.json's caps.unidir_b (2.0.3): whether this GPU's NVENC has HEVC unidirectional B-frames; null when not known yet
+        /// config\airframexr_gpu.json's caps.hevc_unidir_b (2.0.3): whether this GPU's NVENC has HEVC unidirectional B-frames; null when not known yet
         public static bool? ReadUnidirBCap()
         {
             try
             {
                 var p = Path.Combine(Paths.Config, "airframexr_gpu.json");
                 if (!File.Exists(p)) return null;
-                var v = Json.Num(Json.Load(p), "caps.unidir_b", -1);
+                var v = Json.Num(Json.Load(p), "caps.hevc_unidir_b", -1);   // HEVC's capability, whatever the last session's codec; absent = not known (the box stays offered)
                 return v < 0 ? (bool?)null : v > 0;
             }
             catch { return null; }

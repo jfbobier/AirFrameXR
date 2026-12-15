@@ -119,7 +119,9 @@ Lab: `e2e_fov_restrict` (70 / 90 / 80 / 60 % of the mock's tangents, as tangents
 Already in the launcher: `encode_profile` (Settings > Encoding and foveation since 2.0.3: `foveated` = Foveated, `qp-map` = Full frame with QP map,
 `full-frame` = Full frame, the frame as rendered: no warp, no QP map, no mask; `full-split` is retired and read as `qp-map`), `codec` (the same
 section, 2.0.3: `hevc` or `av1`; flag `--codec`; AV1 only when this GPU's NVENC encodes it, else HEVC with a WARN line; written into the session as
-`preferred_codec` at the start, and a headset that cannot decode it gets no stream and the reason), `split_encode`, `gpu_keepalive` (Diagnose's
+`preferred_codec` at the start, and a headset that cannot decode it gets no stream and the reason), `hevc_unidir_b` (the same section, 2.0.3:
+true / **false**, flag `--hevc-unidir-b on|off`, env `AIRFRAMEXR_NVENC_UNIDIR_B`; HEVC's unidirectional B-frames, only when NVENC reports them;
+a little sharper, but the encode took 38 % longer live on the 3080 Ti, docs/PERFORMANCE_FINDINGS.md), `split_encode`, `gpu_keepalive` (Diagnose's
 Apply button), `idle_rgb`. The encoder is built once per streamer start (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2): a change of any of them, of the
 stream's size, its refresh rate or its foveation, takes effect at the next start.
 

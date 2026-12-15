@@ -638,3 +638,12 @@ kteque).
   57 against 67 ms, a whole period, for what the parts measure as 5 to 6 ms. Read the sum of the parts. The 1.5 ms the median showed
   for the new lock in Black Flag was the same effect (parts: 0.2 to 0.5 ms).
 - **Not measured**: the blind blocks against today, a game at the display rate without generation, 90/96 Hz, the Quest.
+
+## 2026-12-15: HEVC unidirectional B-frames cost much more live than in the bench (RTX 3080 Ti)
+
+- **Live chain** (`e2e_hevc_unidir_b` against `e2e_full_frame`, full frame 3520x1600, 90 Hz, P4, one NVENC engine, only the flag differs in
+  the encoder's report, 3 alternating pairs): encode p50 8.9 / 9.3 / 9.2 ms off, 12.4 / 12.9 / 12.7 ms on: **+3.5 ms (+38 %)**, p95 +3.6 ms.
+- **Offline bench** (2026-12-14, the same GPU, one frame at a time): +0.15 to 0.3 ms for +0.24 to +0.5 dB at P4; the 5090's bench: +0.3 to 0.6 ms.
+- **Not explained**: whether the live cost comes from Ampere, from encoding at the display rate, or from the size. The 5090 has not been
+  measured live. The setting stays off by default and its text says the encode takes longer; measure the 5090 live before proposing it anywhere.
+
