@@ -35,6 +35,7 @@
    ["tools/host/Cargo.toml", "tools/host/Cargo.toml"],
    ["tools/host/build.rs", "tools/host/build.rs"],
    ["tools/host/src/*.rs", "tools/host/src/"],
+   ["tools/host/src/bitstream/*.rs", "tools/host/src/bitstream/"],
    ["tools/mock_client/Cargo.toml", "tools/mock_client/Cargo.toml"],
    ["tools/mock_client/src/main.rs", "tools/mock_client/src/main.rs"]
   ],
