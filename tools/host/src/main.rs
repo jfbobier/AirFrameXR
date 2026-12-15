@@ -14,7 +14,8 @@
 //!
 //! Exit codes: 0 = pass (client connected and --min-frames sent), 1 = connected but fewer frames, 2 = no client
 //! within --connect-timeout, 3 = bad arguments.
-mod annexb;
+mod bitstream;
+mod codec;
 mod args;
 mod bench_network;
 mod bench_quality;
@@ -50,10 +51,9 @@ mod watchdog;
 use alvr_common::{parking_lot::Mutex, HAND_LEFT_ID, HAND_RIGHT_ID};
 use alvr_packets::Haptics;
 use alvr_server_core::ServerCoreContext;
-use alvr_session::CodecType;
-use annexb::{split_access_units, split_config};
+use codec::Codec;
 use args::Args;
-use clock::{FOLLOW_RATE, NOMINAL_PERIOD_NS};
+use clock::NOMINAL_PERIOD_NS;
 use encoder::{configure_encoder, describe_encoder, on_packet, on_params, run_bench, session_rate_fill, LiveCtx, NOISE_AMP, NOISE_BLOCK};
 use events::{event, exit_now, fatal, flush_events, setup_fail};
 use fov::{effective_fov_scale, load_views, log_fov_restriction, save_views};
@@ -313,17 +313,19 @@ fn main() {
     if let Some(dir) = args.fg_judge.clone() {
         exit_now(fg_judge::run_from_args(origin, &args, install.as_ref(), dir));
     }
-    let (aus, idr_count) = if args.live {
-        (vec![], 0)
+    // --file: a pre-encoded stream replayed as it is (protocol tests without an encoder): Annex-B HEVC, or AV1 in IVF (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.4)
+    let (aus, idr_count, file_codec) = if args.live {
+        (vec![], 0, Codec::Hevc)
     } else {
         let stream = fs::read(&args.file).expect("read --file");
-        let aus = split_access_units(&stream);
+        let codec = Codec::of_file(&stream);
+        let aus = codec.split_file(&stream);
         let idr_count = aus.iter().filter(|a| a.is_idr).count();
-        event(origin, "source", json!({ "file": args.file, "bytes": stream.len(), "access_units": aus.len(), "idr": idr_count }));
+        event(origin, "source", json!({ "file": args.file, "bytes": stream.len(), "codec": codec.name(), "access_units": aus.len(), "idr": idr_count }));
         if aus.is_empty() || !aus[0].is_idr {
-            fatal(3, "source must start with an IDR access unit");
+            fatal(3, "source must start with a key frame (an IDR access unit, or an AV1 temporal unit with its sequence header)");
         }
-        (aus, idr_count)
+        (aus, idr_count, codec)
     };
 
     if install.is_some() {
@@ -343,14 +345,19 @@ fn main() {
     let shared = Arc::new(Shared::default());
     watchdog::start(origin, Arc::clone(&shared));
 
-    // live NVENC encoder (settings from the session's openvr_config, like ALVR's C++ Settings.cpp)
+    // live NVENC encoder (the stream from the session's settings, once per streamer session; the encoder parameters from nvidia_profile)
     let mut live: Option<Box<LiveCtx>> = None;
     let mut eye_size = (0i32, 0i32); // per-eye render size the app uses (the shim composes this; the encoder may see less)
     let mut enc_handle: *mut std::ffi::c_void = std::ptr::null_mut();
     let mut enc_size = (0, 0);
     let qp_on = args.qp_map.unwrap_or(nvidia_profile::QP_MAP_ENABLED);   // (flag, env AIRFRAMEXR_QP_MAP, settings, the profile's implication: args.rs)
     let mut nvenc_cfg = json!(null);
-    let mut cur_cfg = session::read_stream_cfg(&layout.session());
+    // the stream, built once per streamer session from the session's settings (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2): never from openvr_config (ALVR's
+    // cache of the last negotiation), never rebuilt at a connect; a headset that negotiates another stream gets none (below)
+    let cur_cfg = match session::stream_from_settings(&layout.session()) {
+        Ok(c) => c,
+        Err(m) => setup_fail(origin, &m),
+    };
     let host_keys = [
         (c"idle_rgb", args.idle_rgb.unwrap_or(0x00FF00) as i64),
         (c"gpu_thread_priority", args.gpu_priority.unwrap_or(0)),
@@ -360,9 +367,9 @@ fn main() {
     let audio_cfg = session::game_audio_config(&layout.session());
     event(origin, "game_audio", audio_cfg.clone());
     // The default output, the virtual cable and its volume are set up by the streamer (tools/gui/AudioRoute.cs); the capture below is ALVR's.
-    let mut reconfigs = 0usize;
+    let mut refusals = 0usize;
     if args.live {
-        let (w, h, session_fps) = configure_encoder(&layout.session(), args.split_encode, qp_on, args.encode_mask.as_ref(), args.mask_fill.unwrap_or(false), &host_keys);
+        let (w, h, session_fps) = configure_encoder(&cur_cfg, args.split_encode, qp_on, args.encode_mask.as_ref(), args.mask_fill.unwrap_or(false), &host_keys);
         eye_size = (w / 2, h);
         if !args.fps_explicit {
             args.fps = session_fps; // the session's refresh rate (what the client is asked for), not a hard-coded 90
@@ -385,7 +392,7 @@ fn main() {
             (args.width.unwrap_or(w), args.height.unwrap_or(h))
         };
         enc_size = (w, h);
-        let mut l = Box::new(LiveCtx::new(Arc::clone(&ctx), Arc::clone(&shared), !args.shim, session_rate_fill(), args.fps as f32));
+        let mut l = Box::new(LiveCtx::new(Arc::clone(&ctx), Arc::clone(&shared), !args.shim, session_rate_fill(), args.fps as f32, cur_cfg.codec));
         let mut err = [0 as std::ffi::c_char; 256];
         enc_handle = unsafe {
             nvh::nvh_create(w, h, args.noise, on_packet, on_params, &mut *l as *mut LiveCtx as *mut _, err.as_mut_ptr(), 256)
@@ -394,7 +401,7 @@ fn main() {
             let msg = nvh::cstr(&err);
             // a setup problem, not a crash: restarting cannot help (2026-10-24: a resolution scale of 1.21 made an 8576-pixel-wide frame, NVENC
             // takes 8192 at most, and the streamer window restarted the host in a loop)
-            setup_fail(origin, &format!("NVENC cannot encode a {w}x{h} frame: {msg}. HEVC encodes at most 8192 pixels across (4096 per eye side by side): lower the per-eye size in the settings."));
+            setup_fail(origin, &format!("NVENC cannot encode a {w}x{h} {} frame: {msg}. NVENC encodes at most 8192 pixels across (4096 per eye side by side): lower the per-eye size in the settings.", cur_cfg.codec.name()));
         }
         // network benchmark: no game keeps the GPU clocked, and a lightly loaded GPU downclocks NVENC (~3x slower on the laptop)
         let keepalive = args.gpu_keepalive.or(if args.bench_network.is_some() { Some(90) } else { None });
@@ -469,7 +476,7 @@ fn main() {
         #[cfg(feature = "simrig")]
         if let Some(dir) = &args.simrig {
             simrig::set_ipc(ipc_addr);
-            simrig::init(&dir.to_string_lossy(), ipc_addr, p.enc.lock().handle, &shared, &vsync_period_ns, session::read_encoding_gamma(&layout.session()));
+            simrig::init(&dir.to_string_lossy(), ipc_addr, p.enc.lock().handle, &shared, &vsync_period_ns, alvr_server_core::negotiated_stream().map_or(1.0, |n| n.encoding_gamma));
         }
         pipeline = Some(p);
     }
@@ -535,7 +542,6 @@ fn main() {
     let mut placeholders_ignored = 0usize;
     let mut logged_fov = ([1.0f32; 4], 0.0f32);   // the field-of-view restriction last logged (a change, or the first publish with one, is logged once)
     let mut views_published = false;
-    let mut deferred_reconfig = false;
     let mut encode_errors = 0usize;
     if !ipc.is_null() {
         push_user(ipc, user_gamma, debug_on);
@@ -761,8 +767,8 @@ fn main() {
             }
         }
         if args.shim {
-            // Connect: ALVR persisted the negotiated stream (openvr_config) before it reported ClientConnected, so the encoder is
-            // checked against it right here, before any frame. Frames do NOT wait for the headset's ViewsConfig: the stock
+            // Connect: ALVR negotiated the stream before it reported ClientConnected (alvr_server_core::negotiated_stream), so the encoder
+            // is checked against it right here, before any frame. Frames do NOT wait for the headset's ViewsConfig: the stock
             // visionOS client sends its views only after it has decoded a first frame (when it is already in its immersive
             // space), so waiting for them would deadlock. Views only feed the shim (FoV/IPD for the OpenXR app).
             let connect = shared.connect_pending.swap(false, Ordering::SeqCst);
@@ -773,66 +779,24 @@ fn main() {
                     p.on_connect();   // the headset's timestamps start over (before stream_ready lets frames out again)
                 }
             }
-            if connect || (deferred_reconfig && !app_alive()) {
-                // Rebuild the encoder if the negotiated stream (resolution, refresh rate, foveation) differs from what it was built
-                // from (a stale `openvr_config` cache). Not while an app runs: its swapchain/ring sizes are fixed; then it is
-                // retried as soon as the app has exited.
-                let want = session::read_stream_cfg(&layout.session());
-                if want == cur_cfg {
-                    deferred_reconfig = false;
-                } else if app_alive() {
-                    if !deferred_reconfig {
-                        logs::general("WARN", "the headset negotiated a different stream while a game runs: the encoder is rebuilt when the game exits (restart the game)");
-                        event(origin, "reconfigure_deferred", json!({ "running": format!("{cur_cfg:?}"), "negotiated": format!("{want:?}") }));
-                    }
-                    deferred_reconfig = true;
-                } else {
-                    let mut g = pipeline.as_ref().expect("pipeline").enc.lock();
-                    unsafe { nvh::nvh_destroy(g.handle) };
-                    let (w, h, session_fps) = configure_encoder(&layout.session(), args.split_encode, qp_on, args.encode_mask.as_ref(), args.mask_fill.unwrap_or(false), &host_keys);
-                    eye_size = (w / 2, h);
-                    if !args.fps_explicit {
-                        args.fps = session_fps;
-                    }
-                    let (mut ew, mut eh) = (0i32, 0i32);
-                    unsafe { nvh::nvh_encoded_size(&mut ew, &mut eh) };
-                    let user = &mut *g.live as *mut LiveCtx as *mut std::ffi::c_void;
-                    let mut err = [0 as std::ffi::c_char; 256];
-                    g.handle = unsafe { nvh::nvh_create(ew, eh, args.noise, on_packet, on_params, user, err.as_mut_ptr(), 256) };
-                    if g.handle.is_null() {
-                        fatal(4, &format!("NVENC re-init failed: {}", nvh::cstr(&err)));
-                    }
-                    if let Some(duty) = args.gpu_keepalive {
-                        unsafe { nvh::nvh_keepalive(g.handle, 1, duty) };
-                    }
-                    if args.frame_gen.unwrap_or(false) {
-                        // a new encoder: the generator is created again for the new frame size
-                        fg_active = enable_frame_gen(origin, g.handle, &args);
-                        let p = pipeline.as_ref().expect("pipeline");
-                        p.set_frame_gen(fg_active);
-                        apply_fg_pacing(ipc, &args, fg_active);
-                    }
-                    nvenc_cfg = describe_encoder(origin, g.handle, &args.dump_qpmap);
-                    system::save_gpu_info(&args.config_dir.join("airframexr_gpu.json"), &gpu_info, &nvenc_cfg);
-                    logs::general("INFO", &format!("encoder rebuilt for the negotiated stream: {ew}x{eh} (was {}x{})", enc_size.0, enc_size.1));
-                    event(origin, "reconfigured", json!({
-                        "from": format!("{cur_cfg:?}"), "to": format!("{want:?}"),
-                        "encoder": [ew, eh], "was": [enc_size.0, enc_size.1], "was_deferred": deferred_reconfig,
-                    }));
-                    enc_size = (ew, eh);
-                    vsync_period_ns.store((1e9 / args.fps) as u64, Ordering::Relaxed);
-                    NOMINAL_PERIOD_NS.store((1e9 / args.fps) as u64, Ordering::Relaxed);
-                    FOLLOW_RATE.store(false, Ordering::Relaxed); // the grid is on the new stream's nominal period; the rate check follows again if the display is elsewhere
-                    cur_cfg = want;
-                    reconfigs += 1;
-                    idx = 0;
-                    deferred_reconfig = false;
-                    views_published = false; // new eye size for the shim
-                }
-                if connect {
-                    logs::general("INFO", &session::stream_summary(&layout.session(), enc_size));
+            if connect {
+                // The encoder was built once, at the start, from the session's settings (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2). ALVR negotiated with
+                // the headset before it reported ClientConnected (alvr_server_core::negotiated_stream): a headset whose stream differs (size, refresh
+                // rate, foveation, codec) gets no stream, and the log and the window say what to change; a restart, never a rebuild.
+                let neg = alvr_server_core::negotiated_stream();
+                let diffs = match neg.as_ref() {
+                    Some(n) => session::differences(&cur_cfg, n),
+                    None => vec!["the headset's negotiation is unknown".to_string()],
+                };
+                if diffs.is_empty() {
+                    logs::general("INFO", &session::stream_summary(&layout.session(), &cur_cfg, neg.as_ref(), enc_size));
                     logs::general("INFO", &format!("sent to the headset app: {}", fov::client_message(args.client_box, args.client_sharpen)));
                     shared.stream_ready.store(true, Ordering::SeqCst);
+                } else {
+                    refusals += 1;
+                    let why = diffs.join("; ");
+                    logs::general("WARN", &format!("this headset gets no stream: {why}. The stream is set once per streamer start: change the setting and restart the streamer."));
+                    event(origin, "stream_refused", json!({ "built": format!("{cur_cfg:?}"), "negotiated": format!("{neg:?}"), "why": diffs }));
                 }
             }
             if control::FOV_OVERRIDE_IGNORED.swap(false, Ordering::SeqCst) {
@@ -896,7 +860,7 @@ fn main() {
                         logged_fov = (fov_scale, fov_quality);
                     }
                     unsafe {
-                        nvh::nvh_ipc_config(ipc, pipeline.as_ref().map(|p| p.enc.lock().handle).unwrap_or(enc_handle), args.fps, eye_size.0, eye_size.1, fov8.as_ptr(), off6.as_ptr(), 10, session::read_encoding_gamma(&layout.session()), fov_scale.as_ptr(), fov_quality);
+                        nvh::nvh_ipc_config(ipc, pipeline.as_ref().map(|p| p.enc.lock().handle).unwrap_or(enc_handle), args.fps, eye_size.0, eye_size.1, fov8.as_ptr(), off6.as_ptr(), 10, alvr_server_core::negotiated_stream().map_or(1.0, |n| n.encoding_gamma), fov_scale.as_ptr(), fov_quality);
                         nvh::nvh_ipc_set_connected(ipc, 1); // after the config: the shim waits for this flag
                     }
                     views_published = true;
@@ -1052,9 +1016,10 @@ fn main() {
         }
         let au = &aus[idx % aus.len()];
         idx += 1;
-        let (config, frame) = split_config(&au.data);
+        let (config, frame) = file_codec.split_config(&au.data);
+        let config = config.map(|c| c.to_vec()).or_else(|| if au.is_idr { file_codec.empty_config() } else { None });
         if let Some(c) = config {
-            ctx.set_video_config_nals(c.to_vec(), CodecType::Hevc);
+            ctx.set_video_config_nals(c, file_codec.alvr());
             shared.config_sent.fetch_add(1, Ordering::Relaxed);
         }
         let queued = ctx.send_video_nal(ts, frame.to_vec(), au.is_idr);
@@ -1149,8 +1114,7 @@ fn main() {
         "haptics_sent": haptics_sent,
         "green_frames_sent": green_frames,
         "green_active_at_exit": green_active,
-        "reconfigurations": reconfigs,
-        "reconfigure_still_deferred": deferred_reconfig,
+        "stream_refusals": refusals,
         "encode_errors": encode_errors,
         "audio": json!({ "config": audio_cfg, "device_events": shared.audio_device_events.load(Ordering::Relaxed) }),
         "shim": if ipc.is_null() { json!(null) } else {

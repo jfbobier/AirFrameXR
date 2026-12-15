@@ -748,6 +748,18 @@ fn connection_pipeline(
     new_openvr_config.enable_hdr = enable_hdr;
     new_openvr_config.encoding_gamma = encoding_gamma;
     new_openvr_config.codec = codec as _;
+    // AirFrameXR: the negotiated stream for the host (lib.rs NEGOTIATED_STREAM), set before ClientConnected is sent
+    *crate::NEGOTIATED_STREAM.lock() = Some(crate::NegotiatedStream {
+        eye_width: stream_view_resolution.x,
+        eye_height: stream_view_resolution.y,
+        refresh_rate: fps,
+        foveated: enable_foveated_encoding,
+        codec,
+        use_10bit: enable_10_bits_encoding,
+        full_range: use_full_range,
+        enable_hdr,
+        encoding_gamma,
+    });
 
     if session_manager_lock.session().openvr_config != new_openvr_config {
         session_manager_lock.session_mut().openvr_config = new_openvr_config;

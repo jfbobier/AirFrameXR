@@ -120,6 +120,16 @@ pub const NVH_KEYS: &[(&str, i64)] = &[
 pub const QP_MAP_ENABLED: bool = true;
 pub const QP_MAP_CENTER_DELTA: i64 = -3;
 pub const QP_MAP_EDGE_DELTA: i64 = 6;
+/// The map's constants are HEVC QP; AV1's map is in AV1's q index, about four times as fine: four times the constants give the same centre gain for
+/// less periphery loss (5090 calibration 2026-12-14, `qpcal` plan: whole frame HEVC -3/+6 centre +4.20 / periphery -1.12 dB, AV1 -12/+24 +4.24 /
+/// -0.93; warped +2.14 against +2.07; docs/PLAN_CODEC_GENERIC_ENCODER.md 4.3).
+pub const QP_MAP_AV1_SCALE: i64 = 4;
+pub fn qp_map_center_delta(codec: crate::codec::Codec) -> i64 {
+    QP_MAP_CENTER_DELTA * if codec == crate::codec::Codec::Av1 { QP_MAP_AV1_SCALE } else { 1 }
+}
+pub fn qp_map_edge_delta(codec: crate::codec::Codec) -> i64 {
+    QP_MAP_EDGE_DELTA * if codec == crate::codec::Codec::Av1 { QP_MAP_AV1_SCALE } else { 1 }
+}
 /// width of the center->edge ramp, in units of the center region's half size (0.3 = hard edge, 1.0 = gentle)
 pub const QP_MAP_TRANSITION: f64 = 1.0;
 /// The same ramp for the whole frame (the `qp-map` profile), where the map is the only foveation: at equal bits the narrower ramp gave the

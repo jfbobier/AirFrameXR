@@ -98,6 +98,30 @@ pub struct ConnectionContext {
     haptics_sender: Mutex<Option<StreamSender<Haptics>>>,
 }
 
+/// AirFrameXR: the stream negotiated with the connected headset (the values ALVR also persists in `openvr_config` for a SteamVR driver this project
+/// does not have), set by the connection pipeline before it reports `ClientConnected`. The host builds its encoder once per streamer session from the
+/// session's settings and checks each headset's negotiation against it here, instead of reading `openvr_config` back from session.json
+/// (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2, 4.6).
+#[derive(Clone, Debug, PartialEq)]
+pub struct NegotiatedStream {
+    pub eye_width: u32,
+    pub eye_height: u32,
+    pub refresh_rate: f32,
+    pub foveated: bool,
+    pub codec: CodecType,
+    pub use_10bit: bool,
+    pub full_range: bool,
+    pub enable_hdr: bool,
+    pub encoding_gamma: f32,
+}
+
+pub static NEGOTIATED_STREAM: Mutex<Option<NegotiatedStream>> = Mutex::new(None);
+
+/// AirFrameXR: the last connection's negotiated stream (None before the first headset connected).
+pub fn negotiated_stream() -> Option<NegotiatedStream> {
+    NEGOTIATED_STREAM.lock().clone()
+}
+
 /// AirFrameXR (tools/patches/headset-view-message.patch): the one JSON line the host wants every connected client to have
 /// (`{"airframexr":1,"view":{...}}`, docs/PICTURE_EDGES_DESIGN.md section 8), sent as `ServerControlPacket::Reserved` right after the stream starts and
 /// again whenever it changes. None = nothing to send.

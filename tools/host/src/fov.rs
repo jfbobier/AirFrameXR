@@ -148,23 +148,21 @@ pub(crate) fn foveation_safe_shift(size: f32, center: f32, shift: f32, ratio: f3
 }
 
 /// Before ALVR reads the session: a centre shift whose aligned value would divide by zero in the compress shader is taken off +-1 (see `foveation_shift_is_clear`), in
-/// the session settings and in `openvr_config` alike (the encoder and the headset must be given the same numbers). Returns one log line per change, empty when the
-/// session is fine, absent, or has no foveation. A file it cannot read or write is left alone.
+/// the session's foveation settings, which both the encoder (the stream is derived from them, `session::stream_from_settings`) and the headset (ALVR sends
+/// the session) read. Returns one log line per change, empty when the session is fine, absent, or has no foveation. A file it cannot read or write is
+/// left alone.
 pub(crate) fn guard_foveation_session(session: &Path) -> Vec<String> {
     let mut lines = Vec::new();
     let Ok(mut s) = crate::session::load(session) else { return lines };
-    if s["openvr_config"]["enable_foveated_encoding"].as_bool() != Some(true) { return lines; }
-    let (ew, eh) = (s["openvr_config"]["eye_resolution_width"].as_f64().unwrap_or(0.0) as f32, s["openvr_config"]["eye_resolution_height"].as_f64().unwrap_or(0.0) as f32);
+    let Ok(cfg) = crate::session::stream_from_session(&s) else { return lines };
+    if !cfg.foveated { return lines; }
     let mut changed = false;
-    for (axis, size) in [("x", ew), ("y", eh)] {
-        let (ck, sk, rk) = (format!("foveation_center_size_{axis}"), format!("foveation_center_shift_{axis}"), format!("foveation_edge_ratio_{axis}"));
-        let (cs, sh, er) = (s["openvr_config"][&ck].as_f64(), s["openvr_config"][&sk].as_f64(), s["openvr_config"][&rk].as_f64());
-        let (Some(cs), Some(sh), Some(er)) = (cs, sh, er) else { continue };
-        let (cs, sh, er) = (cs as f32, sh as f32, er as f32);
+    for (i, axis, size) in [(0usize, "x", cfg.eye_w as f32), (1, "y", cfg.eye_h as f32)] {
+        let (cs, sh, er) = (cfg.geom[i] as f32, cfg.geom[2 + i] as f32, cfg.geom[4 + i] as f32);
+        if !(cs > 0.0 && er > 0.0) { continue; }
         if foveation_shift_is_clear(size, cs, sh, er) { continue; }
         let fixed = foveation_safe_shift(size, cs, sh, er);
         lines.push(format!("foveation: the centre shift {axis} {sh:.3} would divide by zero in ALVR's compress shader (black or garbage on the headset); using {fixed:.3}"));
-        s["openvr_config"][&sk] = json!(fixed as f64);
         let v = &mut s["session_settings"]["video"]["foveated_encoding"]["content"][format!("center_shift_{axis}")];
         if v.is_number() { *v = json!(fixed as f64); }
         changed = true;
@@ -201,20 +199,22 @@ mod foveation_guard_tests {
     }
 
     #[test]
-    fn the_session_is_corrected_in_both_places() {
+    fn the_session_settings_are_corrected() {
         let dir = std::env::temp_dir().join(format!("fovguard_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("session.json");
-        let s = json!({"openvr_config": {"enable_foveated_encoding": true, "eye_resolution_width": 2848, "eye_resolution_height": 2624,
-            "foveation_center_size_x": 0.812, "foveation_center_size_y": 0.854, "foveation_center_shift_x": 1.0, "foveation_center_shift_y": 1.0,
-            "foveation_edge_ratio_x": 3.2, "foveation_edge_ratio_y": 4.0},
-            "session_settings": {"video": {"foveated_encoding": {"content": {"center_shift_x": 1.0, "center_shift_y": 1.0}}}}});
+        let s = json!({"session_settings": {"video": {
+            "transcoding_view_resolution": {"variant": "Absolute", "Absolute": {"width": 2848, "height": {"set": true, "content": 2624}}},
+            "preferred_fps": 90.0,
+            "foveated_encoding": {"enabled": true, "content": {"center_size_x": 0.812, "center_size_y": 0.854, "center_shift_x": 1.0, "center_shift_y": 1.0,
+                "edge_ratio_x": 3.2, "edge_ratio_y": 4.0}}}}});
         std::fs::write(&p, s.to_string()).unwrap();
         let lines = guard_foveation_session(&p);
         assert_eq!(lines.len(), 2, "{lines:?}");
         let r: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
-        let (a, b) = (r["openvr_config"]["foveation_center_shift_y"].as_f64().unwrap(), r["session_settings"]["video"]["foveated_encoding"]["content"]["center_shift_y"].as_f64().unwrap());
-        assert!(a < 1.0 && a == b, "{a} {b}");
+        let b = r["session_settings"]["video"]["foveated_encoding"]["content"]["center_shift_y"].as_f64().unwrap();
+        assert!(b < 1.0 && b > 0.95, "{b}");
+        assert!(r.get("openvr_config").is_none(), "openvr_config is neither read nor written");
         assert!(guard_foveation_session(&p).is_empty(), "a second pass changes nothing");
         let _ = std::fs::remove_dir_all(&dir);
     }

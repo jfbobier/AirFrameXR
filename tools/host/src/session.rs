@@ -1,11 +1,11 @@
-//! ALVR's `session.json` as the host reads it: the stream ALVR negotiated (`openvr_config`), the user's settings (`session_settings`) and the
-//! paired headsets (`client_connections`).
-use crate::{logs, nvidia_profile, system};
+//! ALVR's `session.json` as the host reads it: the user's settings (`session_settings`), from which the stream is derived once per streamer session,
+//! and the paired headsets (`client_connections`). ALVR's `openvr_config` (its cache of the last negotiation, for a SteamVR driver this project does not
+//! have) is not read (2.0.3, docs/PLAN_CODEC_GENERIC_ENCODER.md 4.6).
+use crate::{codec::Codec, nvidia_profile, system};
 use serde_json::{json, Value};
 use std::{
     fs,
     path::Path,
-    sync::atomic::{AtomicU32, Ordering},
     thread,
     time::Duration,
 };
@@ -56,12 +56,6 @@ pub(crate) fn load(path: &Path) -> Result<Value, LoadError> {
     load_inner(path, true).map(|(v, _)| v)
 }
 
-/// `load` for the readers that cannot go on without the session (the encoder's configuration, the negotiated stream): once the retries are spent
-/// the host stops with a message that names the file.
-pub(crate) fn load_or_panic(path: &Path) -> Value {
-    load(path).unwrap_or_else(|e| panic!("cannot read the session {}: {e}", path.display()))
-}
-
 /// First start of a fresh install: `config/session.json` from the shipped `config/session.default.json`.
 pub(crate) fn seed_session(config: &Path) -> bool {
     let s = config.join("session.json");
@@ -105,10 +99,9 @@ pub(crate) fn headset(session: &Path, streaming_only: bool) -> Option<(String, S
     Some((h.clone(), c["display_name"].as_str().unwrap_or(h).to_string(), ip))
 }
 
-/// The negotiated stream in one line for the general log (ALVR persists it in `openvr_config` before it reports the connection).
-pub(crate) fn stream_summary(session: &Path, encoded: (i32, i32)) -> String {
+/// The stream in one line for the general log: what the encoder was built with, and the headset's negotiation (bit depth, encoding gamma) at connect.
+pub(crate) fn stream_summary(session: &Path, cfg: &StreamCfg, neg: Option<&alvr_server_core::NegotiatedStream>, encoded: (i32, i32)) -> String {
     let s = load(session).unwrap_or_default();
-    let c = &s["openvr_config"];
     let bitrate = &s["session_settings"]["video"]["bitrate"]["mode"];
     let br = match bitrate["variant"].as_str() {
         Some("ConstantMbps") => {
@@ -121,11 +114,10 @@ pub(crate) fn stream_summary(session: &Path, encoded: (i32, i32)) -> String {
     };
     format!(
         "stream: {}x{} per eye @ {} Hz, {}, {}-bit, {}, encoded {}x{}, {br}, encoding gamma {}",
-        c["eye_resolution_width"], c["eye_resolution_height"], c["refresh_rate"],
-        match c["codec"].as_i64() { Some(0) => "H.264", Some(1) => "HEVC", Some(2) => "AV1", _ => "?" },
-        if c["use_10bit_encoder"] == true { 10 } else { 8 },
-        if c["enable_foveated_encoding"] == true { "foveated" } else { "full frame" },
-        encoded.0, encoded.1, c["encoding_gamma"],
+        cfg.eye_w, cfg.eye_h, cfg.fps, cfg.codec.name(),
+        if neg.map_or(true, |n| n.use_10bit) { 10 } else { 8 },
+        if cfg.foveated { "foveated" } else { "full frame" },
+        encoded.0, encoded.1, neg.map_or(1.0, |n| n.encoding_gamma),
     )
 }
 
@@ -147,60 +139,91 @@ pub(crate) fn check(path: &Path, installed: bool) -> Result<(), String> {
     }
 }
 
-/// The session's encoding gamma (`openvr_config.encoding_gamma`, negotiated and persisted by ALVR at connect): what the shim encodes with (it sends
-/// pow(v, 1/gamma), as ALVR's SteamVR compositor does in FrameRender.fx; the client decodes with pow(v, gamma)). A session without the key is ALVR's 1.0.
-/// When the session cannot be read even after the loader's retries, the last good value is kept; that, and a read that needed a retry, is said in the log.
-pub(crate) fn read_encoding_gamma(session_path: &Path) -> f32 {
-    static LAST_GOOD: AtomicU32 = AtomicU32::new(0);
-    match load_inner(session_path, true) {
-        Ok((s, attempt)) => {
-            let v = s["openvr_config"]["encoding_gamma"].as_f64().filter(|g| *g > 0.1 && *g < 10.0).unwrap_or(1.0) as f32;
-            if attempt > 0 {
-                logs::general("INFO", &format!("encoding gamma {v:.2} read at the attempt {} (session.json was being replaced)", attempt + 1));
-            }
-            LAST_GOOD.store(v.to_bits(), Ordering::Relaxed);
-            v
-        }
-        Err(last_err) => {
-            let last = f32::from_bits(LAST_GOOD.load(Ordering::Relaxed));
-            let v = if last > 0.0 { last } else { 1.0 };
-            logs::general("WARN", &format!("encoding gamma: session.json could not be read ({last_err}); using {v:.2} ({})", if last > 0.0 { "the last value read" } else { "ALVR's default" }));
-            v
-        }
-    }
-}
-
-/// Stream parameters ALVR writes into the session's `openvr_config` when it negotiates with a client (it persists them at connect,
-/// before the headset sends its views). Everything the encoder and the shim's frame ring are built from.
+/// The stream the encoder and the shim's frame ring are built from, once per streamer session (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2): derived from the
+/// session's settings at the start, the way ALVR's server_core will negotiate it with the headset (`alvr/server_core/src/connection.rs`
+/// connection_pipeline). A headset whose negotiation differs gets no stream (`differences`): changing it needs a streamer restart.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct StreamCfg {
     pub(crate) eye_w: i64,
     pub(crate) eye_h: i64,
     pub(crate) fps: f64,
     pub(crate) foveated: bool,
+    /// the foveation geometry (centre size x / y, centre shift x / y, edge ratio x / y) from the session's settings, used by the warp and by the QP
+    /// map (which follows it with or without the warp)
     pub(crate) geom: [f64; 6],
+    pub(crate) codec: Codec,
 }
 
-/// The negotiated stream as the session holds it now (read at the start and at every connect).
-pub(crate) fn read_stream_cfg(session_path: &Path) -> StreamCfg {
-    let s = load_or_panic(session_path);
-    let c = &s["openvr_config"];
-    let g = |k: &str| c[k].as_f64().unwrap_or(0.0);
-    StreamCfg {
-        eye_w: c["eye_resolution_width"].as_i64().unwrap_or(0),
-        eye_h: c["eye_resolution_height"].as_i64().unwrap_or(0),
-        fps: g("refresh_rate"),
-        foveated: c["enable_foveated_encoding"].as_bool().unwrap_or(false),
-        // the geometry only matters (and ALVR only keeps it) while foveation is on
-        geom: if c["enable_foveated_encoding"].as_bool().unwrap_or(false) {
-            [
-                g("foveation_center_size_x"), g("foveation_center_size_y"), g("foveation_center_shift_x"),
-                g("foveation_center_shift_y"), g("foveation_edge_ratio_x"), g("foveation_edge_ratio_y"),
-            ]
-        } else {
-            [0.0; 6]
-        },
+/// ALVR's `align32` (connection.rs): the stream's eye size is a multiple of 32, rounded down.
+fn align32(v: f64) -> i64 {
+    ((v / 32.0).floor() * 32.0) as i64
+}
+
+/// The stream as the session's settings define it (see `StreamCfg`). The eye size must be ALVR's Absolute variant with its height set (what the settings
+/// window and the wizard write: the compiled golden session); a Scale size or a missing height depends on the headset and cannot be known before it
+/// connects: an error that says so.
+pub(crate) fn stream_from_settings(session_path: &Path) -> Result<StreamCfg, String> {
+    let s = load(session_path).map_err(|e| format!("session.json cannot be read: {e}"))?;
+    Ok(stream_from_session(&s)?)
+}
+
+pub(crate) fn stream_from_session(s: &Value) -> Result<StreamCfg, String> {
+    let v = &s["session_settings"]["video"];
+    let res = &v["transcoding_view_resolution"];
+    if res["variant"].as_str() != Some("Absolute") {
+        return Err(format!(
+            "the stream's per-eye size is not set as a size (session_settings.video.transcoding_view_resolution is {}): run the wizard or set it in the settings",
+            res["variant"]
+        ));
     }
+    let w = res["Absolute"]["width"].as_f64().filter(|w| *w >= 32.0);
+    let h = if res["Absolute"]["height"]["set"].as_bool() == Some(true) { res["Absolute"]["height"]["content"].as_f64().filter(|h| *h >= 32.0) } else { None };
+    let (Some(w), Some(h)) = (w, h) else {
+        return Err("the stream's per-eye size has no width and height in session.json: run the wizard or set it in the settings".into());
+    };
+    let fps = v["preferred_fps"].as_f64().filter(|f| *f > 0.0).ok_or("session.json has no refresh rate (session_settings.video.preferred_fps)")?;
+    let fov = &v["foveated_encoding"];
+    let foveated = fov["enabled"].as_bool().unwrap_or(false);
+    let c = &fov["content"];
+    let g = |k: &str| c[k].as_f64().unwrap_or(0.0);
+    let geom = [g("center_size_x"), g("center_size_y"), g("center_shift_x"), g("center_shift_y"), g("edge_ratio_x"), g("edge_ratio_y")];
+    Ok(StreamCfg {
+        eye_w: align32(w),
+        eye_h: align32(h),
+        fps,
+        foveated,
+        geom,
+        codec: Codec::from_session_variant(v["preferred_codec"]["variant"].as_str()),
+    })
+}
+
+/// What a headset's negotiation changed from the stream the encoder was built with: one phrase per difference, empty when they agree. The host sends
+/// such a headset nothing and says this (changing the stream needs a streamer restart).
+pub(crate) fn differences(built: &StreamCfg, neg: &alvr_server_core::NegotiatedStream) -> Vec<String> {
+    let mut d = vec![];
+    if (neg.eye_width as i64, neg.eye_height as i64) != (built.eye_w, built.eye_h) {
+        d.push(format!("the headset negotiated {}x{} per eye, the streamer was built for {}x{}", neg.eye_width, neg.eye_height, built.eye_w, built.eye_h));
+    }
+    if (neg.refresh_rate as f64 - built.fps).abs() > 0.01 {
+        d.push(format!("the headset runs {} Hz, the streamer was built for {} Hz (choose a rate the headset has)", neg.refresh_rate, built.fps));
+    }
+    if neg.foveated != built.foveated {
+        d.push(if built.foveated {
+            "this headset cannot use the warp: choose QP map in Encoding and foveation".to_string()
+        } else {
+            "the headset negotiated the warp, the streamer was built without it".to_string()
+        });
+    }
+    match Codec::from_alvr(neg.codec) {
+        Some(c) if c == built.codec => {}
+        Some(c) => d.push(format!(
+            "the headset negotiated {} but the streamer was built for {}{}",
+            c.name(), built.codec.name(),
+            if built.codec == Codec::Av1 { ": this headset cannot decode AV1, choose HEVC in Encoding and foveation" } else { "" }
+        )),
+        None => d.push(format!("the headset negotiated {:?}, which the streamer does not encode", neg.codec)),
+    }
+    d
 }
 
 /// `session_settings.audio.game_audio` as ALVR will use it (server_core captures and streams it by itself).
@@ -229,10 +252,10 @@ mod loader_tests {
 
     #[test]
     fn a_bom_is_stripped_for_the_host_and_refused_by_the_check() {
-        let p = file("bom.json", b"\xef\xbb\xbf{\"openvr_config\":{\"refresh_rate\":100}}");
+        let p = file("bom.json", b"\xef\xbb\xbf{\"session_settings\":{\"video\":{\"preferred_fps\":100.0,\"transcoding_view_resolution\":{\"variant\":\"Absolute\",\"Absolute\":{\"width\":3648,\"height\":{\"set\":true,\"content\":3200}}}}}}");
         let (s, attempt) = load_inner(&p, true).unwrap();
-        assert_eq!((s["openvr_config"]["refresh_rate"].as_i64(), attempt), (Some(100), 0));
-        assert_eq!(read_stream_cfg(&p).fps, 100.0);
+        assert_eq!((s["session_settings"]["video"]["preferred_fps"].as_f64(), attempt), (Some(100.0), 0));
+        assert_eq!(stream_from_settings(&p).unwrap().fps, 100.0);
         // ALVR's own reader refuses the file (and would reset the session): the check says so instead of letting it through
         assert!(check(&p, true).unwrap_err().contains("is not valid JSON"));
         let plain = file("plain.json", b"{\"openvr_config\":{}}");
@@ -267,5 +290,47 @@ mod loader_tests {
         assert!(check(&missing, true).unwrap_err().contains("session.json is missing"));
         assert!(check(&missing, false).unwrap_err().contains("cannot read the session"));
         assert_eq!(headset(&missing, false), None);
+    }
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::*;
+
+    fn session(variant: &str, w: f64, h: Option<f64>, fps: f64, fov: bool, codec: &str) -> Value {
+        json!({ "session_settings": { "video": {
+            "transcoding_view_resolution": { "variant": variant, "Scale": 1.0, "Absolute": { "width": w, "height": { "set": h.is_some(), "content": h.unwrap_or(0.0) } } },
+            "preferred_fps": fps,
+            "foveated_encoding": { "enabled": fov, "content": { "center_size_x": 0.45, "center_size_y": 0.4, "center_shift_x": 0.4, "center_shift_y": 0.1, "edge_ratio_x": 4.0, "edge_ratio_y": 5.0 } },
+            "preferred_codec": { "variant": codec },
+        } } })
+    }
+
+    fn neg(w: u32, h: u32, fps: f32, fov: bool, codec: alvr_session::CodecType) -> alvr_server_core::NegotiatedStream {
+        alvr_server_core::NegotiatedStream { eye_width: w, eye_height: h, refresh_rate: fps, foveated: fov, codec, use_10bit: true, full_range: true, enable_hdr: false, encoding_gamma: 1.0 }
+    }
+
+    #[test]
+    fn the_stream_is_the_settings_aligned_like_alvr() {
+        let c = stream_from_session(&session("Absolute", 3650.0, Some(3210.0), 100.0, true, "Hevc")).unwrap();
+        assert_eq!((c.eye_w, c.eye_h, c.fps, c.foveated, c.codec), (3648, 3200, 100.0, true, Codec::Hevc));
+        assert_eq!(c.geom, [0.45, 0.4, 0.4, 0.1, 4.0, 5.0]);
+        assert_eq!(stream_from_session(&session("Absolute", 1664.0, Some(1760.0), 90.0, false, "AV1")).unwrap().codec, Codec::Av1);
+    }
+
+    #[test]
+    fn a_size_that_depends_on_the_headset_is_refused_at_the_start() {
+        assert!(stream_from_session(&session("Scale", 3648.0, Some(3200.0), 90.0, true, "Hevc")).is_err());
+        assert!(stream_from_session(&session("Absolute", 3648.0, None, 90.0, true, "Hevc")).is_err());
+    }
+
+    #[test]
+    fn a_negotiation_that_differs_is_named() {
+        let built = stream_from_session(&session("Absolute", 1664.0, Some(1760.0), 90.0, true, "AV1")).unwrap();
+        assert!(differences(&built, &neg(1664, 1760, 90.0, true, alvr_session::CodecType::AV1)).is_empty());
+        let d = differences(&built, &neg(1664, 1760, 72.0, false, alvr_session::CodecType::Hevc));
+        assert_eq!(d.len(), 3, "{d:?}");
+        assert!(d[2].contains("cannot decode AV1"));
+        assert_eq!(differences(&built, &neg(2048, 2208, 90.0, true, alvr_session::CodecType::AV1)).len(), 1);
     }
 }

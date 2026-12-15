@@ -1,9 +1,7 @@
-//! HEVC Annex-B: the access-unit splitter for `--file` sources and the decoder-config split of every encoded packet.
+//! HEVC Annex-B: the access-unit splitter for `--file` sources and the decoder-config split of every encoded packet (moved unchanged from
+//! `annexb.rs`, 2.0.3: one module per codec behind `codec::Codec`).
 
-pub(crate) struct AccessUnit {
-    pub(crate) data: Vec<u8>,
-    pub(crate) is_idr: bool,
-}
+use super::AccessUnit;
 
 /// Position of the next Annex-B start code at or after `from` (a preceding zero byte counts as part of it: 4-byte code).
 /// Skips 3 bytes whenever the third byte of the window rules out a start code there (packets are ~0.3-3 MB, scanned on the

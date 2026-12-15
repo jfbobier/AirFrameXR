@@ -716,22 +716,25 @@ pub(crate) fn run_from_args(origin: Instant, args: &Args, layout: &alvr_filesyst
     let session = layout.session();
     let host_keys = [(c"idle_rgb", 0x00FF00i64), (c"gpu_thread_priority", 0)];
     let qp_on = args.qp_map.unwrap_or(nvidia_profile::QP_MAP_ENABLED);
-    encoder::configure_encoder(&session, args.split_encode, qp_on, args.encode_mask.as_ref(), args.mask_fill.unwrap_or(false), &host_keys);
+    // the stream as the streamer would build it (the session's settings, docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2); --width / --height / --fps override
+    let cfg = match session::stream_from_settings(&session) {
+        Ok(c) => c,
+        Err(m) => {
+            event(origin, "bq_error", json!({ "message": m }));
+            return 2;
+        }
+    };
+    encoder::configure_encoder(&cfg, args.split_encode, qp_on, args.encode_mask.as_ref(), args.mask_fill.unwrap_or(false), &host_keys);
     let s = session::load(&session).unwrap_or(json!({}));
-    let c = &s["openvr_config"];
-    let fset = &s["session_settings"]["video"]["foveated_encoding"];
-    let g = |k: &str, sk: &str, d: f64| encoder::fov_geometry(c, &fset["content"], k, sk).unwrap_or(d) as f32;
+    // a size or ratio of 0 is not set (ALVR's defaults then); a shift of 0 is a real value
+    let g = |i: usize, d: f64| { let v = cfg.geom[i]; (if v.is_finite() && (i == 2 || i == 3 || v > 0.0) { v } else { d }) as f32 };
     let (fov, ipd) = fov::views_or_default(&args.config_dir);
     let base = Base {
-        eye_w: args.width.map(|w| w / 2).or(c["eye_resolution_width"].as_i64().map(|v| v as i32)).filter(|v| *v > 0).unwrap_or(3552),
-        eye_h: args.height.or(c["eye_resolution_height"].as_i64().map(|v| v as i32)).filter(|v| *v > 0).unwrap_or(3200),
-        fps: if args.fps_explicit { args.fps } else { c["refresh_rate"].as_f64().filter(|v| *v > 0.0).unwrap_or(90.0) },
-        foveated: c["enable_foveated_encoding"].as_bool().or(fset["enabled"].as_bool()).unwrap_or(true),
-        geom: [
-            g("foveation_center_size_x", "center_size_x", 0.45), g("foveation_center_size_y", "center_size_y", 0.4),
-            g("foveation_center_shift_x", "center_shift_x", 0.4), g("foveation_center_shift_y", "center_shift_y", 0.1),
-            g("foveation_edge_ratio_x", "edge_ratio_x", 4.0), g("foveation_edge_ratio_y", "edge_ratio_y", 5.0),
-        ],
+        eye_w: args.width.map(|w| w / 2).filter(|v| *v > 0).unwrap_or(cfg.eye_w as i32),
+        eye_h: args.height.filter(|v| *v > 0).unwrap_or(cfg.eye_h as i32),
+        fps: if args.fps_explicit { args.fps } else { cfg.fps },
+        foveated: cfg.foveated,
+        geom: [g(0, 0.45), g(1, 0.4), g(2, 0.4), g(3, 0.1), g(4, 4.0), g(5, 5.0)],
         preset: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_quality_preset").map(|(_, v)| *v as i32).unwrap_or(3),
         aq: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_adaptive_quantization_mode").map(|(_, v)| *v as i32).unwrap_or(1),
         split: args.split_encode as i32,

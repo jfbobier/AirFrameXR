@@ -1,7 +1,7 @@
 //! The live NVENC encoder (the C++ wrapper around the unmodified ALVR encoder, nvenc/hostlib): its configuration from the session and the
 //! hardcoded NVIDIA profile, the callbacks it hands its packets and takes its bitrate through, and the rate fill loop.
 use crate::{
-    annexb::{count_vcl, split_config},
+    codec::Codec,
     args::Args,
     events::event,
     fov, logs, nvh, nvidia_profile, session,
@@ -9,7 +9,6 @@ use crate::{
     Shared,
 };
 use alvr_server_core::ServerCoreContext;
-use alvr_session::CodecType;
 use serde_json::json;
 use std::{
     path::{Path, PathBuf},
@@ -22,22 +21,21 @@ use std::{
 pub(crate) const NOISE_BLOCK: i64 = 16;
 pub(crate) const NOISE_AMP: i64 = 48;
 
-/// Pushes the encoder configuration to the NVENC code: the encoder parameters are the hardcoded NVIDIA profile, the stream
-/// parameters (refresh rate, eye resolution, foveation) come from the session's `openvr_config` as before.
-pub(crate) fn configure_encoder(session_path: &Path, split_mode: i64, qp_map: bool, mask: Option<&fov::EncodeMask>, mask_fill: bool, host_keys: &[(&std::ffi::CStr, i64)]) -> (i32, i32, f64) {
-    let s = session::load_or_panic(session_path);
-    let c = &s["openvr_config"];
-    // the mask's QP (climbing to +51 across the band past the outline) travels in the QP map: with a mask the map is on, its foveal ramp at 0 when the
-    // user turned the map off
+/// Pushes the encoder configuration to the NVENC code: the encoder parameters are the hardcoded NVIDIA profile, the stream (eye size, refresh rate,
+/// foveation and its geometry, codec) is the one derived from the session's settings at the streamer start (`session::stream_from_settings`), the
+/// encoder being built once per streamer session from it (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2). Returns the side-by-side frame and the rate.
+pub(crate) fn configure_encoder(cfg: &session::StreamCfg, split_mode: i64, qp_map: bool, mask: Option<&fov::EncodeMask>, mask_fill: bool, host_keys: &[(&std::ffi::CStr, i64)]) -> (i32, i32, f64) {
+    // the mask's QP (climbing to the codec's highest across the band past the outline) travels in the QP map: with a mask the map is on, its foveal
+    // ramp at 0 when the user turned the map off
     let ramp = qp_map || mask.is_none();
     // the ramp's width: the whole frame (no warp: the `qp-map` profile) takes the narrower one, nvidia_profile::QP_MAP_TRANSITION_FULL_FRAME
-    let warp = c["enable_foveated_encoding"].as_bool().or_else(|| c["enable_foveated_encoding"].as_i64().map(|n| n != 0)).unwrap_or(true);
+    let warp = cfg.foveated;
     let transition = if warp { nvidia_profile::QP_MAP_TRANSITION } else { nvidia_profile::QP_MAP_TRANSITION_FULL_FRAME };
     unsafe {
         nvh::nvh_set(c"nvenc_split_encode_mode".as_ptr(), split_mode);
         nvh::nvh_set(c"nvenc_qp_map".as_ptr(), (qp_map || mask.is_some()) as i64);
-        nvh::nvh_set(c"qp_map_center_delta".as_ptr(), if ramp { nvidia_profile::QP_MAP_CENTER_DELTA } else { 0 });
-        nvh::nvh_set(c"qp_map_edge_delta".as_ptr(), if ramp { nvidia_profile::QP_MAP_EDGE_DELTA } else { 0 });
+        nvh::nvh_set(c"qp_map_center_delta".as_ptr(), if ramp { nvidia_profile::qp_map_center_delta(cfg.codec) } else { 0 });
+        nvh::nvh_set(c"qp_map_edge_delta".as_ptr(), if ramp { nvidia_profile::qp_map_edge_delta(cfg.codec) } else { 0 });
         nvh::nvh_set_f(c"qp_map_transition".as_ptr(), transition);
         nvh::nvh_set_f(c"mask_band".as_ptr(), nvidia_profile::mask_band());
         nvh::nvh_set(c"mask_fill".as_ptr(), (mask_fill && mask.is_some()) as i64);
@@ -52,44 +50,26 @@ pub(crate) fn configure_encoder(session_path: &Path, split_mode: i64, qp_map: bo
     for (k, n) in nvidia_profile::NVH_KEYS {
         let ck = std::ffi::CString::new(*k).unwrap();
         let n = if *k == "nvenc_quality_preset" { nvidia_profile::nvenc_preset() } else { *n };   // env AIRFRAMEXR_NVENC_PRESET (lab / headset A/B)
+        let n = if *k == "codec" { cfg.codec.nvh_value() } else { n };   // the stream's codec (the session's choice, checked against the GPU)
         unsafe { nvh::nvh_set(ck.as_ptr(), n) };
     }
     unsafe { nvh::nvh_set(c"nvenc_unidirectional_b".as_ptr(), nvidia_profile::nvenc_unidir_b()) };
-    let fset = &s["session_settings"]["video"]["foveated_encoding"]["content"];
-    for (k, sk) in [
-        ("foveation_center_size_x", "center_size_x"), ("foveation_center_size_y", "center_size_y"),
-        ("foveation_center_shift_x", "center_shift_x"), ("foveation_center_shift_y", "center_shift_y"),
-        ("foveation_edge_ratio_x", "edge_ratio_x"), ("foveation_edge_ratio_y", "edge_ratio_y"),
-    ] {
-        // ALVR writes zeros to openvr_config when foveation is off (and its FFR code divides by them): then use the geometry from the
-        // session's foveation settings (still the user's values; the QP map follows them even without the warp)
-        if let Some(v) = fov_geometry(c, fset, k, sk) {
-            let ck = std::ffi::CString::new(k).unwrap();
+    // the foveation geometry from the session's settings: the warp's, and the QP map's with or without the warp. Sizes and ratios are positive; the
+    // centre SHIFT is signed (negative = towards the left / top; the session compile makes negative shifts from the headset's picture edges) and zero
+    // is a real value (a `> 0` filter once left the host at its 0.4 / 0.1 defaults while the client was sent the real shift, e2e_session_compiled,
+    // 2026-11-09)
+    for (i, k) in ["foveation_center_size_x", "foveation_center_size_y", "foveation_center_shift_x", "foveation_center_shift_y", "foveation_edge_ratio_x", "foveation_edge_ratio_y"].iter().enumerate() {
+        let v = cfg.geom[i];
+        if v.is_finite() && (k.contains("shift") || v > 0.0) {
+            let ck = std::ffi::CString::new(*k).unwrap();
             unsafe { nvh::nvh_set_f(ck.as_ptr(), v) };
         }
     }
-    for k in ["refresh_rate", "enable_foveated_encoding", "eye_resolution_width", "eye_resolution_height"] {
-        let v = &c[k];
-        if let Some(n) = v.as_i64().or_else(|| v.as_bool().map(|b| b as i64)) {
-            let ck = std::ffi::CString::new(k).unwrap();
-            unsafe { nvh::nvh_set(ck.as_ptr(), n) };
-        }
+    for (k, n) in [("refresh_rate", cfg.fps.round() as i64), ("enable_foveated_encoding", cfg.foveated as i64), ("eye_resolution_width", cfg.eye_w), ("eye_resolution_height", cfg.eye_h)] {
+        let ck = std::ffi::CString::new(k).unwrap();
+        unsafe { nvh::nvh_set(ck.as_ptr(), n) };
     }
-    let w = c["eye_resolution_width"].as_i64().unwrap_or(1920) as i32 * 2;
-    let h = c["eye_resolution_height"].as_i64().unwrap_or(1080) as i32;
-    (w, h, c["refresh_rate"].as_f64().unwrap_or(90.0))
-}
-
-/// One foveation geometry value from the session: `openvr_config[k]`, else the session's foveation settings `[sk]` (ALVR writes zeros to openvr_config
-/// when foveation is off). Sizes and ratios are positive. The centre SHIFT is signed (negative = towards the left / top; the session compile makes
-/// negative shifts from the headset's picture edges) and zero is a real value, so it is taken as it is whenever the geometry is on: a `> 0` filter
-/// here once left the host at its 0.4 / 0.1 defaults while the client was sent the real shift (e2e_session_compiled, 2026-11-09).
-pub(crate) fn fov_geometry(c: &serde_json::Value, fset: &serde_json::Value, k: &str, sk: &str) -> Option<f64> {
-    let shift = k.contains("shift");
-    let on = c["foveation_center_size_x"].as_f64().map_or(false, |v| v > 0.0);
-    let ok = |v: &f64| v.is_finite() && (shift || *v > 0.0);
-    let from_c = if shift && !on { None } else { c[k].as_f64().filter(ok) };
-    from_c.or_else(|| fset[sk].as_f64().filter(ok))
+    (cfg.eye_w as i32 * 2, cfg.eye_h as i32, cfg.fps)
 }
 
 /// Logs what NVENC was actually configured with (negotiated: preset, rate control, split-frame conditions and engine count,
@@ -145,12 +125,15 @@ pub(crate) struct LiveCtx {
     /// the encode has returned (a failed encode sends nothing)
     pub(crate) hold_now: bool,
     pub(crate) pending: Vec<(Duration, Vec<u8>, bool, Option<Vec<u8>>)>,
+    /// the encoder's codec (one per streamer session): how a packet's decoder config is split off and its parts counted, and the codec named to the
+    /// headset with the config
+    pub(crate) codec: Codec,
 }
 
 impl LiveCtx {
     /// A fresh context: `report_in_callback` as the field, `fill` the rate fill loop (if any), `fps` the rate sent with a benchmark's bitrate.
-    pub(crate) fn new(ctx: Arc<ServerCoreContext>, shared: Arc<Shared>, report_in_callback: bool, fill: Option<RateFill>, fps: f32) -> Self {
-        Self { ctx, shared, packet_bytes: 0, packet_idr: false, packets: 0, slices: 0, slice_samples: 0, report_in_callback, cb_ns: 0, params_ns: 0, bitrate_override: 0, fill, base_bps: 0, base_fps: 0.0, bytes_total: 0, bitrate_sent: 0, fps, hold_now: false, pending: vec![] }
+    pub(crate) fn new(ctx: Arc<ServerCoreContext>, shared: Arc<Shared>, report_in_callback: bool, fill: Option<RateFill>, fps: f32, codec: Codec) -> Self {
+        Self { ctx, shared, packet_bytes: 0, packet_idr: false, packets: 0, slices: 0, slice_samples: 0, report_in_callback, cb_ns: 0, params_ns: 0, bitrate_override: 0, fill, base_bps: 0, base_fps: 0.0, bytes_total: 0, bitrate_sent: 0, fps, hold_now: false, pending: vec![], codec }
     }
 }
 
@@ -159,12 +142,15 @@ pub(crate) extern "C" fn on_packet(user: *mut std::ffi::c_void, data: *const u8,
     let live = unsafe { &mut *(user as *mut LiveCtx) };
     let buf = unsafe { std::slice::from_raw_parts(data, len as usize) };
     let ts = Duration::from_nanos(ts_ns);
-    let (config, frame) = split_config(buf);
+    // the decoder config: HEVC's VPS / SPS / PPS split off a key frame; AV1's is empty, set with every key frame (the same bytes each time, so a
+    // headset never rebuilds its decoder for it; the key frame carries the sequence header). One match on a codec fixed for the session.
+    let (config, frame) = live.codec.split_config(buf);
+    let config = config.map(|c| c.to_vec()).or_else(|| if is_idr != 0 { live.codec.empty_config() } else { None });
     if live.hold_now {
-        live.pending.push((ts, frame.to_vec(), is_idr != 0, config.map(|c| c.to_vec())));   // the pipeline's encoder thread sends and counts it
+        live.pending.push((ts, frame.to_vec(), is_idr != 0, config));   // the pipeline's encoder thread sends and counts it
     } else {
         if let Some(c) = config {
-            live.ctx.set_video_config_nals(c.to_vec(), CodecType::Hevc);
+            live.ctx.set_video_config_nals(c, live.codec.alvr());
             live.shared.config_sent.fetch_add(1, Ordering::Relaxed);
         }
         live.ctx.send_video_nal(ts, frame.to_vec(), is_idr != 0);
@@ -174,7 +160,7 @@ pub(crate) extern "C" fn on_packet(user: *mut std::ffi::c_void, data: *const u8,
         live.ctx.report_present(ts, Duration::from_millis(1));
     }
     if live.packets % 8 == 0 {
-        live.slices += count_vcl(buf);
+        live.slices += live.codec.count_parts(buf);
         live.slice_samples += 1;
     }
     live.packet_bytes += frame.len();
@@ -441,19 +427,22 @@ mod rate_fill_tests {
 
 #[cfg(test)]
 mod fov_geometry_tests {
-    use super::*;
+    use crate::session;
+    use serde_json::json;
 
     #[test]
-    fn a_negative_foveation_shift_reaches_the_encoder_and_zero_geometry_falls_back() {
-        let c = json!({"foveation_center_size_x": 0.538, "foveation_center_shift_x": -0.036, "foveation_center_shift_y": 0.0, "foveation_edge_ratio_x": 2.2});
-        let f = json!({"center_shift_x": 0.4, "edge_ratio_x": 4.0});
-        assert_eq!(fov_geometry(&c, &f, "foveation_center_shift_x", "center_shift_x"), Some(-0.036));
-        assert_eq!(fov_geometry(&c, &f, "foveation_center_shift_y", "center_shift_y"), Some(0.0));
-        assert_eq!(fov_geometry(&c, &f, "foveation_edge_ratio_x", "edge_ratio_x"), Some(2.2));
-        // foveation off: ALVR writes zeros, the session's own settings (also negative) are used
-        let off = json!({"foveation_center_size_x": 0.0, "foveation_center_shift_x": 0.0, "foveation_edge_ratio_x": 0.0});
-        let f = json!({"center_shift_x": -0.2, "edge_ratio_x": 3.0});
-        assert_eq!(fov_geometry(&off, &f, "foveation_center_shift_x", "center_shift_x"), Some(-0.2));
-        assert_eq!(fov_geometry(&off, &f, "foveation_edge_ratio_x", "edge_ratio_x"), Some(3.0));
+    fn a_negative_or_zero_foveation_shift_reaches_the_encoder_with_or_without_the_warp() {
+        // the geometry comes from the session's settings whether the warp is on or not (the QP map follows it without the warp): a negative shift
+        // (the session compile's, from the headset's picture edges) and a zero shift are real values (e2e_session_compiled, 2026-11-09)
+        for on in [true, false] {
+            let s = json!({ "session_settings": { "video": {
+                "transcoding_view_resolution": { "variant": "Absolute", "Absolute": { "width": 2848, "height": { "set": true, "content": 2624 } } },
+                "preferred_fps": 90.0,
+                "foveated_encoding": { "enabled": on, "content": { "center_size_x": 0.538, "center_size_y": 0.6, "center_shift_x": -0.036, "center_shift_y": 0.0, "edge_ratio_x": 2.2, "edge_ratio_y": 3.0 } },
+            } } });
+            let c = session::stream_from_session(&s).unwrap();
+            assert_eq!(c.geom, [0.538, 0.6, -0.036, 0.0, 2.2, 3.0]);
+            assert_eq!(c.foveated, on);
+        }
     }
 }
