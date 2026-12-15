@@ -35,6 +35,10 @@ Probes outside the engine (raw NVENC API, and the unchanged encoder wrapper as `
 | Encode time p50, AVP size warped (4224x1664), real frames | P3 2.50 / P4 2.71 against P3 3.26 / P4 3.30 ms |
 | Encode time p50, 2304x1248 warped | 1.37 against 1.55 ms; split 3 stays the right mode (AV1 split 2: 1.65, off: 2.6) |
 
+- **The whole chain carries AV1** (5090, 2026-12-15, `e2e_live_nvenc_av1` on `perf-p3p4` 7cae995: the host's AV1 lab switch and a mock client that
+  declares AV1): server_core negotiated AV1, 990 frames sent and 907 received, the received stream decodes as AV1 Main 10-bit 3552x1600 full range,
+  899 of 899 frames from the requested key frame. AV1 fixtures for the file replay (7104x3200, 10-bit, 120 frames, 250 / 60 / 30 Mbps, IVF) made the
+  same morning for the 3080 Ti.
 - XPSNR agrees with PSNR within 0.15 dB at the measured points. The worst single frame at ~80 Mbps is not better (33.3 against 34.0 dB).
 - Not measured: any headset decode (time, latency, 10-bit). 30-frame clips, one scene; PSNR is not the eye.
 - Who gains: an RTX 40/50 PC (NVENC AV1 starts with Ada) with a Quest 3 / 3S or an M5 Vision Pro. HEVC for everyone else: the owner's M2 Vision
@@ -50,7 +54,9 @@ Probes outside the engine (raw NVENC API, and the unchanged encoder wrapper as `
    it connects (ALVR's server_core negotiates and persists the result in `openvr_config.codec`).
 4. **Codec facts live in one table per language** (C++ and Rust), not in scattered `if`s.
 5. **The contract with the clients is ALVR's** (4.4): the clients are not touched.
-6. **Few choices**: two, each with two values (section 5); everything else is a profile constant set by measurement.
+6. **Few choices**: two (codec; foveation with three values), section 5; everything else is a profile constant set by measurement.
+7. **NVENC only** (owner, 2026-12-15): the construction is generic over codecs (HEVC, AV1), not over GPU vendors: no AMF, QSV or software encoder, no
+   encoder abstraction above NVENC. One NVENC encoder per streamer session (4.2).
 
 ## 3. Today (v2.0.2): where HEVC is fixed
 
@@ -95,7 +101,7 @@ C++ (`nvenc/encoder/platform/win32/CodecTraits.h`, one table) and Rust (`tools/h
 | Split, auto mode minimum height | 2112 rows | 2048 rows |
 | Bitstream out | Annex B | low-overhead OBUs, size fields on |
 | Decoder config sent to the client | VPS + SPS + PPS of the key frame | empty (4.4) |
-| Parts per frame (the split check) | VCL NAL units | frame + tile-group OBUs |
+| Parts per frame (the split check) | VCL NAL units | tiles, from the frame header's tile info (with split 3 NVENC puts the three strips in ONE tile-group OBU, measured 2026-12-15: counting OBUs cannot see the split) |
 | File extension (dumps, fixtures) | `.hevc` | `.ivf` |
 
 ### 4.2 One encoder per streamer session
@@ -176,7 +182,9 @@ Host side:
 - `annexb.rs` becomes `bitstream/{hevc,av1}.rs` behind `Codec`: HEVC's functions move unchanged; AV1 gets a small OBU walker (header byte, optional
   extension byte, leb128 size).
 - `split_config`: HEVC as today; AV1 never splits (the config is set once at build). The three `set_video_config_nals` calls take the encoder's codec.
-- `count_vcl` becomes `count_parts`; the stat keeps its name `slices_per_frame` (documented as "independently coded parts").
+- `count_vcl` becomes `count_parts`; the stat keeps its name `slices_per_frame` (documented as "independently coded parts"). For AV1 that is the
+  tile count of the frame header (`tile_info`: uniform or explicit tile columns / rows), not the number of OBUs: the 5090 chain of 2026-12-15 sent
+  one temporal delimiter, one frame header and one tile group per frame with split 3 on.
 - `--file` replay: the format from the content (IVF `DKIF`/`AV01`, else Annex B); AV1 units from the IVF frame headers, the key unit = the one with a
   sequence header; `CodecType` from the file.
 - The 8192-pixel message from the active codec's caps.
@@ -199,13 +207,23 @@ session's settings at start (4.2) its last real reader goes, so it leaves everyt
 
 ## 5. Encoding and foveation (Settings, wizard)
 
-**Two choices, each with two values** (today's Encoding radio moves into this section and gains the codec). Everything else (preset, tuning, AQ,
-split mode, the map's constants, unidirectional B) stays a profile constant chosen by measurement in `nvidia_profile.rs`, not a setting.
+**Two choices** (today's Encoding radio moves into this section and gains the codec and a third foveation value). Everything else (preset, tuning,
+AQ, split mode, the map's constants, unidirectional B) stays a profile constant chosen by measurement in `nvidia_profile.rs`, not a setting.
 
 | Choice | Values | Offered when |
 |---|---|---|
 | **Codec** | HEVC (default) / AV1 | AV1: this GPU encodes AV1 (`airframexr_gpu.json`). The paired headset's support is shown next to it (from the handshake): "this headset decodes AV1" / "this headset will need HEVC". |
-| **Foveation** | Warp (ALVR's foveated encoding, the default) / QP map (the whole frame, foveated by the encoder's per-block QP) | QP map: a GPU with 2 or more NVENC engines (split encode) and a whole frame within NVENC's 8192 pixels and the encoder's period (the existing `PipelineModel` prediction); otherwise only Warp, with the reason. |
+| **Foveation** | **Warp** (ALVR's foveated encoding, the default) / **QP map** (the whole frame, foveated by the encoder's per-block QP) / **Full frame** (the picture as rendered: no warp, no QP map, no mask) | QP map: a GPU with 2 or more NVENC engines (split encode) and a whole frame within NVENC's 8192 pixels and the encoder's period (the existing `PipelineModel` prediction); otherwise only Warp, with the reason. Full frame: the same conditions as QP map (it is the whole frame too). |
+
+- **Full frame** (owner, 2026-12-15): for a user with a high bandwidth, AV1 especially, who wants the picture to pass as it is. It is the `full-split`
+  profile retired on 2026-12-04 (`docs/QP_MAP_TUNING.md`: the map costs no encode time, so "the same frame without the map" was dropped), back as a
+  choice of its own: split encode stays on (always on, owner 2026-12-03), the rate fill loop keeps the bits at the setting. Never proposed by the
+  wizard; a manual choice. A harness scenario covers it (`e2e_full_frame`, section 6).
+- **What the section says** (owner, 2026-12-15), one line under the choice, in the seven languages: Warp and QP map are computed from the headset's
+  mask profile, the one in use at the streamer start: its picture edges set the foveation (the warp's six numbers, `PictureEdgesFoveation`) and its
+  outline the blocks the encoder spends almost nothing on (`video.encode_mask`: the blocks wholly outside climb to the codec's highest QP across a
+  band, `PipelineModel.MaskEncoding`); Full frame uses neither. A headset with no mask profile gets the foveation of its plain profile and no mask
+  (today's "no mask (no restriction)").
 
 The wizard proposes one combination from what it already knows (NVENC's caps: AV1 and engine count; the headset's handshake: `encoder_av1`, its
 size and rate; `PipelineModel`'s encode-time prediction). The user changes it by hand; a change takes effect at the next streamer start.
@@ -213,13 +231,15 @@ size and rate; `PipelineModel`'s encode-time prediction). The user changes it by
 Two independent rules, both from what NVENC itself reports (no table of GPU models):
 - **Codec**: AV1 when the GPU encodes AV1 and the headset decodes it (Quest 3 / 3S, M5 Vision Pro); otherwise HEVC (M2 Vision Pro, Quest 2 / Pro,
   Steam Frame, and every GPU without an AV1 encoder: RTX 30 and older).
-- **Foveation**: QP map when the GPU has 2 or more NVENC engines and the whole frame fits (below); otherwise Warp.
+- **Foveation**: QP map when the GPU has 2 or more NVENC engines and the whole frame fits (below); otherwise Warp. Full frame is never proposed.
 
 QP map is proposed only when the whole frame fits (size and period); a stream above the headset's size stays on Warp (`docs/QP_MAP_TUNING.md`, the
 maxer). **[owner]**: the wizard's proposal moves from "Warp unless chosen" to these two rules for the GPUs that can carry the map; the default without
 the wizard stays HEVC + Warp.
 
-GUI changes: the section in Settings (two radios, greyed values with their reason, seven languages); the wizard's existing codec advice
+GUI changes: the section in Settings (two radio groups, greyed values with their reason, the mask-profile line, seven languages); the host's encode
+profile gains the value `full-frame` (no warp, map off, no mask: `video.encode_profile`); the retired `full-split` name keeps reading as `qp-map`, so
+no saved configuration changes meaning; the wizard's existing codec advice
 (`WizModel_CodecAvpAv1`, `_CodecQuest3`) tied to the proposal; `PipelineModel.SplitStrips` and `VrGuard`'s split rule get the codec; `Profiles.cs`
 honours `codec`; the Statistics page shows the codec of the session and, on a refused connect, the reason (4.2).
 
@@ -230,8 +250,11 @@ honours `codec`; the Statistics page shows the codec of the session and, on a re
    yuv420p10le. **The refusals are scenarios too**: a streamer started with AV1 and a client without it, with the warp and a client without
    foveated encoding, and with a refresh rate the client does not list: no stream, and the message (4.2). `e2e_stale_cache` changes its check: no
    rebuild (`host_min_reconfigurations` becomes "0 rebuilds"), the stream flows after ALVR's one dropped connection.
-2. **Mock client**: writes `client.ivf` for AV1 (it knows the frame boundaries), `client.hevc` for HEVC (no churn); one helper `stream_name(codec)` in
-   `lib_run.py` / `lib_analyse.py` and the other readers (`frames.py`, `stamp_check.py`, `mirror_screenshot.py`).
+2. **Mock client**: declares AV1 with `--av1` (scenario key `av1`; built on `perf-p3p4` 7cae995 and run on the 5090 on 2026-12-15). It records the
+   stream from the first key frame (today it writes every frame it receives, and the frames before the requested IDR stop ffmpeg's OBU reader:
+   "No sequence header available"), as `client.ivf` for AV1 (it knows the frame boundaries; IVF is self-describing), `client.hevc` for HEVC (no
+   churn); one helper `stream_name(codec)` in `lib_run.py` / `lib_analyse.py` and the other readers (`frames.py`, `stamp_check.py`,
+   `mirror_screenshot.py`).
 3. **Decoding**: ffprobe / ffmpeg find the demuxer from the file (IVF is self-describing); AV1 decodes in software (dav1d, present in WSL) until
    d3d11va on the AMD iGPU is verified. Preflight checks for an AV1 decoder.
 4. **QP-map oracles** (`lib_artifacts.qp_map_expected`, `lib_analyse.analyse_qpmap`, `lib_evaluate`) take the block size, the constants and the
@@ -244,11 +267,13 @@ honours `codec`; the Statistics page shows the codec of the session and, on a re
 7. **FFI layout guard**: the nvh C ABI reports `sizeof` (and field offsets) of its shared structs; the host checks them against Rust's `size_of` /
    `offset_of!` at start and in a unit test. On `perf-p3p4` the bench already refuses to run on a size mismatch (`ffe2445`); the generalised version
    covers every struct of `nvh.h`.
-8. **AV1 variants** (from the inventory): file replay `e2e_loopback_av1` (3080 Ti and 5090); live `e2e_live_nvenc_av1`; chain `e2e_baseline_av1`,
+8. **Full frame**: `e2e_full_frame` (the encode profile `full-frame`: no warp, `nvenc.qp_map_mode` 0, no mask blocks, split 3, the stream size
+   decoded) for HEVC, and its AV1 twin on an AV1 rig.
+9. **AV1 variants** (from the inventory): file replay `e2e_loopback_av1` (3080 Ti and 5090); live `e2e_live_nvenc_av1`; chain `e2e_baseline_av1`,
    `e2e_openxr_probe_av1`, one pixel oracle (`e2e_layers_av1`), one frame-class scenario (`e2e_green_idle_av1`); QP map `e2e_qpmap_on/off/mask_av1`
    and one whole-frame map scenario; reconnect `e2e_daemon_reconnect_av1` (config resend); the refusal (6.1); split `e2e_split_rules_*_av1` (5090);
    one identity stamp scenario; `bench-quality --codec av1` and the `qpcal` plan (both on `perf-p3p4`).
-9. **The HEVC gate**: `nvenc_test` on a fixed input before and after each step, same md5; `harness/baseline.py` against v2.0.2; the full suite on the
+10. **The HEVC gate**: `nvenc_test` on a fixed input before and after each step, same md5; `harness/baseline.py` against v2.0.2; the full suite on the
    3080 Ti and the 5090.
 
 ## 7. Steps, each with its gate
