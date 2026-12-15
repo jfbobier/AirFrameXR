@@ -22,10 +22,11 @@ int main(int argc, char** argv) {
     while (std::getline(in, line)) {
         if (line.empty() || line[0] == '#') continue;
         std::istringstream s(line);
-        std::string name; int ew, eh, fov, cd, ed; double cx, cy, sx, sy, rx, ry, t, band;
-        if (!(s >> name >> ew >> eh >> fov >> cx >> cy >> sx >> sy >> rx >> ry >> cd >> ed >> t >> band)) { fprintf(stderr, "bad case line: %s\n", line.c_str()); failed++; continue; }
+        std::string name; int ew, eh, fov, cd, ed, codec; double cx, cy, sx, sy, rx, ry, t, band;
+        if (!(s >> name >> ew >> eh >> fov >> cx >> cy >> sx >> sy >> rx >> ry >> cd >> ed >> t >> band >> codec)) { fprintf(stderr, "bad case line: %s\n", line.c_str()); failed++; continue; }
         std::vector<float> poly[2];
         for (int e = 0; e < 2; e++) { int n = 0; s >> n; poly[e].resize((size_t)n * 2); for (auto& v : poly[e]) s >> v; }
+        nvh_set("codec", codec);   // 1 HEVC, 2 AV1: the map's block and top value (CodecTraits.h)
         nvh_set("eye_resolution_width", ew); nvh_set("eye_resolution_height", eh); nvh_set("enable_foveated_encoding", fov);
         nvh_set_f("foveation_center_size_x", cx); nvh_set_f("foveation_center_size_y", cy);
         nvh_set_f("foveation_center_shift_x", sx); nvh_set_f("foveation_center_shift_y", sy);

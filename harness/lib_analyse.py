@@ -714,7 +714,11 @@ def analyse_qpmap(sc, outdir, host):
     band = float((out["qp"] or {}).get("mask_band") or 0.0)   # the band the host used (absent before the band: 0, the cliff)
     out["band"] = band
     hid_flags = []
-    cols, rows, exp = qp_map_expected(cfg, w, h, fov, qk["center"], qk["edge"], qk["transition"], mask=mask, ramp=qk.get("ramp", True), band=band, hidden_out=hid_flags)
+    enc = cfgh.get("nvenc") if "nvenc" in cfgh else cfgh   # the encoder's description: the codec's map block and top value (absent before 2.0.3: HEVC's)
+    block, qmax = int(enc.get("qp_block") or 32), int(enc.get("qp_max") or 51)
+    out["qp_block"], out["qp_max"] = block, qmax
+    cols, rows, exp = qp_map_expected(cfg, w, h, fov, qk["center"], qk["edge"], qk["transition"], mask=mask, ramp=qk.get("ramp", True), band=band,
+                                      hidden_out=hid_flags, block=block, qmax=qmax)
     out["expected_hist"] = {str(v): exp.count(v) for v in sorted(set(exp))}
     if dump:
         got = dump["data"]
@@ -726,7 +730,7 @@ def analyse_qpmap(sc, outdir, host):
         out["mask_top"] = dump.get("mask_top")
     if mask:
         out["expected_hidden"] = sum(hid_flags)
-        out["expected_top"] = sum(1 for f, v in zip(hid_flags, exp) if f and v >= 51)
+        out["expected_top"] = sum(1 for f, v in zip(hid_flags, exp) if f and v >= qmax)
         out["expected_band_blocks"] = sum(1 for f, v in zip(hid_flags, exp) if f and v < 51)   # hidden blocks below the highest QP (the band)
         for line in open(outdir / "host_stdout.txt", errors="replace") if (outdir / "host_stdout.txt").exists() else []:
             if '"encode_mask"' in line and line.lstrip().startswith("{"):

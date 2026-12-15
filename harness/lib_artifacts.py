@@ -300,11 +300,12 @@ def mask_footprint_separation(poly, u0, u1, v0, v1, sx, sy):
     return best
 
 
-def qp_map_expected(cfg, w, h, foveated, c, e, t, mask=None, ramp=True, band=0.0, hidden_out=None):
-    """Independent Python port of nvh.cpp build_qp_map (per 32x32 CTB QP deltas). cfg = the stream (lib_analyse.negotiated_cfg: the host's stream_built under openvr_config's key names). mask = {"left": [[u, v], ...],
+def qp_map_expected(cfg, w, h, foveated, c, e, t, mask=None, ramp=True, band=0.0, hidden_out=None, block=32, qmax=51):
+    """Independent Python port of nvh.cpp build_qp_map (QP deltas per block: `block` and the top value `qmax` are the codec's, CodecTraits.h,
+    as the encoder's description reports them: HEVC 32 px / 51, AV1 64 px / 127). cfg = the stream (lib_analyse.negotiated_cfg: the host's stream_built under openvr_config's key names). mask = {"left": [[u, v], ...],
     "right": [...]} (docs/PLAN_1_4_FOUNDATION.md F1): a block whose whole footprint lies outside its eye's polygon is hidden; its QP climbs from its
-    own ramp value to +51 across `band` (a fraction of the eye's source width, the host's nvidia_profile::MASK_QP_BAND as nvenc_config reports it;
-    0 = +51 at once) and is +51 beyond. ramp False = the foveal ramp at 0. hidden_out (a list): filled with each block's hidden flag."""
+    own ramp value to +qmax across `band` (a fraction of the eye's source width, the host's nvidia_profile::MASK_QP_BAND as nvenc_config reports it;
+    0 = +qmax at once) and is +qmax beyond. ramp False = the foveal ramp at 0. hidden_out (a list): filled with each block's hidden flag."""
     import math
     cx, cy = cfg["foveation_center_size_x"], cfg["foveation_center_size_y"]
     sx, sy = cfg["foveation_center_shift_x"], cfg["foveation_center_shift_y"]
@@ -324,7 +325,7 @@ def qp_map_expected(cfg, w, h, foveated, c, e, t, mask=None, ramp=True, band=0.0
         s0, s1 = _fov_f(lo, cs, sh, er), _fov_f(hi, cs, sh, er)
         return (cs, sh, er), (s0 + s1) / 2, max(1e-4, (s1 - s0) / 2)
     ax, ay = axis(cx, sx, rx), axis(cy, sy, ry)
-    cols, rows = (w + 31) // 32, (h + 31) // 32
+    cols, rows = (w + block - 1) // block, (h + block - 1) // block
     eye_w = w / 2
     src_w, src_h = cfg["eye_resolution_width"], cfg["eye_resolution_height"]   # the eye before the foveation (nvh.cpp m_renderWidth / 2, m_renderHeight)
     band_px = band * src_w
@@ -341,7 +342,7 @@ def qp_map_expected(cfg, w, h, foveated, c, e, t, mask=None, ramp=True, band=0.0
         return s_ if math.isfinite(s_) else 0.5
     for j in range(rows):
         for i in range(cols):
-            px, py = min((i + .5) * 32, w - .5), min((j + .5) * 32, h - .5)
+            px, py = min((i + .5) * block, w - .5), min((j + .5) * block, h - .5)
             left = px < eye_w
             pe = px / eye_w if left else (w - px) / eye_w
             exx, eyy = pe / ratio[0], (py / h) / ratio[1]
@@ -353,17 +354,17 @@ def qp_map_expected(cfg, w, h, foveated, c, e, t, mask=None, ramp=True, band=0.0
             poly = (mask or {}).get("left" if left else "right")
             hidden = False
             if poly and len(poly) >= 3:
-                x0, x1, y0, y1 = i * 32, min((i + 1) * 32, w), j * 32, min((j + 1) * 32, h)
+                x0, x1, y0, y1 = i * block, min((i + 1) * block, w), j * block, min((j + 1) * block, h)
                 pa, pb = (x0 / eye_w, x1 / eye_w) if left else ((w - x1) / eye_w, (w - x0) / eye_w)
                 u0, u1 = sorted((src(pa, ax, ratio[0]), src(pb, ax, ratio[0])))
                 v0, v1 = sorted((src(y0 / h, ay, ratio[1]), src(y1 / h, ay, ratio[1])))
                 if mask_footprint_hidden(poly, u0, u1, v0, v1):
                     hidden = True
                     sep = mask_footprint_separation(poly, u0, u1, v0, v1, src_w, src_h) if band_px > 0 else 0.0
-                    val = lround(val + (51 - val) * sep / band_px) if band_px > 0 and sep < band_px else 51
+                    val = lround(val + (qmax - val) * sep / band_px) if band_px > 0 and sep < band_px else qmax
             if hidden_out is not None:
                 hidden_out.append(hidden)
-            out.append(max(-51, min(51, val)))
+            out.append(max(-qmax, min(qmax, val)))
     return cols, rows, out
 
 
