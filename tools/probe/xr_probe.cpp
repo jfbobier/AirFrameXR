@@ -103,7 +103,9 @@ int main(int argc, char** argv) {
     if (poseF) fprintf(poseF, "frame,yaw,x,y,z,display_time_ns\n");
     const char* inputCsv = (argc > 5 && strcmp(argv[5], "-") != 0) ? argv[5] : nullptr;
     FILE* inputF = inputCsv ? fopen(inputCsv, "w") : nullptr;
-    if (inputF) fprintf(inputF, "frame,display_time_ns,trigger_r,squeeze_l,a_r,x_l,stick_lx,stick_ly,rx,ry,rz,lx,ly,lz,pose_l_valid,pose_r_valid,haptics_sent\n");
+    // the last seven columns (2.0.3): the Steam Frame profile's d-pad, View and bumpers (XR_PROBE_FRAME_PROFILE=1; 0 otherwise)
+    if (inputF) fprintf(inputF, "frame,display_time_ns,trigger_r,squeeze_l,a_r,x_l,stick_lx,stick_ly,rx,ry,rz,lx,ly,lz,pose_l_valid,pose_r_valid,haptics_sent,"
+                                "dpad_up,dpad_down,dpad_left,dpad_right,view,bumper_l,bumper_r\n");
     g_log = fopen(logPath, "w");
     if (!g_log) return 2;
     const char* rt = getenv("XR_RUNTIME_JSON");
@@ -115,6 +117,17 @@ int main(int argc, char** argv) {
     const bool cubeTest = layerMode == 2;
     std::vector<const char*> ext = { XR_KHR_D3D11_ENABLE_EXTENSION_NAME };
     if (layerTest) { ext.push_back(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME); if (cubeTest) ext.push_back(XR_KHR_COMPOSITION_LAYER_CUBE_EXTENSION_NAME); }
+    // XR_PROBE_FRAME_PROFILE=1 (2.0.3, docs/PLAN_CONTROLLER_DPAD.md): the Steam Frame controller's profile, as a game that supports it asks for it: the
+    // extension when the runtime offers it, and the d-pad / View / bumpers bound in that profile only (the input log's last columns)
+    bool frameProfile = false;
+    if (getenv("XR_PROBE_FRAME_PROFILE")) {
+        uint32_t ne = 0; xrEnumerateInstanceExtensionProperties(nullptr, 0, &ne, nullptr);
+        std::vector<XrExtensionProperties> eps(ne, { XR_TYPE_EXTENSION_PROPERTIES });
+        xrEnumerateInstanceExtensionProperties(nullptr, ne, &ne, eps.data());
+        for (auto& e : eps) if (strcmp(e.extensionName, "XR_VALVE_frame_controller_interaction") == 0) frameProfile = true;
+        if (frameProfile) ext.push_back("XR_VALVE_frame_controller_interaction");
+        L("frame profile: XR_VALVE_frame_controller_interaction %s", frameProfile ? "offered, enabled" : "NOT offered by the runtime");
+    }
     XrInstanceCreateInfo ici{ XR_TYPE_INSTANCE_CREATE_INFO };
     strcpy(ici.applicationInfo.applicationName, "xr_probe");
     ici.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 0); // 1.0: every runtime accepts it (SteamVR rejects the SDK's 1.1 with API_VERSION_UNSUPPORTED)
@@ -300,6 +313,11 @@ int main(int argc, char** argv) {
 
     // ---- input actions (Touch profile), only when an input log was requested
     XrActionSet aset = XR_NULL_HANDLE; XrAction aTrigger{}, aSqueeze{}, aPrimary{}, aStick{}, aPose{}, aHaptic{};
+    XrAction aFrame[7] = {};   // the Frame profile's d-pad up / down / left / right, View, left / right bumper
+    const char* framePaths[7] = { "/user/hand/left/input/dpad_up/click", "/user/hand/left/input/dpad_down/click", "/user/hand/left/input/dpad_left/click",
+                                  "/user/hand/left/input/dpad_right/click", "/user/hand/left/input/view/click", "/user/hand/left/input/bumper/click",
+                                  "/user/hand/right/input/bumper/click" };
+    std::string lastProfile;
     XrPath hands[2]; XrSpace handSpace[2] = {};
     if (inputF || sweepOn) {
         XrActionSetCreateInfo asci{ XR_TYPE_ACTION_SET_CREATE_INFO }; strcpy(asci.actionSetName, "gameplay"); strcpy(asci.localizedActionSetName, "Gameplay");
@@ -326,6 +344,19 @@ int main(int argc, char** argv) {
         XrPath prof; xrStringToPath(inst, "/interaction_profiles/oculus/touch_controller", &prof);
         XrInteractionProfileSuggestedBinding sb{ XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING }; sb.interactionProfile = prof; sb.countSuggestedBindings = (uint32_t)b.size(); sb.suggestedBindings = b.data();
         CK(xrSuggestInteractionProfileBindings(inst, &sb));
+        if (frameProfile) {
+            std::vector<XrActionSuggestedBinding> fb;
+            for (int k = 0; k < 7; k++) {
+                char nm[32]; snprintf(nm, sizeof nm, "frame_%d", k);
+                XrActionCreateInfo ai{ XR_TYPE_ACTION_CREATE_INFO }; strcpy(ai.actionName, nm); strcpy(ai.localizedActionName, nm); ai.actionType = XR_ACTION_TYPE_BOOLEAN_INPUT;
+                CK(xrCreateAction(aset, &ai, &aFrame[k]));
+                XrPath p; xrStringToPath(inst, framePaths[k], &p); fb.push_back({ aFrame[k], p });
+            }
+            XrPath fp; xrStringToPath(inst, "/interaction_profiles/valve/frame_controller_valve", &fp);
+            XrInteractionProfileSuggestedBinding fsb{ XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING }; fsb.interactionProfile = fp; fsb.countSuggestedBindings = (uint32_t)fb.size(); fsb.suggestedBindings = fb.data();
+            XrResult fr = xrSuggestInteractionProfileBindings(inst, &fsb);
+            L("frame profile: %zu bindings suggested -> %d", fb.size(), (int)fr);
+        }
     }
 
     if (inputF || sweepOn) {
@@ -470,10 +501,24 @@ int main(int argc, char** argv) {
                 XrHapticActionInfo hi{ XR_TYPE_HAPTIC_ACTION_INFO }; hi.action = aHaptic; hi.subactionPath = hands[h];
                 if (XR_SUCCEEDED(xrApplyHapticFeedback(sess, &hi, (XrHapticBaseHeader*)&hv))) hapticsSent++;
             }
-            fprintf(inputF, "%d,%lld,%.5f,%.5f,%d,%d,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%d,%d,%d\n", done + 1, (long long)fs.predictedDisplayTime,
+            int fbits[7] = {};
+            if (frameProfile) {
+                for (int k = 0; k < 7; k++) {
+                    XrActionStateGetInfo gi{ XR_TYPE_ACTION_STATE_GET_INFO }; gi.action = aFrame[k];
+                    XrActionStateBoolean st{ XR_TYPE_ACTION_STATE_BOOLEAN };
+                    if (XR_SUCCEEDED(xrGetActionStateBoolean(sess, &gi, &st))) fbits[k] = st.isActive && st.currentState ? 1 : 0;
+                }
+                XrInteractionProfileState ps{ XR_TYPE_INTERACTION_PROFILE_STATE };
+                if (XR_SUCCEEDED(xrGetCurrentInteractionProfile(sess, hands[0], &ps))) {
+                    char buf[XR_MAX_PATH_LENGTH] = ""; uint32_t len = 0;
+                    if (ps.interactionProfile != XR_NULL_PATH) xrPathToString(inst, ps.interactionProfile, sizeof buf, &len, buf);
+                    if (lastProfile != buf) { lastProfile = buf; L("interaction profile, left hand: %s", buf[0] ? buf : "(none)"); }
+                }
+            }
+            fprintf(inputF, "%d,%lld,%.5f,%.5f,%d,%d,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", done + 1, (long long)fs.predictedDisplayTime,
                 getF(aTrigger, 1), getF(aSqueeze, 0), getB(aPrimary, 1), getB(aPrimary, 0), sv.currentState.x, sv.currentState.y,
                 loc[1].pose.position.x, loc[1].pose.position.y, loc[1].pose.position.z, loc[0].pose.position.x, loc[0].pose.position.y, loc[0].pose.position.z,
-                vl, vr, hapticsSent);
+                vl, vr, hapticsSent, fbits[0], fbits[1], fbits[2], fbits[3], fbits[4], fbits[5], fbits[6]);
             fflush(inputF);
         }
 

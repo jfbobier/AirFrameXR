@@ -61,6 +61,13 @@ impl HandInputState {
             "thumbstick/click" => set(&mut self.clicks, 4),
             "menu/click" => set(&mut self.clicks, 8),
             "system/click" => set(&mut self.clicks, 16),
+            // 2.0.3 (docs/PLAN_CONTROLLER_DPAD.md, ipc.h kClickDpadUp..kClickBumper): passed through by ALVR for any client that sends them
+            "dpad_up/click" => set(&mut self.clicks, 32),
+            "dpad_down/click" => set(&mut self.clicks, 64),
+            "dpad_left/click" => set(&mut self.clicks, 128),
+            "dpad_right/click" => set(&mut self.clicks, 256),
+            "view/click" => set(&mut self.clicks, 512),
+            "bumper/click" => set(&mut self.clicks, 1024),
             "a/touch" | "x/touch" => set(&mut self.touches, 1),
             "b/touch" | "y/touch" => set(&mut self.touches, 2),
             "thumbstick/touch" => set(&mut self.touches, 4),
@@ -153,7 +160,15 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
                         logs::general("INFO", &format!("headset connected: {name} ({h}) at {ip}"));
                     }
                     *shared.headset.lock() = hs.clone();
-                    event(origin, "client_connected", json!(hs.map(|(h, n, ip)| json!({ "hostname": h, "name": n, "ip": ip }))));
+                    // the controller the games are told (controllers.rs): set before the shim sees the connection
+                    let model = hs.as_ref().map(|(_, n, _)| crate::controllers::model_for(n)).unwrap_or(0);
+                    if !ipc.is_null() {
+                        unsafe { nvh::nvh_ipc_set_controller_model(ipc, model) };
+                    }
+                    if model != 0 {
+                        logs::general("INFO", &format!("controllers: the games are offered this headset's own controller profile (VDXR HmdModel {model})"));
+                    }
+                    event(origin, "client_connected", json!(hs.map(|(h, n, ip)| json!({ "hostname": h, "name": n, "ip": ip, "controller_model": model }))));
                 }
                 ServerCoreEvent::ClientDisconnected => {
                     shared.client_connected.store(false, Ordering::SeqCst);
@@ -161,6 +176,7 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
                     *shared.latest_sample_ts.lock() = None;
                     if !ipc.is_null() {
                         unsafe { nvh::nvh_ipc_set_connected(ipc, 0) };
+                        unsafe { nvh::nvh_ipc_set_controller_model(ipc, 0) };
                     }
                     logs::general("INFO", "headset disconnected");
                     event(origin, "client_disconnected", json!(null));
@@ -381,4 +397,34 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
             }
         }
     }).expect("event thread")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_dpad_view_and_bumpers_set_their_bits_and_touch_keeps_its_own() {
+        let mut h = HandInputState::default();
+        // the seven paths of docs/PLAN_CONTROLLER_DPAD.md (the left d-pad and View, each hand's bumper) and their ipc.h bits
+        for (input, bit) in [("dpad_up/click", 32), ("dpad_down/click", 64), ("dpad_left/click", 128), ("dpad_right/click", 256), ("view/click", 512), ("bumper/click", 1024)] {
+            h.apply(input, &ButtonValue::Binary(true));
+            assert_eq!(h.clicks & bit, bit, "{input}");
+            h.apply(input, &ButtonValue::Binary(false));
+            assert_eq!(h.clicks & bit, 0, "{input} released");
+        }
+        // Touch's inputs keep their bits
+        for (input, bit) in [("a/click", 1), ("y/click", 2), ("thumbstick/click", 4), ("menu/click", 8), ("system/click", 16)] {
+            h.apply(input, &ButtonValue::Binary(true));
+            assert_eq!(h.clicks, bit, "{input}");
+            h.apply(input, &ButtonValue::Binary(false));
+        }
+        // every input ALVR passes through (input_mapping.rs) is one ALVR knows, and the host turns it into a bit
+        for id in alvr_server_core::passthrough_extra_inputs() {
+            let info = BUTTON_INFO.get(&id).expect("a known path");
+            let mut h = HandInputState::default();
+            h.apply(info.path.split("/input/").nth(1).unwrap(), &ButtonValue::Binary(true));
+            assert_ne!(h.clicks, 0, "{} sets no bit", info.path);
+        }
+    }
 }

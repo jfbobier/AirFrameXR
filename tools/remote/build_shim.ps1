@@ -11,10 +11,11 @@ New-Item -ItemType Directory -Force $dst | Out-Null
 robocopy "$vdxr\OVRNull" $dst /E /XD bin obj /XF OVRNull.vcxproj OVRNull.vcxproj.user OVRNull.vcxproj.filters /NFL /NDL /NJH /NJS /NP | Out-Null
 # our overrides / additions
 Copy-Item "$root\_tmp\ovrshim\*" $dst -Force -Recurse
-# driver.cpp implements the audio endpoint strings (Unity calls them every frame): drop OVRNull's stubs of the two functions
+# driver.cpp implements the audio endpoint strings (Unity calls them every frame) and ovr_GetInt (VDXR's "HmdModel": the controller the games are told,
+# 2.0.3): drop OVRNull's stubs of those functions (any return type: ovr_GetInt returns int)
 $stubs = Get-Content "$dst\stubs.cpp" -Raw
-foreach ($fn in 'ovr_GetAudioDeviceOutGuidStr', 'ovr_GetAudioDeviceInGuidStr') {
-  $re = 'OVR_PUBLIC_FUNCTION\(ovrResult\)\s*' + $fn + '\(.*?\r?\n\}\r?\n'
+foreach ($fn in 'ovr_GetAudioDeviceOutGuidStr', 'ovr_GetAudioDeviceInGuidStr', 'ovr_GetInt') {
+  $re = 'OVR_PUBLIC_FUNCTION\([^)]*\)\s*' + $fn + '\(.*?\r?\n\}\r?\n'
   if (-not [regex]::IsMatch($stubs, $re, 'Singleline')) { Write-Host "RESULT: BLOCKED (cannot find $fn in OVRNull\stubs.cpp)"; exit 1 }
   $stubs = [regex]::Replace($stubs, $re, '', 'Singleline')
 }

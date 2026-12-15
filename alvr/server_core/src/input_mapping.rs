@@ -101,6 +101,19 @@ fn ctvf(set: &HashSet<u64>, click: u64, touch: u64, value: u64, force: u64) -> B
     }
 }
 
+/// The inputs beyond Touch passed through by the automatic mapping (AirFrameXR 2.0.3): the left d-pad and View, both bumpers.
+pub fn passthrough_extra_inputs() -> [u64; 7] {
+    [
+        *LEFT_DPAD_UP_CLICK_ID,
+        *LEFT_DPAD_DOWN_CLICK_ID,
+        *LEFT_DPAD_LEFT_CLICK_ID,
+        *LEFT_DPAD_RIGHT_CLICK_ID,
+        *LEFT_VIEW_CLICK_ID,
+        *LEFT_BUMPER_CLICK_ID,
+        *RIGHT_BUMPER_CLICK_ID,
+    ]
+}
+
 fn passthrough(target: u64) -> BindingTarget {
     BindingTarget {
         destination: target,
@@ -539,8 +552,14 @@ impl ButtonMappingManager {
         button_mapping_config: &AutomaticButtonMappingConfig,
     ) -> Self {
         let button_set = registered_button_set(controllers_emulation_mode);
+        let mut mappings = automatic_bindings(source, &button_set, button_mapping_config);
+        // AirFrameXR 2.0.3 (docs/PLAN_CONTROLLER_DPAD.md): the d-pad, View and bumpers pass through as they are, whatever the client's profile: the emulated
+        // controller has none of them, so automatic_bindings never maps them, and the streamer turns them into LibOVR's bits itself
+        for id in passthrough_extra_inputs() {
+            mappings.entry(id).or_insert_with(|| vec![passthrough(id)]);
+        }
         Self {
-            mappings: automatic_bindings(source, &button_set, button_mapping_config),
+            mappings,
             binary_source_states: HashMap::new(),
             hysteresis_states: HashMap::new(),
         }

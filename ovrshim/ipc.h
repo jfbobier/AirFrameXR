@@ -15,7 +15,7 @@
 namespace airframexr_ipc {
 
 constexpr uint32_t kMagic = 0x56414C31; // 'VAL1'
-constexpr uint32_t kVersion = 41;   // 41 (refactor): boundaryOffsetMs, headHist, headWaitMs, predictMissingHead, sbsWidth/Height/Format removed; 40 (universal-1.4 candidate): shim.vrGuard; 39 (universal-1.4 Phase B): labIdentity; 38 (1.4-foundation E4): renderCeiling removed
+constexpr uint32_t kVersion = 42;   // 42 (2.0.3): the d-pad / View / bumper click bits, HostToShim::controllerModel, ShimToHost::gameGpuMsSum / gameGpuFrames; 41 (refactor): boundaryOffsetMs, headHist, headWaitMs, predictMissingHead, sbsWidth/Height/Format removed; 40 (universal-1.4 candidate): shim.vrGuard; 39 (universal-1.4 Phase B): labIdentity; 38 (1.4-foundation E4): renderCeiling removed
 constexpr int kSlots = 6;   // SBS ring: the host holds up to 2 (newest + encoding), 2 may be in flight on the GPU
 
 struct Pose {
@@ -30,6 +30,13 @@ enum : uint32_t {
     kClickThumbstick = 4,
     kClickMenu = 8,        // left menu
     kClickSystem = 16,     // right system (Apple intercepts the real Home/Meta buttons)
+    // 2.0.3 (docs/PLAN_CONTROLLER_DPAD.md): inputs a controller has beyond Touch, passed through by ALVR whatever the client (the Steam Frame first)
+    kClickDpadUp = 32,
+    kClickDpadDown = 64,
+    kClickDpadLeft = 128,
+    kClickDpadRight = 256,
+    kClickView = 512,
+    kClickBumper = 1024,   // this hand's bumper
 };
 enum : uint32_t {
     kTouchPrimary = 1,
@@ -116,6 +123,9 @@ struct HostToShim {
     // No arm drops anything (since 2026-11-24: the compatibility mode only frees waits). Without the runtime's per-frame facts (stock VDXR,
     // a libOVR game) arms 1-3 call no submit a duplicate; arm 0 still decides by the poses.
     uint32_t labIdentity;
+    // The controller the games are told (VDXR's HmdModel values, docs/PLAN_CONTROLLER_DPAD.md): 0 = Touch (the default), 12 = Steam Frame. Set by the host
+    // at a connection from what the client reports (tools/host/src/controllers.rs), 0 at a disconnection; the shim answers ovr_GetInt("HmdModel") with it.
+    uint32_t controllerModel;
 };
 
 struct Haptic {
@@ -149,6 +159,10 @@ struct ShimToHost {
     uint64_t gateHolds;            // releases the intake gate skipped for a standing host queue (see HostToShim::intakeGate)
     uint64_t gateSuppressed;       // standing queue seen while the gate was quiet after a skip (its effect still in flight)
     int32_t recommendedW, recommendedH;   // the per-eye render size the shim told the app (GetRecommendedResolution), for the host's run record
+    // The game's GPU time per frame as VDXR measures it (xrBeginFrame to xrEndFrame on the game's queue, timer queries; the fork hands it over with
+    // ovrshim_Trace kind 10): running sum (ms) and count, the host takes a window's mean from two readings (the VR guard's GPU-bound selector).
+    double gameGpuMsSum;
+    uint64_t gameGpuFrames;
     uint32_t vrGuard;              // VR guard findings for the running game (bit 0: NVIDIA Smooth Motion active; bit 1: the repeat pattern seen with the compatibility mode off); reset at the game's start
 };
 

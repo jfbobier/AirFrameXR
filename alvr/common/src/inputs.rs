@@ -141,6 +141,13 @@ controller_inputs! {
     (TRACKPAD_FORCE, "trackpad/force", Scalar),
     (TRACKPAD_TOUCH, "trackpad/touch", Binary),
     (THUMBREST_TOUCH, "thumbrest/touch", Binary),
+    // AirFrameXR 2.0.3 (docs/PLAN_CONTROLLER_DPAD.md): controls a controller has beyond Touch (the Steam Frame first), under generic paths any client may send
+    (DPAD_UP_CLICK, "dpad_up/click", Binary),
+    (DPAD_DOWN_CLICK, "dpad_down/click", Binary),
+    (DPAD_LEFT_CLICK, "dpad_left/click", Binary),
+    (DPAD_RIGHT_CLICK, "dpad_right/click", Binary),
+    (VIEW_CLICK, "view/click", Binary),
+    (BUMPER_CLICK, "bumper/click", Binary),
 }
 
 pub struct InteractionProfileInfo {

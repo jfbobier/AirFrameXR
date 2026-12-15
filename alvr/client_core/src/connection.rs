@@ -193,7 +193,9 @@ fn connection_pipeline(
     proto_control_socket
         .send(&ClientConnectionResult::ConnectionAccepted {
             client_protocol_id: alvr_common::protocol_id_u64(),
-            display_name: alvr_system_info::platform().to_string(),
+            // AirFrameXR's lab (this crate serves the mock headset only): AIRFRAMEXR_MOCK_DISPLAY_NAME stands in for a headset's name, e.g. "Steam Frame"
+            // for the streamer's controller table (tools/host/src/controllers.rs)
+            display_name: std::env::var("AIRFRAMEXR_MOCK_DISPLAY_NAME").unwrap_or_else(|_| alvr_system_info::platform().to_string()),
             server_ip,
             streaming_capabilities: Some(
                 alvr_packets::encode_video_streaming_capabilities(&VideoStreamingCapabilities {

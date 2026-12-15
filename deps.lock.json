@@ -4,10 +4,10 @@
     "VDXR": {
       "remote": "https://github.com/jfbobier/VirtualDesktop-OpenXR.git",
       "branch": "airframexr",
-      "full_hash": "da4a41451a020633c73cb860e07c773191331897",
+      "full_hash": "6364782b4b9a4c343f435ba3db699772a84df950",
       "upstream_remote": "https://github.com/mbucchia/VirtualDesktop-OpenXR.git",
       "upstream_hash": "5305c434097ea527dddce9c5135b0394c0418bfc",
-      "note": "the AirFrameXR fork: upstream VirtualDesktop-OpenXR merged at upstream_hash plus our commits (git log upstream_hash..full_hash); 4aad698..50eda31 reproduce the build-time patches of 1.3.10 and earlier, which built upstream 1a83fec8; 2026-12-10 merge of upstream 5305c43 (69e7f8e) with ZenOverlay's hooks taken out (da4a414, docs/UPSTREAM.md), pinned without the lab A/B (builder offline, owner's go)",
+      "note": "the AirFrameXR fork: upstream VirtualDesktop-OpenXR merged at upstream_hash plus our commits (git log upstream_hash..full_hash); 4aad698..50eda31 reproduce the build-time patches of 1.3.10 and earlier, which built upstream 1a83fec8; 2026-12-10 merge of upstream 5305c43 (69e7f8e) with ZenOverlay's hooks taken out (da4a414, docs/UPSTREAM.md), pinned without the lab A/B (builder offline, owner's go); 2026-12-15 (2.0.3, owner's go): the app's GPU time to OVRShim (ovrshim_Trace kind 10, 6364782)",
       "where": "builder src/VDXR",
       "submodules": {
         "external/FidelityFX-CAS": "9fabcc9a2c45f958aff55ddfda337e74ef894b7f",

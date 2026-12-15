@@ -94,18 +94,20 @@ pub(crate) struct StatsWindow {
     matched0: u32,
     fallback0: u32,
     ticks0: u64,
+    /// the game's GPU time (VDXR's, through the shim: IPC 42) at the window's start: running sum (ms) and count
+    gpu0: (f64, u64),
 }
 
 impl StatsWindow {
     pub(crate) fn new() -> Self {
-        Self { start: Instant::now(), first_idx: 0, bytes0: 0, samples0: 0, slices0: 0, matched0: 0, fallback0: 0, ticks0: 0 }
+        Self { start: Instant::now(), first_idx: 0, bytes0: 0, samples0: 0, slices0: 0, matched0: 0, fallback0: 0, ticks0: 0, gpu0: (0.0, 0) }
     }
     /// a 2 s window has passed: `tick` will report (callers check it before building what tick needs)
     pub(crate) fn due(&self) -> bool {
         self.start.elapsed() >= Duration::from_secs(2)
     }
 
-    pub(crate) fn tick(&mut self, origin: Instant, encode_ms: &[f64], bytes: u64, slices: Option<(usize, usize)>, shim: Option<(u32, u32, u32)>, intake_ms: &[f64], ffr_ms: &[f64], extra: Option<serde_json::Value>) {
+    pub(crate) fn tick(&mut self, origin: Instant, encode_ms: &[f64], bytes: u64, slices: Option<(usize, usize)>, shim: Option<(u32, u32, u32)>, game_gpu: Option<(f64, u64)>, intake_ms: &[f64], ffr_ms: &[f64], extra: Option<serde_json::Value>) {
         if !self.due() {
             return;
         }
@@ -116,6 +118,11 @@ impl StatsWindow {
         let (samples, slices) = slices.unwrap_or((0, 0));
         let (submit_mode, matched, fallback) = shim.unwrap_or((0, 0, 0));
         let slices_per_packet = (slices - self.slices0) as f64 / (samples - self.samples0).max(1) as f64;
+        // the game's GPU time over this window (2.0.3): the mean of the frames VDXR timed in it; None without the fork's kind 10 (stock VDXR, a libOVR game)
+        let game_gpu_ms = game_gpu.and_then(|(sum, n)| {
+            let (sum0, n0) = self.gpu0;
+            (n > n0 && sum >= sum0).then(|| (sum - sum0) / (n - n0) as f64)
+        });
         let mut e = json!({
             "frames": w.len(), "fps": w.len() as f64 / secs, "encode_ms_avg": w.iter().sum::<f64>() / w.len().max(1) as f64,
             "encode_ms_p50": q(0.5), "encode_ms_p95": q(0.95), "encode_ms_max": w.last().copied().unwrap_or(0.0),
@@ -192,11 +199,14 @@ impl StatsWindow {
         }
         if !w.is_empty() {
             if let Ok(mut g) = ENC_WINDOWS.lock() {
-                if g.len() < 4096 { g.push(json!({ "p50": q(0.5), "p95": q(0.95), "slices": slices_per_packet, "ffr": ffr_avg })); }
+                if g.len() < 4096 { g.push(json!({ "p50": q(0.5), "p95": q(0.95), "slices": slices_per_packet, "ffr": ffr_avg, "game_gpu": game_gpu_ms })); }
             }
         }
+        if let Some(g) = game_gpu_ms {
+            e["game_gpu_ms"] = json!(g);
+        }
         event(origin, "encoder_stats", e);
-        *self = Self { start: Instant::now(), first_idx: encode_ms.len(), bytes0: bytes, samples0: samples, slices0: slices, matched0: matched, fallback0: fallback, ticks0: clock::VSYNC_TICKS.load(Ordering::Relaxed) };
+        *self = Self { start: Instant::now(), first_idx: encode_ms.len(), bytes0: bytes, samples0: samples, slices0: slices, matched0: matched, fallback0: fallback, ticks0: clock::VSYNC_TICKS.load(Ordering::Relaxed), gpu0: game_gpu.unwrap_or(self.gpu0) };
     }
 }
 
@@ -221,6 +231,7 @@ pub(crate) fn pipeline_facts(views: Option<&([f32; 8], [f32; 6])>, args: &Args, 
     };
     let gen: serde_json::Value = fg_stats.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(json!({}));
     let split = &nvenc_cfg["nvenc"]["split"];
+    let game_gpu_ms = match med("game_gpu") { v if v > 0.0 => json!((v * 100.0).round() / 100.0), _ => json!(null) };
     let preset = nvidia_profile::nvenc_preset();
     let round2 = |x: f64| (x * 100.0).round() / 100.0;
     json!({
@@ -228,6 +239,10 @@ pub(crate) fn pipeline_facts(views: Option<&([f32; 8], [f32; 6])>, args: &Args, 
         "game_render": [rw, rh], "stream_eye": [eye.0, eye.1], "encoded": [enc.0, enc.1], "foveated": cfg.foveated,
         "foveation": { "center_size": [cfg.geom[0], cfg.geom[1]], "center_shift": [cfg.geom[2], cfg.geom[3]], "edge_ratio": [cfg.geom[4], cfg.geom[5]] },
         "frame_gen": { "on": fg_active, "rate": args.fg_rate.unwrap_or(FgRate::Half).name(), "flow_size": gen["flow_size"], "flow_ms": gen["flow_ms_avg"], "synth_ms": gen["synth_ms_avg"] },
+        // the game's GPU time per frame (VDXR's timer queries, xrBeginFrame to xrEndFrame on its queue; IPC 42): the median of the run's windows, null
+        // without the measure (stock VDXR, a libOVR game). For the VR guard's GPU-bound selector (docs/PLAN_VR_GUARD.md 10.3); partial for engines that
+        // render outside that span or on several queues
+        "game_gpu_ms": game_gpu_ms,
         "nvenc": { "codec": cfg.codec.key(), "preset": preset, "split_mode": args.split_encode, "engines": split["engines"], "expected_strips": split["expected_strips"], "conditions_met": split["conditions_met"],
                    "slices_seen": round2(mean("slices")), "encode_p50_ms": round2(med("p50")), "encode_p95_ms": round2(med("p95")), "ffr_ms": round2(mean("ffr")), "windows": enc_windows.len() },
         "compose_ms": round2(if compose_ms.is_empty() { 0.0 } else { compose_ms.iter().sum::<f64>() / compose_ms.len() as f64 }),

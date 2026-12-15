@@ -163,6 +163,13 @@ void nvh_ipc_shim_recommended(void* i, int* w, int* h) {
     *w = s.recommendedW; *h = s.recommendedH;
 }
 
+void nvh_ipc_set_controller_model(void* i, uint32_t model) { ((Ipc*)i)->state->host.controllerModel = model; }
+
+void nvh_ipc_game_gpu(void* i, double* ms_sum, uint64_t* frames) {
+    const auto& s = ((Ipc*)i)->state->shim;
+    *frames = s.gameGpuFrames; MemoryBarrier(); *ms_sum = s.gameGpuMsSum;   // the shim adds the sum first: a reading can lag a frame, never run ahead
+}
+
 void nvh_ipc_shim_stats(void* i, uint32_t* submit_mode, uint32_t* ts_matched, uint32_t* ts_fallback) {
     const auto& s = ((Ipc*)i)->state->shim;
     *submit_mode = s.submitMode; *ts_matched = s.tsMatched; *ts_fallback = s.tsFallback;

@@ -456,7 +456,7 @@ extern "C" __declspec(dllexport) uint32_t __cdecl ovrshim_Capabilities() {
 // Counted and printed with the pacing lines; the frame-identity arms 1 to 3 (ipc labIdentity; 3 is the default, SubmitFrame) also decide with the
 // facts taken since the previous submit; arm 0 decides nothing with them. Times are OVR seconds.
 namespace vdxrinfo {
-    enum Kind : int { WaitFrameReturn = 1, BeginFrame = 2, EndFrame = 4, FrameContent = 8, FrameCopies = 9 };
+    enum Kind : int { WaitFrameReturn = 1, BeginFrame = 2, EndFrame = 4, FrameContent = 8, FrameCopies = 9, GameGpuTime = 10 };
     struct Stats {
         uint64_t calls{0}, frames{0}, resubmits{0}, slices{0}, released{0}, copied{0}, unchanged{0}, discarded{0};
         std::vector<float> waitToEndMs, beginToEndMs; // since the last pacing line
@@ -475,6 +475,10 @@ namespace vdxrinfo {
     };
     static std::mutex g_mutex;
     static Stats g_stats;
+    // the game's GPU time per frame (kind 10, 2.0.3: VDXR's timer queries from xrBeginFrame to xrEndFrame on the game's queue), running sum and count, copied
+    // into the IPC at each publish (ShimToHost::gameGpuMsSum / gameGpuFrames) for the host's VR guard
+    static double g_gameGpuMsSum{0.0};
+    static uint64_t g_gameGpuFrames{0};
     static Facts g_facts;
     static Frame g_frames[8]; // frames in flight by id (an app may wait for frame N+1 before it ends N)
 
@@ -530,6 +534,12 @@ extern "C" __declspec(dllexport) void __cdecl ovrshim_Trace(int kind, long long 
     case FrameCopies: // a = slices copied into a second OVR swapchain (array slice > 0, MSAA), b = copies skipped (unchanged)
         g_stats.copied += (uint64_t)a;
         g_stats.unchanged += (uint64_t)b;
+        break;
+    case GameGpuTime: // a = the game's GPU time for its last completed frame, ms (VDXR lags it by its timer ring); 0 = not measured yet
+        if (a > 0.0 && a < 1000.0) {
+            g_gameGpuMsSum += a;
+            g_gameGpuFrames++;
+        }
         break;
     default: // a newer runtime may send kinds this shim does not know
         break;
@@ -2054,6 +2064,12 @@ namespace {
                 s.appFrameMs = (float)(est * 1000.0);
             }
             m_lastPublishedSlot = slot;
+            {
+                std::lock_guard lock(vdxrinfo::g_mutex);
+                s.gameGpuMsSum = vdxrinfo::g_gameGpuMsSum;   // the sum before the count: a reading over a window is off by one frame at most
+                MemoryBarrier();
+                s.gameGpuFrames = vdxrinfo::g_gameGpuFrames;
+            }
             s.slotBusyWaits = (uint32_t)m_slotBusyWaits.load();
             s.releases = m_releases.load();
             s.releasesLate = m_releasesLate.load();
@@ -3042,6 +3058,17 @@ namespace {
                     if (in.clicks & kClickThumbstick) buttons |= left ? ovrButton_LThumb : ovrButton_RThumb;
                     if ((in.clicks & kClickMenu) && left) buttons |= ovrButton_Enter;
                     if ((in.clicks & kClickSystem) && !left) buttons |= ovrButton_Home;
+                    // 2.0.3 (docs/PLAN_CONTROLLER_DPAD.md): LibOVR has one d-pad (the Xbox one), so either hand's sets it; View = Back
+                    if (in.clicks & kClickDpadUp) buttons |= ovrButton_Up;
+                    if (in.clicks & kClickDpadDown) buttons |= ovrButton_Down;
+                    if (in.clicks & kClickDpadLeft) buttons |= ovrButton_Left;
+                    if (in.clicks & kClickDpadRight) buttons |= ovrButton_Right;
+                    if (in.clicks & kClickView) buttons |= ovrButton_Back;
+                    if (in.clicks & kClickBumper) buttons |= left ? ovrButton_LShoulder : ovrButton_RShoulder;
+                    static std::atomic<bool> extraSeen{false};   // once per game: the lab's proof that the bits arrive whatever profile VDXR chose
+                    if ((in.clicks & (kClickDpadUp | kClickDpadDown | kClickDpadLeft | kClickDpadRight | kClickView | kClickBumper)) && !extraSeen.exchange(true)) {
+                        ShimLog("controllers: d-pad / View / bumper bits arrive (controller model %u)", h.controllerModel);
+                    }
                     if (in.touches & kTouchPrimary) touches |= left ? ovrTouch_X : ovrTouch_A;
                     if (in.touches & kTouchSecondary) touches |= left ? ovrTouch_Y : ovrTouch_B;
                     if (in.touches & kTouchThumbstick) touches |= left ? ovrTouch_LThumb : ovrTouch_RThumb;
@@ -3073,6 +3100,11 @@ namespace {
                 MemoryBarrier();
                 hap.seq++;
             }
+        }
+
+        // the controller the games are told (VDXR's HmdModel, IPC controllerModel): 0 = Touch (none set by the host)
+        uint32_t ControllerModel() const {
+            return m_ipc.state ? m_ipc.state->host.controllerModel : 0;
         }
 
       private:
@@ -3255,6 +3287,23 @@ namespace ovrnull::driver {
     }
 
 } // namespace ovrnull::driver
+
+// VDXR reads "HmdModel" to choose the controller it offers the games (2.0.3, docs/PLAN_CONTROLLER_DPAD.md): 12 = the Steam Frame's profile
+// (/interaction_profiles/valve/frame_controller_valve, with the d-pad, View and bumpers), anything else Touch. The host sets the model from what the
+// connected client reports; 0 (Touch) answers with the caller's default, as OVRNull's stub did for every name. tools/remote/build_shim.ps1 removes that stub.
+OVR_PUBLIC_FUNCTION(int) ovr_GetInt(ovrSession session, const char* propertyName, int defaultVal) {
+    if (session && propertyName && strcmp(propertyName, "HmdModel") == 0) {
+        const uint32_t model = static_cast<HostDriver*>((ovrnull::driver::IDriver*)session)->ControllerModel();
+        static std::atomic<uint32_t> logged{0xFFFFFFFFu};
+        if (logged.exchange(model) != model) {
+            ShimLog("controllers: VDXR asked HmdModel: %u (%s)", model, model == 12 ? "Steam Frame" : model == 0 ? "Touch, the default" : "other");
+        }
+        if (model != 0) {
+            return (int)model;
+        }
+    }
+    return defaultVal;
+}
 
 // Audio endpoints. VDXR answers XR_OCULUS_audio_device_guid with ovr_GetAudioDeviceOutGuidStr. Unity's OpenXR plugin calls
 // it every frame and looks the string up among the Windows endpoints; OVRNull's stub returned an empty string (and zeroed

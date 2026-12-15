@@ -2,6 +2,7 @@ mod bitrate;
 mod connection;
 mod haptics;
 mod input_mapping;
+pub use input_mapping::passthrough_extra_inputs;   // AirFrameXR 2.0.3: the inputs beyond Touch passed through (the host maps them to the shim's bits)
 mod sockets;
 mod statistics;
 mod tracking;

@@ -48,6 +48,38 @@ def negotiated_cfg(outdir):
     return cfg
 
 
+def analyse_dpad(outdir):
+    """2.0.3 (docs/PLAN_CONTROLLER_DPAD.md): the d-pad, View and bumpers at every hop. The host's controller model (client_connected), the shim's answer to
+    VDXR's HmdModel and its first extra bits (ovrshim.log), the interaction profile VDXR gave the probe (app.log), and the frames in which the probe read each
+    of the seven inputs (app_input.csv's last seven columns, XR_PROBE_FRAME_PROFILE=1)."""
+    out = {"host_model": None, "shim_models": [], "shim_bits_seen": False, "profiles": [], "seen": {}}
+    p = outdir / "host_stdout.txt"
+    if p.exists():
+        for line in open(p, errors="replace"):
+            if '"client_connected"' in line:
+                try:
+                    out["host_model"] = (json.loads(line).get("data") or {}).get("controller_model")
+                except ValueError:
+                    pass
+    p = outdir / "ovrshim.log"
+    if p.exists():
+        t = p.read_text(errors="replace")
+        out["shim_models"] = [int(m) for m in re.findall(r"VDXR asked HmdModel: (\d+)", t)]
+        out["shim_bits_seen"] = "d-pad / View / bumper bits arrive" in t
+    p = outdir / "app.log"
+    if p.exists():
+        out["profiles"] = re.findall(r"interaction profile, left hand: (\S+)", p.read_text(errors="replace"))
+    p = outdir / "app_input.csv"
+    if p.exists():
+        hdr, rows = read_csv(p)
+        names = ["dpad_up", "dpad_down", "dpad_left", "dpad_right", "view", "bumper_l", "bumper_r"]
+        for n in names:
+            if hdr and n in hdr:
+                i = hdr.index(n)
+                out["seen"][n] = sum(1 for r in rows if len(r) > i and r[i] == "1")
+    return out
+
+
 def analyse_mirror(sc, outdir):
     """The desktop mirror (tools/mirrordesktop, an OpenXR app): in the decoded stream everything outside the screen is 00FF00 (the headset's alpha), the screen
     straight ahead of the head shows the desktop (not green), and the host did not record the app as a game."""
@@ -929,6 +961,19 @@ def analyse(sc, outdir: Path):
                     "yaw_resid_p95": resid[int(0.95 * (len(resid) - 1))] if resid else None,
                     "yaw_range": (max(yaws) - min(yaws)) if yaws else 0.0,
                     "fps": next((float(m.group(1)) for m in [re.search(r"app fps ([0-9.]+)", log)] if m), None)}
+    if sc.get("checks", {}).get("dpad") is not None:
+        a["dpad"] = analyse_dpad(outdir)
+    if sc.get("checks", {}).get("game_gpu"):   # 2.0.3: the game's GPU time from VDXR (fork 6364782, ovrshim_Trace kind 10) in the host's windows
+        vals = []
+        p = outdir / "host_stdout.txt"
+        if p.exists():
+            for line in open(p, errors="replace"):
+                if '"encoder_stats"' in line and '"game_gpu_ms"' in line:
+                    try:
+                        vals.append(float(json.loads(line)["data"]["game_gpu_ms"]))
+                    except (ValueError, KeyError, TypeError):
+                        pass
+        a["game_gpu"] = {"windows": len(vals), "median_ms": sorted(vals)[len(vals) // 2] if vals else None}
     if sc.get("checks", {}).get("controllers") and (outdir / "app_input.csv").exists():
         _, irows = read_csv(outdir / "app_input.csv")      # frame,display_ns,trigger_r,squeeze_l,a_r,x_l,stick_lx,stick_ly,rx,ry,rz,lx,ly,lz,vl,vr,haptics
         _, srows = read_csv(outdir / "controllers.csv")    # ts_ns,trigger_r,squeeze_l,a_r,stick_lx,stick_ly,x_l,rx,ry,rz,lx,ly,lz

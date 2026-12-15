@@ -58,6 +58,8 @@ extern "C" {
     pub fn nvh_gpu_sample(buf: *mut c_char, len: i32) -> i32;
     pub fn nvh_mem_sample(buf: *mut c_char, len: i32) -> i32;
     pub fn nvh_ipc_shim_stats(ipc: *mut c_void, submit_mode: *mut u32, ts_matched: *mut u32, ts_fallback: *mut u32);
+    pub fn nvh_ipc_set_controller_model(ipc: *mut c_void, model: u32);   // 2.0.3: VDXR's HmdModel for the games (controllers.rs), 0 = Touch
+    pub fn nvh_ipc_game_gpu(ipc: *mut c_void, ms_sum: *mut f64, frames: *mut u64);   // 2.0.3: the game's GPU time (VDXR), running sum and count
     pub fn nvh_ipc_slot_busy(ipc: *mut c_void, slot: u32, busy: i32);
     pub fn nvh_ipc_set_running_start(ipc: *mut c_void, running_start_ms: f32);
     pub fn nvh_ipc_set_eye_height(ipc: *mut c_void, eye_height_m: f32);

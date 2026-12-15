@@ -107,6 +107,9 @@ void nvh_fg_reset(void* nvh);   // the app is gone: forget the frame history
 int nvh_fg_stats(void* nvh, char* buf, int len);
 // Shim diagnostics: submit mode (0 GPU wait on the app thread, 1 publisher thread) and how frame timestamps were chosen.
 void nvh_ipc_shim_stats(void* ipc, uint32_t* submit_mode, uint32_t* ts_matched, uint32_t* ts_fallback);
+// 2.0.3 (IPC 42): the controller model the games are told (VDXR's HmdModel: 0 Touch, 12 Steam Frame); the game's GPU time (VDXR's measure), running sum and count
+void nvh_ipc_set_controller_model(void* ipc, uint32_t model);
+void nvh_ipc_game_gpu(void* ipc, double* ms_sum, uint64_t* frames);
 // Ring-slot ownership (ipc.h slotBusyMask): set while the host holds a slot (newest published frame, or being read by the encoder).
 void nvh_ipc_slot_busy(void* ipc, uint32_t slot, int busy);
 // Compositor pacing shared with the shim: the running-start margin (0 = release at the tick).

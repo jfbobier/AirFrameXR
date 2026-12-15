@@ -53,3 +53,6 @@ check's stubs), then the MSVC build of the release package. Open upstream: PR #5
 and constant buffer"): VDXR recreates a compute shader and a constant buffer on every alpha correction of a secondary layer (games with HUD
 quads: every frame); the PR creates them once. Our fork has the same code. **Not taken** (the rule above): it comes in with the merge after upstream merges it. Our experiment branch
 `airframexr-slices` (`dffe237`, texture-array slices) adds a flag to `OVR_Ext.h`, which upstream deleted: it conflicts there if revived.
+
+2026-12-15 (2.0.3, owner's go): one fork commit on top, `6364782`: the app's GPU time to OVRShim as `ovrshim_Trace` kind 10 whatever the
+backend (upstream sends it only to Virtual Desktop, `ovr_SetFloat("AppGpuTime")`); pinned in `deps.lock.json`. An upstream merge keeps it.

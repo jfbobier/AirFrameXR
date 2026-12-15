@@ -22,6 +22,7 @@ mod bench_quality;
 mod client_stats;
 mod clock;
 mod control;
+mod controllers;
 mod discovery;
 mod display_clock;
 mod encoder;
@@ -966,7 +967,12 @@ fn main() {
                     unsafe { nvh::nvh_ipc_shim_stats(ipc, &mut m, &mut a, &mut b) };
                     (m, a, b)
                 };
-                stats_win.tick(origin, &encode_ms, shared.bytes_sent.load(Ordering::Relaxed), Some(slices), Some(shim_stats), &intake_ms, &ffr_ms, Some(p.stats_json()));
+                let game_gpu = {
+                    let (mut sum, mut n) = (0f64, 0u64);
+                    unsafe { nvh::nvh_ipc_game_gpu(ipc, &mut sum, &mut n) };
+                    (sum, n)
+                };
+                stats_win.tick(origin, &encode_ms, shared.bytes_sent.load(Ordering::Relaxed), Some(slices), Some(shim_stats), Some(game_gpu), &intake_ms, &ffr_ms, Some(p.stats_json()));
             }
             if args.daemon {
                 // a streamer left running for days: keep the per-frame histories bounded
@@ -1022,7 +1028,7 @@ fn main() {
                 break;
             }
             encode_ms.push(ms);
-            stats_win.tick(origin, &encode_ms, shared.bytes_sent.load(Ordering::Relaxed) + l.packet_bytes as u64, Some((l.slice_samples, l.slices)), None, &[], &[], None);
+            stats_win.tick(origin, &encode_ms, shared.bytes_sent.load(Ordering::Relaxed) + l.packet_bytes as u64, Some((l.slice_samples, l.slices)), None, None, &[], &[], None);
             frame_rows.push(format!("{frame_no},{},{},{},{ms:.2}", ts.as_nanos(), l.packet_bytes, l.packet_idr as u8));
             sent_ts.push(ts.as_nanos() as u64);
             shared.frames_sent.fetch_add(1, Ordering::Relaxed);

@@ -12,7 +12,8 @@ use alvr_common::{
     parking_lot::Mutex,
     DeviceMotion, Fov, Pose, RelaxedAtomic, ViewParams, HAND_LEFT_ID, HAND_RIGHT_ID, HEAD_ID, LEFT_SQUEEZE_VALUE_ID, LEFT_TRIGGER_VALUE_ID,
     LEFT_THUMBSTICK_X_ID, LEFT_THUMBSTICK_Y_ID, LEFT_X_CLICK_ID, QUEST_CONTROLLER_PROFILE_ID, RIGHT_A_CLICK_ID,
-    RIGHT_B_CLICK_ID, RIGHT_SQUEEZE_VALUE_ID, RIGHT_TRIGGER_VALUE_ID,
+    RIGHT_B_CLICK_ID, RIGHT_SQUEEZE_VALUE_ID, RIGHT_TRIGGER_VALUE_ID, LEFT_DPAD_UP_CLICK_ID, LEFT_DPAD_DOWN_CLICK_ID, LEFT_DPAD_LEFT_CLICK_ID,
+    LEFT_DPAD_RIGHT_CLICK_ID, LEFT_VIEW_CLICK_ID, LEFT_BUMPER_CLICK_ID, RIGHT_BUMPER_CLICK_ID,
 };
 use alvr_packets::{ButtonEntry, ButtonValue, FaceData};
 use serde_json::json;
@@ -1052,7 +1053,9 @@ fn tracking(
         ctx.send_active_interaction_profile(*HAND_LEFT_ID, *QUEST_CONTROLLER_PROFILE_ID);
         ctx.send_active_interaction_profile(*HAND_RIGHT_ID, *QUEST_CONTROLLER_PROFILE_ID);
     }
-    let mut last_buttons: [Option<ButtonValue>; 4] = [None, None, None, None];
+    let mut last_buttons: [Option<ButtonValue>; 11] = Default::default();
+    // MOCK_DPAD=1 (2.0.3, docs/PLAN_CONTROLLER_DPAD.md): with the scripted controllers, the seven inputs beyond Touch held in turn, 0.5 s each, then 0.5 s of none
+    let dpad = std::env::var("MOCK_DPAD").map(|v| v == "1").unwrap_or(false);
     let vp = ViewParams { pose: Pose::default(), fov: Fov { left: -1.0, right: 1.0, up: 1.0, down: -1.0 } };
     // --views-tan: a headset declaring a given box per eye (outer, inner, upper, lower; the right eye mirrored), +-31 mm like the Vision Pro client
     let vps: [ViewParams; 2] = match views_tan {
@@ -1123,7 +1126,14 @@ fn tracking(
                 ButtonEntry { path_id: *LEFT_THUMBSTICK_X_ID, value: ButtonValue::Scalar(stick.0) },
                 ButtonEntry { path_id: *LEFT_THUMBSTICK_Y_ID, value: ButtonValue::Scalar(stick.1) },
             ];
-            for (i, (path, on)) in [(*RIGHT_A_CLICK_ID, a_r), (*LEFT_X_CLICK_ID, x_l), (*RIGHT_B_CLICK_ID, b_r)].into_iter().enumerate() {
+            let slot = ((t / 0.5) as i64).rem_euclid(8);   // MOCK_DPAD: which of the seven is held now (7 = none)
+            let held = |k: i64| dpad && slot == k;
+            for (i, (path, on)) in [(*RIGHT_A_CLICK_ID, a_r), (*LEFT_X_CLICK_ID, x_l), (*RIGHT_B_CLICK_ID, b_r),
+                (*LEFT_DPAD_UP_CLICK_ID, held(0)), (*LEFT_DPAD_DOWN_CLICK_ID, held(1)), (*LEFT_DPAD_LEFT_CLICK_ID, held(2)), (*LEFT_DPAD_RIGHT_CLICK_ID, held(3)),
+                (*LEFT_VIEW_CLICK_ID, held(4)), (*LEFT_BUMPER_CLICK_ID, held(5)), (*RIGHT_BUMPER_CLICK_ID, held(6))].into_iter().enumerate() {
+                if i >= 3 && !dpad {
+                    continue;   // without MOCK_DPAD the mock sends what it always sent
+                }
                 let v = ButtonValue::Binary(on);
                 let changed = match (&last_buttons[i], &v) {
                     (Some(ButtonValue::Binary(p)), ButtonValue::Binary(n)) => p != n,

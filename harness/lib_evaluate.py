@@ -88,6 +88,25 @@ def evaluate(sc, a):
         chk("decode_no_errors", d.get("frames", 0) > 0 and not d.get("stderr"), f"{d.get('frames')} frames via {d.get('mode')} {d.get('stderr', '')[:80]}", ">0 frames, no errors")
         if c and d.get("frames"):
             chk("decoded_frames_match_received", abs(d["frames"] - c["frames"]) <= ck.get("decode_frame_slack", 0), d["frames"], f"{c['frames']}±{ck.get('decode_frame_slack', 0)}")
+    if ck.get("game_gpu"):   # 2.0.3: VDXR's measure of the game's GPU time reaches the host
+        g = a.get("game_gpu") or {}
+        chk("game_gpu_time_reaches_host", (g.get("windows") or 0) >= ck["game_gpu"].get("min_windows", 3) and 0 < (g.get("median_ms") or 0) < 100, g,
+            "the host's statistics windows carry the game's GPU time (VDXR's timer queries via the shim), a plausible value")
+    if ck.get("dpad") is not None:   # 2.0.3 (docs/PLAN_CONTROLLER_DPAD.md): the d-pad, View and bumpers at every hop
+        dk, da = ck["dpad"], a.get("dpad") or {}
+        chk("dpad.host_controller_model", da.get("host_model") == dk["model"], da.get("host_model"), f"the host's controller table gives model {dk['model']} for this client")
+        chk("dpad.shim_answered_vdxr", dk["model"] in (da.get("shim_models") or []), da.get("shim_models"), f"VDXR asked HmdModel and the shim answered {dk['model']}")
+        chk("dpad.bits_reach_the_shim", da.get("shim_bits_seen") is True, da.get("shim_bits_seen"), "the d-pad / View / bumper bits arrive in the shim (for any client)")
+        if "profile" in dk:
+            last = (da.get("profiles") or [None])[-1]
+            chk("dpad.interaction_profile", last == dk["profile"], da.get("profiles"), f"VDXR gives the game {dk['profile']}")
+        seen = da.get("seen") or {}
+        if "min_frames_each" in dk:
+            chk("dpad.game_reads_each_input", len(seen) == 7 and all(v >= dk["min_frames_each"] for v in seen.values()), seen,
+                f"the game reads each of the seven inputs pressed in >= {dk['min_frames_each']} frames")
+        if "max_frames_each" in dk:
+            chk("dpad.touch_game_reads_none", all(v <= dk["max_frames_each"] for v in seen.values()), seen,
+                "a Touch profile has no d-pad: the Frame bindings stay unpressed")
     if "controllers" in a:
         c3 = a["controllers"]
         tolf = ck["controllers"]
