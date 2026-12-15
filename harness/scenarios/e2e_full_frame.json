@@ -1,0 +1,172 @@
+{
+ "description": "FULL FRAME (--encode-profile full-frame, owner 2026-12-15, docs/PLAN_CODEC_GENERIC_ENCODER.md 5): the whole frame as rendered through the whole OpenXR chain: no warp (ALVR's foveated encoding off in the session), no QP map (NVENC qpMapMode 0) and no mask (the host is given one: it must drop it and say so), split encode on. The stream is the whole 2 x 1760 x 1600 frame",
+ "topology": {
+  "host": "builder",
+  "client": "builder",
+  "client_bind_ip": "127.0.0.2",
+  "host_launch": "interactive"
+ },
+ "session_overrides": {
+  "session_settings.connection.client_recv_buffer_bytes": {
+   "variant": "Custom",
+   "Custom": 16777216
+  },
+  "session_settings.connection.server_send_buffer_bytes": {
+   "variant": "Custom",
+   "Custom": 16777216
+  },
+  "session_settings.video.transcoding_view_resolution": {
+   "Scale": 1.0,
+   "Absolute": {
+    "width": 1760,
+    "height": {
+     "set": true,
+     "content": 1600
+    }
+   },
+   "variant": "Absolute"
+  },
+  "session_settings.video.emulated_headset_view_resolution": {
+   "Scale": 1.0,
+   "Absolute": {
+    "width": 1760,
+    "height": {
+     "set": true,
+     "content": 1600
+    }
+   },
+   "variant": "Absolute"
+  }
+ },
+ "host": {
+  "shim": true,
+  "fps": 90,
+  "seconds": 60,
+  "connect_timeout": 45,
+  "gpu_keepalive": 90,
+  "exit_after_frames": 420,
+  "dump_qpmap": true,
+  "encode_mask": {
+   "kind": "polygon_uv_v1",
+   "profile": "lab octagon",
+   "left": [
+    [
+     0,
+     0
+    ],
+    [
+     0.6,
+     0
+    ],
+    [
+     1,
+     0.4
+    ],
+    [
+     1,
+     0.6
+    ],
+    [
+     0.6,
+     1
+    ],
+    [
+     0.4,
+     1
+    ],
+    [
+     0,
+     0.6
+    ]
+   ],
+   "right": [
+    [
+     0.4,
+     0
+    ],
+    [
+     0.6,
+     0
+    ],
+    [
+     1,
+     0.4
+    ],
+    [
+     1,
+     0.6
+    ],
+    [
+     0.6,
+     1
+    ],
+    [
+     0.4,
+     1
+    ],
+    [
+     0,
+     0.6
+    ],
+    [
+     0,
+     0.4
+    ]
+   ]
+  },
+  "encode_profile": "full-frame"
+ },
+ "client": {
+  "seconds": 55,
+  "connect_timeout": 45,
+  "yaw_amp": 0.5,
+  "yaw_hz": 0.25
+ },
+ "client_env": {
+  "RUST_LOG": "warn"
+ },
+ "app": {
+  "frames": 420,
+  "timeout_s": 60,
+  "env": {
+   "XR_PROBE_SCENE": "fovgrid"
+  }
+ },
+ "gpu_sample": true,
+ "timeout_s": 200,
+ "checks": {
+  "host_min_frames": 250,
+  "client_min_frames": 200,
+  "timestamps_monotonic": true,
+  "max_duplicate_timestamps": 400,
+  "min_delivery_ratio": 0.7,
+  "codec": "Hevc",
+  "stream": {
+   "codec_name": "hevc",
+   "profile": "Main 10",
+   "pix_fmt": "yuv420p10le",
+   "color_range": "pc",
+   "width": 3520,
+   "height": 1600
+  },
+  "decode": true,
+  "decode_frame_slack": 60,
+  "app_min_frames": 300,
+  "refresh_hz": 90,
+  "negotiated": {
+   "use_full_range": true,
+   "enable_foveated_encoding": false
+  },
+  "foveation": false,
+  "qpmap": {
+   "on": false,
+   "center": -3,
+   "edge": 6,
+   "transition": 0.25
+  },
+  "stream_built": {
+   "foveated": false,
+   "codec": "HEVC"
+  }
+ }
+}

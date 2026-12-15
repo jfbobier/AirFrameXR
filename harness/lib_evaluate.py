@@ -455,6 +455,8 @@ def evaluate(sc, a):
         lens_ok = len(runs) == len(fc["expect"]) and all(r[1] >= m for r, m in zip(runs, fc["min_len"]))
         chk("frame_sequence", seq == fc["expect"] and lens_ok and k.get("stray_frames", 99) <= fc.get("max_stray", 5),
             {"runs": runs, "stray": k.get("stray_frames")}, f"{'->'.join(fc['expect'])} with run lengths >= {fc['min_len']} (G = pure green, A = app) and <= {fc.get('max_stray', 5)} stray frames")
+    if ck.get("needs_av1_encoder") and str((a.get("stream_built") or {}).get("codec", "")).upper() != "AV1":   # 2.0.3: the host falls back to HEVC on a GPU without AV1
+        raise Blocked("this GPU encodes no AV1 (the host fell back to HEVC): the scenario needs an RTX 40 or newer (the 5090)")
     if "min_nvenc_engines" in ck and h and h.get("encoder") and (h["encoder"].get("nvenc_engines") or 0) < ck["min_nvenc_engines"]:
         raise Blocked(f"this GPU has {h['encoder'].get('nvenc_engines')} NVENC engine(s); the scenario needs {ck['min_nvenc_engines']} (the 5090)")
     if "max_slices_per_frame" in ck and h and h.get("encoder"):
