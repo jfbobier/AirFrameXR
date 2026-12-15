@@ -52,10 +52,11 @@ pub(crate) fn spawn_gpu_sampler(sample: fn() -> Option<String>) {
     });
 }
 
-/// The GPU facts the launcher's pipeline model needs before a run (config/airframexr_gpu.json): name, driver, NVENC engines, the split conditions.
+/// The GPU facts the launcher's pipeline model needs before a run (config/airframexr_gpu.json): name, driver, NVENC engines, the split conditions, and
+/// whether NVENC encodes AV1 (the settings offer AV1 only then: docs/PLAN_CODEC_GENERIC_ENCODER.md 5).
 pub(crate) fn save_gpu_info(path: &Path, gpu: &Value, nvenc_cfg: &Value) {
     let v = json!({ "name": gpu["name"], "driver": gpu["driver"], "nvenc_engines": nvenc_cfg["nvenc"]["split"]["engines"], "split": nvenc_cfg["nvenc"]["split"],
-        "caps": nvenc_cfg["nvenc"]["caps"], "updated": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) });
+        "caps": nvenc_cfg["nvenc"]["caps"], "av1_encode": nvenc_cfg["nvenc"]["caps"]["av1_encode"].as_i64().map(|v| v == 1), "updated": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) });
     let _ = alvr_common::write_atomic(path, v.to_string().as_bytes());
 }
 
