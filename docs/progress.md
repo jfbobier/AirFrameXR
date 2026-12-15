@@ -7,7 +7,8 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## State at 2.0 (2026-12-09)
 
-- Released: **2.0.2** (2026-12-12, the recommended version: the window in seven languages on 2.0.1's streamer, `docs/releases/v2.0.2.md`);
+- Released: **2.0.3** (2026-12-15, the recommended version: AV1, one NVENC encoder per streamer start, the Encoding and foveation settings,
+  the Steam Frame's d-pad, `docs/releases/v2.0.3.md`); 2.0.2 (2026-12-12: the window in seven languages, `docs/releases/v2.0.2.md`);
   2.0.1 pre-release 1 (2026-12-09/10: the calibration with the mouse, the review fixes, `docs/releases/v2.0.1-pre.1.md`); 2.0.0 (2026-12-05,
   `docs/releases/v2.0.0.md`). Earlier releases: `docs/releases/`. IPC version 42 since 2.0.3 (`ovrshim/ipc.h`): host,
   shim and package come from the same build.
