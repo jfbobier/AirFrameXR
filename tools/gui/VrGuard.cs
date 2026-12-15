@@ -270,7 +270,7 @@ namespace AirFrameXR
         /// size, then on a Quest the highest offered rate whose period leaves the encoder its time. `axis`: the per-axis scale the size rule asks for.
         static string EncoderAction(Context ctx, Finding f, Dictionary<string, object> run, double hz, double axis, double encMs)
         {
-            if (EncodeProfiles.FullFrame(ctx.EncodeProfile))
+            if (EncodeProfiles.WholeFrame(ctx.EncodeProfile))
             {
                 f.SettingKey = "video.encode_profile"; f.SettingValue = "foveated";
                 return L.Guard_UseFoveatedEncoding;

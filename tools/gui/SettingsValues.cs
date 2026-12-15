@@ -81,7 +81,7 @@ namespace AirFrameXR
                 EyeH = Json.Num(s, V + "transcoding_view_resolution.Absolute.height.content", 3200),
                 Fps = (int)Json.Num(s, V + "preferred_fps", 90),
                 Bitrate = Json.Num(s, V + "bitrate.mode.ConstantMbps", 250),
-                Foveated = !EncodeProfiles.FullFrame(settings.EncodeProfile),
+                Foveated = !EncodeProfiles.WholeFrame(settings.EncodeProfile),
                 LabProfile = EncodeProfiles.Offered(settings.EncodeProfile) ? null : settings.EncodeProfile,
                 Split = settings.SplitEncode, FrameGen = settings.FrameGen,
                 ChromaOn = Chroma.Enabled(s), IdleRgb = Chroma.Rgb(s),

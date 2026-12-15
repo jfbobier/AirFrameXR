@@ -186,6 +186,7 @@ def main():
         ("avp_mask", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), tan, "foveated", avp_view, True),
         ("avp_full_frame", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), tan, "qp-map", avp_view, False),          # the whole frame keeps the mask (it travels in the QP map)
         ("avp_full_split_retired", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), tan, "full-split", avp_view, False),   # the retired name is read as qp-map
+        ("avp_as_rendered", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), tan, "full-frame", None, False),   # 2.0.3: the frame as rendered, no QP map and no mask
         ("avp_profile_without_mask", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(False), tan, "foveated", None, True),
         ("avp_restriction_changed", "Apple Headset", [1.73, 1.0, 1.19, 1.0], fit_profile(), [tan[0] - 0.05] + tan[1:], "foveated", None, True),
         # 1.5.2: a Quest's field of view is its own: the restriction, and so its mask, is the Vision Pro's (set aside under video.fov_set_aside while a Quest is

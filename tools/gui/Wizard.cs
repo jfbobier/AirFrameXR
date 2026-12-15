@@ -669,7 +669,7 @@ namespace AirFrameXR
             else if (modeExisting != null && modeExisting.Checked)
             {
                 ctxFps = Json.Num(session, "session_settings.video.preferred_fps", DefaultRate());
-                ctxScale = 1.0; ctxFoveation = !EncodeProfiles.FullFrame(settings.EncodeProfile);
+                ctxScale = 1.0; ctxFoveation = !EncodeProfiles.WholeFrame(settings.EncodeProfile);
             }
             else
             {

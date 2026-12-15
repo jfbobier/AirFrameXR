@@ -19,17 +19,21 @@ namespace AirFrameXR
         public static string FromHost(string host) => host.EndsWith(".client.alvr") ? "Apple Vision Pro" : host.EndsWith(".client") ? "Headset (Quest or other ALVR client)" : host;
     }
 
-    /// The encode profiles (video.encode_profile; tools/host/src/nvidia_profile.rs). The Settings forms offer two: "foveated" (ALVR's foveation warp, the default) and
-    /// "qp-map" (the whole frame in 3 strips, foveated by the encoder's QP map alone); both take the mask of the profile in use. "full-split" (the whole frame without
-    /// the map and the mask) was retired on 2026-12-04 (owner): the name is read as "qp-map", here and by the host. Set by hand in airframexr.json: "session".
+    /// The encode profiles (video.encode_profile; tools/host/src/nvidia_profile.rs). The Settings forms offer three (2.0.3, docs/PLAN_CODEC_GENERIC_ENCODER.md 5):
+    /// "foveated" (ALVR's foveation warp, the default) and "qp-map" (the whole frame in 3 strips, foveated by the encoder's QP map alone), both with the mask of the
+    /// profile in use, and "full-frame" (the whole frame as rendered: no warp, no QP map, no mask). "full-split" (the old name of that last one) was retired on
+    /// 2026-12-04 and is read as "qp-map", here and by the host, so no saved file changes meaning. Set by hand in airframexr.json: "session".
     public static class EncodeProfiles
     {
-        /// the name as the host reads it: full_split and qp_map too, the retired full-split as qp-map
+        /// the name as the host reads it: full_split, qp_map and full_frame too, the retired full-split as qp-map
         public static string Name(string p) { var n = (p ?? "").Replace('_', '-'); return n == "full-split" ? "qp-map" : n; }
-        /// one of the two the Settings forms offer; anything else is shown as it is and kept by a save
+        /// one the Settings forms offer a radio for; anything else (full-frame until the Encoding and foveation section has its third radio, step 3) is shown as it
+        /// is and kept by a save (LabProfileLine)
         public static bool Offered(string p) => Name(p) == "foveated" || Name(p) == "qp-map";
-        /// geometry: the whole frame goes to the encoder (no foveation warp, 3 strips)
-        public static bool FullFrame(string p) => Name(p) == "qp-map";
+        /// geometry: the whole frame goes to the encoder (no foveation warp, 3 strips): qp-map and full-frame
+        public static bool WholeFrame(string p) => Name(p) == "qp-map" || Name(p) == "full-frame";
+        /// the frame as rendered: no QP map and no mask (full-frame)
+        public static bool AsRendered(string p) => Name(p) == "full-frame";
     }
 
     /// config\airframexr.json: AirFrameXR's own settings (the ALVR ones stay in session.base.json).
@@ -52,6 +56,8 @@ namespace AirFrameXR
         }
         public HeadsetKind Kind => KindOf(HeadsetName);
         public string HeadsetIp { get => Json.Str(Root, "headset.ip", ""); set => Json.Set(Root, "headset.ip", value); }
+        /// the codec (video.codec, 2.0.3): "hevc" (the default) or "av1"; the host builds AV1 only when this GPU encodes it (airframexr_gpu.json av1_encode)
+        public string Codec { get => Json.Str(Root, "video.codec", "hevc") == "av1" ? "av1" : "hevc"; set => Json.Set(Root, "video.codec", value == "av1" ? "av1" : "hevc"); }
         public string EncodeProfile { get => Json.Str(Root, "video.encode_profile", "foveated"); set => Json.Set(Root, "video.encode_profile", value); }
         public string FrameGenSynthesis { get => Json.Str(Root, "video.frame_gen_synthesis", "neural"); set => Json.Set(Root, "video.frame_gen_synthesis", value); }
         /// the Statistics page deletes the records of games whose exe no longer exists (on by default)

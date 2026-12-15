@@ -440,7 +440,7 @@ namespace AirFrameXR
 
             // ---- the encode profiles: the two the forms offer (foveated, qp-map), the retired full-split read as qp-map, and one they do not offer (session)
             check("qp-map: the whole frame; the retired full-split: read as qp-map; foveated: the warp; session: not offered",
-                EncodeProfiles.FullFrame("qp-map") && EncodeProfiles.FullFrame("full-split") && EncodeProfiles.FullFrame("qp_map") && !EncodeProfiles.FullFrame("foveated")
+                EncodeProfiles.WholeFrame("qp-map") && EncodeProfiles.WholeFrame("full-split") && EncodeProfiles.WholeFrame("qp_map") && !EncodeProfiles.WholeFrame("foveated")
                 && EncodeProfiles.Offered("qp-map") && EncodeProfiles.Offered("full-split") && EncodeProfiles.Offered("foveated") && !EncodeProfiles.Offered("session") && EncodeProfiles.Name("full_split") == "qp-map");
             foreach (var lab in new[] { "session" })
             {
@@ -448,7 +448,7 @@ namespace AirFrameXR
                 var gm = Session.Load(); J.Set(gm, "session_settings.video.foveated_encoding.enabled", true); Session.Save(gm);
                 var fm = new AppSettings();
                 var v = SettingsValues.Load(fm, Session.Load());
-                check($"{lab}: read as a lab profile", v.LabProfile == lab && v.Foveated == !EncodeProfiles.FullFrame(lab));
+                check($"{lab}: read as a lab profile", v.LabProfile == lab && v.Foveated == !EncodeProfiles.WholeFrame(lab));
                 v.Bitrate = 200;
                 var e1 = v.Save(fm, SettingsValues.SettingsWindow);
                 check($"{lab}: a save that did not touch the choice keeps it, and the session's foveation flag", e1 == null && new AppSettings().EncodeProfile == lab && J.Bool(Session.Load(), "session_settings.video.foveated_encoding.enabled", false) && J.Num(Session.Load(), "session_settings.video.bitrate.mode.ConstantMbps", 0) == 200, e1 ?? new AppSettings().EncodeProfile);
