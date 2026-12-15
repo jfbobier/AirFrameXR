@@ -587,7 +587,10 @@ namespace AirFrameXR
                 g.Controls.Add(Ui.Line(L.Wizard_RefreshRate, Ui.Bold)); g.Controls.Add(rateBox); g.Controls.Add(rateInfo);
                 scaleBox = new NumericUpDown { Minimum = 40, Maximum = 100, Increment = 5, Value = 100, Width = 70 };
                 row(L.Wizard_ResolutionScale, L.Wizard_ResolutionScaleHelp, scaleBox);
-                foveationBox = new CheckBox { Text = L.Wizard_UseIt, Checked = hs.Foveation, Enabled = hs.Foveation, AutoSize = true };
+                // the default (2.0.3, docs/PLAN_CODEC_GENERIC_ENCODER.md 5): Full frame with QP map on a GPU with 2 or more NVENC engines when the whole frame
+                // is within NVENC's width (the tests then measure it, and the proposal falls back to Foveated if it does not encode in time); Foveated otherwise
+                wholeFrameDefault = hs.Foveation && Proposal.WholeFrameProposed(hs);
+                foveationBox = new CheckBox { Text = L.Wizard_UseIt, Checked = hs.Foveation && !wholeFrameDefault, Enabled = hs.Foveation, AutoSize = true };
                 row(L.Wizard_FoveatedEncoding, hs.Foveation ? L.Wizard_FoveatedHelp : L.Wizard_NotAdvertisedByHeadset, foveationBox, 280);   // wraps: at 4K and 200 % the column has about 280 design px (the UI matrix)
                 modePanel.Controls.Add(g);
                 hsGo.Enabled = true;
@@ -682,6 +685,9 @@ namespace AirFrameXR
         }
 
         double ctxFps = 90, ctxScale = 1.0; bool ctxFoveation = true;
+        /// the setup page's Foveated box was unticked by the wizard's rule, not by the user (Proposal.Build may then fall back to Foveated)
+        bool wholeFrameDefault;
+        bool WholeFrameByRule => wholeFrameDefault && profile == null && foveationBox != null && !foveationBox.Checked && !(modeExisting != null && modeExisting.Checked);
 
         // ------------------------------------------------------------------------------------------------------------- 3 tests
         Control PageTests()
@@ -772,7 +778,7 @@ namespace AirFrameXR
             {
                 if (ctx.Fixed) return;   // a profile or the existing settings are verified as it is: the later tests run at the same configuration, nothing is lowered silently
                 // the encoder test measured the candidate: the tests that follow run at the interim proposal (lower resolution / rate if it could not keep up)
-                var interim = Proposal.Build(hs, ctx.R, ctxFps, ctxFoveation);
+                var interim = Proposal.Build(hs, ctx.R, ctxFps, ctxFoveation, WholeFrameByRule);
                 if (interim.EyeW > (int)(hs.PanelW * ctxScale) / 32 * 32) interim.EyeW = (int)(hs.PanelW * ctxScale) / 32 * 32;
                 if (SettingsValues.Write(settings, interim) == null) Log.Write("INFO", $"wizard: tests continue at {interim.EyeW}x{interim.EyeH} @ {interim.Fps} Hz");
             }));
@@ -805,7 +811,7 @@ namespace AirFrameXR
             var failed = steps.Count(x => x.State == TestState.Failed);
             testStatus.Text = failed == 0 ? L.Wizard_Done : string.Format(L.Wizard_DoneFailed, failed);
             testStatus.ForeColor = failed == 0 ? Color.SeaGreen : Color.DarkOrange;
-            proposal = profile != null ? Proposal.FromProfile(hs, profile, variantId, ctxFps, ctxScale, ctxFoveation) : Proposal.Build(hs, ctx.R, ctxFps, ctxFoveation);
+            proposal = profile != null ? Proposal.FromProfile(hs, profile, variantId, ctxFps, ctxScale, ctxFoveation) : Proposal.Build(hs, ctx.R, ctxFps, ctxFoveation, WholeFrameByRule);
             next.Enabled = true;
             if (auto) GoNext();
         }

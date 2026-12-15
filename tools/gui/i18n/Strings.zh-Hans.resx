@@ -1404,7 +1404,7 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="WizModel_ScaledTo" xml:space="preserve"><value>，缩放到 {0:0}%</value></data>
   <data name="WizModel_BitrateProfileNetwork" xml:space="preserve"><value>{0:0} Mbps：依据{1}，网络“{2}”。测试会在当前链路上检查此值；不进行搜索。</value></data>
   <data name="WizModel_FoveatedYourChoice" xml:space="preserve"><value>注视点（自选）</value></data>
-  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>全帧（自选）：保留每个像素，编码器给中心分配更多码率</value></data>
+  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>全帧 + QP 图（自选）：保留每个像素，编码器给中心分配更多码率</value></data>
   <data name="WizModel_TheProfileSpace" xml:space="preserve"><value>；{0} </value></data>
   <data name="WizModel_UsesFoveation" xml:space="preserve"><value>使用注视点编码</value></data>
   <data name="WizModel_UsesFullFrame" xml:space="preserve"><value>使用全帧</value></data>
@@ -1418,9 +1418,11 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="WizModel_BitrateTwiceRoom" xml:space="preserve"><value>{0:0} Mbps = 约为经验目标值的两倍（{2}x{3}、{4:0} Hz 时为 {1:0} Mbps）；当前链路稳定承载了 {5:0} Mbps，如出现压缩痕迹，仍有提高的余地</value></data>
   <data name="WizModel_BitrateAllLinkCarried" xml:space="preserve"><value>{0:0} Mbps：网络测试中当前链路稳定承载的全部码率（经验目标值为 {2}x{3}、{4:0} Hz 时 {1:0} Mbps）</value></data>
   <data name="WizModel_BitrateTwiceNoTest" xml:space="preserve"><value>{0:0} Mbps = 约为经验目标值的两倍（{2}x{3}、{4:0} Hz 时为 {1:0} Mbps）；网络测试未运行或没有通过的档位</value></data>
-  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>头显未声明支持注视点编码：全帧（保留每个像素，中心分配更多码率；需要 2 个或以上 NVENC 引擎和强劲的链路）</value></data>
+  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>头显未声明支持注视点编码：全帧 + QP 图（保留每个像素，中心分配更多码率；需要 2 个或以上 NVENC 引擎和强劲的链路）</value></data>
   <data name="WizModel_FovRecommended" xml:space="preserve"><value>推荐：适合所有 GPU</value></data>
-  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>全帧（自选）：保留每个像素，编码器给中心分配更多码率；需要 2 个或以上 NVENC 引擎</value></data>
+  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>全帧 + QP 图（自选）：保留每个像素，编码器给中心分配更多码率；需要 2 个或以上 NVENC 引擎</value></data>
+  <data name="WizModel_WholeFrameFits" xml:space="preserve"><value>全帧 + QP 图：此 GPU 的 {0} 个 NVENC 引擎编码整帧用时 {1:0.0} 毫秒（p95），在该刷新率允许的 {2:0.0} 毫秒以内</value></data>
+  <data name="WizModel_WholeFrameTooSlow" xml:space="preserve"><value>注视点：整帧编码用时 {0:0.0} 毫秒（p95），超过该刷新率允许的 {1:0.0} 毫秒</value></data>
   <data name="WizModel_GameAudioMic" xml:space="preserve"><value>游戏音频传到头显（头显声明了 {0} Hz 的麦克风通道）</value></data>
   <data name="Calib_Title" xml:space="preserve"><value>AirFrameXR – 校准视场角</value></data>
   <data name="Calib_Step3Running" xml:space="preserve"><value>第 3 步（共 3 步）：场景正在运行。</value></data>

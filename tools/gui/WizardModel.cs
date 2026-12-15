@@ -262,15 +262,28 @@ namespace AirFrameXR
 
         /// `foveated`: the Encoding choice of the setup page (its Foveated box); null = Foveated whenever the headset supports it. Until 2.0 the choice was dropped
         /// here: a person who unticked the box got Foveated back in the proposal, with a bitrate sized for the foveated frame.
-        public static Proposal Build(Handshake hs, Results r, double chosenFps, bool? foveated = null)
+        /// The wizard's rule for the setup page's default (2.0.3, docs/PLAN_CODEC_GENERIC_ENCODER.md 5): Full frame with QP map when the GPU has 2 or more NVENC engines
+        /// (airframexr_gpu.json, split encode) and the headset's whole frame is within NVENC's width; the encoder test then says whether it encodes in time.
+        public static bool WholeFrameProposed(Handshake hs) => PipelineModel.ReadEngines() >= 2 && hs.PanelW > 0 && hs.PanelW <= PipelineModel.MaxEyeWidth;
+
+        /// `wholeFrameByRule`: the whole frame was the wizard's default, not the user's choice: when the encoder test (run on the whole frame) does not fit the
+        /// period, the proposal falls back to Foveated (about a third of the pixels) and keeps the panel's size.
+        public static Proposal Build(Handshake hs, Results r, double chosenFps, bool? foveated = null, bool wholeFrameByRule = false)
         {
             var fov = (foveated ?? hs.Foveation) && hs.Foveation;
+            string fovWhy = null;
+            var fellBack = false;
+            if (!fov && wholeFrameByRule && hs.Foveation && r.EncodeP95 > 0 && r.BudgetMs > 0)
+            {
+                if (!r.EncodeFits) { fov = true; fellBack = true; fovWhy = string.Format(L.WizModel_WholeFrameTooSlow, r.EncodeP95, r.BudgetMs); }
+                else fovWhy = string.Format(L.WizModel_WholeFrameFits, r.Engines, r.EncodeP95, r.BudgetMs);
+            }
             var p = new Proposal();
             // refresh: the one the tests ran at, unless the encoder could not keep up with it: then the highest supported rate that it can
             var fps = chosenFps > 0 ? chosenFps : (hs.Rates.Count > 0 ? hs.Rates.Max() : 90);
             p.Fps = fps;
             p.why["fps"] = $"{fps:0} Hz: " + (hs.FromHeadset ? L.WizModel_RateYouChose + string.Join("/", hs.Rates.Select(x => x.ToString("0"))) : L.WizModel_Default);
-            if (r.EncodeP95 > 0 && r.BudgetMs > 0 && !r.EncodeFits)
+            if (r.EncodeP95 > 0 && r.BudgetMs > 0 && !r.EncodeFits && !fellBack)   // a fall-back to Foveated keeps the rate: the test measured the whole frame
             {
                 var lower = hs.Rates.Where(x => x < fps && r.EncodeP95 < Reference.Get("encode_ok") * 1000.0 / x).OrderByDescending(x => x).ToList();
                 if (lower.Count > 0)
@@ -289,7 +302,7 @@ namespace AirFrameXR
                 share = (double)p.EyeW / hs.PanelW;
                 p.why["resolution"] = string.Format(L.WizModel_QualityBenchmarkPick, p.EyeW, p.EyeH, share * 100, r.QualityText, r.QualityEncodeP95, budget);
             }
-            else if (r.EncodeP95 > 0 && r.EncodeP95 > Reference.Get("encode_ok") * budget)
+            else if (r.EncodeP95 > 0 && r.EncodeP95 > Reference.Get("encode_ok") * budget && !fellBack)
             {
                 share = GuardLimits.EncodeAxisScale(Reference.Get("encode_ok"), budget, r.EncodeP95);   // encode time follows the pixel count (the VR guard's rule too)
                 share = Math.Max(0.4, Math.Min(1.0, share));
@@ -300,8 +313,9 @@ namespace AirFrameXR
                 : string.Format(L.WizModel_ScaledToOfPanel, share * 100, r.EncodeP95, budget);
             // bitrate: twice the rule-of-thumb target for the stream that is sent (the comfortable value with headroom), within what the link carried cleanly
             var fromBench = r.QualityEyeW > 0;   // the encoder test ran at another resolution than the proposal: estimate the encoded size
-            var ew = r.EncW > 0 && !fromBench ? r.EncW : (int)(p.EyeW * 2 * (fov ? 0.35 : 1.0));
-            var eh = r.EncH > 0 && !fromBench ? r.EncH : (int)(p.EyeH * (fov ? 0.52 : 1.0));
+            var measured = r.EncW > 0 && !fromBench && !fellBack;   // a fall-back to Foveated: the test measured the whole frame, so estimate the foveated one
+            var ew = measured ? r.EncW : (int)(p.EyeW * 2 * (fov ? 0.35 : 1.0));
+            var eh = measured && r.EncH > 0 ? r.EncH : (int)(p.EyeH * (fov ? 0.52 : 1.0));
             var tg = Targets.For(ew, eh, p.Fps);
             var want = Math.Max(60, Math.Round(2 * tg.GoodMbps / 10) * 10);
             if (r.CleanMbps > 0)
@@ -315,9 +329,9 @@ namespace AirFrameXR
             p.Foveated = fov;
             p.Codec = ChooseCodec(hs, out var codecWhy);
             p.why["codec"] = codecWhy;
-            p.why["foveation"] = !hs.Foveation ? L.WizModel_FovNotAdvertised
+            p.why["foveation"] = fovWhy ?? (!hs.Foveation ? L.WizModel_FovNotAdvertised
                 : fov ? L.WizModel_FovRecommended
-                : L.WizModel_FullFrameYourChoiceEngines;
+                : L.WizModel_FullFrameYourChoiceEngines);
             p.Audio = true;
             p.why["audio"] = hs.MicRate > 0 ? string.Format(L.WizModel_GameAudioMic, hs.MicRate) : L.WizModel_GameAudio;
             return p;

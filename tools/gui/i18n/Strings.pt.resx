@@ -1404,7 +1404,7 @@ Compartilhe este arquivo (por exemplo no Discord do AirFrameXR). Quem o importar
   <data name="WizModel_ScaledTo" xml:space="preserve"><value>, escalado para {0:0}%</value></data>
   <data name="WizModel_BitrateProfileNetwork" xml:space="preserve"><value>{0:0} Mbps: o {1}, rede '{2}'. Os testes verificam este valor no seu link; nada é buscado.</value></data>
   <data name="WizModel_FoveatedYourChoice" xml:space="preserve"><value>Foveado (sua escolha)</value></data>
-  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>Quadro inteiro (sua escolha): todo pixel mantido, o codificador dá mais bits ao centro</value></data>
+  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>Quadro inteiro + mapa QP (sua escolha): todo pixel mantido, o codificador dá mais bits ao centro</value></data>
   <data name="WizModel_TheProfileSpace" xml:space="preserve"><value>; o {0} </value></data>
   <data name="WizModel_UsesFoveation" xml:space="preserve"><value>usa foveação</value></data>
   <data name="WizModel_UsesFullFrame" xml:space="preserve"><value>usa o quadro inteiro</value></data>
@@ -1418,9 +1418,11 @@ Compartilhe este arquivo (por exemplo no Discord do AirFrameXR). Quem o importar
   <data name="WizModel_BitrateTwiceRoom" xml:space="preserve"><value>{0:0} Mbps = cerca do dobro da meta prática ({1:0} Mbps para {2}x{3} a {4:0} Hz); seu link levou {5:0} Mbps limpo, então dá para subir se você vir artefatos de compressão</value></data>
   <data name="WizModel_BitrateAllLinkCarried" xml:space="preserve"><value>{0:0} Mbps: tudo o que seu link levou limpo no teste de rede (a meta prática é {1:0} Mbps para {2}x{3} a {4:0} Hz)</value></data>
   <data name="WizModel_BitrateTwiceNoTest" xml:space="preserve"><value>{0:0} Mbps = cerca do dobro da meta prática ({1:0} Mbps para {2}x{3} a {4:0} Hz); o teste de rede não rodou ou nenhuma etapa passou</value></data>
-  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>o headset não anunciou codificação foveada: Quadro inteiro (todo pixel mantido, mais bits no centro; requer 2 ou mais NVENC e um link forte)</value></data>
+  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>o headset não anunciou codificação foveada: Quadro inteiro + mapa QP (todo pixel mantido, mais bits no centro; requer 2 ou mais NVENC e um link forte)</value></data>
   <data name="WizModel_FovRecommended" xml:space="preserve"><value>recomendado: serve para toda GPU</value></data>
-  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>Quadro inteiro (sua escolha): todo pixel mantido, o codificador dá mais bits ao centro; requer 2 ou mais NVENC</value></data>
+  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>Quadro inteiro + mapa QP (sua escolha): todo pixel mantido, o codificador dá mais bits ao centro; requer 2 ou mais NVENC</value></data>
+  <data name="WizModel_WholeFrameFits" xml:space="preserve"><value>Quadro inteiro + mapa QP: os {0} NVENC desta GPU codificam o quadro inteiro em {1:0.0} ms (p95), dentro dos {2:0.0} ms que a taxa permite</value></data>
+  <data name="WizModel_WholeFrameTooSlow" xml:space="preserve"><value>Foveado: o quadro inteiro levou {0:0.0} ms para codificar (p95), mais que os {1:0.0} ms que a taxa permite</value></data>
   <data name="WizModel_GameAudioMic" xml:space="preserve"><value>áudio do jogo para o headset (ele anunciou um caminho de microfone de {0} Hz)</value></data>
   <data name="Calib_Title" xml:space="preserve"><value>AirFrameXR – Calibrar o campo de visão</value></data>
   <data name="Calib_Step3Running" xml:space="preserve"><value>Passo 3 de 3: a cena está rodando.</value></data>

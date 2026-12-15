@@ -1404,7 +1404,7 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="WizModel_ScaledTo" xml:space="preserve"><value>, масштаб {0:0}%</value></data>
   <data name="WizModel_BitrateProfileNetwork" xml:space="preserve"><value>{0:0} Mbps: {1}, сеть «{2}». Тесты проверяют это значение на вашем соединении; ничего не подбирается.</value></data>
   <data name="WizModel_FoveatedYourChoice" xml:space="preserve"><value>Фовеальное (ваш выбор)</value></data>
-  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>Полный кадр (ваш выбор): все пиксели, кодировщик даёт центру больше битов</value></data>
+  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>«Полный кадр + карта QP» (ваш выбор): все пиксели, кодировщик даёт центру больше битов</value></data>
   <data name="WizModel_TheProfileSpace" xml:space="preserve"><value>; {0} </value></data>
   <data name="WizModel_UsesFoveation" xml:space="preserve"><value>использует фовеацию</value></data>
   <data name="WizModel_UsesFullFrame" xml:space="preserve"><value>использует полный кадр</value></data>
@@ -1418,9 +1418,11 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="WizModel_BitrateTwiceRoom" xml:space="preserve"><value>{0:0} Mbps = примерно вдвое больше эмпирической цели ({1:0} Mbps для {2}x{3} при {4:0} Hz); ваше соединение чисто пропустило {5:0} Mbps, так что можно поднять, если видны артефакты сжатия</value></data>
   <data name="WizModel_BitrateAllLinkCarried" xml:space="preserve"><value>{0:0} Mbps: всё, что соединение чисто пропустило в сетевом тесте (эмпирическая цель {1:0} Mbps для {2}x{3} при {4:0} Hz)</value></data>
   <data name="WizModel_BitrateTwiceNoTest" xml:space="preserve"><value>{0:0} Mbps = примерно вдвое больше эмпирической цели ({1:0} Mbps для {2}x{3} при {4:0} Hz); сетевой тест не запускался или ни один шаг не прошёл</value></data>
-  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>шлем не заявил фовеальное кодирование: «Полный кадр» (все пиксели, больше битов в центр; нужно 2+ блока NVENC и сильное соединение)</value></data>
+  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>шлем не заявил фовеальное кодирование: «Полный кадр + карта QP» (все пиксели, больше битов в центр; нужно 2+ блока NVENC и сильное соединение)</value></data>
   <data name="WizModel_FovRecommended" xml:space="preserve"><value>рекомендуется: подходит любому GPU</value></data>
-  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>Полный кадр (ваш выбор): все пиксели, кодировщик даёт центру больше битов; нужно 2+ блока NVENC</value></data>
+  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>«Полный кадр + карта QP» (ваш выбор): все пиксели, кодировщик даёт центру больше битов; нужно 2+ блока NVENC</value></data>
+  <data name="WizModel_WholeFrameFits" xml:space="preserve"><value>«Полный кадр + карта QP»: {0} блока NVENC этой видеокарты кодируют весь кадр за {1:0.0} мс (p95), в пределах {2:0.0} мс, которые даёт частота</value></data>
+  <data name="WizModel_WholeFrameTooSlow" xml:space="preserve"><value>Фовеальное: весь кадр кодировался {0:0.0} мс (p95), больше {1:0.0} мс, которые даёт частота</value></data>
   <data name="WizModel_GameAudioMic" xml:space="preserve"><value>звук игры в шлем (шлем заявил микрофон {0} Hz)</value></data>
   <data name="Calib_Title" xml:space="preserve"><value>AirFrameXR – Калибровка поля зрения</value></data>
   <data name="Calib_Step3Running" xml:space="preserve"><value>Шаг 3 из 3: сцена запущена.</value></data>

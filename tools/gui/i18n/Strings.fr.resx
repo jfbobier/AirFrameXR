@@ -1404,7 +1404,7 @@ Partagez ce fichier (par exemple sur le Discord AirFrameXR). Qui l'importe voit 
   <data name="WizModel_ScaledTo" xml:space="preserve"><value>, mis à l'échelle à {0:0}%</value></data>
   <data name="WizModel_BitrateProfileNetwork" xml:space="preserve"><value>{0:0} Mbps : le {1}, réseau '{2}'. Les tests vérifient cette valeur sur votre liaison ; rien n'est cherché.</value></data>
   <data name="WizModel_FoveatedYourChoice" xml:space="preserve"><value>Fovéal (votre choix)</value></data>
-  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>Image complète (votre choix) : tous les pixels, plus de bits au centre</value></data>
+  <data name="WizModel_FullFrameYourChoice" xml:space="preserve"><value>Image complète + carte QP (votre choix) : tous les pixels, plus de bits au centre</value></data>
   <data name="WizModel_TheProfileSpace" xml:space="preserve"><value> ; le {0} </value></data>
   <data name="WizModel_UsesFoveation" xml:space="preserve"><value>utilise la fovéation</value></data>
   <data name="WizModel_UsesFullFrame" xml:space="preserve"><value>utilise l'image complète</value></data>
@@ -1418,9 +1418,11 @@ Partagez ce fichier (par exemple sur le Discord AirFrameXR). Qui l'importe voit 
   <data name="WizModel_BitrateTwiceRoom" xml:space="preserve"><value>{0:0} Mbps = environ deux fois la cible empirique ({1:0} Mbps pour {2}x{3} à {4:0} Hz) ; votre liaison a tenu {5:0} Mbps proprement, il y a donc de la marge pour monter si vous voyez des artefacts de compression</value></data>
   <data name="WizModel_BitrateAllLinkCarried" xml:space="preserve"><value>{0:0} Mbps : tout ce que votre liaison a tenu proprement au test réseau (la cible empirique est {1:0} Mbps pour {2}x{3} à {4:0} Hz)</value></data>
   <data name="WizModel_BitrateTwiceNoTest" xml:space="preserve"><value>{0:0} Mbps = environ deux fois la cible empirique ({1:0} Mbps pour {2}x{3} à {4:0} Hz) ; le test réseau n'a pas tourné ou aucun palier n'a réussi</value></data>
-  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>le casque n'a pas annoncé l'encodage fovéal : Image complète (tous les pixels gardés, plus de bits au centre ; 2 moteurs NVENC ou plus et une bonne liaison requis)</value></data>
+  <data name="WizModel_FovNotAdvertised" xml:space="preserve"><value>le casque n'annonce pas l'encodage fovéal : Image complète + carte QP (tous les pixels, plus de bits au centre ; 2+ moteurs NVENC et une bonne liaison)</value></data>
   <data name="WizModel_FovRecommended" xml:space="preserve"><value>recommandé : va à tous les GPU</value></data>
-  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>Image complète (votre choix) : tous les pixels gardés, l'encodeur donne plus de bits au centre ; 2 moteurs NVENC ou plus requis</value></data>
+  <data name="WizModel_FullFrameYourChoiceEngines" xml:space="preserve"><value>Image complète + carte QP (votre choix) : tous les pixels, plus de bits au centre ; 2+ moteurs NVENC</value></data>
+  <data name="WizModel_WholeFrameFits" xml:space="preserve"><value>Image complète + carte QP : les {0} moteurs NVENC de ce GPU encodent l'image entière en {1:0.0} ms (p95), sous les {2:0.0} ms que permet la fréquence</value></data>
+  <data name="WizModel_WholeFrameTooSlow" xml:space="preserve"><value>Fovéal : l'image entière a pris {0:0.0} ms à encoder (p95), plus que les {1:0.0} ms que permet la fréquence</value></data>
   <data name="WizModel_GameAudioMic" xml:space="preserve"><value>son du jeu vers le casque (il a annoncé un micro à {0} Hz)</value></data>
   <data name="Calib_Title" xml:space="preserve"><value>AirFrameXR – Calibrer le champ de vision</value></data>
   <data name="Calib_Step3Running" xml:space="preserve"><value>Étape 3 sur 3 : la scène tourne.</value></data>

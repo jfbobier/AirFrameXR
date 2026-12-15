@@ -1330,6 +1330,8 @@ namespace AirFrameXR
         public static string WizModel_FovNotAdvertised => Lang.Text("WizModel_FovNotAdvertised");
         public static string WizModel_FovRecommended => Lang.Text("WizModel_FovRecommended");
         public static string WizModel_FullFrameYourChoiceEngines => Lang.Text("WizModel_FullFrameYourChoiceEngines");
+        public static string WizModel_WholeFrameFits => Lang.Text("WizModel_WholeFrameFits");
+        public static string WizModel_WholeFrameTooSlow => Lang.Text("WizModel_WholeFrameTooSlow");
         public static string WizModel_GameAudioMic => Lang.Text("WizModel_GameAudioMic");
         public static string Calib_Title => Lang.Text("Calib_Title");
         public static string Calib_Step3Running => Lang.Text("Calib_Step3Running");
@@ -2759,6 +2761,8 @@ namespace AirFrameXR
         public static string WizModel_FovNotAdvertised => Lang.English("WizModel_FovNotAdvertised");
         public static string WizModel_FovRecommended => Lang.English("WizModel_FovRecommended");
         public static string WizModel_FullFrameYourChoiceEngines => Lang.English("WizModel_FullFrameYourChoiceEngines");
+        public static string WizModel_WholeFrameFits => Lang.English("WizModel_WholeFrameFits");
+        public static string WizModel_WholeFrameTooSlow => Lang.English("WizModel_WholeFrameTooSlow");
         public static string WizModel_GameAudioMic => Lang.English("WizModel_GameAudioMic");
         public static string Calib_Title => Lang.English("Calib_Title");
         public static string Calib_Step3Running => Lang.English("Calib_Step3Running");
