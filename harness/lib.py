@@ -13,7 +13,7 @@ from lib_builder import (ROOT, BUILDER, _builder_root, ROOTNAME, RESULTS, CACHE,
     _builder_ip, BUILDER_IP, LOCAL_BIN, builder_client_hostname, win_scratch, TaskProc, start_limited)
 from lib_artifacts import (jload, report_from_stdout, ffprobe_props, win, framemd5, source_md5, read_counters, fov_vars, _fov_f, fov_forward,
     stamp_points, read_stamps_at, PHASE_FRAMES, CUBE_FACE, QUAD_COLORS, layer_expectations, idle_rgb, is_idle_px, lead_idle_frames, read_rgb_at,
-    mask_footprint_hidden, mask_footprint_separation, qp_map_expected, region_detail)
+    mask_footprint_hidden, mask_footprint_separation, qp_map_expected, region_detail, stream_file)
 from lib_run import (_audio_ps, _audio_parse, _audio_start, _audio_restore, launch_app, kill_local_stale, topology, gpu_idle_gate, fetch_run,
     run_scenario)
 from lib_analyse import (negotiated_cfg, analyse_mirror, analyse_fov_restrict, analyse_handover, analyse_handover_chain, analyse_eye_colors,

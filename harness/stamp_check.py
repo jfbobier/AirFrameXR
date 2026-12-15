@@ -22,7 +22,8 @@ def main(d):
     marks = {int(r["frame"]): np.array([float(r[k]) for k in ("qx", "qy", "qz", "qw")]) for r in csv.DictReader(open(d / "app_markers.csv")) if r["eye"] == "0"}
     rows = list(csv.DictReader(open(d / "frames.csv")))
     cts = [int(r["ts_ns"]) for r in rows]
-    dec = fr.decode_stream(d / "client.hevc", len(cts))
+    from lib_artifacts import stream_file   # client.ivf (AV1) or client.hevc
+    dec = fr.decode_stream(stream_file(d), len(cts))
     if not dec:
         print("decode failed")
         return

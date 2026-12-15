@@ -5,7 +5,7 @@ from pathlib import Path
 import mathutil
 from lib_builder import (FFMPEG, sh)
 from lib_artifacts import (jload, report_from_stdout, ffprobe_props, win, framemd5, source_md5, read_counters, fov_vars, stamp_points,
-    read_stamps_at, PHASE_FRAMES, layer_expectations, idle_rgb, is_idle_px, lead_idle_frames, read_rgb_at, qp_map_expected, region_detail)
+    read_stamps_at, PHASE_FRAMES, layer_expectations, idle_rgb, is_idle_px, lead_idle_frames, read_rgb_at, qp_map_expected, region_detail, stream_file)
 
 # the tail of the shim's pacing line (ovrshim/driver.cpp, 2.0.1 code review); harness_selftest.py checks it still matches the shim's format string
 SHIM_GPU_RE = re.compile(r"GPU completions over 50 ms (\d+), frames not sent: GPU unfinished (\d+), no free slot (\d+)")
@@ -54,7 +54,7 @@ def analyse_mirror(sc, outdir):
     cfg = negotiated_cfg(outdir)
     ew, eh = cfg["eye_resolution_width"], cfg["eye_resolution_height"]
     pts = [(30, 30), (ew - 30, eh - 30), (ew + 30, 30), (2 * ew - 30, eh - 30), (ew // 2, eh // 2)]
-    frames = read_rgb_at(outdir / "client.hevc", pts)[20:]
+    frames = read_rgb_at(stream_file(outdir), pts)[20:]
     def green(px): return abs(px[0]) < 45 and px[1] > 205 and abs(px[2]) < 45
     ok = sum(1 for fr in frames if all(green(fr[i]) for i in range(4)) and not green(fr[4]))
     recorded = False
@@ -65,7 +65,7 @@ def analyse_mirror(sc, outdir):
     if sc["checks"]["mirror"].get("beam"):
         # the controller's beam: the left eye scaled to 160 x 144 (area), a 3 px orange line blends with the green or the desktop into pixels with red > 35 over a strong green
         W, H = 160, 144
-        p = subprocess.run([FFMPEG, "-hide_banner", "-v", "error", "-i", str(outdir / "client.hevc"), "-vf", f"crop={ew}:{eh}:0:0,scale={W}:{H}:flags=area,format=rgb24", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        p = subprocess.run([FFMPEG, "-hide_banner", "-v", "error", "-i", str(stream_file(outdir)), "-vf", f"crop={ew}:{eh}:0:0,scale={W}:{H}:flags=area,format=rgb24", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                            capture_output=True, timeout=3600)
         d, n = p.stdout, W * H * 3
         counts = []
@@ -172,13 +172,13 @@ def analyse_fov_restrict(sc, outdir):
         sx, sy = (1 - cutL - cutR) * ew / gw, (1 - cutT - cutB) * eh / gh     # stream pixels per game pixel
         x0, y0 = cutL * ew + 1152 * sx, cutT * eh                           # the block's top-left in the stream
         cpts = [(int(x0 + (8 + 11 * i) * sx), int(y0 + (8 + 11 * j) * sy)) for i in range(5) for j in range(5)]   # a 5 x 5 grid well inside the block; an ODD step: at 1:1 the points alternate between the checkerboard's two colours (an even step reads one colour only: std 0 on a perfect checkerboard)
-        cfr = read_rgb_at(outdir / "client.hevc", cpts, win=1)
+        cfr = read_rgb_at(stream_file(outdir), cpts, win=1)
         vals = [0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2] for fr in cfr[max(30, lead_idle_frames(cfr, idle_rgb(sc))):] for px in fr]
         if vals:
             m = sum(vals) / len(vals)
             out["checker"] = {"mean": round(m, 1), "std": round((sum((v - m) ** 2 for v in vals) / len(vals)) ** 0.5, 1), "stream_px_per_game_px": (round(sx, 3), round(sy, 3)), "samples": len(vals)}
     if pts:
-        frames = read_rgb_at(outdir / "client.hevc", pts)
+        frames = read_rgb_at(stream_file(outdir), pts)
         # past the waiting picture (green, before the app's first frame: its margins are not black and are not the app's) and the first 30 frames
         out["idle_frames"] = lead_idle_frames(frames, idle_rgb(sc))
         frames = frames[max(30, out["idle_frames"]):]
@@ -279,7 +279,7 @@ def analyse_eye_colors(sc, outdir):
     cfg = negotiated_cfg(outdir)
     ew, eh = cfg["eye_resolution_width"], cfg["eye_resolution_height"]
     pts = [(ew // 2, (eh * 3) // 4), (ew + ew // 2, (eh * 3) // 4)]
-    frames = read_rgb_at(outdir / "client.hevc", pts)[20:]
+    frames = read_rgb_at(stream_file(outdir), pts)[20:]
     ck = sc["checks"]["eye_colors"]
     need_db, max_drg = ck.get("min_blue_diff", 15), ck.get("max_rg_diff", 12)
 
@@ -449,7 +449,7 @@ def analyse_layers(sc, outdir):
     exps = layer_expectations(ew, eh, tl, tr, tu, td, cube=int(sc.get("app", {}).get("layer_test", 0)) == 2)
     stamp_pts = [(64 * i + 32, 32) for i in range(16)]
     pts = stamp_pts + [e[2] for e in exps]
-    frames = read_rgb_at(outdir / "client.hevc", pts)
+    frames = read_rgb_at(stream_file(outdir), pts)
     results = {}
     for fr in frames:
         stamp = sum((1 << b) for b in range(16) if fr[b][1] > 127)
@@ -738,11 +738,11 @@ def analyse_qpmap(sc, outdir, host):
                     out["mask_event"] = json.loads(line).get("data")
                 except ValueError:
                     pass
-    if qk.get("mask_luma") and (outdir / "client.hevc").exists():
+    if qk.get("mask_luma") and (stream_file(outdir)).exists():
         # the decoded picture in the hidden blocks at the highest QP (fill on: black) and in the visible ones (the scene's lines), frame `frame`;
         # the band's blocks (hidden, below the highest) are in neither: the fill leaves them, they carry the picture
         n = qk["mask_luma"].get("frame", 120)
-        p = subprocess.run([FFMPEG, "-hide_banner", "-v", "error", "-i", str(outdir / "client.hevc"), "-vf", f"select=eq(n\\,{n})", "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"], capture_output=True, timeout=600)
+        p = subprocess.run([FFMPEG, "-hide_banner", "-v", "error", "-i", str(stream_file(outdir)), "-vf", f"select=eq(n\\,{n})", "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"], capture_output=True, timeout=600)
         if len(p.stdout) == w * h:
             import numpy as np
             img = np.frombuffer(p.stdout, dtype=np.uint8).reshape(h, w)
@@ -761,9 +761,9 @@ def analyse_qpmap(sc, outdir, host):
                                     "visible_mean": round(float(vv.mean()), 2), "visible_max": int(vv.max()), "hidden_blocks": len(hid)}
         else:
             out["mask_luma_error"] = f"decoded {len(p.stdout)} bytes, expected {w * h}"
-    if qk.get("effect") and (outdir / "client.hevc").exists():
+    if qk.get("effect") and (stream_file(outdir)).exists():
         n = qk["effect"].get("frame", 60)
-        p = subprocess.run([FFMPEG, "-hide_banner", "-v", "error", "-i", str(outdir / "client.hevc"), "-vf", f"select=eq(n\\,{n})", "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"], capture_output=True, timeout=600)
+        p = subprocess.run([FFMPEG, "-hide_banner", "-v", "error", "-i", str(stream_file(outdir)), "-vf", f"select=eq(n\\,{n})", "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"], capture_output=True, timeout=600)
         if len(p.stdout) == w * h:
             import numpy as np
             det = region_detail(np.frombuffer(p.stdout, dtype=np.uint8), w, h, cols, rows, exp, qk["center"], qk["edge"])
@@ -799,10 +799,10 @@ def analyse_tool(sc, outdir):
     cfg = negotiated_cfg(outdir)
     ew, eh = cfg["eye_resolution_width"], cfg["eye_resolution_height"]
     out["headset_fov"], out["stream_eye"] = headset, (ew, eh)
-    if not headset or not (outdir / "client.hevc").exists():
+    if not headset or not (stream_file(outdir)).exists():
         out["error"] = "no views_config / views_placeholder event / no client.hevc"
         return out
-    hevc = str(outdir / "client.hevc")
+    hevc = str(stream_file(outdir))
 
     def decode(n):
         p = subprocess.run([FFMPEG, "-hide_banner", "-v", "error", "-i", hevc, "-vf", f"select=eq(n\\,{n})", "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], capture_output=True, timeout=600)
@@ -815,7 +815,7 @@ def analyse_tool(sc, outdir):
     L, R, U, D = headset[0:4]
     cx0, cy0 = int(L / (L + R) * ew), int((1 - D / (U + D)) * eh)   # the view axis in the stream (left eye)
     irgb = idle_rgb(sc)
-    first = next((i for i, fr in enumerate(read_rgb_at(outdir / "client.hevc", [(cx0, cy0), (cx0 + 3, cy0), (cx0, cy0 + 3)]))
+    first = next((i for i, fr in enumerate(read_rgb_at(stream_file(outdir), [(cx0, cy0), (cx0 + 3, cy0), (cx0, cy0 + 3)]))
                   if any(min(px) > 150 and not is_idle_px(px, irgb) for px in fr)), None)
     out["first_frame"] = first
     if first is None:
@@ -1001,7 +1001,7 @@ def analyse(sc, outdir: Path):
         res["pose_valid_frac"] = (sum(1 for r in irows if r[14] == "1" and r[15] == "1") / len(irows)) if irows else 0.0
         res["app_haptics_sent"] = int(irows[-1][16]) if irows else 0
         a["controllers"] = res
-    cl = outdir / "client.hevc"
+    cl = stream_file(outdir)
     if sc.get("checks", {}).get("layers") and cl.exists() and cl.stat().st_size > 0:
         a["layers"] = analyse_layers(sc, outdir)
     if sc.get("checks", {}).get("mirror") and cl.exists() and cl.stat().st_size > 0:
@@ -1274,7 +1274,7 @@ def analyse_stamp_truth(sc, outdir):
     whole run; whether any picture beats it is a race). None without the inputs (an xr_modsim without DRAW rows, no recorded stream)."""
     import csv
     outdir = Path(outdir)
-    f, cl, fc = outdir / "modsim.csv", outdir / "client.hevc", outdir / "frames.csv"
+    f, cl, fc = outdir / "modsim.csv", stream_file(outdir), outdir / "frames.csv"
     if not (f.exists() and fc.exists() and cl.exists() and cl.stat().st_size > 0):
         return None
     draws, change_id, extra = {}, None, set()

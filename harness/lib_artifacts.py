@@ -6,6 +6,13 @@ from lib_builder import (CACHE, FFMPEG_WIN, FFMPEG, FFPROBE, sh, b_get)
 
 
 # ---------------------------------------------------------------------------------------------------------
+
+def stream_file(d, base="client"):
+    """The mock client's received stream: client.ivf for AV1 (2.0.3, IVF from the first key frame), else client.hevc (HEVC, Annex B; empty when
+    nothing was received). ffmpeg reads either by its content."""
+    ivf = Path(d) / f"{base}.ivf"
+    return ivf if ivf.exists() and ivf.stat().st_size > 32 else Path(d) / f"{base}.hevc"
+
 def jload(p):
     try:
         return json.load(open(p))

@@ -553,9 +553,9 @@ def run_scenario(sc, outdir: Path, log=print):
         for i in range(storm_sessions):
             want += [(f, f) for f in (f"client_s{i}_report.json", f"client_s{i}_stdout.txt", f"frames_s{i}.csv", f"display_s{i}.csv")]
     else:
-        want += [(f, f) for f in ("client_report.json", "client_stdout.txt", "frames.csv") + (() if sc.get("client", {}).get("no_stream_dump") else ("client.hevc",))]
+        want += [(f, f) for f in ("client_report.json", "client_stdout.txt", "frames.csv") + (() if sc.get("client", {}).get("no_stream_dump") else ("client.hevc", "client.ivf"))]
     if sc.get("reconnect"):
-        want += [(f, f) for f in ("client2_report.json", "client2_stdout.txt", "frames2.csv", "client2.hevc")]
+        want += [(f, f) for f in ("client2_report.json", "client2_stdout.txt", "frames2.csv", "client2.hevc", "client2.ivf")]
     if sc.get("client", {}).get("controllers"):
         want.append(("controllers.csv", "controllers.csv"))
     if sc.get("client", {}).get("display_sim") and not storm:

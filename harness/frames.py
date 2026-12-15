@@ -289,8 +289,9 @@ def main():
         hs_note = f"head samples logged for {have} of {len(F)} frames' timestamps"
     # ---- pixels
     px_note = ""
-    if pixels and (d / "client.hevc").exists() and mk:
-        dec = decode_stream(d / "client.hevc", len(C))
+    from lib_artifacts import stream_file   # client.ivf (AV1) or client.hevc
+    if pixels and stream_file(d).exists() and mk:
+        dec = decode_stream(stream_file(d), len(C))
         if dec:
             ids, marks, (dw, dh) = dec
             px_note = f"decoded {len(ids)} pictures for {len(C)} received frames"

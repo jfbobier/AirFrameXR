@@ -295,6 +295,83 @@ fn stats(mut v: Vec<f64>) -> serde_json::Value {
     json!({ "n": v.len(), "p50": pct(&v, 0.5), "p95": pct(&v, 0.95), "max": v.last().copied().unwrap_or(0.0) })
 }
 
+/// The received stream as a file the harness decodes (--out). HEVC: Annex B at the path given, the decoder config first. AV1 (2.0.3): IVF at the
+/// path with the extension .ivf (the harness's stream_file finds it), from the first temporal unit that carries a sequence header: a decoder
+/// starts there, and ffmpeg's raw-OBU reader stops at frames it cannot place (the 5090's AV1 run, 2026-12-15).
+struct StreamDump {
+    file: File,
+    ivf: bool,
+    started: bool,
+    frames: u64,
+}
+
+impl StreamDump {
+    fn open(path: &str, codec: alvr_session::CodecType, config: &[u8]) -> std::io::Result<Self> {
+        let ivf = codec == alvr_session::CodecType::AV1;
+        let mut file = File::create(if ivf { std::path::Path::new(path).with_extension("ivf") } else { path.into() })?;
+        if ivf {
+            // the IVF file header (32 bytes): the size fields 0 (the sequence header gives it), the frame count 0 (unknown; readers go by the data)
+            let mut h = b"DKIF".to_vec();
+            h.extend_from_slice(&0u16.to_le_bytes());
+            h.extend_from_slice(&32u16.to_le_bytes());
+            h.extend_from_slice(b"AV01");
+            h.extend_from_slice(&[0u8; 4]);   // width, height
+            h.extend_from_slice(&90u32.to_le_bytes());   // timebase denominator, numerator: one tick per frame
+            h.extend_from_slice(&1u32.to_le_bytes());
+            h.extend_from_slice(&[0u8; 8]);   // frame count, unused
+            file.write_all(&h)?;
+        } else {
+            file.write_all(config)?;
+        }
+        Ok(Self { file, ivf, started: !ivf, frames: 0 })
+    }
+
+    fn frame(&mut self, data: &[u8]) {
+        if !self.ivf {
+            self.file.write_all(data).ok();
+            return;
+        }
+        if !self.started {
+            self.started = av1_has_sequence_header(data);
+            if !self.started {
+                return;
+            }
+        }
+        let mut h = (data.len() as u32).to_le_bytes().to_vec();
+        h.extend_from_slice(&self.frames.to_le_bytes());
+        self.file.write_all(&h).ok();
+        self.file.write_all(data).ok();
+        self.frames += 1;
+    }
+}
+
+/// Whether an AV1 temporal unit (low-overhead OBUs, each with its size field) carries a sequence header (OBU type 1).
+fn av1_has_sequence_header(tu: &[u8]) -> bool {
+    let mut i = 0;
+    while i < tu.len() {
+        let h = tu[i];
+        if (h >> 3) & 0x0f == 1 {
+            return true;
+        }
+        if (h >> 1) & 1 == 0 {
+            return false;   // no size field: cannot walk on
+        }
+        let mut j = i + 1 + ((h >> 2) & 1) as usize;
+        let (mut size, mut shift) = (0usize, 0);
+        loop {
+            let Some(&b) = tu.get(j) else { return false };
+            size |= ((b & 0x7f) as usize) << shift;
+            j += 1;
+            shift += 7;
+            if b & 0x80 == 0 || shift > 56 {
+                break;
+            }
+        }
+        i = j + size;
+    }
+    false
+}
+
 fn main() {
     env_logger::init();
     let args = match parse_args() {
@@ -329,7 +406,8 @@ fn main() {
     let mut connected_at: Option<f64> = None;
     let mut stream_started = false;
     let mut got_decoder_config = false; // ALVR: all DecoderConfig events after the first are ignored until reconnection
-    let mut out_file: Option<Arc<Mutex<File>>> = args.out.as_ref().map(|p| Arc::new(Mutex::new(File::create(p).expect("create --out"))));
+    // --out: the received stream, opened when the codec is known (StreamDump)
+    let mut out_file: Option<Arc<Mutex<StreamDump>>> = None;
 
     let deadline_connect = Duration::from_secs_f64(args.connect_timeout);
     let mut stream_started_at = origin;
@@ -380,8 +458,8 @@ fn main() {
                     codec = format!("{c:?}");
                     shared.lock().decoder_config_bytes = config_nal.len();
                     event(origin, "decoder_config", json!({ "codec": codec, "config_nal_bytes": config_nal.len() }));
-                    if let Some(f) = &out_file {
-                        f.lock().write_all(&config_nal).ok();
+                    if let Some(p) = &args.out {
+                        out_file = Some(Arc::new(Mutex::new(StreamDump::open(p, c, &config_nal).expect("create --out"))));
                     }
                     let weak: Weak<ClientCoreContext> = Arc::downgrade(&ctx);
                     let (sh, of, decode_ms) = (Arc::clone(&shared), out_file.clone(), args.decode_ms);
@@ -399,7 +477,7 @@ fn main() {
                         }
                         let arrival = origin.elapsed();
                         if let Some(f) = &of {
-                            f.lock().write_all(data).ok();
+                            f.lock().frame(data);
                         }
                         {
                             let mut s = sh.lock();
@@ -480,7 +558,11 @@ fn main() {
         t.join().ok();
     }
     ctx.pause();
-    out_file.take();
+    if out_file.take().is_none() {
+        if let Some(p) = &args.out {
+            File::create(p).ok();   // no stream: an empty file, as before
+        }
+    }
 
     let s = shared.lock();
     let n = s.frames.len();
