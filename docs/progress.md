@@ -9,7 +9,7 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 - Released: **2.0.2** (2026-12-12, the recommended version: the window in seven languages on 2.0.1's streamer, `docs/releases/v2.0.2.md`);
   2.0.1 pre-release 1 (2026-12-09/10: the calibration with the mouse, the review fixes, `docs/releases/v2.0.1-pre.1.md`); 2.0.0 (2026-12-05,
-  `docs/releases/v2.0.0.md`). Earlier releases: `docs/releases/`. IPC version 41 (`ovrshim/ipc.h`): host,
+  `docs/releases/v2.0.0.md`). Earlier releases: `docs/releases/`. IPC version 42 since 2.0.3 (`ovrshim/ipc.h`): host,
   shim and package come from the same build.
 - Chain: game (OpenXR/UEVR via VDXR + our shim) -> host (frame generation, foveation, NVENC) -> ALVR streaming -> visionOS client (Apple Vision Pro), Quest 3 also works. See `docs/ARCHITECTURE.md`, `docs/FRAME_GENERATION.md`, `docs/PERFORMANCE_FINDINGS.md`.
 - Lab: `harness/` (see `harness/README.md`).
@@ -17,8 +17,21 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **2.0.3: the Steam Frame d-pad, View and bumpers; the game's GPU time; IPC 42 (2026-12-15, branch `2.0.3`):** the seven inputs pass through
+  ALVR for any client (`passthrough_extra_inputs`), the host turns them into click bits and gives the games VDXR's Steam Frame controller
+  (`HmdModel` 12) when the connected client is a Steam Frame (`controllers.rs`, one row per controller); the shim sets LibOVR's d-pad, Back and
+  shoulder bits and answers `HmdModel`; Touch-only games keep Touch (docs/PLAN_CONTROLLER_DPAD.md). The VDXR fork's `6364782` (owner's go) hands the
+  game's GPU time to the shim; the host's statistics windows and the run record carry it (`game_gpu_ms`, for the VR guard's GPU-bound selector,
+  which is not built). The wizard proposes Full frame with QP map on a GPU with 2 or more NVENC engines and falls back to Foveated when the whole
+  frame does not encode in time. **tested-pass** (3080 Ti): `e2e_dpad_frame` (a mock "Steam Frame": model 12, the shim answered 12, the probe got
+  `frame_controller_valve` and read each of the seven inputs; the game's GPU time in the host's windows, 0.25 ms for the probe), `e2e_dpad_other_client`
+  (model 0, Touch kept, the bits in the shim, no Frame input read), `e2e_openxr_input`, `e2e_baseline`; laptop: `test_host` 89 + 2, `check_msvc`,
+  `check_gui`, the i18n check and widths. **Not tested:** a real Steam Frame (a game with the Frame profile, a Touch-only game), the wizard on a
+  2-engine GPU, a game's real GPU time against another measure. **The libOVR bridge** (the separate Lone Echo experiment, synced to IPC 41) needs
+  its sync to 42 before it runs with this streamer.
+
 - **2.0.3: one NVENC encoder per streamer start, HEVC and AV1 (2026-12-15, owner's plan `docs/PLAN_CODEC_GENERIC_ENCODER.md`; branch
-  `2.0.3-codec` on `2.0.3`, local):** the encoder is built once, at the start, from the session's settings (eye size floored to 32, refresh
+  `2.0.3`):** the encoder is built once, at the start, from the session's settings (eye size floored to 32, refresh
   rate, foveation, codec), never rebuilt; a headset whose negotiation differs gets no stream and the reason, in the log and the streamer
   window (`stream_refused`); ALVR's `openvr_config` is no longer read or written by the host, the windows or the harness (the host reports
   `stream_built`). The codec is a setting (`video.codec`, `--codec`): AV1 only when this GPU's NVENC encodes it, else HEVC with a WARN and a
@@ -42,7 +55,7 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   `test_host` 87 + 2, `check_gui`, `harness_selftest`, `i18n.py check` and `widths` (every changed text within its English in six languages).
   **Not tested:** AV1 through the streamer on an AV1 GPU (the 5090: the chain, the refusal, `--file` AV1 replay, the AV1 map encoded), any
   headset with this build, the full suite on either rig, the bounded teardown with a lost frame injected, the wizard's foveation rule (not
-  built: QP map proposed on 2+ engines needs the wizard's encoder test on the whole frame and a fallback).
+  built then, see the entry above).
 
 - **2.0.2: the window in seven languages (2026-12-12, owner's request; branch `2.0.2` on `2.0.1`):** English (default), Simplified Chinese,
   French, Spanish, Italian, Russian, Portuguese (Brazilian wording), with .NET Framework's own localization: `tools/gui/i18n/Strings*.resx`,
@@ -66,8 +79,10 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   taken out (`da4a414`, the owner's new rule in docs/UPSTREAM.md); pinned with LibOVR `306729e` and OpenXR-MixedReality `4c67fe0`. Came in:
   the LibOVR header with Virtual Desktop's definitions (same values), Steam Frame controllers (chosen from `HmdModel`, which the shim answers
   with 0: our headsets keep the Touch profile), the Index controller profile removed. **tested-pass** (laptop): clang-cl on the changed files
-  (two files fail the same way on the old pin: the check's stubs). **Not run:** step 3 of docs/UPSTREAM.md, the lab A/B against `46deebb`
-  (`e2e_openxr_probe`, `e2e_baseline`, `e2e_layers`, `e2e_probe_array`, `e2e_probe_msaa`, `e2e_probe_array_resubmit`), owed on the builder.
+  (two files fail the same way on the old pin: the check's stubs). **tested-pass** (3080 Ti, 2026-12-14): the lab A/B against
+  `46deebb` (the old pin's DLL against the new, the probe and `pace_fg_on`, 3 pairs): no difference. Not run: the other scenarios of step 3 of
+  docs/UPSTREAM.md one by one (`e2e_probe_array`, `e2e_probe_msaa`, `e2e_probe_array_resubmit`); 2.0.3 runs `e2e_baseline` and `e2e_layers` on the
+  next pin (`6364782`).
 - **Logging review fixes (2026-12-10, on `2.0.1`; an outside review of the logging at 0bf75a2):** **the windows could overwrite a host line
   in `AirFrameXR.log`**: their writer opened it with `FileMode.Append` and write access, which writes where the file ended at the open; an
   append-only handle (`FILE_APPEND_DATA`, as the shim's fallback) now. **A run's start or end could be dropped** with a full log queue, and the
@@ -128,7 +143,10 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   `MODSIM_GPU_COPIES` if `shim_gpu_min_over_50ms` fails; on 2.0.0 read `identity_stamp_clean_before_change`); `run.py run
   e2e_avp_tradeoff_qpmap_fg_x2 e2e_avp_tradeoff_qpmap_fg_x3`; the VRAM A/B (2.0.0 and this branch interleaved on `_x2`, three runs each,
   `ab_report.py`: `host_vram_mb` about 74 MB lower); the pacing and identity suites (`run.py pacing`, `run.py identity`) for the shim's
-  changed waits; a headset session with a heavy game, its shim log's pacing line read.
+  changed waits; a headset session with a heavy game, its shim log's pacing line read. **Run since** (3080 Ti, 2026-12-14): the VRAM A/B (encode,
+  latency and fps identical; 2.0.0 does not record the host's VRAM, so the 74 MB is not compared), the identity suite (16 of 18; the two
+  `id_gpu_over_50ms` fail with `MODSIM_GPU_COPIES` 400, too heavy for this GPU: 60 is its value), the pacing suite (12 of 12 fail: its thresholds
+  are the 5090's, no baseline compared on the 3080 Ti); `e2e_avp_tradeoff_qpmap_fg_x2` / `_x3` belong to the 5090 (neural frame generation).
 - **The calibration with the mouse (2026-12-09, branch `2.0.1`; plan and decisions `docs/PLAN_CALIBRATION_UI.md`; GUI, the probe's scene and the
   harness, no engine change):** after a tester's "it just sits there": the scene opens on the left eye with no text, a Vision Pro's lines start at
   75 % of the trade-off profile, the window says which of its three waits it is in (streamer, headset, scene) and, inside `AirFrameXR.exe`, takes
