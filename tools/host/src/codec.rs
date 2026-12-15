@@ -36,12 +36,28 @@ impl Codec {
         }
     }
 
-    /// The session's `preferred_codec.variant` (step 2 writes the streamer's choice there, docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2).
-    #[allow(dead_code)]
+    /// The session's `preferred_codec.variant`: the streamer's choice, written there at its start (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2).
     pub(crate) fn session_variant(self) -> &'static str {
         match self {
             Codec::Hevc => "Hevc",
             Codec::Av1 => "AV1",
+        }
+    }
+
+    /// The setting (`video.codec` in airframexr.json, `--codec`): "hevc" or "av1", any case.
+    pub(crate) fn parse(s: &str) -> Option<Codec> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "hevc" => Some(Codec::Hevc),
+            "av1" => Some(Codec::Av1),
+            _ => None,
+        }
+    }
+
+    /// The setting's value ("hevc", "av1").
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Codec::Hevc => "hevc",
+            Codec::Av1 => "av1",
         }
     }
 

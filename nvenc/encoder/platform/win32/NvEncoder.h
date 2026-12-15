@@ -149,6 +149,11 @@ public:
     int GetCapabilityValue(GUID guidCodec, NV_ENC_CAPS capsToQuery);
 
     /**
+    *  @brief  Whether this GPU's NVENC encodes the codec (nvEncGetEncodeGUIDs: AV1 from RTX 40 on). AirFrameXR, 2026-12-15.
+    */
+    bool SupportsEncodeGUID(GUID guidCodec);
+
+    /**
     *  @brief  This function is used to get the current device on which encoder is running.
     */
     void *GetDevice() const { return m_pDevice; }

@@ -151,21 +151,7 @@ void VideoEncoderNVENC::Transmit(
         uint8_t* buf = packet.data();
         int len = (int)packet.size();
 
-        // NVENC's AV1 encoding includes a bunch of IVF wrapping,
-        // so we need to strip it down to just the OBUs
-        if (m_codec == ALVR_CODEC_AV1) {
-            const uint8_t ivf_magic[4] = { 0x44, 0x4B, 0x49, 0x46 };
-            if (len >= 4 && !memcmp(buf, ivf_magic, 4)) {
-                buf += 32;
-                len -= 32;
-            }
-            if (len <= 12) {
-                continue;
-            }
-            buf += 12; // skip past the IVF packet size header thing
-            len -= 12;
-        }
-
+        // AV1 comes as low-overhead OBUs (NvEncoderD3D11 asks for no IVF container): nothing to strip
         if (len <= 0) {
             continue;
         }
@@ -297,7 +283,13 @@ void VideoEncoderNVENC::FillEncodeConfig(
     } break;
     case ALVR_CODEC_AV1: {
         auto& config = encodeConfig.encodeCodecConfig.av1Config;
+        // the sequence header as the clients' parsers take it (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.3, 4.4): low-overhead OBUs, the header on
+        // every key frame, no timing or decoder model info (the visionOS parser misreads decoder model info)
+        config.outputAnnexBFormat = 0;
+        config.disableSeqHdr = 0;
         config.repeatSeqHdr = 1;
+        config.enableTimingInfo = 0;
+        config.enableDecoderModelInfo = 0;
         config.enableIntraRefresh = Settings::Instance().m_nvencEnableIntraRefresh;
 
         if (Settings::Instance().m_nvencIntraRefreshPeriod != -1) {

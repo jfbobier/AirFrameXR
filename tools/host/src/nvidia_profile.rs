@@ -19,7 +19,6 @@ use std::path::Path;
 /// (path below `session_settings.video`, forced value)
 fn session_profile() -> Vec<(&'static str, Value)> {
     vec![
-        ("preferred_codec.variant", json!("Hevc")),
         ("encoder_config.rate_control_mode.variant", json!("Cbr")),
         ("encoder_config.h264_profile.variant", json!("High")),
         ("encoder_config.entropy_coding.variant", json!("Cabac")),
@@ -180,13 +179,16 @@ pub fn rate_fill() -> f64 {
 ///    them without the warp) and the encode mask kept (the hidden blocks climb to +51 across the band, as with the warp). The headset
 ///    decodes the full frame; only the bits move. It costs NVENC the pixels the warp would have removed (docs/QP_MAP_TUNING.md). The
 ///    windows' second Encoding choice since 2026-12-04.
-///  * `full-split` (retired 2026-12-04, owner): the same frame without the map and without the mask. The map costs no encode time and
-///    moves bits to the centre, so nothing was left to choose it for: the name is still read, as `qp-map`.
+///  * `full-frame` (owner 2026-12-15, docs/PLAN_CODEC_GENERIC_ENCODER.md 5): the whole frame as rendered: no warp, no QP map, no mask, split
+///    encode on (3 strips). For a high bandwidth, AV1 especially. Never proposed by the wizard.
+///  * `full-split` (retired 2026-12-04, owner): the same frame as `full-frame`, retired when the map was found to cost no encode time; the name
+///    is still read, as `qp-map`, so no saved configuration changes meaning.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum EncodeProfile {
     Session,
     Foveated,
     QpMap,
+    FullFrame,
 }
 
 impl EncodeProfile {
@@ -195,6 +197,7 @@ impl EncodeProfile {
             Self::Session => "session",
             Self::Foveated => "foveated",
             Self::QpMap => "qp-map",
+            Self::FullFrame => "full-frame",
         }
     }
 
@@ -203,8 +206,9 @@ impl EncodeProfile {
             "session" => Ok(Self::Session),
             "foveated" => Ok(Self::Foveated),
             "qp-map" | "qp_map" => Ok(Self::QpMap),
+            "full-frame" | "full_frame" => Ok(Self::FullFrame),
             s if Self::retired(s) => Ok(Self::QpMap),
-            o => Err(format!("--encode-profile session|foveated|qp-map, got {o}")),
+            o => Err(format!("--encode-profile session|foveated|qp-map|full-frame, got {o}")),
         }
     }
 
@@ -219,7 +223,7 @@ pub fn apply_encode_profile(path: &Path, profile: EncodeProfile) -> Result<Vec<S
     let want = match profile {
         EncodeProfile::Session => return Ok(vec![]),
         EncodeProfile::Foveated => true,
-        EncodeProfile::QpMap => false,
+        EncodeProfile::QpMap | EncodeProfile::FullFrame => false,
     };
     let mut s = crate::session::load(path).map_err(|e| e.to_string())?;
     let node = &mut s["session_settings"]["video"]["foveated_encoding"]["enabled"];
@@ -241,7 +245,7 @@ pub const VIDEO_QUEUE_FRAMES: u64 = 6;
 
 /// The forced values in a session (its JSON): the encoder profile under `session_settings.video`, the constant bitrate, and ALVR's video
 /// queue depth under `session_settings.connection`. Returns "path: session=<old> forced=<new>" for each value that differed.
-fn force_session(s: &mut Value, queue_frames: u64) -> Vec<String> {
+fn force_session(s: &mut Value, queue_frames: u64, codec: crate::codec::Codec) -> Vec<String> {
     let mut changed = vec![];
     let mut force = |root: &mut Value, shown: String, path: &str, v: Value| {
         let mut node = root;
@@ -258,6 +262,9 @@ fn force_session(s: &mut Value, queue_frames: u64) -> Vec<String> {
     for (p, v) in session_profile() {
         force(&mut s["session_settings"]["video"], p.to_string(), p, v);
     }
+    // the codec the encoder is built with (chosen at the start: main.rs), offered to the headset by server_core (it falls back to HEVC for a
+    // headset without AV1, which the host then refuses: docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2)
+    force(&mut s["session_settings"]["video"], "preferred_codec.variant".to_string(), "preferred_codec.variant", json!(codec.session_variant()));
     force(&mut s["session_settings"]["connection"], "connection.max_queued_server_video_frames".to_string(), "max_queued_server_video_frames", json!(queue_frames));
     if let Some(line) = constant_bitrate(&mut s["session_settings"]["video"]) {
         changed.push(line);
@@ -265,10 +272,10 @@ fn force_session(s: &mut Value, queue_frames: u64) -> Vec<String> {
     changed
 }
 
-/// Forces the profile into the session file. Returns "path: session=<old> forced=<new>" for each value that differed.
-pub fn apply_to_session(path: &Path) -> Result<Vec<String>, String> {
+/// Forces the profile and the streamer's codec into the session file. Returns "path: session=<old> forced=<new>" for each value that differed.
+pub fn apply_to_session(path: &Path, codec: crate::codec::Codec) -> Result<Vec<String>, String> {
     let mut s = crate::session::load(path).map_err(|e| e.to_string())?;
-    let changed = force_session(&mut s, VIDEO_QUEUE_FRAMES);
+    let changed = force_session(&mut s, VIDEO_QUEUE_FRAMES, codec);
     if !changed.is_empty() {
         alvr_common::write_atomic(path, serde_json::to_string_pretty(&s).unwrap().as_bytes()).map_err(|e| e.to_string())?;
     }
@@ -281,7 +288,7 @@ mod tests {
 
     #[test]
     fn every_profile_parses_from_its_name() {
-        for p in [EncodeProfile::Session, EncodeProfile::Foveated, EncodeProfile::QpMap] {
+        for p in [EncodeProfile::Session, EncodeProfile::Foveated, EncodeProfile::QpMap, EncodeProfile::FullFrame] {
             assert_eq!(EncodeProfile::parse(p.name()).unwrap(), p);
         }
         assert_eq!(EncodeProfile::parse("qp_map").unwrap(), EncodeProfile::QpMap);
@@ -293,18 +300,20 @@ mod tests {
     fn the_video_queue_is_forced_to_a_few_frames_with_the_encoder_profile() {
         // the shipped session: 1024 frames (about 10 s behind a stalled link)
         let mut s = json!({ "session_settings": { "video": {}, "connection": { "max_queued_server_video_frames": 1024, "stream_port": 9944 } } });
-        let changed = force_session(&mut s, VIDEO_QUEUE_FRAMES);
+        let changed = force_session(&mut s, VIDEO_QUEUE_FRAMES, crate::codec::Codec::Hevc);
         assert_eq!(s["session_settings"]["connection"]["max_queued_server_video_frames"], json!(6));
         assert_eq!(s["session_settings"]["connection"]["stream_port"], json!(9944), "nothing else of the connection settings is touched");
         assert!(changed.contains(&"connection.max_queued_server_video_frames: session=1024 forced=6".to_string()), "{changed:?}");
         assert!(changed.iter().any(|c| c.starts_with("preferred_codec.variant: session=null forced=\"Hevc\"")), "the encoder profile is still forced: {changed:?}");
         assert_eq!(s["session_settings"]["video"]["encoder_config"]["nvenc"]["quality_preset"]["variant"], json!("P4"));
         // a second pass changes nothing; the lab's depth is forced the same way
-        assert!(force_session(&mut s, VIDEO_QUEUE_FRAMES).is_empty());
-        assert_eq!(force_session(&mut s, 64), vec!["connection.max_queued_server_video_frames: session=6 forced=64".to_string()]);
+        assert!(force_session(&mut s, VIDEO_QUEUE_FRAMES, crate::codec::Codec::Hevc).is_empty());
+        assert_eq!(force_session(&mut s, 64, crate::codec::Codec::Hevc), vec!["connection.max_queued_server_video_frames: session=6 forced=64".to_string()]);
+        // the streamer's codec choice is what the session offers the headset
+        assert_eq!(force_session(&mut s, 64, crate::codec::Codec::Av1), vec!["preferred_codec.variant: session=\"Hevc\" forced=\"AV1\"".to_string()]);
         // a session without the key (an old file) gets it
         let mut s = json!({ "session_settings": { "video": {} } });
-        force_session(&mut s, VIDEO_QUEUE_FRAMES);
+        force_session(&mut s, VIDEO_QUEUE_FRAMES, crate::codec::Codec::Hevc);
         assert_eq!(s["session_settings"]["connection"]["max_queued_server_video_frames"], json!(6));
     }
 

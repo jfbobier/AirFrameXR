@@ -22,6 +22,7 @@ pub(crate) type Note = (&'static str, String);
 pub(crate) struct Settings {
     pub(crate) idle_rgb: Option<u32>,
     pub(crate) encode_profile: Option<String>,
+    pub(crate) codec: Option<String>,
     pub(crate) qp_map: Option<bool>,
     pub(crate) split_encode: Option<String>,
     pub(crate) gpu_priority: Option<i64>,
@@ -98,9 +99,10 @@ const RETIRED: [&str; 11] = ["send_pacing", "intake_depth", "pick_policy", "clie
 
 /// Every key the host reads, as its path in the file, with what it must be (for the line that says a value was not usable). The loader
 /// below and this table are held together by the parity fixture's test: a key read but not listed, or listed but not read, fails it.
-pub(crate) const HOST_KEYS: [(&str, &str); 36] = [
+pub(crate) const HOST_KEYS: [(&str, &str); 37] = [
     ("video.idle_rgb", "a colour as \"rrggbb\""),
-    ("video.encode_profile", "session, foveated or qp-map"),
+    ("video.encode_profile", "session, foveated, qp-map or full-frame"),
+    ("video.codec", "hevc or av1"),
     ("video.qp_map", "true or false"),
     ("video.split_encode", "\"auto\", \"auto-forced\", \"2\", \"3\" or \"off\""),
     ("video.gpu_priority", "a whole number"),
@@ -228,6 +230,7 @@ pub(crate) fn from_value(v: &Value, notes: &mut Vec<Note>) -> Settings {
     let st = Settings {
         idle_rgb: key!(video, "video.idle_rgb", "idle_rgb", |x: &Value| x.as_str().and_then(|s| u32::from_str_radix(s.trim_start_matches('#'), 16).ok())),
         encode_profile: key!(video, "video.encode_profile", "encode_profile", named(|s| EncodeProfile::parse(s).is_ok())),
+        codec: key!(video, "video.codec", "codec", named(|s| crate::codec::Codec::parse(s).is_some())),
         qp_map: key!(video, "video.qp_map", "qp_map", boolean),
         split_encode: key!(video, "video.split_encode", "split_encode", named(|s| parse_split(s).is_ok())),
         gpu_priority: key!(video, "video.gpu_priority", "gpu_priority", whole),

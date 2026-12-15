@@ -121,6 +121,8 @@ pub(crate) struct Args {
     pub(crate) idle_rgb: Option<u32>,
     pub(crate) gpu_priority: Option<i64>,
     pub(crate) encode_profile: nvidia_profile::EncodeProfile,
+    /// the codec asked for (`video.codec`, `--codec`): AV1 only when this GPU encodes it (main.rs, at the start), else HEVC
+    pub(crate) codec: crate::codec::Codec,
     pub(crate) install_dir: Option<PathBuf>,
     pub(crate) debug: Option<bool>,
     pub(crate) log_level: Option<String>,
@@ -235,6 +237,7 @@ fn defaults() -> Args {
         idle_rgb: None,
         gpu_priority: None,
         encode_profile: nvidia_profile::EncodeProfile::Session,
+        codec: crate::codec::Codec::Hevc,
         install_dir: None,
         debug: None,
         log_level: None,
@@ -365,6 +368,7 @@ pub(crate) fn parse_args_from(argv: impl Iterator<Item = String>, env: &dyn Fn(&
             }
             "--bench-scene" => a.bench_scene = Some(v()?.into()),
             "--encode-profile" => a.encode_profile = nvidia_profile::EncodeProfile::parse(&v()?)?,
+            "--codec" => { let s = v()?; a.codec = crate::codec::Codec::parse(&s).ok_or(format!("--codec hevc|av1, got {s}"))? }
             // NVENC split-frame encoding across several NVENC engines (single session, single bitstream)
             "--split-encode" => a.split_encode = parse_split(&v()?)?,
             "--qp-map" => {
@@ -501,13 +505,13 @@ pub(crate) fn parse_split(v: &str) -> Result<i64, String> {
 }
 
 /// The flags whose value also has a settings key or an environment variable, with the key their source is recorded under.
-const FLAG_KEYS: [(&str, &str); 19] = [
+const FLAG_KEYS: [(&str, &str); 20] = [
     ("--running-start-ms", "video.running_start_ms"), ("--height-m", "headset.height_m"), ("--frame-gen-synthesis", "video.frame_gen_synthesis"),
     ("--qp-map", "video.qp_map"), ("--drop-duplicate-frames", "video.drop_duplicate_frames"), ("--frame-gen", "video.frame_gen"),
     ("--frame-gen-rate", "video.frame_gen_rate"), ("--frame-gen-cap", "video.frame_gen_cap_fps"), ("--gpu-priority", "video.gpu_priority"),
     ("--gpu-keepalive", "video.gpu_keepalive"), ("--idle-rgb", "video.idle_rgb"), ("--encode-mask", "video.encode_mask"), ("--mask-fill", "video.mask_fill"),
     ("--split-encode", "video.split_encode"), ("--encode-profile", "video.encode_profile"), ("--debug", "debug"), ("--log-level", "log_level"),
-    ("--fov-quality", "video.fov_render_quality"), ("--client-box", "video.client_box"),
+    ("--fov-quality", "video.fov_render_quality"), ("--client-box", "video.client_box"), ("--codec", "video.codec"),
 ];
 
 /// Fills what the command line and the environment left open from `config/airframexr.json`, then applies the encode profile's implications
@@ -548,6 +552,7 @@ pub(crate) fn apply_settings(a: &mut Args, st: &settings::Settings) {
     fill(src, "video.mask_fill", &mut a.mask_fill, st.mask_fill.map(Some), Source::Json);
     fill(src, "video.split_encode", &mut a.split_encode, st.split_encode.as_deref().and_then(|m| parse_split(m).ok()), Source::Json);
     fill(src, "video.encode_profile", &mut a.encode_profile, st.encode_profile.as_deref().and_then(|p| nvidia_profile::EncodeProfile::parse(p).ok()), Source::Json);
+    fill(src, "video.codec", &mut a.codec, st.codec.as_deref().and_then(crate::codec::Codec::parse), Source::Json);
     fill(src, "debug", &mut a.debug, st.debug.map(Some), Source::Json);
     fill(src, "log_level", &mut a.log_level, st.log_level.clone().map(Some), Source::Json);
     fill(src, "display.gamma", &mut a.gamma, st.gamma.map(Some), Source::Json);
@@ -569,6 +574,16 @@ pub(crate) fn apply_settings(a: &mut Args, st: &settings::Settings) {
         // 3 strips, and the mask kept (it travels in the same map)
         fill(src, "video.qp_map", &mut a.qp_map, Some(Some(true)), Source::Profile);
         fill(src, "video.split_encode", &mut a.split_encode, Some(3), Source::Profile);
+    }
+    if a.encode_profile == nvidia_profile::EncodeProfile::FullFrame {
+        // the whole frame as rendered: no map (an explicit qp_map on still wins), 3 strips, and no mask (the mask travels in the QP map: it
+        // would bring the map back)
+        fill(src, "video.qp_map", &mut a.qp_map, Some(Some(false)), Source::Profile);
+        fill(src, "video.split_encode", &mut a.split_encode, Some(3), Source::Profile);
+        if a.encode_mask.take().is_some() {
+            a.notes.push(("INFO", "video.encode_mask not used: the encode profile full-frame sends the frame as rendered (no QP map, no mask)".to_string()));
+            src.insert("video.encode_mask", Source::Profile);
+        }
     }
     // the bounds, the same as the live commands' (control.rs): a value outside them is brought back in, and said
     let rs = clamp_running_start_ms(a.running_start_ms);
@@ -603,6 +618,7 @@ pub(crate) fn config_values(a: &Args) -> Vec<(&'static str, Value)> {
     vec![
         ("video.idle_rgb", json!(format!("{:06x}", a.idle_rgb.unwrap_or(0x00FF00)))),
         ("video.encode_profile", json!(a.encode_profile.name())),
+        ("video.codec", json!(a.codec.key())),
         ("video.qp_map", json!(a.qp_map.unwrap_or(nvidia_profile::QP_MAP_ENABLED))),
         ("video.split_encode", json!(split)),
         ("video.gpu_priority", json!(a.gpu_priority.unwrap_or(0))),
@@ -760,6 +776,7 @@ mod tests {
             ("video.mask_fill", vec![flag(&["--mask-fill", "on"], json!(true)), same(json!(false))]),
             ("video.split_encode", vec![flag(&["--split-encode", "2"], json!("2")), same(json!("off"))]),
             ("video.encode_profile", vec![flag(&["--encode-profile", "foveated"], json!("foveated")), same(json!("qp-map"))]),
+            ("video.codec", vec![flag(&["--codec", "hevc"], json!("hevc")), same(json!("av1"))]),
             ("debug", vec![flag(&["--debug"], json!(true)), same(json!(false))]),
             ("log_level", vec![flag(&["--log-level", "warn"], json!("warn")), same(json!("verbose"))]),
             ("video.fov_render_quality", vec![flag(&["--fov-quality", "0.25"], json!(0.25)), same(json!(0.75))]),
@@ -793,6 +810,20 @@ mod tests {
         for (_, key) in FLAG_KEYS {
             assert!(table.iter().any(|(k, _)| k == &key), "{key} has a flag and is not in the precedence table");
         }
+    }
+
+    #[test]
+    fn full_frame_sends_the_frame_as_rendered_and_the_codec_is_a_setting() {
+        let mask = json!({ "kind": "polygon_uv_v1", "profile": "p", "left": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]], "right": [[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]] });
+        let a = resolved(&[], &[], json!({ "video": { "encode_profile": "full-frame", "encode_mask": mask, "codec": "AV1" } }));
+        assert_eq!(a.encode_profile, nvidia_profile::EncodeProfile::FullFrame);
+        assert_eq!((value_of(&a, "video.qp_map"), a.encode_mask.is_none(), a.split_encode), (json!(false), true, 3));
+        assert!(a.notes.iter().any(|(_, n)| n.contains("full-frame")), "the dropped mask is said: {:?}", a.notes);
+        assert_eq!((a.codec, value_of(&a, "video.codec")), (crate::codec::Codec::Av1, json!("av1")));
+        let a = resolved(&["--codec", "hevc"], &[], json!({ "video": { "codec": "av1" } }));
+        assert_eq!(a.codec, crate::codec::Codec::Hevc, "the flag wins over the file");
+        let a = resolved(&[], &[], json!({ "video": { "encode_profile": "full-frame", "qp_map": true } }));
+        assert_eq!(value_of(&a, "video.qp_map"), json!(true), "an explicit qp_map still wins over the profile");
     }
 
     #[test]

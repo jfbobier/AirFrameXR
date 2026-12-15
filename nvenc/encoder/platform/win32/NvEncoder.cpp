@@ -993,9 +993,35 @@ int NvEncoder::GetCapabilityValue(GUID guidCodec, NV_ENC_CAPS capsToQuery)
     }
     NV_ENC_CAPS_PARAM capsParam = { NV_ENC_CAPS_PARAM_VER };
     capsParam.capsToQuery = capsToQuery;
-    int v;
-    m_nvenc.nvEncGetEncodeCaps(m_hEncoder, guidCodec, &capsParam, &v);
+    int v = 0;   // a codec this GPU does not encode answers an error and leaves v as it was
+    if (m_nvenc.nvEncGetEncodeCaps(m_hEncoder, guidCodec, &capsParam, &v) != NV_ENC_SUCCESS)
+    {
+        return 0;
+    }
     return v;
+}
+
+bool NvEncoder::SupportsEncodeGUID(GUID guidCodec)
+{
+    uint32_t count = 0;
+    if (!m_hEncoder || m_nvenc.nvEncGetEncodeGUIDCount(m_hEncoder, &count) != NV_ENC_SUCCESS || count == 0)
+    {
+        return false;
+    }
+    std::vector<GUID> guids(count);
+    uint32_t got = 0;
+    if (m_nvenc.nvEncGetEncodeGUIDs(m_hEncoder, guids.data(), count, &got) != NV_ENC_SUCCESS)
+    {
+        return false;
+    }
+    for (uint32_t i = 0; i < got; i++)
+    {
+        if (guids[i] == guidCodec)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 int NvEncoder::GetFrameSize() const

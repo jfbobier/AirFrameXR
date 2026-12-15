@@ -581,6 +581,25 @@ void nvh_release_shared(void* hh) {
     for (int k = 0; k < airframexr_ipc::kSlots; k++) { if (n->shared[k]) { n->shared[k]->Release(); n->shared[k] = nullptr; } n->sharedHandle[k] = 0; }
 }
 
+// Whether NVENC on the encoder's NVIDIA adapter encodes the codec (1 HEVC, 2 AV1; CodecTraits.h), on a throwaway session opened on that adapter
+// (no encoder is built): 1 yes, 0 no, -1 unknown (no NVIDIA adapter, no NVENC). The host asks before it writes the codec into the session.
+int nvh_codec_supported(int codec) {
+    try {
+        IDXGIFactory1* fac = nullptr;
+        if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&fac)) || !fac) return -1;
+        Nvh probe;
+        const int adapter = pickNvidiaAdapter(fac, &probe);
+        fac->Release();
+        if (adapter < 0) return -1;
+        auto render = std::make_shared<CD3DRender>();
+        if (!render->Initialize((uint32_t)adapter)) return -1;
+        NvEncoderD3D11 session(render->GetDevice(), 256, 256, NV_ENC_BUFFER_FORMAT_ABGR, 0);
+        return session.SupportsEncodeGUID(CodecTraitsOf(codec).guid) ? 1 : 0;
+    } catch (...) {
+        return -1;
+    }
+}
+
 int nvh_encoder_engines(void* hh) { auto* n = (Nvh*)hh; return n && n->enc ? n->enc->GetEncoderEngineCount() : 0; }
 
 

@@ -8,6 +8,7 @@ extern "C" {
     pub fn nvh_create(w: i32, h: i32, noise: i32, p: PacketCb, q: ParamsCb, user: *mut c_void, err: *mut c_char, errlen: i32) -> *mut c_void;
     pub fn nvh_encode(h: *mut c_void, idx: u32, ts_ns: u64, force_idr: i32, err: *mut c_char, errlen: i32) -> f64;
     pub fn nvh_destroy(h: *mut c_void);
+    pub fn nvh_codec_supported(codec: i32) -> i32;   // 1 HEVC, 2 AV1: 1 encodes it, 0 does not, -1 unknown (a throwaway NVENC session, no encoder built)
     pub fn nvh_keepalive(h: *mut c_void, on: i32, duty_pct: i32) -> i32;
     pub fn nvh_set_f(key: *const c_char, value: f64) -> i32;
     pub fn nvh_encoded_size(w: *mut i32, h: *mut i32);

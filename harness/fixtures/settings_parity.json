@@ -3,7 +3,7 @@
   "settings": {
     "video": {
       "idle_rgb": "102030",
-      "encode_profile": "foveated",
+      "encode_profile": "foveated", "codec": "av1",
       "qp_map": false,
       "split_encode": "2",
       "gpu_priority": 1,
@@ -118,7 +118,7 @@
   },
   "host_defaults": {
     "video.idle_rgb": "00ff00",
-    "video.encode_profile": "session",
+    "video.encode_profile": "session", "video.codec": "hevc",
     "video.qp_map": true,
     "video.split_encode": "3",
     "video.gpu_priority": 0,

@@ -269,7 +269,20 @@ fn main() {
     }
     if args.live {
         // encoder parameters are fixed (NVIDIA profile); log what differed from the session so nothing is overridden silently
-        match nvidia_profile::apply_to_session(&args.config_dir.join("session.json")) {
+        // the codec (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2): AV1 when it is asked for and this GPU's NVENC encodes it, else HEVC; chosen before the
+        // session is written (server_core offers it to the headset) and the encoder built, once per streamer start
+        let codec = match args.codec {
+            Codec::Av1 => match unsafe { nvh::nvh_codec_supported(Codec::Av1.nvh_value() as i32) } {
+                1 => Codec::Av1,
+                r => {
+                    let why = if r == 0 { "this GPU has no AV1 encoder (NVENC encodes AV1 from the RTX 40 series on)" } else { "NVENC could not be asked" };
+                    logs::general("WARN", &format!("AV1 asked for, but {why}: the stream is HEVC"));
+                    Codec::Hevc
+                }
+            },
+            c => c,
+        };
+        match nvidia_profile::apply_to_session(&args.config_dir.join("session.json"), codec) {
             Ok(changed) => event(origin, "nvidia_profile", json!({ "overrides": changed })),
             Err(e) => fatal(3, &format!("cannot apply NVIDIA profile to session.json: {e}")),
         }

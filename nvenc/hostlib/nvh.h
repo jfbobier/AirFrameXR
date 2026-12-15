@@ -40,6 +40,8 @@ int nvh_mask_stats(int* hidden, int* blocks, int* rects);
 int nvh_mask_band_stats(int* top, double* band);
 // Number of NVENC engines of the GPU (split-frame encoding needs >= 2).
 int nvh_encoder_engines(void* h);
+// Whether NVENC encodes the codec (1 HEVC, 2 AV1) on the encoder's adapter, before any encoder is built: 1 yes, 0 no, -1 unknown.
+int nvh_codec_supported(int codec);
 // Starts/stops a background GPU load on a second D3D11 device (about `duty_pct` busy) so the driver keeps the GPU in a
 // high performance state, as a real compositor/game would. Without it, a light synthetic load lets the laptop GPU
 // fall to P8 (NVENC clock 555 MHz vs 1560 MHz), making encodes ~3x slower. Returns 1 on success.
