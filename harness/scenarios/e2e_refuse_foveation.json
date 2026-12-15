@@ -1,0 +1,43 @@
+{
+ "description": "REFUSAL, foveation (2.0.3, docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2): the session's warp is on, the headset cannot use foveated encoding (and the setting does not force it). ALVR negotiates it off; the encoder was built with the warp: the host sends no video and says why (stream_refused)",
+ "topology": {
+  "host": "builder",
+  "client": "builder",
+  "client_bind_ip": "127.0.0.2"
+ },
+ "session_overrides": {
+  "session_settings.video.foveated_encoding.enabled": true,
+  "session_settings.connection.client_recv_buffer_bytes": {
+   "variant": "Custom",
+   "Custom": 16777216
+  },
+  "session_settings.connection.server_send_buffer_bytes": {
+   "variant": "Custom",
+   "Custom": 16777216
+  }
+ },
+ "host": {
+  "live": true,
+  "fps": 90,
+  "seconds": 20,
+  "connect_timeout": 45,
+  "min_frames": 0,
+  "width": 3552,
+  "height": 1600,
+  "gpu_keepalive": 90
+ },
+ "client": {
+  "seconds": 15,
+  "connect_timeout": 45,
+  "no_foveation": true
+ },
+ "timeout_s": 150,
+ "checks": {
+  "host_events": {
+   "stream_built": 1,
+   "stream_refused": 1
+  },
+  "client_max_frames": 0,
+  "timestamps_monotonic": false
+ }
+}

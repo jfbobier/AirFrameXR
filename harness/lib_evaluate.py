@@ -48,6 +48,8 @@ def evaluate(sc, a):
     chk("client_streaming", c.get("connected"), c.get("connected"), True)
     if "client_min_frames" in ck:
         chk("client_frames", c["frames"] >= ck["client_min_frames"], c["frames"], f">={ck['client_min_frames']}")
+    if "client_max_frames" in ck:   # a refused headset (2.0.3: the stream is built once per streamer start) gets no video
+        chk("client_frames_at_most", (c.get("frames") or 0) <= ck["client_max_frames"], c.get("frames"), f"<={ck['client_max_frames']}")
     if ck.get("timestamps_monotonic", True):
         mono = c.get("timestamps_monotonic_tracked", c.get("timestamps_monotonic"))
         back = c.get("backward_steps_tracked")   # analyses before 2026-12-05 have only the yes / no
