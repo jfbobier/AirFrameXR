@@ -23,7 +23,7 @@ AirFrameXR is for the games that are hardest on a GPU: flat games brought to VR 
 |---|---|---|
 | Runtime | SteamVR runtime and compositor | A dedicated OpenXR runtime ([VirtualDesktop-OpenXR](https://github.com/mbucchia/VirtualDesktop-OpenXR), our fork) with our own driver |
 | Streaming | Separate ALVR PC streamer | Integrated pipeline on ALVR's server code, protocol v20 |
-| Encoding | General-purpose configuration | NVIDIA only: NVENC HEVC 10-bit at a constant bitrate, split encoding, foveated by a warp or by the encoder's own QP map |
+| Encoding | General-purpose configuration | NVIDIA only: NVENC HEVC 10-bit, or AV1 10-bit when the GPU and the headset both handle it in hardware, at a constant bitrate, split encoding, foveated by a warp or by the encoder's own QP map |
 | Frame generation | A separate tool, if wanted | Optional, built in: a neural interpolator (RIFE) on our own small CUDA engine, with an optical-flow synthesis as the fallback |
 | Headset | ALVR client | ALVR v20 clients work; the AirFrameXR apps are optimized for it |
 | Compatibility | The whole SteamVR ecosystem | OpenXR first; OpenVR-only games through the bundled [OpenComposite](#games-that-work-and-games-that-do-not) translation; the rest need SteamVR |
@@ -61,7 +61,7 @@ For people with a wireless headset and an NVIDIA GPU who want their games to run
 
 - **A leaner engine.** Games talk to a small, fast OpenXR runtime instead of the SteamVR runtime and compositor; composition, pacing and encoding pass frames in shared GPU memory, with no copies between programs.
 - **A proven network layer.** [ALVR](https://github.com/alvr-org/ALVR)'s protocol and server code, stabilised by a large community.
-- **Made for NVIDIA.** NVENC HEVC 10-bit, and split encoding across all of the GPU's NVENC units (the RTX 5090 has three). On a GPU with encoder time to spare, the whole frame can be sent without the foveation warp: the encoder itself gives the centre more bits than the edges, and the periphery arrives as real pixels ([measurements](docs/QP_MAP_TUNING.md)).
+- **Made for NVIDIA.** NVENC HEVC 10-bit, or **AV1 10-bit** when both ends support it natively in hardware: an RTX 40 series or newer to encode, a Quest 3 / 3S or a Vision Pro with the M5 chip to decode ([what it gains](docs/releases/v2.0.3.md#av1)). Split encoding across all of the GPU's NVENC units (the RTX 5090 has three). On a GPU with encoder time to spare, the whole frame can be sent without the foveation warp: the encoder itself gives the centre more bits than the edges, and the periphery arrives as real pixels ([measurements](docs/QP_MAP_TUNING.md)).
 - **The game renders only what you see.** The game can be told a smaller field of view than the headset declares (a window measured on a Vision Pro ships; your own takes a minute in the headset). A game that renders less is a faster game. [How it works](docs/FOV_RESTRICTION.md).
 - **Frame generation in the pipeline.** Optional, off by default, experimental: a [RIFE](https://github.com/hzwer/Practical-RIFE) network finds how the picture moved between two game frames and the streamer draws the frames in between at full resolution. It helps a game that cannot hold the headset's rate, and it **adds latency**: it is not a free fps boost. [Details](docs/FRAME_GENERATION.md).
 - **Measured per game.** Fps, latency, network and GPU are recorded for each game, and after every game the streamer says what went wrong, if anything, and what to change.
@@ -152,12 +152,12 @@ the length rule and the checks.
 ## Status
 
 - **Works on real headsets** (RTX 5090 with a Vision Pro, and a Quest 3): the vast majority of UEVR games, Luke Ross mods, native VR games, controllers, haptics, game audio, discovery and pairing.
-- **Known limits**: some OpenXR games need SteamVR + ALVR; OpenVR games only through OpenComposite; no USB streaming except through USB tethering or ALVR's ADBForwarder; HEVC only (no H.264, no AV1); the diagnostics' network bandwidth test is not reliable yet.
+- **Known limits**: some OpenXR games need SteamVR + ALVR; OpenVR games only through OpenComposite; no USB streaming except through USB tethering or ALVR's ADBForwarder; no H.264; AV1 only where the GPU and the headset both do it in hardware (tested on a Quest 3; not on an M5 Vision Pro yet; the M2 Vision Pro and the Steam Frame stay on HEVC); the diagnostics' network bandwidth test is not reliable yet.
 - **Perceived quality varies from one setup to another, especially with frame generation on.** Each time the same build felt different on the same PC and headset, the cause was the setup: the Wi-Fi channel, the panel's refresh rate, the generation rate per game. Most are measured and handled; a new PC, router or headset will find the next one. The logs usually say why: [docs/PERFORMANCE_KNOBS.md](docs/PERFORMANCE_KNOBS.md).
 
 ## Requirements
 
-- Windows 10/11 and an **NVIDIA** GPU with a current driver (NVENC API 12.2+). RTX 40 series or newer recommended; neural frame generation needs an RTX 30 series or newer.
+- Windows 10/11 and an **NVIDIA** GPU with a current driver (NVENC API 12.2+). RTX 40 series or newer recommended (and needed for AV1); neural frame generation needs an RTX 30 series or newer.
 - An **Apple Vision Pro** or a **Meta Quest 3** with the AirFrameXR app (or the stock ALVR app, 20.14.x), on the same LAN as the PC.
 - SteamVR and ALVR's own launcher closed while streaming (same ports).
 - **Wired**: a Quest on USB works through USB tethering or [ADBForwarder](https://github.com/alvr-org/ADBForwarder) (then `127.0.0.1` as the headset address). The Vision Pro Developer Strap works as a network link.
