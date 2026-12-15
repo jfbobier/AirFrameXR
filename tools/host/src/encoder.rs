@@ -108,7 +108,7 @@ pub(crate) struct LiveCtx {
     pub(crate) packet_bytes: usize,
     pub(crate) packet_idr: bool,
     pub(crate) packets: usize,
-    pub(crate) slices: usize,           // VCL NAL units in the sampled packets (slices per frame > 1 means NVENC split the frame across engines)
+    pub(crate) slices: usize,           // parts in the sampled packets: HEVC slices, AV1 tile rows (> 1 per frame: NVENC split the frame across engines)
     pub(crate) slice_samples: usize,    // packets whose slices were counted (every 8th: it is only a statistic)
     report_in_callback: bool, // false in shim mode: composed/present are reported with real timings before encoding
     pub(crate) cb_ns: u128,     // time spent inside on_packet (server_core hand-off)
@@ -128,12 +128,13 @@ pub(crate) struct LiveCtx {
     /// the encoder's codec (one per streamer session): how a packet's decoder config is split off and its parts counted, and the codec named to the
     /// headset with the config
     pub(crate) codec: Codec,
+    parts: crate::codec::PartCounter,
 }
 
 impl LiveCtx {
     /// A fresh context: `report_in_callback` as the field, `fill` the rate fill loop (if any), `fps` the rate sent with a benchmark's bitrate.
     pub(crate) fn new(ctx: Arc<ServerCoreContext>, shared: Arc<Shared>, report_in_callback: bool, fill: Option<RateFill>, fps: f32, codec: Codec) -> Self {
-        Self { ctx, shared, packet_bytes: 0, packet_idr: false, packets: 0, slices: 0, slice_samples: 0, report_in_callback, cb_ns: 0, params_ns: 0, bitrate_override: 0, fill, base_bps: 0, base_fps: 0.0, bytes_total: 0, bitrate_sent: 0, fps, hold_now: false, pending: vec![], codec }
+        Self { ctx, shared, packet_bytes: 0, packet_idr: false, packets: 0, slices: 0, slice_samples: 0, report_in_callback, cb_ns: 0, params_ns: 0, bitrate_override: 0, fill, base_bps: 0, base_fps: 0.0, bytes_total: 0, bitrate_sent: 0, fps, hold_now: false, pending: vec![], codec, parts: Default::default() }
     }
 }
 
@@ -159,9 +160,14 @@ pub(crate) extern "C" fn on_packet(user: *mut std::ffi::c_void, data: *const u8,
         live.ctx.report_composed(ts, Duration::from_millis(1));
         live.ctx.report_present(ts, Duration::from_millis(1));
     }
-    if live.packets % 8 == 0 {
-        live.slices += live.codec.count_parts(buf);
-        live.slice_samples += 1;
+    // a statistic, so every 8th packet; every key frame too (AV1: its sequence header is what an inter frame's header is read with)
+    let sample = live.packets % 8 == 0;
+    if sample || is_idr != 0 {
+        let parts = live.parts.count(live.codec, buf);
+        if sample {
+            live.slices += parts;
+            live.slice_samples += 1;
+        }
     }
     live.packet_bytes += frame.len();
     if let Some(f) = live.fill.as_mut() {

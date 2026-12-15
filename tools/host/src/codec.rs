@@ -1,5 +1,5 @@
 //! The codec the encoder runs (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.1): the facts that differ between HEVC and AV1 in one place, and the bitstream
-//! functions behind them. The codec is fixed when the encoder is built (once per streamer session, 4.2): per frame, `split_config` and `count_parts`
+//! functions behind them. The codec is fixed when the encoder is built (once per streamer session, 4.2): per frame, `split_config` and `PartCounter::count`
 //! are one match on a value that never changes, the same cost as the HEVC calls they replace.
 use crate::bitstream::{self, AccessUnit};
 use alvr_session::CodecType;
@@ -79,13 +79,6 @@ impl Codec {
         }
     }
 
-    /// Independently coded parts of a frame (HEVC slices, AV1 frame and tile-group OBUs): more than one means NVENC split the frame across engines.
-    pub(crate) fn count_parts(self, au: &[u8]) -> usize {
-        match self {
-            Codec::Hevc => bitstream::hevc::count_vcl(au),
-            Codec::Av1 => bitstream::av1::count_parts(au),
-        }
-    }
 
     /// A pre-encoded file's codec, from its content: IVF ("DKIF" + "AV01") or a stream of OBUs is AV1, anything else Annex-B HEVC.
     pub(crate) fn of_file(buf: &[u8]) -> Codec {
@@ -101,6 +94,23 @@ impl Codec {
         match self {
             Codec::Hevc => bitstream::hevc::split_access_units(buf),
             Codec::Av1 => bitstream::av1::split_ivf(buf),
+        }
+    }
+}
+
+/// Independently coded parts of a frame, the split check's count (more than one: NVENC split the frame across its engines): HEVC's VCL NAL
+/// units (slices), AV1's tile rows (bitstream::av1::TileReader). AV1 needs the last key frame's sequence header to read an inter frame's
+/// header, hence the state: feed it every key frame.
+#[derive(Default)]
+pub(crate) struct PartCounter {
+    av1: bitstream::av1::TileReader,
+}
+
+impl PartCounter {
+    pub(crate) fn count(&mut self, codec: Codec, au: &[u8]) -> usize {
+        match codec {
+            Codec::Hevc => bitstream::hevc::count_vcl(au),
+            Codec::Av1 => self.av1.count_parts(au),
         }
     }
 }
