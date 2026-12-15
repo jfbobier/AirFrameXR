@@ -14,11 +14,11 @@ the document it names (a fact lives in one place). Owner decisions are marked **
 | 4 | **HEVC unidirectional B-frames** (`AIRFRAMEXR_NVENC_UNIDIR_B=1`, off) | `perf-p3p4` 47c4a61 / 5508594 / 9b2c8b3 | carried as a lab switch; **[owner]** on by default or not (+0.4 dB for +0.3-0.6 ms encode, HEVC only) |
 | 5 | **Steam Frame d-pad, View and bumpers**, the VDXR way and generic | `docs/PLAN_CONTROLLER_DPAD.md`, amended in section 2 below | plan (client side built in `airframexr-steamframe` a948e0a2, never run) |
 | 6 | **The game's GPU time from VDXR** (`AppGpuTime`) to the host, for the VR guard's GPU-bound selector | `docs/IDEAS_FROM_OTHER_STREAMERS.md` section 7 (branch `docs-vd-ideas`) | decided 2026-12-13; shares the IPC bump with item 5 |
-| 7 | **Desktop mirror logging**: the per-event input lines (button, click, double click, arrow, scroll, hand switch, controller confirmed) at DEBUG; who holds the pointer and the recentre stay INFO; `--input-log` unchanged | branch `mirror-log-levels` 4b3adf1 (from v2.0.2) | built, not pushed; cherry-pick |
-| 8 | **The GUI builds on a remote builder again** (broken since 2.0.2) | section 3 below | found 2026-12-15 (fresh 5090 root `vision-alvr-203`) |
-| 9 | **The harness follows**: the codec axis, the per-session stream, no `openvr_config`, Full frame, the i18n build and pages | `PLAN_CODEC_GENERIC_ENCODER.md` section 6 + section 4 below | plan; mock client `--av1` built (`perf-p3p4` 7cae995) |
-| 10 | **Docs**: the Virtual Desktop survey and the lab plan step 5; `docs/progress.md` brought up to date with the lab of 2026-12-11 to 12-15 | branch `docs-vd-ideas` (3c79f0c, 54fb634); section 5 below | written, not pushed |
-| 11 | **Lab tools carried** (off by default or harness only): the per-output trace, the early hand-over switch, the quality bench's `nvenc` / `av1` / `qpcal` plans and motions, the follow-the-frame tools | `perf-p3p4` (carried), `perf-lab-201` 712ebbc (to carry) | carried except 712ebbc |
+| 7 | **Desktop mirror logging**: the per-event input lines (button, click, double click, arrow, scroll, hand switch, controller confirmed) at DEBUG; who holds the pointer and the recentre stay INFO; `--input-log` unchanged | branch `mirror-log-levels` 4b3adf1 (from v2.0.2) | carried on `2.0.3` (0bad559) |
+| 8 | **The GUI builds on a remote builder again** (broken since 2.0.2) | section 3 below | fixed on `2.0.3` (the helper and its check); a fresh-root build owed on a builder |
+| 9 | **The harness follows**: the codec axis, the per-session stream, no `openvr_config`, Full frame, the i18n build and pages | `PLAN_CODEC_GENERIC_ENCODER.md` section 6 + section 4 below | plan; mock client `--av1` and `e2e_live_nvenc_av1` carried (6f18497) |
+| 10 | **Docs**: the Virtual Desktop survey and the lab plan step 5; `docs/progress.md` brought up to date with the lab of 2026-12-11 to 12-15 | branch `docs-vd-ideas` (3c79f0c, 54fb634); section 5 below | VD docs carried on `2.0.3` (fd4ed51, 7def715); progress.md to write |
+| 11 | **Lab tools carried** (off by default or harness only): the per-output trace, the early hand-over switch, the quality bench's `nvenc` / `av1` / `qpcal` plans and motions, the follow-the-frame tools | `perf-p3p4`, `perf-lab-201` 712ebbc | carried on `2.0.3` |
 
 Not in 2.0.3 unless the owner says so: the x3 early hand-over variant (`AIRFRAMEXR_FG_X3_EARLY`, uncommitted in `openxr-perf201`: encode p50 8.13 ->
 7.02 ms and latency p50 11.2 -> 9.35 ms in 4 of 4 pairs on the 3080 Ti, but over the strict 3x-spread rule) **[owner]**; the wrapper's NVENC call
@@ -76,7 +76,7 @@ motion, frame generation across snap turns, follow-the-frame experiment 1 (windo
 
 ## 6. Order of work
 
-1. **Now, laptop** (builds, no NVIDIA GPU): carry items 7, 10, 11 (cherry-picks); the remote GUI fix (item 8); codec plan step 1 written and
+1. **Now, laptop** (builds, no NVIDIA GPU): items 7, 8, 10, 11 done 2026-12-15 (cherry-picks, the remote GUI fix); codec plan step 1 written and
    compile-checked (`tools/wsl`, the laptop's MSVC), its unit tests (`test_host.sh`).
 2. **3080 Ti** (no AV1 encoder): step 1's gate (byte-identical HEVC against `vision-alvr-203`'s baseline build, the full suite), the `openvr_config`
    rewrite of the scenarios, AV1 file replay with the 5090's fixtures, the d-pad lab (mock client).
