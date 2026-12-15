@@ -31,7 +31,8 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   `check_gui`, i18n check and widths, `harness_selftest`. **Measured** (3080 Ti, live chain, full frame 3520x1600, P4, one NVENC engine, 3
   alternating pairs): encode p50 **8.9 / 9.3 / 9.2 ms off, 12.4 / 12.9 / 12.7 ms on, +3.5 ms (+38 %)**, every pair the same way. The offline bench
   of 2026-12-14 had measured +0.15 to 0.3 ms on this GPU and +0.3 to 0.6 ms on the 5090 (quality +0.24 to +0.5 dB): the gap between bench and
-  live is **not explained**. **Not tested:** the 5090 live, a headset with this build (both decoded the experimental build of 2026-12-14).
+  live is not explained; the 5090 live chain of 2026-12-14 (overlooked until the evening): **+0.4 to 0.5 ms (+10 to 16 %)**. **Not tested:**
+  a headset with this build (both decoded the experimental build of 2026-12-14).
 
 - **2.0.3: the Steam Frame d-pad, View and bumpers; the game's GPU time; IPC 42 (2026-12-15, branch `2.0.3`):** the seven inputs pass through
   ALVR for any client (`passthrough_extra_inputs`), the host turns them into click bits and gives the games VDXR's Steam Frame controller

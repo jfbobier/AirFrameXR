@@ -121,7 +121,7 @@ Already in the launcher: `encode_profile` (Settings > Encoding and foveation sin
 section, 2.0.3: `hevc` or `av1`; flag `--codec`; AV1 only when this GPU's NVENC encodes it, else HEVC with a WARN line; written into the session as
 `preferred_codec` at the start, and a headset that cannot decode it gets no stream and the reason), `hevc_unidir_b` (the same section, 2.0.3:
 true / **false**, flag `--hevc-unidir-b on|off`, env `AIRFRAMEXR_NVENC_UNIDIR_B`; HEVC's unidirectional B-frames, only when NVENC reports them;
-a little sharper, but the encode took 38 % longer live on the 3080 Ti, docs/PERFORMANCE_FINDINGS.md), `split_encode`, `gpu_keepalive` (Diagnose's
+a little sharper, but the encode takes longer: +0.4 to 0.5 ms live on the 5090, +38 % on the 3080 Ti, docs/PERFORMANCE_FINDINGS.md), `split_encode`, `gpu_keepalive` (Diagnose's
 Apply button), `idle_rgb`. The encoder is built once per streamer start (docs/PLAN_CODEC_GENERIC_ENCODER.md 4.2): a change of any of them, of the
 stream's size, its refresh rate or its foveation, takes effect at the next start.
 

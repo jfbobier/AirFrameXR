@@ -645,8 +645,11 @@ kteque).
 - **Live chain** (`e2e_hevc_unidir_b` against `e2e_full_frame`, full frame 3520x1600, 90 Hz, P4, one NVENC engine, only the flag differs in
   the encoder's report, 3 alternating pairs): encode p50 8.9 / 9.3 / 9.2 ms off, 12.4 / 12.9 / 12.7 ms on: **+3.5 ms (+38 %)**, p95 +3.6 ms.
 - **Offline bench** (2026-12-14, the same GPU, one frame at a time): +0.15 to 0.3 ms for +0.24 to +0.5 dB at P4; the 5090's bench: +0.3 to 0.6 ms.
-- **Not explained**: whether the live cost comes from Ampere, from encoding at the display rate, or from the size. The 5090 has not been
-  measured live. The setting stays off by default and its text says the encode takes longer; measure the 5090 live before proposing it anywhere.
+- **RTX 5090, live chain** (2026-12-14 night, branch `perf-p3p4`, mock headset, 3 runs per arm, three NVENC engines): `pace_scene` encode p50
+  P4 2.48-2.52 ms, with the B-frames 2.90-2.92 ms (**+0.4 ms, +16 %**); the shipped combination (`e2e_avp_tradeoff_qpmap_fg_x2`: QP map,
+  frame generation x2) 5.11-5.25 -> 5.58-5.70 ms (**+0.5 ms, +10 %**). (Corrected 2026-12-15: these runs had been overlooked.)
+- **So the cost is Ampere's** (or the single engine): +38 % on the 3080 Ti, +10 to 16 % on the 5090. The setting stays off by default and
+  its text says the encode takes longer.
 
 ## 2026-12-15: frame generation x3 early run, A/B at 1024 x 1024 per eye, 60 Hz (RTX 3080 Ti)
 
