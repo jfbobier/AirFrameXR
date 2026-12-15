@@ -17,6 +17,33 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **2.0.3: one NVENC encoder per streamer start, HEVC and AV1 (2026-12-15, owner's plan `docs/PLAN_CODEC_GENERIC_ENCODER.md`; branch
+  `2.0.3-codec` on `2.0.3`, local):** the encoder is built once, at the start, from the session's settings (eye size floored to 32, refresh
+  rate, foveation, codec), never rebuilt; a headset whose negotiation differs gets no stream and the reason, in the log and the streamer
+  window (`stream_refused`); ALVR's `openvr_config` is no longer read or written by the host, the windows or the harness (the host reports
+  `stream_built`). The codec is a setting (`video.codec`, `--codec`): AV1 only when this GPU's NVENC encodes it, else HEVC with a WARN and a
+  `codec_fallback` event; AV1 leaves NVENC as low-overhead OBUs (no IVF), the QP map on AV1's 64 px superblocks at four times HEVC's
+  constants (5090 calibration); AV1's split count reads the tile rows. A third foveation choice, `full-frame` (no warp, no QP map, no mask).
+  Settings, **Encoding and foveation** (both forms): Codec (HEVC / AV1, with a line on the GPU and the last headset) and Foveation, "Foveated:
+  fewer pixels at the edges (default)", "Full frame with QP map (more bits for the centre)", "Full frame (high bitrate recommended)", with the
+  line that says the first two are computed from the mask profile in use (owner's labels); the wizard proposes AV1 when the GPU and the
+  headset can. Codec traits in one table per language (`CodecTraits.h`, `codec.rs`); the wrapper no longer waits for a frame NVENC holds
+  back (the 2026-12-14 stall's path), and a lost frame's teardown is bounded (5 s); a test compares the bench's Rust and C++ structs.
+  **tested-pass** (3080 Ti, lab root `VisionALVR_203`): HEVC byte-identical to 2.0.3 (the standalone encoder test, 3 settings, before and
+  after; the quality bench cannot judge it: its scene renders 500 to 750 pixels differently each run); 32 of 35 scenarios around the
+  encoder, the QP map and mask, the FoV and the session compile on the first run (`e2e_qpmap_foveated_mild` 16.16 ms against 16, then pass;
+  the two `avp_tradeoff_qpmap_fg` lacked the neural DLL in the fresh root and are 5090 scenarios); then on the full branch `e2e_full_frame`,
+  `e2e_stale_cache`, `e2e_refuse_refresh`, `e2e_refuse_foveation`, `e2e_live_nvenc`, `e2e_qpmap_only`, `e2e_qpmap_mask_fill`,
+  `e2e_session_compiled`, `e2e_vrg_encoder_fullsplit`, `e2e_loopback_hevc10`; `e2e_live_nvenc_av1` and `e2e_refuse_codec` BLOCKED (no AV1
+  encoder; the host fell back and said so); `settings_save_check`, `encoding_radios_check`, `settings_parity_check`, `mask_compile_check`,
+  `vr_guard_check` (62), `pipeline_model_check` (148); `ui_matrix.py` (513 renders + one case per language): the same 78 FAIL and 37 warnings
+  as 2.0.3's own GUI on this laptop (the key-colour button 7 px short at 100 %, the streamer tile's latency line, sideways scroll bars: all
+  predate this work; the Settings panels got narrower, 839 / 814 px against 885 / 863), no language adds a finding. Laptop: `check_cpp`, `check_msvc` (9 QP maps equal the port, 3 of them AV1),
+  `test_host` 87 + 2, `check_gui`, `harness_selftest`, `i18n.py check` and `widths` (every changed text within its English in six languages).
+  **Not tested:** AV1 through the streamer on an AV1 GPU (the 5090: the chain, the refusal, `--file` AV1 replay, the AV1 map encoded), any
+  headset with this build, the full suite on either rig, the bounded teardown with a lost frame injected, the wizard's foveation rule (not
+  built: QP map proposed on 2+ engines needs the wizard's encoder test on the whole frame and a fallback).
+
 - **2.0.2: the window in seven languages (2026-12-12, owner's request; branch `2.0.2` on `2.0.1`):** English (default), Simplified Chinese,
   French, Spanish, Italian, Russian, Portuguese (Brazilian wording), with .NET Framework's own localization: `tools/gui/i18n/Strings*.resx`,
   `L.Key`/`LE.Key` (generated `L.cs`), satellite assemblies `bin\<culture>\AirFrameXR.resources.dll` (`AirFrameXR.exe.config` probing path
