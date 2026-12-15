@@ -17,6 +17,11 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **2.0.3: the frame generation early hand-over removed (2026-12-15, owner: "the code must remain elegant and maintainable"):** the lab
+  switch `AIRFRAMEXR_FG_EARLY_INGEST` (off by default, carried from `perf-lab-201`) and its cross-thread prepared frame are gone from
+  `pipeline.rs`; the split of the generator's intake into `fg_ingest` / `fg_plan_ingested` stays. Its data (streamer-side margin only on the
+  5090 + Vision Pro, nothing alone at x3) is in `docs/PERFORMANCE_FINDINGS.md`; the x3 early run went the same day.
+
 - **2.0.3: HEVC unidirectional B-frames as a setting (2026-12-15, owner: "propose it as an option in the UI"):** `video.hevc_unidir_b`
   (flag `--hevc-unidir-b on|off`, the lab's env `AIRFRAMEXR_NVENC_UNIDIR_B` still read), **off** by default; a box under the codec in Settings,
   Encoding and foveation, greyed with AV1 or when NVENC reports no support (`caps.hevc_unidir_b` in `airframexr_gpu.json`, HEVC's capability
