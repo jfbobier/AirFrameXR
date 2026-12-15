@@ -647,3 +647,23 @@ kteque).
 - **Not explained**: whether the live cost comes from Ampere, from encoding at the display rate, or from the size. The 5090 has not been
   measured live. The setting stays off by default and its text says the encode takes longer; measure the 5090 live before proposing it anywhere.
 
+## 2026-12-15: frame generation x3 early run, A/B at 1024 x 1024 per eye, 60 Hz (RTX 3080 Ti)
+
+The x3 early run (`AIRFRAMEXR_FG_X3_EARLY=1`, branch `perf-lab-201`): x3's first output (1/3) runs its neural fields at the pair's start, as
+x2's 1/2 already does. Measured at a load the 3080 Ti sustains (owner: 1K at 60 Hz; neural x3 at half size, the game held to 20 fps), mock
+headset, scenarios `pacing/exp/ab_x3_1k60_*`, 4 rounds base / x3 / both interleaved, then 3 rounds early ingest / both:
+
+| Arm | Encode p50 | Encode p95 | Headset fps | Repeats |
+|---|---|---|---|---|
+| Shipped | 6.45 ms | 15.35 ms | 57.9 | 0.3 % |
+| Early ingest alone (`AIRFRAMEXR_FG_EARLY_INGEST=1`) | 6.47 ms | 15.42 ms | 57.9 | 0.6 % |
+| x3 early run alone | 6.19 ms | 15.12 ms | 57.9 | 0.7 % |
+| Both | 4.56-4.64 ms | 14.76-14.90 ms | 57.9 | 0.6 % |
+
+- **The gain needs both switches**: -1.9 ms on the encode median in every pair (spread 0.3 ms; under the 2 ms floor of `ab_report.py`'s
+  rule), the same pattern as at 1248 x 1120 / 100 Hz on 2026-12-14. Neither switch alone does it.
+- **Nothing reaches the headset**: fps, repeats and the generator's GPU time are the same in every arm (the work moves earlier, none is added).
+  The latency median is no use here: it moves 6 to 14 ms from run to run with where the 20 fps frames fall against the 60 Hz display.
+- **Same as the x2 early hand-over** (2026-11-25): a host-side margin. It could only matter where generated frames are late; the place to
+  look is the 5090 at neural x3 near its deadline. Not in 2.0.3.
+
