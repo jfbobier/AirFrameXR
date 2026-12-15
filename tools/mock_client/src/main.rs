@@ -42,6 +42,8 @@ struct Args {
     display_hz: Option<f32>,
     res: UVec2,
     prefer_10bit: bool,
+    /// lab (2026-12-15): declare AV1 decoding (`--av1`): server_core negotiates AV1 when the session prefers it (the streamer's AV1 path end to end)
+    av1: bool,
     foveated: bool,
     decode_ms: u64,
     controllers: bool,
@@ -118,6 +120,7 @@ fn parse_args() -> Result<Args, String> {
         // Vision Pro defaults (what the visionOS client advertises): 3552x3200 per eye, 90 Hz, 10-bit, foveated encoding
         res: UVec2::new(3552, 3200),
         prefer_10bit: true,
+        av1: false,
         foveated: true,
         decode_ms: 2,
         controllers: false,
@@ -210,6 +213,7 @@ fn parse_args() -> Result<Args, String> {
             "--replay" => a.replay = Some(v()?),
             "--poses-csv" => a.poses_csv = Some(v()?),
             "--no-10bit" => a.prefer_10bit = false,
+            "--av1" => a.av1 = true,
             "--no-foveation" => a.foveated = false,
             other => return Err(format!("unknown argument {other}")),
         }
@@ -308,7 +312,7 @@ fn main() {
         foveated_encoding: args.foveated,
         encoder_high_profile: true,
         encoder_10_bits: true,
-        encoder_av1: false,
+        encoder_av1: args.av1,
         prefer_10bit: args.prefer_10bit,
         prefer_full_range: true,
         preferred_encoding_gamma: args.encoding_gamma,
