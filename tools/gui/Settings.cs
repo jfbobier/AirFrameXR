@@ -56,6 +56,8 @@ namespace AirFrameXR
         public HeadsetKind Kind => KindOf(HeadsetName);
         public string HeadsetIp { get => Json.Str(Root, "headset.ip", ""); set => Json.Set(Root, "headset.ip", value); }
         /// the codec (video.codec, 2.0.3): "hevc" (the default) or "av1"; the host builds AV1 only when this GPU encodes it (airframexr_gpu.json av1_encode)
+        /// HEVC unidirectional B-frames (video.hevc_unidir_b, owner 2026-12-15): a little sharper (about +0.4 dB on the RTX 5090), a slightly longer encode; HEVC only
+        public bool HevcUnidirB { get => Json.Bool(Root, "video.hevc_unidir_b", false); set => Json.Set(Root, "video.hevc_unidir_b", value); }
         public string Codec { get => Json.Str(Root, "video.codec", "hevc") == "av1" ? "av1" : "hevc"; set => Json.Set(Root, "video.codec", value == "av1" ? "av1" : "hevc"); }
         public string EncodeProfile { get => Json.Str(Root, "video.encode_profile", "foveated"); set => Json.Set(Root, "video.encode_profile", value); }
         public string FrameGenSynthesis { get => Json.Str(Root, "video.frame_gen_synthesis", "neural"); set => Json.Set(Root, "video.frame_gen_synthesis", value); }

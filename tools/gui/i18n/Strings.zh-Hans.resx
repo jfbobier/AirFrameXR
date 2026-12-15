@@ -911,6 +911,7 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="SetValues_Av1Unknown" xml:space="preserve"><value>串流器在此电脑上运行过一次后才会提供 AV1（届时会询问 GPU）。</value></data>
   <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} 可以解码 AV1。</value></data>
   <data name="SetValues_HeadsetHevcOnly" xml:space="preserve"><value>{0} 只能解码 HEVC：选用 AV1 时它不会收到画面。</value></data>
+  <data name="SetValues_HevcUnidirB" xml:space="preserve"><value>单向 B 帧（HEVC）：画面略清晰，编码时间略长</value></data>
   <data name="SetValues_LabProfile" xml:space="preserve"><value>实验室配置：{0}（在 config\airframexr.json 中设置）。保存时会保留；选择上面两项之一则会替换它。</value></data>
   <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>下次保存时，此选择将替换实验室配置 {0}。</value></data>
   <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>（保持不变）</value></data>

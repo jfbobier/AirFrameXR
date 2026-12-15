@@ -223,8 +223,10 @@ void VideoEncoderNVENC::FillEncodeConfig(
 
     initializeParams.enableWeightedPrediction
         = Settings::Instance().m_nvencEnableWeightedPrediction;
-    // lab: HEVC unidirectional B-frames (both references in the past: no reordering, made for low latency)
-    if (Settings::Instance().m_nvencUniDirectionalB > 0 && Settings::Instance().m_codec == ALVR_CODEC_HEVC) {
+    // HEVC unidirectional B-frames (both references in the past: no reordering, made for low latency; the setting video.hevc_unidir_b since 2.0.3),
+    // taken only where NVENC reports the capability (a GPU without it would refuse the whole encoder)
+    if (Settings::Instance().m_nvencUniDirectionalB > 0 && m_codec == ALVR_CODEC_HEVC && m_NvNecoder
+        && m_NvNecoder->GetCapabilityValue(NV_ENC_CODEC_HEVC_GUID, NV_ENC_CAPS_SUPPORT_UNIDIRECTIONAL_B) > 0) {
         initializeParams.enableUniDirectionalB = 1;
     }
 

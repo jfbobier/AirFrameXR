@@ -53,7 +53,6 @@ pub(crate) fn configure_encoder(cfg: &session::StreamCfg, split_mode: i64, qp_ma
         let n = if *k == "codec" { cfg.codec.nvh_value() } else { n };   // the stream's codec (the session's choice, checked against the GPU)
         unsafe { nvh::nvh_set(ck.as_ptr(), n) };
     }
-    unsafe { nvh::nvh_set(c"nvenc_unidirectional_b".as_ptr(), nvidia_profile::nvenc_unidir_b()) };
     // the foveation geometry from the session's settings: the warp's, and the QP map's with or without the warp. Sizes and ratios are positive; the
     // centre SHIFT is signed (negative = towards the left / top; the session compile makes negative shifts from the headset's picture edges) and zero
     // is a real value (a `> 0` filter once left the host at its 0.4 / 0.1 defaults while the client was sent the real shift, e2e_session_compiled,

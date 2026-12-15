@@ -911,6 +911,7 @@ AirFrameXR streame avec l'encodeur vidéo matériel de NVIDIA (NVENC) : il faut
   <data name="SetValues_Av1Unknown" xml:space="preserve"><value>AV1 est proposé une fois que le Streamer a tourné sur ce PC (il interroge alors le GPU).</value></data>
   <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} décode l'AV1.</value></data>
   <data name="SetValues_HeadsetHevcOnly" xml:space="preserve"><value>{0} ne décode que le HEVC : en AV1, il ne reçoit pas d'image.</value></data>
+  <data name="SetValues_HevcUnidirB" xml:space="preserve"><value>B-frames unidirectionnelles (HEVC) : plus net, encodage plus long</value></data>
   <data name="SetValues_LabProfile" xml:space="preserve"><value>Profil labo : {0} (réglé dans config\airframexr.json). Enregistrer le garde ; choisir l'un des deux ci-dessus le remplace.</value></data>
   <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>Ce choix remplace le profil labo {0} au prochain enregistrement.</value></data>
   <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>(ne pas changer)</value></data>

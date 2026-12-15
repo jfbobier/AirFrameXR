@@ -510,17 +510,20 @@ namespace AirFrameXR
                 }
             }
             // 2.0.3: the frame as rendered, and the codec
-            AppSettings.Update(x => { x.EncodeProfile = "full-frame"; x.Codec = "av1"; });
+            AppSettings.Update(x => { x.EncodeProfile = "full-frame"; x.Codec = "av1"; x.HevcUnidirB = true; });
             using (var panel = new SettingsPanel(new AppSettings()))
             {
                 panel.Load();
                 check("the form, full-frame: the Full frame radio is checked", !panel.ProfFov.Checked && !panel.ProfFull.Checked && panel.ProfAsRendered.Checked);
                 check("the form, codec av1: the AV1 radio is checked", panel.CodecAv1.Checked && !panel.CodecHevc.Checked);
+                check("the form, codec av1: HEVC's unidirectional B-frames box is greyed, and keeps its saved value", !panel.HevcUnidirB.Enabled && panel.HevcUnidirB.Checked);
                 panel.CodecHevc.Checked = true;
+                check("the form, codec hevc: the box is offered (the GPU's capability unknown or present)", panel.HevcUnidirB.Enabled == (PipelineModel.ReadUnidirBCap() != false));
+                panel.HevcUnidirB.Checked = false;
                 var okc = panel.Save(out var pec);
-                check("the form: a save writes full-frame and the codec chosen", okc && new AppSettings().EncodeProfile == "full-frame" && new AppSettings().Codec == "hevc", pec ?? $"{new AppSettings().EncodeProfile} {new AppSettings().Codec}");
+                check("the form: a save writes full-frame, the codec and the B-frames box chosen", okc && new AppSettings().EncodeProfile == "full-frame" && new AppSettings().Codec == "hevc" && !new AppSettings().HevcUnidirB, pec ?? $"{new AppSettings().EncodeProfile} {new AppSettings().Codec} {new AppSettings().HevcUnidirB}");
             }
-            AppSettings.Update(x => { x.EncodeProfile = "foveated"; x.Codec = "hevc"; });
+            AppSettings.Update(x => { x.EncodeProfile = "foveated"; x.Codec = "hevc"; x.HevcUnidirB = false; });
             return done();
         }
         // harness/host_errors_check.py: what the host writes to its error output reaches the general log as "[host] ERROR" and the window that started it (HostProcess,
@@ -586,6 +589,8 @@ namespace AirFrameXR
             ["headset.hostname"] = K(s => s.HeadsetHost), ["headset.name"] = K(s => s.HeadsetName), ["headset.ip"] = K(s => s.HeadsetIp),
             ["headset.height_m"] = K(s => s.Height),
             ["video.encode_profile"] = K(s => s.EncodeProfile),
+            ["video.hevc_unidir_b"] = K(s => s.HevcUnidirB),
+            ["video.codec"] = K(s => s.Codec),
             ["video.split_encode"] = K(s => s.SplitEncode, v => v == null ? null : (object)(Convert.ToString(v, CultureInfo.InvariantCulture) != "off")),   // "3" | "off" in the file, a switch in the windows
             ["video.idle_rgb"] = K(s => s.IdleRgb),
             ["video.frame_gen"] = K(s => s.FrameGen), ["video.frame_gen_rate"] = K(s => s.FrameGenRate), ["video.frame_gen_synthesis"] = K(s => s.FrameGenSynthesis),

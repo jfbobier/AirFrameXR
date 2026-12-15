@@ -848,6 +848,7 @@ namespace AirFrameXR
         public static string SetValues_Av1Unknown => Lang.Text("SetValues_Av1Unknown");
         public static string SetValues_HeadsetAv1 => Lang.Text("SetValues_HeadsetAv1");
         public static string SetValues_HeadsetHevcOnly => Lang.Text("SetValues_HeadsetHevcOnly");
+        public static string SetValues_HevcUnidirB => Lang.Text("SetValues_HevcUnidirB");
         public static string SetValues_LabProfile => Lang.Text("SetValues_LabProfile");
         public static string SetValues_LabProfileReplaced => Lang.Text("SetValues_LabProfileReplaced");
         public static string SetValues_LeaveUnchanged => Lang.Text("SetValues_LeaveUnchanged");
@@ -2279,6 +2280,7 @@ namespace AirFrameXR
         public static string SetValues_Av1Unknown => Lang.English("SetValues_Av1Unknown");
         public static string SetValues_HeadsetAv1 => Lang.English("SetValues_HeadsetAv1");
         public static string SetValues_HeadsetHevcOnly => Lang.English("SetValues_HeadsetHevcOnly");
+        public static string SetValues_HevcUnidirB => Lang.English("SetValues_HevcUnidirB");
         public static string SetValues_LabProfile => Lang.English("SetValues_LabProfile");
         public static string SetValues_LabProfileReplaced => Lang.English("SetValues_LabProfileReplaced");
         public static string SetValues_LeaveUnchanged => Lang.English("SetValues_LeaveUnchanged");

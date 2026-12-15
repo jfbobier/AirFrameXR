@@ -379,6 +379,9 @@ fn main() {
         (c"gpu_thread_priority", args.gpu_priority.unwrap_or(0)),
         (c"noise_block", NOISE_BLOCK),
         (c"noise_amp", NOISE_AMP),
+        // HEVC unidirectional B-frames (video.hevc_unidir_b, the owner's option of 2026-12-15): measured +0.4 dB over P4 for +0.3..0.6 ms on the 5090
+        // (2026-12-14), decoded by the Vision Pro and the Quest 3; the encoder takes it only for HEVC on a GPU that reports the capability
+        (c"nvenc_unidirectional_b", args.hevc_unidir_b as i64),
     ];
     let audio_cfg = session::game_audio_config(&layout.session());
     event(origin, "game_audio", audio_cfg.clone());

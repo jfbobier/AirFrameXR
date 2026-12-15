@@ -113,6 +113,9 @@ pub(crate) struct Args {
     /// scripted controller input for unattended runs (harness): (seconds after game start, hand, click mask, trigger)
     pub(crate) auto_input: Vec<(f64, usize, u32, f32)>,
     pub(crate) qp_map: Option<bool>,
+    /// HEVC unidirectional B-frames (`video.hevc_unidir_b`, 2.0.3: a setting since the owner's choice of 2026-12-15; env AIRFRAMEXR_NVENC_UNIDIR_B):
+    /// both references in the past, coded in display order; the encoder takes it only for HEVC on a GPU that reports the capability
+    pub(crate) hevc_unidir_b: bool,
     pub(crate) dump_qpmap: Option<PathBuf>,
     /// the mask (docs/PLAN_1_4_FOUNDATION.md F1): settings `video.encode_mask` (the session compile), or `--encode-mask <file|off>` (the lab; wins)
     pub(crate) encode_mask: Option<fov::EncodeMask>,
@@ -231,6 +234,7 @@ fn defaults() -> Args {
         fg_neural_scale: None,
         auto_input: vec![],
         qp_map: None,
+        hevc_unidir_b: false,
         encode_mask: None,
         mask_fill: None,
         dump_qpmap: None,
@@ -378,6 +382,13 @@ pub(crate) fn parse_args_from(argv: impl Iterator<Item = String>, env: &dyn Fn(&
                     o => return Err(format!("--qp-map on|off, got {o}")),
                 })
             }
+            "--hevc-unidir-b" => {
+                a.hevc_unidir_b = match v()?.as_str() {
+                    "on" | "1" => true,
+                    "off" | "0" => false,
+                    o => return Err(format!("--hevc-unidir-b on|off, got {o}")),
+                }
+            }
             "--dump-qpmap" => a.dump_qpmap = Some(v()?.into()),
             "--encode-mask" => {
                 let f = v()?;
@@ -467,6 +478,12 @@ pub(crate) fn parse_args_from(argv: impl Iterator<Item = String>, env: &dyn Fn(&
         _ => None,
     });
     fill(&mut a.sources, "video.qp_map", &mut a.qp_map, qp_map.map(Some), Source::Env);
+    let unidir = env("AIRFRAMEXR_NVENC_UNIDIR_B").and_then(|v| match v.trim() {
+        "0" | "off" => Some(false),
+        "1" | "on" => Some(true),
+        _ => None,
+    });
+    fill(&mut a.sources, "video.hevc_unidir_b", &mut a.hevc_unidir_b, unidir, Source::Env);
     fill(&mut a.sources, "video.intake_gate", &mut a.intake_gate, env("AIRFRAMEXR_INTAKE_GATE").map(|v| v != "0"), Source::Env);
     fill(&mut a.sources, "video.phase_lock", &mut a.phase_lock, env("AIRFRAMEXR_PHASE_LOCK").map(|v| v != "0"), Source::Env);
     if !a.live && a.file.as_os_str().is_empty() && !a.system_check && !a.bench_quality && a.fg_judge.is_none() && a.discover.is_none() {
@@ -505,13 +522,14 @@ pub(crate) fn parse_split(v: &str) -> Result<i64, String> {
 }
 
 /// The flags whose value also has a settings key or an environment variable, with the key their source is recorded under.
-const FLAG_KEYS: [(&str, &str); 20] = [
+const FLAG_KEYS: [(&str, &str); 21] = [
     ("--running-start-ms", "video.running_start_ms"), ("--height-m", "headset.height_m"), ("--frame-gen-synthesis", "video.frame_gen_synthesis"),
     ("--qp-map", "video.qp_map"), ("--drop-duplicate-frames", "video.drop_duplicate_frames"), ("--frame-gen", "video.frame_gen"),
     ("--frame-gen-rate", "video.frame_gen_rate"), ("--frame-gen-cap", "video.frame_gen_cap_fps"), ("--gpu-priority", "video.gpu_priority"),
     ("--gpu-keepalive", "video.gpu_keepalive"), ("--idle-rgb", "video.idle_rgb"), ("--encode-mask", "video.encode_mask"), ("--mask-fill", "video.mask_fill"),
     ("--split-encode", "video.split_encode"), ("--encode-profile", "video.encode_profile"), ("--debug", "debug"), ("--log-level", "log_level"),
     ("--fov-quality", "video.fov_render_quality"), ("--client-box", "video.client_box"), ("--codec", "video.codec"),
+    ("--hevc-unidir-b", "video.hevc_unidir_b"),
 ];
 
 /// Fills what the command line and the environment left open from `config/airframexr.json`, then applies the encode profile's implications
@@ -553,6 +571,7 @@ pub(crate) fn apply_settings(a: &mut Args, st: &settings::Settings) {
     fill(src, "video.split_encode", &mut a.split_encode, st.split_encode.as_deref().and_then(|m| parse_split(m).ok()), Source::Json);
     fill(src, "video.encode_profile", &mut a.encode_profile, st.encode_profile.as_deref().and_then(|p| nvidia_profile::EncodeProfile::parse(p).ok()), Source::Json);
     fill(src, "video.codec", &mut a.codec, st.codec.as_deref().and_then(crate::codec::Codec::parse), Source::Json);
+    fill(src, "video.hevc_unidir_b", &mut a.hevc_unidir_b, st.hevc_unidir_b, Source::Json);
     fill(src, "debug", &mut a.debug, st.debug.map(Some), Source::Json);
     fill(src, "log_level", &mut a.log_level, st.log_level.clone().map(Some), Source::Json);
     fill(src, "display.gamma", &mut a.gamma, st.gamma.map(Some), Source::Json);
@@ -619,6 +638,7 @@ pub(crate) fn config_values(a: &Args) -> Vec<(&'static str, Value)> {
         ("video.idle_rgb", json!(format!("{:06x}", a.idle_rgb.unwrap_or(0x00FF00)))),
         ("video.encode_profile", json!(a.encode_profile.name())),
         ("video.codec", json!(a.codec.key())),
+        ("video.hevc_unidir_b", json!(a.hevc_unidir_b)),
         ("video.qp_map", json!(a.qp_map.unwrap_or(nvidia_profile::QP_MAP_ENABLED))),
         ("video.split_encode", json!(split)),
         ("video.gpu_priority", json!(a.gpu_priority.unwrap_or(0))),
@@ -777,6 +797,8 @@ mod tests {
             ("video.split_encode", vec![flag(&["--split-encode", "2"], json!("2")), same(json!("off"))]),
             ("video.encode_profile", vec![flag(&["--encode-profile", "foveated"], json!("foveated")), same(json!("qp-map"))]),
             ("video.codec", vec![flag(&["--codec", "hevc"], json!("hevc")), same(json!("av1"))]),
+            ("video.hevc_unidir_b", vec![flag(&["--hevc-unidir-b", "off"], json!(false)), env("AIRFRAMEXR_NVENC_UNIDIR_B", "1", json!(true)), same(json!(false))]),
+            ("video.hevc_unidir_b", vec![flag(&["--hevc-unidir-b", "on"], json!(true)), env("AIRFRAMEXR_NVENC_UNIDIR_B", "0", json!(false)), same(json!(true))]),
             ("debug", vec![flag(&["--debug"], json!(true)), same(json!(false))]),
             ("log_level", vec![flag(&["--log-level", "warn"], json!("warn")), same(json!("verbose"))]),
             ("video.fov_render_quality", vec![flag(&["--fov-quality", "0.25"], json!(0.25)), same(json!(0.75))]),

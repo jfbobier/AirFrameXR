@@ -35,6 +35,8 @@ namespace AirFrameXR
         public bool Foveated => EncodeProfiles.Name(Profile) == "foveated";
         /// the codec (video.codec): "hevc" or "av1" (the host builds AV1 only when the GPU encodes it)
         public string Codec = "hevc";
+        /// HEVC unidirectional B-frames (video.hevc_unidir_b)
+        public bool HevcUnidirB;
         /// an encode profile the forms do not offer ("session": video.encode_profile set by hand), as the file has it: shown read-only, and kept
         /// by Save (the profile and the session's foveation flag are not written). null = one of the three above, or the user chose one of them since
         public string LabProfile;
@@ -88,7 +90,7 @@ namespace AirFrameXR
                 Bitrate = Json.Num(s, V + "bitrate.mode.ConstantMbps", 250),
                 Profile = EncodeProfiles.Offered(settings.EncodeProfile) ? EncodeProfiles.Name(settings.EncodeProfile) : "foveated",
                 LabProfile = EncodeProfiles.Offered(settings.EncodeProfile) ? null : settings.EncodeProfile,
-                Codec = settings.Codec,
+                Codec = settings.Codec, HevcUnidirB = settings.HevcUnidirB,
                 Split = settings.SplitEncode, FrameGen = settings.FrameGen,
                 ChromaOn = Chroma.Enabled(s), IdleRgb = Chroma.Rgb(s),
                 Audio = Json.Bool(s, "session_settings.audio.game_audio.enabled", true),
@@ -175,6 +177,7 @@ namespace AirFrameXR
             catch (Exception e) { return L.SetValues_CannotWriteSession + e.Message; }
             if (!keepProfile) settings.EncodeProfile = EncodeProfiles.Name(Profile);
             settings.Codec = Codec;
+            settings.HevcUnidirB = HevcUnidirB;
             if (rules.WizardKeys)
             {
                 settings.SplitEncode = Split || (!keepProfile && !Foveated);   // the full-frame profile forces 3 strips whatever this says
@@ -334,6 +337,8 @@ namespace AirFrameXR
         public readonly RadioButton AsRendered = new RadioButton { Text = L.SetValues_AsRenderedText, AutoSize = true };
         public readonly RadioButton Hevc = new RadioButton { Text = "HEVC", AutoSize = true };
         public readonly RadioButton Av1 = new RadioButton { Text = "AV1", AutoSize = true };
+        /// HEVC unidirectional B-frames: greyed with AV1 and on a GPU that reports no such capability (airframexr_gpu.json caps.unidir_b)
+        public readonly CheckBox UnidirB = new CheckBox { Text = L.SetValues_HevcUnidirB, AutoSize = true };
         public readonly LabProfileLine Lab;
         readonly Label maskLine = Note(), codecLine = Note();
         /// the two cells: the foveation's radios with their lines, the codec's
@@ -350,7 +355,8 @@ namespace AirFrameXR
             Foveation.Controls.AddRange(new Control[] { Fov, QpMap, AsRendered, Lab.Label, maskLine, MaskChoice.ExplainLine() });
             var radios = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
             radios.Controls.AddRange(new Control[] { Hevc, Av1 });
-            Codec.Controls.AddRange(new Control[] { radios, codecLine });
+            Codec.Controls.AddRange(new Control[] { radios, UnidirB, codecLine });
+            Hevc.CheckedChanged += (s, e) => UnidirEnabled();
         }
 
         /// the values into the radios
@@ -358,7 +364,11 @@ namespace AirFrameXR
         {
             Lab.Put(v);
             (v.Codec == "av1" ? Av1 : Hevc).Checked = true;
+            UnidirB.Checked = v.HevcUnidirB;
+            UnidirEnabled();
         }
+
+        void UnidirEnabled() => UnidirB.Enabled = Hevc.Checked && PipelineModel.ReadUnidirBCap() != false;
 
         /// the radios into the values
         public void Get(SettingsValues v)
@@ -366,6 +376,7 @@ namespace AirFrameXR
             v.Profile = Lab.Chosen ?? "foveated";
             v.LabProfile = Lab.Kept;
             v.Codec = Av1.Checked ? "av1" : "hevc";
+            v.HevcUnidirB = UnidirB.Checked;
         }
 
         /// the profile chosen, or the one set by hand that a save keeps

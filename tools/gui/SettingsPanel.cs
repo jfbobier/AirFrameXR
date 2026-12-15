@@ -27,6 +27,7 @@ namespace AirFrameXR
         public RadioButton ProfAsRendered => enc.AsRendered;
         public RadioButton CodecHevc => enc.Hevc;
         public RadioButton CodecAv1 => enc.Av1;
+        public CheckBox HevcUnidirB => enc.UnidirB;
         public readonly CheckBox FrameGen = new CheckBox { Text = L.SetPanel_FrameGenAlsoInStreamer, AutoSize = true };
         public readonly NumericUpDown Fcx = Dec(0.1m, 1m), Fcy = Dec(0.1m, 1m), Fsx = Dec(-1m, 1m), Fsy = Dec(-1m, 1m), Frx = Dec(1m, 10m), Fry = Dec(1m, 10m);
         readonly Button idle = new Button { Width = 90, Height = 24, FlatStyle = FlatStyle.Flat };

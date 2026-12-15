@@ -905,6 +905,19 @@ namespace AirFrameXR
             i.Codec = st.Codec;
         }
 
+        /// config\airframexr_gpu.json's caps.unidir_b (2.0.3): whether this GPU's NVENC has HEVC unidirectional B-frames; null when not known yet
+        public static bool? ReadUnidirBCap()
+        {
+            try
+            {
+                var p = Path.Combine(Paths.Config, "airframexr_gpu.json");
+                if (!File.Exists(p)) return null;
+                var v = Json.Num(Json.Load(p), "caps.unidir_b", -1);
+                return v < 0 ? (bool?)null : v > 0;
+            }
+            catch { return null; }
+        }
+
         /// config\airframexr_gpu.json's av1_encode (2.0.3): whether this GPU's NVENC encodes AV1; null when the streamer has not written it yet
         public static bool? ReadAv1Encode()
         {

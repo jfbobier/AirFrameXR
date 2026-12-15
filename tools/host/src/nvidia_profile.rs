@@ -79,12 +79,6 @@ pub fn nvenc_preset() -> i64 {
         .unwrap_or_else(|| NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_quality_preset").map(|(_, v)| *v).unwrap_or(4))
 }
 
-/// HEVC unidirectional B-frames (both references in the past, coded in display order): off unless env AIRFRAMEXR_NVENC_UNIDIR_B=1. Experimental:
-/// measured +0.4 dB over P4 for +0.3..0.6 ms on the 5090 (2026-12-14), the headsets' decoders not yet tried; with P3 it loses 0.7 dB.
-pub fn nvenc_unidir_b() -> i64 {
-    std::env::var("AIRFRAMEXR_NVENC_UNIDIR_B").ok().and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v == 1).unwrap_or(0)
-}
-
 /// Numeric keys for the NVENC code (same names as ALVR's `openvr_config`). Booleans are 0/1.
 pub const NVH_KEYS: &[(&str, i64)] = &[
     ("codec", 1), // HEVC

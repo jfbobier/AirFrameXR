@@ -911,6 +911,7 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="SetValues_Av1Unknown" xml:space="preserve"><value>AV1 появится после запуска Стримера на этом ПК (он спросит видеокарту).</value></data>
   <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} декодирует AV1.</value></data>
   <data name="SetValues_HeadsetHevcOnly" xml:space="preserve"><value>{0} декодирует только HEVC: с AV1 картинки не будет.</value></data>
+  <data name="SetValues_HevcUnidirB" xml:space="preserve"><value>B-кадры в одну сторону (HEVC): чуть чётче, кодирование дольше</value></data>
   <data name="SetValues_LabProfile" xml:space="preserve"><value>Лаб. профиль: {0} (задан в config\airframexr.json). Сохранение его оставляет; выбор одного из вариантов выше заменит.</value></data>
   <data name="SetValues_LabProfileReplaced" xml:space="preserve"><value>Этот выбор заменит лабораторный профиль {0} при следующем сохранении.</value></data>
   <data name="SetValues_LeaveUnchanged" xml:space="preserve"><value>(не менять)</value></data>
