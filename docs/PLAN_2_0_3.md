@@ -20,8 +20,9 @@ the document it names (a fact lives in one place). Owner decisions are marked **
 | 10 | **Docs**: the Virtual Desktop survey and the lab plan step 5; `docs/progress.md` brought up to date with the lab of 2026-12-11 to 12-15 | branch `docs-vd-ideas` (3c79f0c, 54fb634); section 5 below | VD docs carried on `2.0.3` (fd4ed51, 7def715); progress.md to write |
 | 11 | **Lab tools carried** (off by default or harness only): the per-output trace, the early hand-over switch, the quality bench's `nvenc` / `av1` / `qpcal` plans and motions, the follow-the-frame tools | `perf-p3p4`, `perf-lab-201` 712ebbc | carried on `2.0.3` |
 
-Not in 2.0.3 unless the owner says so: the x3 early hand-over variant (`AIRFRAMEXR_FG_X3_EARLY`, uncommitted in `openxr-perf201`: encode p50 8.13 ->
-7.02 ms and latency p50 11.2 -> 9.35 ms in 4 of 4 pairs on the 3080 Ti, but over the strict 3x-spread rule) **[owner]**; the wrapper's NVENC call
+Not in 2.0.3: the x3 early hand-over variant (`AIRFRAMEXR_FG_X3_EARLY`, off by default; **kept** by the owner 2026-12-15 for an A/B on the 5090 at
+neural x3, a headset run only if the host side gains there; committed on the local `perf-lab-201`, a633f35. So far 3080 Ti only: encode p50 8.13 ->
+7.02 ms and latency p50 11.2 -> 9.35 ms in 4 of 4 pairs, but within the strict 3x-spread rule's noise); the wrapper's NVENC call
 trace of 2026-12-14 (a patch in `openxr-sweep/harness/results/temp_trace_switches_2026-12-14.patch`; the generalised encoder logs its own setup at
 DEBUG instead); Steam Frame AV1 (parked); no `session.json` (after 2.0.3).
 
