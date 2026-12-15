@@ -277,6 +277,7 @@ fn main() {
                 r => {
                     let why = if r == 0 { "this GPU has no AV1 encoder (NVENC encodes AV1 from the RTX 40 series on)" } else { "NVENC could not be asked" };
                     logs::general("WARN", &format!("AV1 asked for, but {why}: the stream is HEVC"));
+                    event(origin, "codec_fallback", json!({ "asked": "av1", "built": "hevc", "why": why }));
                     Codec::Hevc
                 }
             },
