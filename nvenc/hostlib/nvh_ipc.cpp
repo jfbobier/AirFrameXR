@@ -4,16 +4,23 @@
 void* nvh_ipc_open(void) {
     auto* ipc = new Ipc();
     if (!airframexr_ipc::OpenIpc(*ipc)) { delete ipc; return nullptr; }
-    // The block outlives a host while a game holds it. A host killed in the middle of a pose publication left headSeq odd, and this host's
-    // publications (two increments each) would all end odd: the shim's readers never get a stable copy again and the game keeps the last
-    // pose it read. This host is the only writer of headSeq: make it even before the first publication (2.0.4).
-    auto& h = ipc->state->host;
+    return ipc;
+}
+
+// The streamer takes the host's side of the block (2.0.4), once, before it publishes or reads anything. The block outlives a host while a
+// game holds it, so what the previous host left is put right here, by the only process that writes these fields. Not part of
+// nvh_ipc_open: a program that only looks at the block (a diagnostic tool, beside a running streamer) must not reset them.
+void nvh_ipc_begin_host(void* i) {
+    auto& h = ((Ipc*)i)->state->host;
+    // A host killed in the middle of a pose publication left headSeq odd, and this host's publications (two increments each) would all
+    // end odd: the shim's readers never get a stable copy again and the game keeps the last pose it read.
     if (h.headSeq & 1) { h.headSeq++; MemoryBarrier(); }
     // The slots the previous host held when it went (killed, or stopped with frames in hand) are nobody's: left set, the shim of a game
     // that outlived it kept them out of its ring for good. This host holds none yet.
     InterlockedExchange((volatile LONG*)&h.slotBusyMask, 0);
-    return ipc;
 }
+
+int nvh_ipc_slots(void) { return airframexr_ipc::kSlots; }
 
 void nvh_ipc_config(void* i, void* hh, double rate, int ew, int eh, const float* fov8, const float* off6, int bits, float encoding_gamma, const float* fov_scale4, float render_quality) {
     auto* ipc = (Ipc*)i; auto* n = (Nvh*)hh;
@@ -69,7 +76,7 @@ void nvh_ipc_poll_haptic(void* i, int side, uint32_t* seq, float* freq, float* a
 double nvh_qpc_seconds(void) { return airframexr_ipc::QpcSeconds(); }
 float nvh_ipc_last_compose_ms(void* i) { return ((Ipc*)i)->state->shim.lastComposeMs; }
 
-int nvh_ipc_wait_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slot, uint64_t* ts, double* submit, float* render_q8, int* has_projection, double* display_s, double* release_s) {
+int nvh_ipc_take_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slot, uint64_t* ts, double* submit, float* render_q8, int* has_projection, double* display_s, double* release_s) {
     auto* ipc = (Ipc*)i;
     static uint64_t last = 0;
     auto& s = ipc->state->shim;
@@ -125,6 +132,7 @@ int nvh_ipc_wait_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slo
         // after this function returned: an intake thread descheduled in between left the slot covered by neither once the shim had published
         // again, and the shim could draw the next frame into the texture the host was about to read. A claim on a frame that turns out to be
         // superseded (the sequence moved) is given back, unless the bit was already set (a slot the host holds from before).
+        // This is the only place a bit is set; giving it back is the caller's (tools/host/src/slots.rs owns every slot's lifetime).
         const uint32_t claimSlot = *slot;
         auto* mask = (volatile LONG*)&ipc->state->host.slotBusyMask;
         claimedHere = false;

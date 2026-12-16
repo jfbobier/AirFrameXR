@@ -164,15 +164,22 @@ the one SteamVR's compositor runs with, so the encoder's copy never queues behin
   generation, the ones whose history copy the GPU has not executed yet; six slots rarely wait (`slotBusyWaits` counts when they do). With every slot excluded the shim waits
   50 ms at most, then does not send the frame (`no free slot` on the shim's pacing line; until 2.0.1 it took the next slot anyway, one the host
   could be reading).
-- **Who owns a slot, at every moment** (2.0.4, from the audit of 2026-12-16; built, lab results in `docs/progress.md`). Three gaps closed.
+- **Who owns a slot, at every moment** (2.0.4, from the audit of 2026-12-16; built, lab results in `docs/progress.md`). Three gaps closed,
+  and one owner. *The division*: the C++ library has the mechanisms that need the block's layout or the GPU (take a frame, clear a mark,
+  say whether a read has run); the Rust host's `slots.rs` owns every slot's lifetime: one `SlotLease` per frame taken, and the slot goes
+  back to the shim when the lease is released or dropped, on every path a frame can take (encoded, superseded in the intake, replaced in
+  the encoder's mailbox, discarded on an error, left over at the stop). No other code clears a mark; until 2.0.4 the pipeline did it by
+  hand at each of those places.
   *The claim*: the host sets a frame's bit in `slotBusyMask` inside its read of the frame, before it checks that the read was stable
-  (`nvh_ipc_wait_frame`), and the shim marks a slot "last published" inside its publication and reads that mark before the mask (`PickSlot`):
-  a slot is covered by one or the other without a break. Until then the bit was set after the read returned, and an intake thread descheduled
-  there left the slot uncovered once the shim had published again. *The release*: with frame generation the host's history copy of a slot is
-  only queued when `nvh_fg_ingest` returns; the slot goes back to the shim when an event query issued behind the copy says the GPU has executed
-  it (`nvh_fg_release_read_slots`, asked after every encode and before the next ingest), not at the return. *What outlives a process*: the
-  block lives as long as either side holds it. A host that starts clears `slotBusyMask` and makes `headSeq` even (a host killed while it held
-  slots, or in the middle of a pose publication, left them set or odd for the game that outlived it); the host's reader takes a `frameSeq`
+  (`nvh_ipc_take_frame`, the only place a bit is set), and the shim marks a slot "last published" inside its publication and reads that
+  mark before the mask (`PickSlot`): a slot is covered by one or the other without a break. Until then the bit was set after the read
+  returned, and an intake thread descheduled there left the slot uncovered once the shim had published again. *The release*: with frame
+  generation the host's history copy of a slot is only queued when `nvh_fg_ingest` returns; the lease is kept until an event query issued
+  behind the copy says the GPU has executed it (`nvh_slot_read_done`, asked after every encode and before the next ingest), not dropped at
+  the return. *What outlives a process*: the block lives as long as either side holds it. A host that starts takes its side explicitly
+  (`nvh_ipc_begin_host`, not part of opening the block: a tool that only looks must not reset it): it clears `slotBusyMask` and makes
+  `headSeq` even (a host killed while it held slots, or in the middle of a pose publication, left them set or odd for the game that
+  outlived it); a host that stops gives back the slots it still holds; the host's reader takes a `frameSeq`
   that rests on the odd parity as the stable one once two different odd values have each stood for 2 ms (a game killed in the middle of a
   publication: the next game's publications all ended odd, and no frame was read again until the host restarted).
 - **A frame the GPU has not finished** (2.0.1, from the code review; compared with other implementations 2026-12-10). The ring has no keyed

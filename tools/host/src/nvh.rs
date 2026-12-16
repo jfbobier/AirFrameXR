@@ -23,6 +23,8 @@ extern "C" {
     #[cfg(feature = "telemetry")]
     pub fn nvh_last_split_ms(h: *mut c_void, which: i32) -> f32;
     pub fn nvh_ipc_open() -> *mut c_void;
+    pub fn nvh_ipc_begin_host(ipc: *mut c_void);
+    pub fn nvh_ipc_slots() -> i32;
     pub fn nvh_ipc_config(ipc: *mut c_void, nvh: *mut c_void, rate_hz: f64, eye_w: i32, eye_h: i32, fov8: *const f32, off6: *const f32, bits: i32, encoding_gamma: f32, fov_scale4: *const f32, render_quality: f32);
     pub fn nvh_ipc_shim_recommended(ipc: *mut c_void, w: *mut i32, h: *mut i32);
     pub fn nvh_ipc_set_connected(ipc: *mut c_void, connected: i32);
@@ -31,10 +33,10 @@ extern "C" {
     pub fn nvh_ipc_vsync(ipc: *mut c_void, interval_s: f64);
     pub fn nvh_ipc_publish_input(ipc: *mut c_void, side: i32, clicks: u32, touches: u32, trigger: f32, squeeze: f32, sx: f32, sy: f32);
     pub fn nvh_ipc_poll_haptic(ipc: *mut c_void, side: i32, seq: *mut u32, freq: *mut f32, amp: *mut f32);
-    pub fn nvh_ipc_wait_frame(ipc: *mut c_void, timeout_ms: i32, counter: *mut u64, slot: *mut u32, ts: *mut u64, submit_time_s: *mut f64, render_q8: *mut f32, has_projection: *mut i32, display_s: *mut f64, release_s: *mut f64) -> i32;
+    pub fn nvh_ipc_take_frame(ipc: *mut c_void, timeout_ms: i32, counter: *mut u64, slot: *mut u32, ts: *mut u64, submit_time_s: *mut f64, render_q8: *mut f32, has_projection: *mut i32, display_s: *mut f64, release_s: *mut f64) -> i32;
     pub fn nvh_fg_enable(nvh: *mut c_void, on: i32, synth: i32, neural_scale: f64, err: *mut c_char, errlen: i32) -> i32;
     pub fn nvh_fg_ingest(nvh: *mut c_void, ipc: *mut c_void, slot: u32, q_render8: *const f32, frame_s: f64, err: *mut c_char, errlen: i32) -> i32;
-    pub fn nvh_fg_release_read_slots(nvh: *mut c_void, ipc: *mut c_void, flush: i32) -> i32;
+    pub fn nvh_slot_read_done(nvh: *mut c_void, slot: u32, flush: i32) -> i32;
     pub fn nvh_fg_reset(nvh: *mut c_void);
     pub fn nvh_fg_encode(nvh: *mut c_void, ipc: *mut c_void, mode: i32, t: f64, q_out4: *const f32, frame_no: u32, ts_ns: u64, force_idr: i32, err: *mut c_char, errlen: i32) -> f64;
     pub fn nvh_fg_stats(nvh: *mut c_void, buf: *mut c_char, len: i32) -> i32;

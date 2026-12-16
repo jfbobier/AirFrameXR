@@ -25,6 +25,7 @@ use crate::{
     timing::{set_thread_priority, Waker},
     Shared,
 };
+use crate::slots::{SlotLease, Slots};
 use alvr_common::parking_lot::{Condvar, Mutex};
 use alvr_server_core::ServerCoreContext;
 use serde_json::json;
@@ -199,8 +200,16 @@ fn after_send(pose: Duration, green: Duration, ts: Duration, is_green: bool) -> 
     if is_green { (pose, green.max(ts)) } else { (pose.max(ts), green) }
 }
 
+/// An arrived frame the host holds: what the shim said of it, and the lease on its ring slot (`slots.rs`). Not `Copy`: the frame moves
+/// from the intake queue to the encoder's mailbox to the encoder, and wherever it ends (encoded, superseded, replaced, discarded, left
+/// over at the stop) its slot goes back to the shim with it.
+struct Held {
+    frame: Arrived,
+    lease: SlotLease,
+}
+
 enum Job {
-    App(Arrived),
+    App(Held),
     Green,
     /// frame generation: a boundary without a new rendered frame while a rendered frame exists (the host fills it, see `FgState`)
     FgHold,
@@ -274,7 +283,7 @@ enum FgKind {
 enum Plan {
     Skip,
     Green,
-    Slot(Arrived),
+    Slot(Held),
     Fg { mode: i32, t: f64, q: [f32; 4], ts: Duration, counter: u64, submit_s: f64,
          /// when the rendered frame behind this output arrived (the telemetry build's per-frame rows)
          #[cfg_attr(not(feature = "telemetry"), allow(dead_code))]
@@ -305,7 +314,9 @@ pub struct Pipeline {
     shared: Arc<Shared>,
     pub enc: Mutex<Encoder>,
     /// frames the app finished and no boundary has taken yet, oldest first (at most INTAKE_DEPTH)
-    intake: Mutex<VecDeque<Arrived>>,
+    intake: Mutex<VecDeque<Held>>,
+    /// the host's holds on the shim's ring slots (the one owner of their lifetime)
+    slots: Arc<Slots>,
     /// wakes the encoder thread's wait for the expected rendered frame (`fg_wait_arrival`) when the intake thread queues one
     arrival_wake: Waker,
     pub queue_picks: AtomicU64,
@@ -419,6 +430,7 @@ impl Pipeline {
     pub fn new(cfg: Config, ipc: usize, ctx: Arc<ServerCoreContext>, shared: Arc<Shared>, enc: Encoder) -> Arc<Self> {
         Arc::new(Self {
             ipc,
+            slots: Slots::new(ipc),
             ctx,
             shared,
             enc: Mutex::new(enc),
@@ -606,9 +618,10 @@ impl Pipeline {
         Some(s)
     }
 
-    /// A rendered frame arrived (frame generation on): what this boundary encodes. Releases the slot.
-    fn fg_plan_app(&self, handle: *mut std::ffi::c_void, ipc: *mut std::ffi::c_void, a: Arrived) -> Plan {
-        if !a.has_projection {
+    /// A rendered frame arrived (frame generation on): what this boundary encodes. The frame's slot goes to the generator's read
+    /// (`fg_ingest`), or stays with the plan when the frame goes out as it is.
+    fn fg_plan_app(&self, handle: *mut std::ffi::c_void, ipc: *mut std::ffi::c_void, h: Held) -> Plan {
+        if !h.frame.has_projection {
             // no projection layer (a loading screen, or a menu made of quads: Zelda BotW's BetterVR inventory and scope): the slot goes out as
             // is, nothing to interpolate, and the held world frame is dropped: a boundary without a new arrival would otherwise re-send it
             // between the quad frames (menu / world / menu on the headset, 2026-10-16); the next projection frame starts the history again
@@ -618,7 +631,7 @@ impl Pipeline {
             self.fg_have_frame.store(false, Ordering::Relaxed);
             self.fg_real_due.store(false, Ordering::Relaxed);
             unsafe { nvh::nvh_fg_reset(handle) };   // the generator's pair history too: no interpolation across the menu
-            return Plan::Slot(a);
+            return Plan::Slot(h);
         }
         let mut st = self.fg.lock();
         if !st.due.is_empty() && self.fg_have_frame.load(Ordering::Relaxed) {
@@ -628,24 +641,29 @@ impl Pipeline {
             self.fg_dropped.fetch_add(1, Ordering::Relaxed);
             st.due.clear();
         }
-        let r = self.fg_ingest(handle, ipc, &a);
+        let a = h.frame;
+        let r = self.fg_ingest(handle, ipc, h);
         self.fg_plan_ingested(&mut st, a, r)
     }
 
-    /// Hands a rendered frame to the generator (history copy; the pair's flow and, at x2, the network's early run). Its slot goes back to
-    /// the shim once the GPU has executed that copy (2.0.4: `nvh_fg_release_read_slots`, asked here and after every encode; until then it
-    /// was freed as this returned, with the copy only queued). Returns the generator's answer: 1 = a pair exists, 0 = the first frame,
-    /// < 0 = failed (logged; the slot is freed at once).
-    fn fg_ingest(&self, handle: *mut std::ffi::c_void, ipc: *mut std::ffi::c_void, a: &Arrived) -> i32 {
+    /// Hands a rendered frame to the generator (history copy; the pair's flow and, at x2, the network's early run). The frame ends here:
+    /// its slot goes back to the shim once the GPU has executed that copy (2.0.4: `Slots::release_when_read`, asked here and after every
+    /// encode; until then it was freed as this returned, with the copy only queued), or at once when the ingest failed. Returns the
+    /// generator's answer: 1 = a pair exists, 0 = the first frame, < 0 = failed (logged).
+    fn fg_ingest(&self, handle: *mut std::ffi::c_void, ipc: *mut std::ffi::c_void, h: Held) -> i32 {
+        let a = &h.frame;
         let mut err = [0 as std::ffi::c_char; 256];
         // the frame's content time for the generator's camera turn: the display time it was rendered for, else its release
         let frame_s = if a.display_s > 0.0 { a.display_s } else { a.release_s };
         let t_ingest = Instant::now();
         // slots of earlier frames whose copy has run: with a flush, so that a copy no encode followed (a skipped boundary) is not left queued
-        unsafe { nvh::nvh_fg_release_read_slots(handle, ipc, 1) };
+        self.slots.release_read(handle, true);
         let r = unsafe { nvh::nvh_fg_ingest(handle, ipc, a.slot, a.render_q.as_ptr(), frame_s, err.as_mut_ptr(), 256) };
         out_tr(1, t_ingest);
         fate(a.counter, "I", Instant::now(), r as u64, 0);
+        if r >= 0 {
+            self.slots.release_when_read(h.lease);   // the copy is queued, not run: the slot is the host's until the GPU has executed it
+        }   // (a failed ingest queued nothing: the lease ends with this call and the slot goes back now)
         if r < 0 {
             let n = self.fg_errors.fetch_add(1, Ordering::Relaxed) + 1;
             let msg = nvh::cstr(&err);
@@ -697,7 +715,7 @@ impl Pipeline {
     /// AIRFRAMEXR_FG_ARRIVAL_WAIT_MS (4) past the boundary and take it as this boundary's arrival. Without the wait the schedule flipped
     /// between "arrived just before" and "just after" the boundary: a frame dropped, then one repeated, 6 % of the boundaries in the rig's
     /// ideal-timing case (2026-10-14).
-    fn fg_wait_arrival(&self, boundary: Instant) -> Option<Arrived> {
+    fn fg_wait_arrival(&self, boundary: Instant) -> Option<Held> {
         {
             let st = self.fg.lock();
             if !st.due.is_empty() {
@@ -795,6 +813,11 @@ impl Pipeline {
         for t in threads {
             t.join().ok();
         }
+        // every frame still in hand goes back to the shim (a game can outlive this host), then nothing touches the block any more: the
+        // host closes it after this
+        self.intake.lock().clear();
+        self.picked.lock().take();
+        self.slots.close();
         mirror_flush();
     }
 
@@ -807,13 +830,13 @@ impl Pipeline {
             let (mut counter, mut slot, mut cts, mut submit_s) = (0u64, 0u32, 0u64, 0f64);
             let (mut render_q, mut has_proj) = ([0f32; 8], 0i32);
             let (mut display_s, mut release_s) = (0f64, 0f64);
-            if unsafe { nvh::nvh_ipc_wait_frame(ipc, 2, &mut counter, &mut slot, &mut cts, &mut submit_s, render_q.as_mut_ptr(), &mut has_proj, &mut display_s, &mut release_s) } == 0 {
+            if unsafe { nvh::nvh_ipc_take_frame(ipc, 2, &mut counter, &mut slot, &mut cts, &mut submit_s, render_q.as_mut_ptr(), &mut has_proj, &mut display_s, &mut release_s) } == 0 {
                 continue;
             }
             let now = Instant::now();
-            // the slot is held for the host until the encoder has read it (or a newer frame supersedes it). `nvh_ipc_wait_frame` has claimed
-            // it already, inside its read (2.0.4: set here, after the read, a descheduled thread left it unclaimed); this call changes nothing
-            unsafe { nvh::nvh_ipc_slot_busy(ipc, slot, 1) };
+            // the frame's slot is the host's from the take (claimed inside the read, 2.0.4) until this lease ends: the encoder has read it,
+            // or a newer frame supersedes it, or the pipeline stops
+            let lease = self.slots.lease(slot);
             #[cfg(feature = "simrig")]
             if crate::simrig::active() {
                 crate::simrig::on_arrival(ipc, slot, counter as u32);
@@ -822,13 +845,10 @@ impl Pipeline {
             {
                 let mut q = self.intake.lock();
                 fate(counter, "A", now, slot as u64, cts);
-                q.push_back(a);
+                q.push_back(Held { frame: a, lease });
                 while q.len() > INTAKE_DEPTH {
                     if let Some(old) = q.pop_front() {
-                        fate(old.counter, "S", now, 0, 0);
-                        if old.slot != slot {
-                            unsafe { nvh::nvh_ipc_slot_busy(ipc, old.slot, 0) };
-                        }
+                        fate(old.frame.counter, "S", now, 0, 0);   // (dropped here: its slot goes back)
                         self.superseded.fetch_add(1, Ordering::Relaxed);
                     }
                 }
@@ -846,7 +866,7 @@ impl Pipeline {
                             drop(q);
                             *lb = None;
                             drop(lb);
-                            fate(a.counter, "P", binst, bidx, 2);
+                            fate(a.frame.counter, "P", binst, bidx, 2);
                             self.slots_empty.fetch_sub(1, Ordering::Relaxed);   // the boundary counted itself empty: it is filled after all
                             self.slots_filled.fetch_add(1, Ordering::Relaxed);
                             self.standing.store(0, Ordering::Relaxed);
@@ -923,8 +943,7 @@ impl Pipeline {
                 self.queue_picks.fetch_add(1, Ordering::Relaxed);
             } else {
                 for old in q.drain(..) {
-                    fate(old.counter, "S", boundary, 1, 0);
-                    unsafe { nvh::nvh_ipc_slot_busy(ipc, old.slot, 0) };
+                    fate(old.frame.counter, "S", boundary, 1, 0);   // (dropped here: its slot goes back)
                     self.superseded.fetch_add(1, Ordering::Relaxed);
                 }
             }
@@ -947,7 +966,7 @@ impl Pipeline {
         };
         let job = match newest {
             Some(a) => {
-                fate(a.counter, "P", boundary, idx, 0);
+                fate(a.frame.counter, "P", boundary, idx, 0);
                 self.slots_filled.fetch_add(1, Ordering::Relaxed);
                 Job::App(a)
             }
@@ -979,13 +998,11 @@ impl Pipeline {
 
     /// Gives the encoder what boundary `idx` (time `boundary`) picked; a job it had not started yet is replaced (newest wins).
     fn hand_over(&self, job: Job, boundary: Instant, idx: u64) {
-        let ipc = self.ipc();
         let mut picked = self.picked.lock();
         if let Some(old) = picked.replace(Picked { job, boundary, boundary_idx: idx }) {
             // the encoder is still busy with the previous boundary's frame and had this one waiting: newest wins
             if let Job::App(a) = old.job {
-                fate(a.counter, "O", boundary, 0, 0);
-                unsafe { nvh::nvh_ipc_slot_busy(ipc, a.slot, 0) };
+                fate(a.frame.counter, "O", boundary, 0, 0);   // (dropped here: its slot goes back)
                 self.encoder_overruns_frames.fetch_add(1, Ordering::Relaxed);
             }
             self.encoder_overruns.fetch_add(1, Ordering::Relaxed);
@@ -1019,21 +1036,18 @@ impl Pipeline {
             OUT_TR.with(|c| c.set([0.0; 3]));
             let mut enc = self.enc.lock();
             if enc.handle.is_null() {
-                if let Job::App(a) = &p.job {
-                    unsafe { nvh::nvh_ipc_slot_busy(ipc, a.slot, 0) };
-                }
-                continue;
+                continue;   // (the picked frame is dropped with `p`: its slot goes back)
             }
             let handle = enc.handle;
             // ---- what this boundary encodes: the picked slot, the green idle frame, or (frame generation) a generated picture
             let fg_on = self.fg_on.load(Ordering::Relaxed);
-            let plan = match (&p.job, fg_on) {
+            let mut plan = match (p.job, fg_on) {
                 (Job::Green, _) => Plan::Green,
-                (Job::App(a), false) => Plan::Slot(*a),
-                (Job::App(a), true) => self.fg_plan_app(handle, ipc, *a),
+                (Job::App(h), false) => Plan::Slot(h),
+                (Job::App(h), true) => self.fg_plan_app(handle, ipc, h),
                 (Job::FgHold, true) => match self.fg_wait_arrival(p.boundary) {
                     Some(a) => {
-                        fate(a.counter, "P", p.boundary, p.boundary_idx, 1);
+                        fate(a.frame.counter, "P", p.boundary, p.boundary_idx, 1);
                         self.slots_filled.fetch_add(1, Ordering::Relaxed);
                         self.fg_plan_app(handle, ipc, a)
                     }
@@ -1049,22 +1063,22 @@ impl Pipeline {
             }
             // timestamp: the pose the app rendered with (client tracking timestamp); generated frames carry the sample they were rotated
             // to; green frames carry no pose and are stamped clearly in the past, never behind the last frame sent
-            let (ts, slot, counter, submit_s) = match &plan {
-                Plan::Slot(a) => {
+            let (ts, counter, submit_s) = match &plan {
+                Plan::Slot(Held { frame: a, .. }) => {
                     let ts = if a.ts_ns != 0 {
                         Duration::from_nanos(a.ts_ns)
                     } else {
                         self.frames_before_first_tracking.fetch_add(1, Ordering::Relaxed);
                         self.shared.latest_sample_ts.lock().unwrap_or_default()
                     };
-                    (ts, Some(a.slot), a.counter, a.submit_s)
+                    (ts, a.counter, a.submit_s)
                 }
-                Plan::Fg { ts, counter, submit_s, .. } => (*ts, None, *counter, *submit_s),
+                Plan::Fg { ts, counter, submit_s, .. } => (*ts, *counter, *submit_s),
                 Plan::Green | Plan::Skip => {
                     let floor = (*self.last_sent_ts.lock()).max(*self.last_green_ts.lock());   // never behind any frame sent, green or not
                     let ts = self.shared.latest_sample_ts.lock().map(|t| t.saturating_sub(Duration::from_millis(50)))
                         .unwrap_or_else(|| origin.elapsed()).max(floor);
-                    (ts, None, 0, 0.0)
+                    (ts, 0, 0.0)
                 }
             };
             let is_green = matches!(plan, Plan::Green);
@@ -1115,8 +1129,8 @@ impl Pipeline {
             let mut err = [0 as std::ffi::c_char; 256];
             let ms = match &plan {
                 #[cfg(feature = "simrig")]
-                Plan::Slot(a) if crate::simrig::active() => crate::simrig::encode(handle, ipc, a.slot, counter as u32, ts.as_nanos() as u64, force_idr, err.as_mut_ptr(), 256),
-                Plan::Slot(a) => unsafe {
+                Plan::Slot(Held { frame: a, .. }) if crate::simrig::active() => crate::simrig::encode(handle, ipc, a.slot, counter as u32, ts.as_nanos() as u64, force_idr, err.as_mut_ptr(), 256),
+                Plan::Slot(Held { frame: a, .. }) => unsafe {
                     nvh::nvh_encode_shared(handle, ipc, a.slot, counter as u32, ts.as_nanos() as u64, force_idr as i32, err.as_mut_ptr(), 256)
                 },
                 #[cfg(feature = "simrig")]
@@ -1126,12 +1140,13 @@ impl Pipeline {
                 },
                 Plan::Green | Plan::Skip => unsafe { nvh::nvh_encode_green(handle, 0, ts.as_nanos() as u64, force_idr as i32, err.as_mut_ptr(), 256) },
             };
-            if let Some(s) = slot {
-                // the foveation pass consumed the slot (Transmit returns after the packet is out): the shim may reuse it
-                unsafe { nvh::nvh_ipc_slot_busy(ipc, s, 0) };
+            if let Plan::Slot(h) = &mut plan {
+                // the foveation pass consumed the slot (Transmit returns after the packet is out): the shim may reuse it, now rather than
+                // when the plan is dropped at the end of this turn of the loop
+                h.lease.release();
             }
             // frame generation: the slots whose history copy the GPU has executed (the encode above went through the same device queue)
-            unsafe { nvh::nvh_fg_release_read_slots(handle, ipc, 0) };
+            self.slots.release_read(handle, false);
             if ms < 0.0 {
                 l.pending.clear();
                 let msg = nvh::cstr(&err);
@@ -1170,7 +1185,7 @@ impl Pipeline {
             #[cfg(feature = "telemetry")]
             let row = {
                 let (arrival_s, slot_s) = match &plan {
-                    Plan::Slot(a) => (logs::qpc_at(a.arrival), a.slot as i64),
+                    Plan::Slot(Held { frame: a, .. }) => (logs::qpc_at(a.arrival), a.slot as i64),
                     Plan::Fg { arrival, kind, .. } => (arrival.map(logs::qpc_at).unwrap_or(0.0), if *kind == FgKind::Synth { -2 } else { -3 }),
                     Plan::Green | Plan::Skip => (0.0, -1),
                 };

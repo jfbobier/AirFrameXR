@@ -51,6 +51,11 @@ void* nvh_keepalive_start(int duty_pct);
 void nvh_keepalive_stop(void* keepalive);
 // ---- OVRShim IPC (see ovrshim/ipc.h) -----------------------------------------------------------------------
 void* nvh_ipc_open(void);
+// The streamer takes the host's side of the block, once, after nvh_ipc_open and before it publishes or reads: what a previous host left
+// behind is put right (an odd headSeq, the slots it held). Not for a program that only looks at the block. 2.0.4.
+void nvh_ipc_begin_host(void* ipc);
+// The number of slots in the shim's frame ring (ipc.h kSlots).
+int nvh_ipc_slots(void);
 // Writes the static device description the shim exposes to the OpenXR runtime. fov: per eye {left,right,up,down} tangents.
 // encoding_gamma: the negotiated ALVR encoding gamma (openvr_config.encoding_gamma); the shim sends frames as pow(v, 1/gamma).
 // fov_scale4: outer, inner, upper, lower (fractions of the headset's tangents the game is told); render_quality: where the game's render size sits between
@@ -67,11 +72,12 @@ void nvh_ipc_vsync(void* ipc, double interval_s);
 void nvh_ipc_publish_input(void* ipc, int side, uint32_t clicks, uint32_t touches, float trigger, float squeeze, float stick_x, float stick_y);
 // Latest haptic command the app sent for a hand (seq changes on every ovr_SetControllerVibration).
 void nvh_ipc_poll_haptic(void* ipc, int side, uint32_t* seq, float* frequency, float* amplitude);
-// Waits up to timeout_ms for a frame from the shim. Returns 1 and the newest frame's info, 0 on timeout. render_q8 (8 floats, may be null):
-// the per-eye orientation the frame's projection layer was rendered with; has_projection: 0 when the frame has no projection layer.
-// A frame returned has its slot claimed for the host already (slotBusyMask, set before the read is validated: 2.0.4); the caller frees it
-// with nvh_ipc_slot_busy(slot, 0) when it is done with the frame.
-int nvh_ipc_wait_frame(void* ipc, int timeout_ms, uint64_t* counter, uint32_t* slot, uint64_t* ts, double* submit, float* render_q8, int* has_projection, double* display_s, double* release_s);
+// Waits up to timeout_ms for a frame from the shim and takes it: returns 1 and the newest frame's info, 0 on timeout. render_q8 (8 floats,
+// may be null): the per-eye orientation the frame's projection layer was rendered with; has_projection: 0 when the frame has no projection
+// layer. "Takes": the frame's slot is claimed for the host in the same step (slotBusyMask, set before the read is validated: 2.0.4; the
+// only place a bit is set). The caller owns the slot from then on and gives it back with nvh_ipc_slot_busy(slot, 0) (the Rust host:
+// slots.rs, the one owner).
+int nvh_ipc_take_frame(void* ipc, int timeout_ms, uint64_t* counter, uint32_t* slot, uint64_t* ts, double* submit, float* render_q8, int* has_projection, double* display_s, double* release_s);
 // QPC seconds, the clock the shim stamps frames with.
 double nvh_qpc_seconds(void);
 // Instrumentation: the shim's compose+GPU-wait time for the last frame, and the GPU time of the last foveation pass (0 if off).
@@ -100,10 +106,10 @@ int nvh_fg_enable(void* nvh, int on, int synth, double neural_scale, char* err, 
 // first frame, -1 on error. The slot may be released as soon as this returns.
 // frame_s: the frame's content time (the display time it was rendered for, s; 0 = unknown)
 int nvh_fg_ingest(void* nvh, void* ipc, uint32_t slot, const float* q_render8, double frame_s, char* err, int errlen);
-// 2.0.4: nvh_fg_ingest keeps the slot (slotBusyMask) until the GPU has executed its history copy, and this frees the slots whose copy is
-// done. Returns how many are still being read. flush 0: asks without submitting the queued commands (call it after an encode); 1: submits
-// them (a caller with no encode coming). Encoder thread only.
-int nvh_fg_release_read_slots(void* nvh, void* ipc, int flush);
+// 2.0.4: whether the GPU has executed nvh_fg_ingest's history copy of this slot (1 = done or nothing queued, 0 = still to run). The copy
+// is only queued when the ingest returns; the caller keeps the slot until this says done. flush 0: asks without submitting the queued
+// commands (after an encode); 1: submits them first (no encode coming). Encoder thread only. Reports; frees nothing.
+int nvh_slot_read_done(void* nvh, uint32_t slot, int flush);
 // Encodes a generated frame through the foveation pass + NVENC: mode 0 = the newest rendered frame rotated to q_out4 (x y z w, the head
 // orientation of the tracking sample the frame is stamped with), mode 1 = the frame at fraction t between the two newest rendered frames
 // (0.5 = midpoint), rotated likewise. Returns the time in ms (render + encode), < 0 on error.

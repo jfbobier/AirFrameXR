@@ -41,6 +41,7 @@ mod session;
 mod settings;
 #[cfg(feature = "simrig")]
 mod simrig;
+mod slots;
 mod stats;
 mod system;
 mod telemetry;
@@ -438,6 +439,7 @@ fn main() {
         if ipc.is_null() {
             fatal(4, "cannot open the OVRShim IPC objects");
         }
+        unsafe { nvh::nvh_ipc_begin_host(ipc) };   // this process is the host from here on: what a previous one left in the block is put right
         event(origin, "ipc", json!({ "shim_alive": unsafe { nvh::nvh_ipc_shim_alive(ipc) } }));
     }
     let ipc_addr = ipc as usize;

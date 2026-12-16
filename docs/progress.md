@@ -24,7 +24,10 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   view `docs/releases/v2.0.4.md` (draft). No IPC change (still 42). What changed:
   - *The frame ring* (R1, R2): the host recovers when a game was killed in the middle of a frame publication (2.0.3: no frame read again
     until the streamer restarted); a starting host clears what a killed host left (`slotBusyMask`, an odd `headSeq`); a slot is claimed
-    inside the read, and with frame generation given back only when the GPU has executed the history copy.
+    inside the read, and with frame generation given back only when the GPU has executed the history copy. **One owner** (the design
+    review of the same day, owner: "let's make it clean"): `tools/host/src/slots.rs` holds every slot through a lease that gives it back
+    when it ends, on every path; the C++ library keeps the three mechanisms (take a frame, clear a mark, say whether a read has run); the
+    pipeline's six hand-written releases are gone, and taking the host's side of the block is an explicit call (`nvh_ipc_begin_host`).
   - *Reconnection* (R3): the controllers are published at rest on disconnect, the recent pose samples cleared.
   - *Transport* (R6): a send that fails part-way consumes its packet index (ALVR v20's code), so the headset sees the gap and asks for a keyframe.
   - *Build and lab* (R4, R5): an edit to `ovrshim/ipc.h` rebuilds the host; the bench does not "fit" without a measured frame; the evaluator
@@ -33,7 +36,7 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
     limits, a failed session compile keeps the previous pair.
   - *Camera turn*: the audit's candidate (one `atan2`, two `nth_element`).
   **tested-pass** (RTX 3080 Ti, lab root `VisionALVR_204`, debug flavour, rustc 1.100.1, 2026-12-16):
-  - host unit tests 90/90 (one new: the first stamp after a reconnect), `alvr_sockets` 1/1 (new: the failed send), `harness_selftest` 22/22
+  - host unit tests 94/94 (five new: the first stamp after a reconnect, four on the slot lease), `alvr_sockets` 1/1 (new: the failed send), `harness_selftest` 22/22
     (14 before), `check_cpp`, `check_host --tests`, `check_gui`, and `run.py build host shim gui` on the builder;
   - `harness/ipc_reader_check.py` (new; the real reader against a model of the shim's publisher): 11/11; **2.0.3's reader: 0 of 6 frames
     read after a writer died in mid-publication**, and no claim at the read;
@@ -45,6 +48,12 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
     `e2e_openxr_foveated`, `e2e_heavy_app_async`, `e2e_mirror_handover`, `e2e_mirror_handover_chain`, `e2e_daemon_reconnect`,
     `e2e_app_lifecycle`, `e2e_refuse_refresh`, `e2e_game_killed` (through the package, `run.py build package`) pass; the window's
     `session_compile_check`, `firewall_check`, `host_errors_check`, `settings_save_check` pass;
+  - after the slot-lease refactor (the same build the commits describe): `e2e_fg_neural_small`, `e2e_fg_neural_13`, `e2e_fg_edge`,
+    `e2e_heavy_app_async`, `e2e_mirror_handover`, `e2e_mirror_handover_chain`, `e2e_daemon_reconnect`, `e2e_app_lifecycle`,
+    `e2e_game_killed`, `e2e_input_released_on_disconnect`, `e2e_openxr_foveated` pass, the reader check 11/11. `e2e_baseline`: **3 of 4
+    runs pass**; the first one, straight after the compile and the unit tests, missed one limit (the host clock's tick p99 12.73 ms
+    against 12.5; the whole run was slower, encode p50 11.37 ms) and the three repeats read 11.28 to 11.34 ms, as the four runs of
+    2.0.3 and of the first 2.0.4 build did (11.28 to 11.42). Not explained, not seen again;
   - ring pressure and timings against 2.0.3's runs of 2026-12-15 on the same laptop: `slot_busy_waits` 0 in every run (the later release
     of the slots costs no slot), encode p50 11.15 ms (11.07 / 11.15) on `e2e_baseline`, 5.89 (5.99) on `e2e_fg_neural_small`, 10.11
     (10.15) on `e2e_fg_edge`, the stream at 90.0 and 89.5 fps as before;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The host's reader of the shim's frame ring (nvenc/hostlib/nvh_ipc.cpp: nvh_ipc_wait_frame, nvh_ipc_slot_busy) against a model of the
+"""The host's reader of the shim's frame ring (nvenc/hostlib/nvh_ipc.cpp: nvh_ipc_take_frame, nvh_ipc_slot_busy) against a model of the
 shim's publisher, in private memory: no game, no host, no GPU. 2.0.4, from the audit of 2026-12-16 (findings R1 and R2), which showed with
 such a model that after a writer died in the middle of a publication no frame was read again.
 
@@ -30,7 +30,7 @@ body = r'''
 #include <cstdio>
 #include "ipc_win.h"
 using airframexr_ipc::Ipc;
-''' + function("nvh_ipc_slot_busy") + "\n" + function("nvh_ipc_wait_frame") + r'''
+''' + function("nvh_ipc_slot_busy") + "\n" + function("nvh_ipc_take_frame") + r'''
 static int fails = 0;
 static void check(const char* name, bool ok) { printf("%s %s\n", ok ? "PASS" : "FAIL", name); fails += ok ? 0 : 1; }
 int main() {
@@ -42,7 +42,7 @@ int main() {
     auto end = [&]() { x.frameSeq++; SetEvent(ipc.frame); };
     auto publish = [&](uint64_t id, uint32_t slot) { begin(id, slot); end(); };
     uint64_t counter = 0, ts = 0; uint32_t slot = 0; double submit = 0;
-    auto read = [&]() { return nvh_ipc_wait_frame(&ipc, 0, &counter, &slot, &ts, &submit, nullptr, nullptr, nullptr, nullptr); };
+    auto read = [&]() { return nvh_ipc_take_frame(&ipc, 0, &counter, &slot, &ts, &submit, nullptr, nullptr, nullptr, nullptr); };
     auto busy = [&](uint32_t s) { return (state.host.slotBusyMask >> s) & 1u; };
 
     publish(1, 1);
