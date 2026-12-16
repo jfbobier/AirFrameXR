@@ -178,17 +178,11 @@ void nvh_ipc_set_color(void* i, float brightness, float contrast, float saturati
 
 void nvh_ipc_set_log_level(void* i, uint32_t level) { ((Ipc*)i)->state->host.logLevel = level; }
 
+// The shim's log ring has one consumer, this host: its note of the line it is waiting for (ipc.h LogTake) is the process's.
+static airframexr_ipc::LogWait g_logWait;
+
 int nvh_ipc_log_pop(void* i, uint32_t* level, uint32_t* pid, char* stamp, char* comp, char* text) {
-    auto& r = ((Ipc*)i)->state->log;
-    const uint32_t d = r.deq.load(std::memory_order_relaxed), e = r.enq.load(std::memory_order_acquire);
-    if (d == e) return 0;
-    const auto& s = r.slot[d % airframexr_ipc::kLogSlots];
-    *level = s.level; *pid = s.pid;
-    memcpy(stamp, s.stamp, sizeof s.stamp); stamp[sizeof s.stamp - 1] = 0;
-    memcpy(comp, s.comp, sizeof s.comp); comp[sizeof s.comp - 1] = 0;
-    memcpy(text, s.text, sizeof s.text); text[sizeof s.text - 1] = 0;
-    r.deq.store(d + 1, std::memory_order_release);
-    return 1;
+    return airframexr_ipc::LogTake(((Ipc*)i)->state->log, g_logWait, airframexr_ipc::QpcSeconds(), level, pid, stamp, comp, text);
 }
 
 uint32_t nvh_ipc_log_dropped(void* i) { return ((Ipc*)i)->state->log.dropped.load(); }

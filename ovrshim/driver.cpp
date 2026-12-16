@@ -137,12 +137,15 @@ namespace shimlog {
     // Is a host alive to drain the ring? Its heartbeat moves every vsync: unchanged for 2 s = gone (the line then goes to the file itself).
     static bool HostDraining() {
         if (!g_ring || !g_hostAlive) return false;
-        static uint32_t last = 0;
-        static DWORD changed = 0;
+        static std::atomic<uint32_t> last{0};   // (atomics since 2.0.4: every thread that logs passes here)
+        static std::atomic<DWORD> changed{0};
         const uint32_t now = *g_hostAlive;
         const DWORD t = GetTickCount();
-        if (now != last || changed == 0) { last = now; changed = t; }
-        return now != 0 && (t - changed) < 2000;
+        if (now != last.load(std::memory_order_relaxed) || changed.load(std::memory_order_relaxed) == 0) {
+            last.store(now, std::memory_order_relaxed);
+            changed.store(t, std::memory_order_relaxed);
+        }
+        return now != 0 && (t - changed.load(std::memory_order_relaxed)) < 2000;
     }
 
     // A line of the general log is one ring slot: LogSlot::text holds kSlotText characters. A longer message goes out as several consecutive
@@ -188,39 +191,24 @@ namespace shimlog {
         return n;
     }
 
-    // One message into the ring, as the consecutive lines `pieces` describe (one lock for all of them, so no other producer's line lands in
-    // between). True when the ring took it (or counted it as dropped: a full ring is the host not draining, the file would not help).
+    // One message into the ring, as the consecutive lines `pieces` describe: their tickets are reserved in one step (ipc.h LogReserve), so no
+    // other producer's line lands in between, then each line is written and committed. No lock and no wait (IPC 43): this runs on the game's
+    // threads. True when the ring took it (or counted it as dropped: a full ring is the host not draining, the file would not help).
     static bool Push(uint32_t level, const char* comp, const std::string& stamp, const std::string& msg, const Piece* pieces, size_t count) {
         if (!HostDraining()) return false;
         airframexr_ipc::LogRing& r = *g_ring;
-        const uint32_t me = GetTickCount() | 1u;
-        bool locked = false;
-        for (int spin = 0; spin < 20000 && !locked; spin++) {
-            uint32_t exp = 0;
-            if (r.lock.compare_exchange_weak(exp, me)) { locked = true; break; }
-            if (exp != 0 && spin % 256 == 255 && (GetTickCount() - (exp & ~1u)) > 50 && r.lock.compare_exchange_strong(exp, me)) { locked = true; break; }   // a dead owner
-            YieldProcessor();
-        }
-        if (!locked) { r.dropped.fetch_add((uint32_t)count); return true; }
+        uint32_t first = 0;
+        if (!airframexr_ipc::LogReserve(r, (uint32_t)count, first)) return true;
         for (size_t k = 0; k < count; k++) {
-            const uint32_t e = r.enq.load(std::memory_order_relaxed);
-            if (e - r.deq.load(std::memory_order_acquire) >= airframexr_ipc::kLogSlots) {
-                r.dropped.fetch_add(1);
-                continue;
-            }
-            airframexr_ipc::LogSlot& s = r.slot[e % airframexr_ipc::kLogSlots];
+            airframexr_ipc::LogSlot& s = airframexr_ipc::LogSlotOf(r, first + (uint32_t)k);
             s.pid = GetCurrentProcessId();
             s.level = level;
             strncpy_s(s.stamp, sizeof(s.stamp), stamp.c_str(), _TRUNCATE);
             strncpy_s(s.comp, sizeof(s.comp), comp, _TRUNCATE);
             // the piece with its prefix; snprintf cuts at the slot's size and terminates (only a piece beyond kMaxPieces could be longer)
             snprintf(s.text, sizeof(s.text), "%s%.*s", k ? kContinuation : "", (int)pieces[k].len, msg.c_str() + pieces[k].off);
-            r.enq.store(e + 1, std::memory_order_release);
+            airframexr_ipc::LogCommit(r, first + (uint32_t)k);
         }
-        // 2.0.4: given back only if it is still ours. A producer descheduled for over 50 ms with the lock has had it taken over ("a dead
-        // owner" above); on its return it cleared the lock of whoever held it by then, and let a third producer in beside that one.
-        uint32_t mine = me;
-        r.lock.compare_exchange_strong(mine, 0, std::memory_order_release, std::memory_order_relaxed);
         return true;
     }
 

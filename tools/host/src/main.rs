@@ -91,7 +91,7 @@ fn pump_shim_log(ipc: *mut std::ffi::c_void, level_sent: &mut u32, dropped_seen:
     }
     let d = unsafe { nvh::nvh_ipc_log_dropped(ipc) };
     if d != *dropped_seen {
-        logs::general("WARN", &format!("shim log: {} lines lost in the ring buffer (host not draining fast enough, or the ring full)", d.wrapping_sub(*dropped_seen)));
+        logs::general("WARN", &format!("shim log: {} lines lost in the ring buffer (the ring was full: the host not draining fast enough; or a line its writer never finished)", d.wrapping_sub(*dropped_seen)));
         *dropped_seen = d;
     }
 }
