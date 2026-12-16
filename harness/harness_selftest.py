@@ -11,6 +11,9 @@ a bug found there or a check added for it:
 - the negative control (`client_no_host`) passes only on the client's own report that it never connected (it passed on an empty result folder);
 - the shim's GPU-completion counters: the analyser's pattern still matches the shim's format string (ovrshim/driver.cpp), and the verdicts.
 The 2.0.1 pre-release's harness fails 9 of the 12. Add a case here when a harness bug is found.
+2.0.4 (the audit of 2026-12-16, finding R5): a requested check without its evidence fails instead of being skipped (the encoder's p95, the
+delivery ratio, the encoder overruns, the frame count of a refusal scenario), a check name the harness does not read fails the scenario, and
+every scenario file's check names are known. 2.0.3's harness passes all five incomplete reports.
 """
 import json, re, sys
 from pathlib import Path
@@ -88,6 +91,34 @@ with tempfile.TemporaryDirectory() as td:
           == (3552, 3200, 90.0, True, 2, 5.0), cfg)
     (td / "host_stdout.txt").write_text("")
     check("negotiated_cfg falls back to ALVR's cache for an older host", negotiated_cfg(td)["eye_resolution_width"] == 1776, negotiated_cfg(td))
+
+# 2.0.4: missing evidence and unknown check names (audit R5). Each incomplete report must fail the scenario, on the named check.
+from lib_evaluate import known_checks
+_base = {"host": {"connected": True}, "client": {"connected": True, "timestamps_monotonic": True, "frames": 60, "duplicate_timestamps": 0}}
+_refuse = json.loads((HERE / "scenarios" / "e2e_refuse_refresh.json").read_text(encoding="utf-8"))
+for label, sc, a, name in (
+        ("encode p95 asked, no encoder block in the host report", {"host": {}, "checks": {"max_encode_ms_p95": 16}}, _base, "encode_ms_p95"),
+        ("encode p95 asked, timed over 0 frames", {"host": {}, "checks": {"max_encode_ms_p95": 16}},
+         dict(_base, host={"connected": True, "encoder": {"encode_ms": {"n": 0, "p95": 0.0}}}), "encode_ms_p95"),
+        ("delivery ratio asked, no count of frames sent", {"host": {}, "checks": {"min_delivery_ratio": 0.8}}, _base, "delivery_ratio"),
+        ("encoder overruns asked, counter absent", {"host": {}, "checks": {"pipeline": {"max_encoder_overruns": 0}}}, dict(_base, pipeline={"arrived": 100}), "pipeline_encoder_overruns"),
+        ("refusal scenario, client report without a frame count", _refuse,
+         {"client": {"connected": True}, "host": {"connected": True}, "host_event_names": ["stream_built", "stream_refused"], "host_event_counts": {"stream_built": 1, "stream_refused": 1}},
+         "client_frames_at_most"),
+        ("misspelled check name", {"host": {}, "checks": {"max_encdoe_ms_p95": 16}}, _base, "checks_known")):
+    r = evaluate(sc, a)
+    bad = [c["name"] for c in r if not c["ok"]]
+    check(f"missing evidence fails: {label}", name in bad, bad)
+r = evaluate({"host": {}, "checks": {"max_encode_ms_p95": 16, "min_delivery_ratio": 0.8}},
+             {"host": {"connected": True, "frames_sent": 100, "encoder": {"encode_ms": {"n": 100, "p95": 9.0}}}, "client": dict(_base["client"], frames=99)})
+check("the same checks with their evidence pass", r and all(c["ok"] for c in r), [c["name"] for c in r if not c["ok"]])
+_known, _unknown = known_checks(), {}
+for f in sorted((HERE / "scenarios").rglob("*.json")):
+    ck = json.loads(f.read_text(encoding="utf-8")).get("checks", {})
+    for k in ck if isinstance(ck, dict) else []:
+        if k not in _known:
+            _unknown.setdefault(k, []).append(f.name)
+check("every check name in every scenario file is one the harness reads", not _unknown, _unknown)
 
 print("harness_selftest:", "PASS" if fails == 0 else f"FAIL ({fails})")
 sys.exit(1 if fails else 0)

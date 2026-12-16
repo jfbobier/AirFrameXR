@@ -1,0 +1,87 @@
+{
+  "description": "2.0.4 (audit R3): the headset leaves while its scripted controllers hold a trigger, a grip and a stick, and the OpenXR app goes on: the inputs the app reads must go back to rest when the headset disconnects (they stayed held until 2.0.4). The app outlives the headset by about ten seconds",
+  "topology": {
+    "host": "builder",
+    "client": "builder",
+    "client_bind_ip": "127.0.0.2",
+    "host_launch": "interactive"
+  },
+  "session_overrides": {
+    "session_settings.video.foveated_encoding.enabled": false,
+    "session_settings.connection.client_recv_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.connection.server_send_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.headset.controllers.content.left_controller_position_offset.content": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "session_settings.headset.controllers.content.left_controller_rotation_offset.content": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "session_settings.video.transcoding_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1760,
+        "height": {
+          "set": true,
+          "content": 1600
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.emulated_headset_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1760,
+        "height": {
+          "set": true,
+          "content": 1600
+        }
+      },
+      "variant": "Absolute"
+    }
+  },
+  "host": {
+    "shim": true,
+    "fps": 90,
+    "seconds": 40,
+    "connect_timeout": 45,
+    "gpu_keepalive": 90
+  },
+  "client": {
+    "seconds": 8,
+    "connect_timeout": 45,
+    "yaw_amp": 0.5,
+    "yaw_hz": 0.25,
+    "controllers": true
+  },
+  "client_env": {
+    "RUST_LOG": "warn"
+  },
+  "app": {
+    "frames": 1900,
+    "timeout_s": 60,
+    "input": true
+  },
+  "gpu_sample": true,
+  "timeout_s": 220,
+  "checks": {
+    "client_min_frames": 200,
+    "timestamps_monotonic": true,
+    "max_duplicate_timestamps": 400,
+    "codec": "Hevc",
+    "app_min_frames": 1500,
+    "input_released": {
+      "tail_frames": 90,
+      "min_active_frames": 200
+    }
+  }
+}

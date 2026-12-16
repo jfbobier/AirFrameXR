@@ -5,6 +5,25 @@ from lib_builder import (ROOT, Blocked, sh)
 from lib_artifacts import (jload)
 
 
+def known_checks():
+    """The names a scenario may put under `checks`: every one this module or the analyser reads (found in their own source, so a new check is
+    known as soon as it is read). 2.0.4: a name outside this set fails the scenario; until then a misspelled check ("max_encdoe_ms_p95") was
+    never evaluated and the scenario passed without it. harness_selftest.py checks every scenario file against it."""
+    from pathlib import Path
+    here = Path(__file__).resolve().parent
+    ev = (here / "lib_evaluate.py").read_text(encoding="utf-8")
+    an = (here / "lib_analyse.py").read_text(encoding="utf-8")
+    q = r"""["']([A-Za-z0-9_]+)["']"""
+    names = set(re.findall(r"\bck\[\s*" + q + r"\s*\]", ev)) | set(re.findall(r"\bck\.get\(\s*" + q, ev)) | set(re.findall(q + r"\s+in\s+ck\b", ev))
+    for src in (ev, an):
+        names |= set(re.findall(r"""checks["']\]\[""" + q + r"\]", src)) | set(re.findall(r"""checks["']\]\.get\(""" + q, src))
+        names |= set(re.findall(r"""checks["'],\s*\{\}\)\.get\(""" + q, src)) | set(re.findall(q + r"""\s+in\s+sc\.get\(["']checks""", src))
+    return names
+
+
+_KNOWN_CHECKS = None
+
+
 def evaluate(sc, a):
     """Returns list of checks: {name, ok, value, expected}."""
     out = []
@@ -14,6 +33,18 @@ def evaluate(sc, a):
 
     ck = sc.get("checks", {})
     h, c = a.get("host"), a.get("client")
+    global _KNOWN_CHECKS
+    if _KNOWN_CHECKS is None:
+        _KNOWN_CHECKS = known_checks()
+    unknown = sorted(k for k in ck if k not in _KNOWN_CHECKS)
+    if unknown:   # (a line only when there is something to say: the reports of the scenarios in order are unchanged)
+        chk("checks_known", False, unknown, "every name under `checks` is one the harness evaluates (a misspelled or retired check was skipped in silence until 2.0.4)")
+    # 2.0.4: a check the scenario asks for gets a verdict. The host's report is expected unless the scenario has no host of its own (a daemon
+    # host writes none): with it expected, a figure missing from it fails the check that needs it instead of dropping the check.
+    host_expected = sc.get("host") is not None and not (sc.get("host") or {}).get("daemon")
+
+    def missing(name, what):
+        chk(name, False, None, f"evidence missing: {what} (2.0.4: a requested check without its measurement fails; it was skipped)")
     exp = sc.get("expect", {})
     if "client_connected" in exp:
         # evidence either way: the client's report with its "connected" field. A missing report or field is no proof of "never connected" (until 2.0.1 the
@@ -56,7 +87,10 @@ def evaluate(sc, a):
     if "client_min_frames" in ck:
         chk("client_frames", c["frames"] >= ck["client_min_frames"], c["frames"], f">={ck['client_min_frames']}")
     if "client_max_frames" in ck:   # a refused headset (2.0.3: the stream is built once per streamer start) gets no video
-        chk("client_frames_at_most", (c.get("frames") or 0) <= ck["client_max_frames"], c.get("frames"), f"<={ck['client_max_frames']}")
+        if c.get("frames") is None:   # "no frame" is a count of 0 in the client's report, not a report without the count
+            missing("client_frames_at_most", "the client report has no frame count")
+        else:
+            chk("client_frames_at_most", c["frames"] <= ck["client_max_frames"], c.get("frames"), f"<={ck['client_max_frames']}")
     if ck.get("timestamps_monotonic", True):
         mono = c.get("timestamps_monotonic_tracked", c.get("timestamps_monotonic"))
         back = c.get("backward_steps_tracked")   # analyses before 2026-12-05 have only the yes / no
@@ -67,9 +101,11 @@ def evaluate(sc, a):
     dups = c.get("duplicate_timestamps_tracked", c.get("duplicate_timestamps", 0))   # from the first frame that carries a client pose (see analyse)
     chk("duplicate_timestamps", dups <= ck.get("max_duplicate_timestamps", 0), {"tracked": dups, "all": c.get("duplicate_timestamps"), "frames_before_tracking": c.get("frames_before_tracking")},
         f"<={ck.get('max_duplicate_timestamps', 0)} among the frames from the first tracked one")
-    if "min_delivery_ratio" in ck and h and h.get("frames_sent"):
+    if "min_delivery_ratio" in ck and h and h.get("frames_sent") and c.get("frames") is not None:
         r = c["frames"] / h["frames_sent"]
         chk("delivery_ratio", r >= ck["min_delivery_ratio"], round(r, 3), f">={ck['min_delivery_ratio']} (client frames / host frames sent; UDP loss)")
+    elif "min_delivery_ratio" in ck and host_expected:
+        missing("delivery_ratio", "the host's count of frames sent (absent or 0) or the client's frame count")
     if "min_pose_match_ratio" in ck and c["frames"]:
         r = c["frames_with_matching_sent_pose"] / c["frames"]
         chk("pose_match_ratio", r >= ck["min_pose_match_ratio"], round(r, 4), f">={ck['min_pose_match_ratio']}")
@@ -114,6 +150,17 @@ def evaluate(sc, a):
         if "max_frames_each" in dk:
             chk("dpad.touch_game_reads_none", all(v <= dk["max_frames_each"] for v in seen.values()), seen,
                 "a Touch profile has no d-pad: the Frame bindings stay unpressed")
+    if "input_released" in ck:   # 2.0.4: the controllers' inputs are released in the game when the headset disconnects
+        ir, want = a.get("input_released"), ck["input_released"]
+        if not ir:
+            missing("input_released_on_disconnect", "the app's input log (app_input.csv)")
+        else:
+            gone = (a.get("host_event_counts") or {}).get("client_disconnected", 0)
+            chk("input_was_live", ir["active_frames"] >= want.get("min_active_frames", 100), ir["active_frames"], f">= {want.get('min_active_frames', 100)} app frames with a controller input away from rest (the scripted controllers reached the app)")
+            chk("headset_left_before_the_app_ended", gone >= 1, gone, "the host's client_disconnected event")
+            chk("input_released_on_disconnect", ir["tail_frames"] >= want.get("tail_frames", 90) and ir["tail_frames_with_input"] == 0,
+                {"tail_frames": ir["tail_frames"], "with_input": ir["tail_frames_with_input"], "last": ir["last"]},
+                f"the app's last {want.get('tail_frames', 90)} frames read trigger, squeeze, buttons and stick at rest (until 2.0.4 what was held when the link went stayed held)")
     if "controllers" in a:
         c3 = a["controllers"]
         tolf = ck["controllers"]
@@ -342,7 +389,10 @@ def evaluate(sc, a):
             if "max_superseded_frac" in pc2:
                 chk("pipeline_superseded_frac", pp["superseded_frac"] <= pc2["max_superseded_frac"], pp["superseded_frac"], f"<= {pc2['max_superseded_frac']} of arrived frames replaced before a boundary (app faster than the display)")
             if "max_encoder_overruns" in pc2:
-                chk("pipeline_encoder_overruns", (pp.get("encoder_overruns") or 0) <= pc2["max_encoder_overruns"], pp.get("encoder_overruns"), f"<= {pc2['max_encoder_overruns']} (encode longer than a period)")
+                if pp.get("encoder_overruns") is None:
+                    missing("pipeline_encoder_overruns", "the pipeline counters have no encoder_overruns")
+                else:
+                    chk("pipeline_encoder_overruns", pp["encoder_overruns"] <= pc2["max_encoder_overruns"], pp.get("encoder_overruns"), f"<= {pc2['max_encoder_overruns']} (encode longer than a period)")
             if "max_empty_frac" in pc2:
                 chk("pipeline_empty_frac", pp["empty_frac"] <= pc2["max_empty_frac"], pp["empty_frac"], f"<= {pc2['max_empty_frac']} boundaries without a new frame")
             if pc2.get("gpu_sched_class") is not None:
@@ -486,6 +536,13 @@ def evaluate(sc, a):
         raise Blocked("this GPU encodes no AV1 (the host fell back to HEVC" + (", and said so: codec_fallback" if said else ", WITHOUT its codec_fallback event") + "): the scenario needs an RTX 40 or newer (the 5090)")
     if "min_nvenc_engines" in ck and h and h.get("encoder") and (h["encoder"].get("nvenc_engines") or 0) < ck["min_nvenc_engines"]:
         raise Blocked(f"this GPU has {h['encoder'].get('nvenc_engines')} NVENC engine(s); the scenario needs {ck['min_nvenc_engines']} (the 5090)")
+    for k in ("max_slices_per_frame", "min_slices_per_frame", "max_encode_ms_p95"):
+        if k in ck and host_expected and not (h and h.get("encoder")):
+            missing({"max_slices_per_frame": "split_encode_slices_at_most", "min_slices_per_frame": "split_encode_slices_per_frame", "max_encode_ms_p95": "encode_ms_p95"}[k],
+                    "the host report has no encoder block")
+    for k in ("shim_ts_matched_min_frac", "shim_submit_mode"):
+        if k in ck and host_expected and not (h and h.get("shim")):
+            missing({"shim_ts_matched_min_frac": "shim_frame_ts_from_pose_match", "shim_submit_mode": "shim_submit_mode"}[k], "the host report has no shim block")
     if "max_slices_per_frame" in ck and h and h.get("encoder"):
         v = h["encoder"].get("slices_per_frame") or 0
         chk("split_encode_slices_at_most", v <= ck["max_slices_per_frame"] + 0.05, {"slices_per_frame": round(v, 2), "nvenc_engines": h["encoder"].get("nvenc_engines")}, f"<= {ck['max_slices_per_frame']} (the split rule says the driver does not split here)")
@@ -725,8 +782,12 @@ def evaluate(sc, a):
             f"{k.get('mismatches')} mismatches / {k.get('mapped_to_host_rows')} mapped", "0 mismatches: decoded frame number == host frame sent with that timestamp")
         chk("counter_strictly_increasing", bool(k) and k.get("strictly_increasing"), {"first": k.get("first"), "last": k.get("last")}, True)
     if "max_encode_ms_p95" in ck and h and h.get("encoder"):
-        v = h["encoder"]["encode_ms"]["p95"]
-        chk("encode_ms_p95", v <= ck["max_encode_ms_p95"], round(v, 2), f"<={ck['max_encode_ms_p95']}")
+        em = h["encoder"].get("encode_ms") or {}
+        v = em.get("p95")
+        if v is None or not em.get("n", 1):   # no encode was timed: a p95 of 0 over no sample is no measurement
+            missing("encode_ms_p95", "the host timed no encode (encode_ms absent, or over 0 frames)")
+        else:
+            chk("encode_ms_p95", v <= ck["max_encode_ms_p95"], round(v, 2), f"<={ck['max_encode_ms_p95']}")
     if ck.get("content_integrity"):
         i = a.get("integrity")
         tol = ck.get("max_unknown_frame_ratio", 0.0)

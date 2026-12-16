@@ -974,6 +974,14 @@ def analyse(sc, outdir: Path):
                     except (ValueError, KeyError, TypeError):
                         pass
         a["game_gpu"] = {"windows": len(vals), "median_ms": sorted(vals)[len(vals) // 2] if vals else None}
+    if sc.get("checks", {}).get("input_released") and (outdir / "app_input.csv").exists():
+        # 2.0.4 (audit R3): the headset left before the app ended. What the app read from the controllers over its last frames: the six inputs
+        # (trigger_r, squeeze_l, a_r, x_l, stick_lx, stick_ly) must all be at rest; until 2.0.4 they stayed at what was held when the link went.
+        _, irows = read_csv(outdir / "app_input.csv")
+        vals = [[float(x) for x in r[2:8]] for r in irows if len(r) >= 8]
+        tail = vals[-int(sc["checks"]["input_released"].get("tail_frames", 90)):]
+        a["input_released"] = {"frames": len(vals), "active_frames": sum(1 for v in vals if any(abs(x) > 0.05 for x in v)), "tail_frames": len(tail),
+                               "tail_frames_with_input": sum(1 for v in tail if any(abs(x) > 1e-6 for x in v)), "last": tail[-1] if tail else None}
     if sc.get("checks", {}).get("controllers") and (outdir / "app_input.csv").exists():
         _, irows = read_csv(outdir / "app_input.csv")      # frame,display_ns,trigger_r,squeeze_l,a_r,x_l,stick_lx,stick_ly,rx,ry,rz,lx,ly,lz,vl,vr,haptics
         _, srows = read_csv(outdir / "controllers.csv")    # ts_ns,trigger_r,squeeze_l,a_r,stick_lx,stick_ly,x_l,rx,ry,rz,lx,ly,lz
