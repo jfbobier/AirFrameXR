@@ -110,7 +110,9 @@ of "the same picture again". The shim (`ovrshim/driver.cpp`, `SubmitFrame`) foll
   its own render orientation to the newer one (qRel = qSrc⁻¹·qOut in `EyeHomography`, inside the projection pass every eye already goes through
   for the FoV change: no extra GPU work); quad layers follow. In a normal game both eyes share one orientation and the rotation is the identity.
   ALVR v20 carries one pose per frame; for a rotation, mapping in the shim is equivalent and keeps every client working.
-- **Nothing is dropped**: every submit is composed and published.
+- **Nothing is dropped on purpose**: every submit is composed and published, with two counted exceptions on the shim's pacing line: a frame
+  for which no ring slot came free within 50 ms (`no free slot`), and a frame the GPU had not finished when the session ended (`GPU unfinished`).
+  A frame published and then replaced in the host before a boundary took it is the host's `superseded`.
 - **Maximum OpenXR compatibility mode** (`video.drop_duplicate_frames`, Advanced, off by default): when the repeats form a pattern (windows of 40
   submits: 1-2 repeats per real picture, 40-70 % of the submits; two windows to start, one to stop), the waits that follow a real picture return
   at once (a free wait: no boundary, one release token), so a client that submits each picture two or three times is paced once per picture.
@@ -158,9 +160,21 @@ the one SteamVR's compositor runs with, so the encoder's copy never queues behin
 - **Ring of 6 side-by-side textures** in the game process (`kSlots`), shared with the host by handle. Ownership: the shim
   writes a slot only if it is not in `slotBusyMask` (set by the host's intake for the newest published frame and by its encoder
   while it reads one), not still completing on the GPU, and not the last one published. Up to two frames can be in flight on the
-  GPU, two held by the host; six slots never wait in practice (`slotBusyWaits` counts if they do). With every slot excluded the shim waits
+  GPU; the host holds up to three arrived frames (`INTAKE_DEPTH`), the one a boundary picked, the one its encoder reads and, with frame
+  generation, the ones whose history copy the GPU has not executed yet; six slots rarely wait (`slotBusyWaits` counts when they do). With every slot excluded the shim waits
   50 ms at most, then does not send the frame (`no free slot` on the shim's pacing line; until 2.0.1 it took the next slot anyway, one the host
   could be reading).
+- **Who owns a slot, at every moment** (2.0.4, from the audit of 2026-12-16; built, lab results in `docs/progress.md`). Three gaps closed.
+  *The claim*: the host sets a frame's bit in `slotBusyMask` inside its read of the frame, before it checks that the read was stable
+  (`nvh_ipc_wait_frame`), and the shim marks a slot "last published" inside its publication and reads that mark before the mask (`PickSlot`):
+  a slot is covered by one or the other without a break. Until then the bit was set after the read returned, and an intake thread descheduled
+  there left the slot uncovered once the shim had published again. *The release*: with frame generation the host's history copy of a slot is
+  only queued when `nvh_fg_ingest` returns; the slot goes back to the shim when an event query issued behind the copy says the GPU has executed
+  it (`nvh_fg_release_read_slots`, asked after every encode and before the next ingest), not at the return. *What outlives a process*: the
+  block lives as long as either side holds it. A host that starts clears `slotBusyMask` and makes `headSeq` even (a host killed while it held
+  slots, or in the middle of a pose publication, left them set or odd for the game that outlived it); the host's reader takes a `frameSeq`
+  that rests on the odd parity as the stable one once two different odd values have each stood for 2 ms (a game killed in the middle of a
+  publication: the next game's publications all ended odd, and no frame was read again until the host restarted).
 - **A frame the GPU has not finished** (2.0.1, from the code review; compared with other implementations 2026-12-10). The ring has no keyed
   mutex: the completion event is the only fence before the host reads a slot. OpenXR hands a released image over with the game's GPU work
   possibly still running and leaves the wait to the runtime (the D3D12 binding: the image is "available for read/write on the queue";
@@ -191,7 +205,7 @@ the one SteamVR's compositor runs with, so the encoder's copy never queues behin
   gate then stays quiet until that gap has arrived (`gate_holds`, `gate_suppressed` in the statistics; `video.intake_gate`, default
   on). The `drain` pick policy is the fallback when the gate could not act (a queue standing 30 boundaries drops its older frame, at
   most once a second).
-- **Newest-wins mailboxes** between host threads (intake → clock, clock → encoder); an encoded frame leaves at once, from the encoder thread into ALVR's queue (6 frames at most; see the threads above).
+- **One-place mailbox, newest wins**, from the clock to the encoder (the intake → clock side is the ordered queue above, three deep); an encoded frame leaves at once, from the encoder thread into ALVR's queue (6 frames at most; see the threads above).
   A frame superseded before a boundary (`superseded`) means the game ran faster than the display; an encoder overrun means an
   encode took longer than a period.
 
@@ -402,6 +416,10 @@ host code / ALVR's log crate ──► Sink::log ──► bounded queue ──�
 - **Lines for putting things on one timeline.** `clock: local <time> <UTC offset>, unix <s>, qpc <s>, run <id>` (and a `clock` event) at the host's start and at every game start (then in the run's log too): the logs are in local time, the events carry `t_ms` and `unix_s`, the CSVs QPC seconds; the run id (16 hex digits, random per host start) is also in the `host_start` and `listening` events. `effective configuration: ...` (and an `effective_config` event) once at start: every setting that is not at its built-in default with its source (flag, env, json, profile), and every `AIRFRAMEXR_*` / `OVRSHIM_*` variable of the environment.
 - **What reading the settings had to say** is logged once the log exists (the settings are read first: the log level is one of them): a file that is not valid JSON, a known key with a value the host cannot use (WARN), the keys it does not know under the sections it reads (INFO; a misspelled key), a start value outside its bounds. Until the refactor these were silent, and the two lines the loader did write (`settings ignored (removed in 1.0.1 ...)`, `settings carried over ...`) were lost for the same reason.
 - **The once-a-minute `client frame gaps` line** is in the run's log only since the refactor (it was about a third of the main log's lines in a real session).
+- **What is not queued** (stated since 2.0.4; the first line of this section is about the log lines). The debug level's CSVs (`sent_frames.csv`
+  and the others in the debug session folder) are buffered and written by the thread that makes the row (the sent-frame rows by the encoder
+  thread, a flush every 90 rows), and the telemetry build's per-frame fate rows are formatted on the intake and clock threads. Neither exists at
+  the default level of the release build; a timing taken at the `debug` level or on the telemetry build includes them.
 - **The telemetry build uses the same framework.** It differs only in what it sends to it (the per-frame traces and CSVs at `verbose` and `debug`); there is no second logging path. The stock build keeps the frame path free of per-frame records, as before ([Telemetry](#telemetry)).
 
 **What each file keeps** (2.0.1, read from the code; the review that checked it: 2026-12-10):

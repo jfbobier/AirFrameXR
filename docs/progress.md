@@ -18,6 +18,50 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **2.0.4: the fixes from the audit of 2026-12-16 (branch `2.0.4`, not released, not pushed; owner: "we'll implement the findings in 2.0.4,
+  engine modification allowed there"):** an outside review of 2.0.3 (Codex) with 13 streamer findings, a candidate patch and a visionOS
+  client review. Each finding was checked against the code first; the record, finding by finding, is `docs/AUDIT_2026-12-16.md`, the user's
+  view `docs/releases/v2.0.4.md` (draft). No IPC change (still 42). What changed:
+  - *The frame ring* (R1, R2): the host recovers when a game was killed in the middle of a frame publication (2.0.3: no frame read again
+    until the streamer restarted); a starting host clears what a killed host left (`slotBusyMask`, an odd `headSeq`); a slot is claimed
+    inside the read, and with frame generation given back only when the GPU has executed the history copy.
+  - *Reconnection* (R3): the controllers are published at rest on disconnect, the recent pose samples cleared.
+  - *Transport* (R6): a send that fails part-way consumes its packet index (ALVR v20's code), so the headset sees the gap and asks for a keyframe.
+  - *Build and lab* (R4, R5): an edit to `ovrshim/ipc.h` rebuilds the host; the bench does not "fit" without a measured frame; the evaluator
+    fails a missing measurement and an unknown check name.
+  - *Small ones* (R10, R11, R12, R13): the shim's log lock, two atomic counters, the mask fill's views, the windows' child-process time
+    limits, a failed session compile keeps the previous pair.
+  - *Camera turn*: the audit's candidate (one `atan2`, two `nth_element`).
+  **tested-pass** (RTX 3080 Ti, lab root `VisionALVR_204`, debug flavour, rustc 1.100.1, 2026-12-16):
+  - host unit tests 90/90 (one new: the first stamp after a reconnect), `alvr_sockets` 1/1 (new: the failed send), `harness_selftest` 22/22
+    (14 before), `check_cpp`, `check_host --tests`, `check_gui`, and `run.py build host shim gui` on the builder;
+  - `harness/ipc_reader_check.py` (new; the real reader against a model of the shim's publisher): 11/11; **2.0.3's reader: 0 of 6 frames
+    read after a writer died in mid-publication**, and no claim at the read;
+  - `e2e_input_released_on_disconnect` (new): the mock headset leaves holding a trigger, a grip, a button and a stick while the OpenXR app
+    goes on. **2.0.4: the app's last 90 frames read all six inputs at rest. 2.0.3 (lab root `VisionALVR_203`): trigger 0.48, grip 0.38, X
+    and the stick held to the end**;
+  - the IPC header alone: two builds with nothing changed finish in 0.2 s, `ovrshim\ipc.h` touched alone recompiles `alvr_host` (49 s);
+  - the streamer scenarios on the final build: `e2e_baseline`, `e2e_fg_neural_small`, `e2e_fg_neural_13`, `e2e_fg_edge`, `e2e_openxr_input`,
+    `e2e_openxr_foveated`, `e2e_heavy_app_async`, `e2e_mirror_handover`, `e2e_mirror_handover_chain`, `e2e_daemon_reconnect`,
+    `e2e_app_lifecycle`, `e2e_refuse_refresh`, `e2e_game_killed` (through the package, `run.py build package`) pass; the window's
+    `session_compile_check`, `firewall_check`, `host_errors_check`, `settings_save_check` pass;
+  - ring pressure and timings against 2.0.3's runs of 2026-12-15 on the same laptop: `slot_busy_waits` 0 in every run (the later release
+    of the slots costs no slot), encode p50 11.15 ms (11.07 / 11.15) on `e2e_baseline`, 5.89 (5.99) on `e2e_fg_neural_small`, 10.11
+    (10.15) on `e2e_fg_edge`, the stream at 90.0 and 89.5 fps as before;
+  - the evaluator: the audit's five incomplete reports all fail now (all five passed), and the old and the new evaluator give the same
+    verdict on the 1,006 saved results that still have a scenario.
+  **Measured** (same laptop): the camera-turn CPU time per rendered pair **0.48 -> 0.29 ms** (run medians, twelve alternating judge runs of
+  two hosts that differ only by it, every run after below every run before; angles within 0.0013 deg, corrections identical;
+  `docs/PERFORMANCE_FINDINGS.md`).
+  **Not tested:** a headset, a game, the RTX 5090, the release flavour and its zip (`test-zip`), the full suite (14 scenarios of about 200). The R1 and R2 windows
+  cannot be hit on purpose in a real game: R1 is shown on the reader with a model writer, R2 by reading and by the claim's check. The
+  windows' hang cases (R12) and the failed second save (R13) are built, not reproduced. The failed send (R6) is a unit test with a fake
+  socket, not a network fault. **Left open by decision or for later** (the audit page says why): R7 (pictures before the first keyframe
+  at the start: a client-side question), R8, R9, the trace I/O of the debug level, and the audit's experiments and protocol proposals.
+  The visionOS client's side of the audit is on that repository's local branches (`resume-after-sleep`, and its port to the shipped
+  line): see the client section of the audit page.
+
+
 - **2.0.3: the frame generation early hand-over removed (2026-12-15, owner: "the code must remain elegant and maintainable"):** the lab
   switch `AIRFRAMEXR_FG_EARLY_INGEST` (off by default, carried from `perf-lab-201`) and its cross-thread prepared frame are gone from
   `pipeline.rs`; the split of the generator's intake into `fg_ingest` / `fg_plan_ingested` stays. Its data (streamer-side margin only on the
