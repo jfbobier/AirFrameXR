@@ -111,6 +111,12 @@ fn main() {
         }
     }
     println!("cargo:rerun-if-changed={}", nvenc.display());
+    // 2.0.4: the shim's IPC headers are compiled into the host (nvh_internal.h includes ipc_win.h, which includes ipc.h) and live outside
+    // the nvenc tree: an edit to them alone left the C++ library as it was, and a build that reported success ran the old layout.
+    println!("cargo:rerun-if-changed={}", nvenc.join("../ovrshim/ipc.h").display());
+    println!("cargo:rerun-if-changed={}", nvenc.join("../ovrshim/ipc_win.h").display());
+    println!("cargo:rerun-if-env-changed=NVENC_DIR");
+    println!("cargo:rerun-if-env-changed=NVH_SKIP_CC");
     println!("cargo:rerun-if-changed={}", nvenc.join("../third_party/stb").display());
     println!("cargo:rerun-if-changed={}", nvenc.join("../third_party/nvof").display());
 }

@@ -319,15 +319,19 @@ pub(crate) fn run_bench(args: &Args, n: usize, l: &mut LiveCtx, enc_handle: *mut
     let q = |p: f64| stats::pct_floor(&sorted, p);
     let (p50, p95) = (q(0.5), q(0.95));
     let budget = 1000.0 / args.fps;
-    let data = json!({ "frames": n, "avg_ms": avg, "p50_ms": p50, "p95_ms": p95, "min_ms": v.iter().cloned().fold(f64::MAX, f64::min),
+    // 2.0.4: a run of ten frames or fewer leaves nothing after the warm-up: its percentiles read 0 and it "fitted" any budget. No measured
+    // frame is no verdict: `fits` is false, `measured_frames` says why.
+    let measured = sorted.len();
+    let fits = measured > 0 && p95 < budget * 0.9;
+    let data = json!({ "frames": n, "measured_frames": measured, "warmup_frames": n - measured, "avg_ms": avg, "p50_ms": p50, "p95_ms": p95, "min_ms": v.iter().cloned().fold(f64::MAX, f64::min),
         "max_ms": v.iter().cloned().fold(0.0, f64::max), "width": enc_size.0, "height": enc_size.1, "profile": format!("{:?}", args.encode_profile),
         "split_encode_mode": args.split_encode, "nvenc_engines": unsafe { nvh::nvh_encoder_engines(enc_handle) },
         "slices_per_frame": l.slices as f64 / l.slice_samples.max(1) as f64,
-        "fps": args.fps, "budget_ms": budget, "fits": p95 < budget * 0.9, "noise": args.noise, "noise_block": NOISE_BLOCK, "noise_amp": NOISE_AMP,
+        "fps": args.fps, "budget_ms": budget, "fits": fits, "noise": args.noise, "noise_block": NOISE_BLOCK, "noise_amp": NOISE_AMP,
         "target_mbps": mbps, "produced_mbps_at_fps": l.bytes_total as f64 * 8.0 / n.max(1) as f64 * args.fps / 1e6 });
     println!("{}", json!({ "event": "bench", "data": data }));
     logs::general("INFO", &format!("encoder benchmark {:?} {}x{}: p50 {p50:.1} ms, p95 {p95:.1} ms ({} at {} Hz)", args.encode_profile, enc_size.0, enc_size.1,
-        if p95 < budget * 0.9 { "fits" } else { "does NOT fit" }, args.fps));
+        if measured == 0 { "NOT measured: no frame after the warm-up" } else if fits { "fits" } else { "does NOT fit" }, args.fps));
     0
 }
 
