@@ -45,26 +45,14 @@ pub fn start() {}
 #[cfg(feature = "telemetry")]
 pub fn head_sample(ts_ns: u64, q: [f32; 4], p: [f32; 3]) {
     use crate::logs;
-    use std::io::Write;
-    static LAB: std::sync::Mutex<Option<std::io::BufWriter<std::fs::File>>> = std::sync::Mutex::new(None);
+    const HEADER: &str = "t,ts_ns,qx,qy,qz,qw,px,py,pz";
     let t = logs::qpc_at(std::time::Instant::now());
     let row = format!("{:.6},{},{:.7},{:.7},{:.7},{:.7},{:.5},{:.5},{:.5}", t, ts_ns, q[0], q[1], q[2], q[3], p[0], p[1], p[2]);
-    logs::csv("head_samples.csv", "t,ts_ns,qx,qy,qz,qw,px,py,pz", &row);
-    static HEAD_CSV: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();   // read once (this runs for every tracking sample)
-    if let Some(path) = HEAD_CSV.get_or_init(|| std::env::var("AIRFRAMEXR_HEAD_CSV").ok()) {
-        if let Ok(mut g) = LAB.lock() {
-            if g.is_none() {
-                if let Ok(f) = std::fs::File::create(&path) {
-                    let mut w = std::io::BufWriter::new(f);
-                    let _ = writeln!(w, "t,ts_ns,qx,qy,qz,qw,px,py,pz");
-                    *g = Some(w);
-                }
-            }
-            if let Some(w) = g.as_mut() {
-                let _ = writeln!(w, "{row}");
-                let _ = w.flush();
-            }
-        }
+    logs::csv("head_samples.csv", HEADER, &row);
+    // read once (this runs for every tracking sample); the row is queued for the trace writer, like every other (trace.rs)
+    static HEAD_CSV: std::sync::OnceLock<Option<std::sync::Arc<std::path::PathBuf>>> = std::sync::OnceLock::new();
+    if let Some(path) = HEAD_CSV.get_or_init(|| std::env::var("AIRFRAMEXR_HEAD_CSV").ok().map(|p| std::sync::Arc::new(p.into()))) {
+        crate::trace::row(path.clone(), HEADER, row);
     }
 }
 #[cfg(not(feature = "telemetry"))]

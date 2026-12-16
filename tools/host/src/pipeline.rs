@@ -120,41 +120,44 @@ impl Ledger {
 /// `fate` writes one line per event of a frame's life on the host: A arrival (slot, ts), S superseded in the intake, D deferred to the next boundary (no newer sample to stamp with), P picked at a
 /// boundary (index), O dropped by the encoder queue; frame generation: I ingested (1 = a pair exists), G synthetic frame sent, R the rendered frame sent
 /// (rotated to its stamp sample), Q the rendered frame sent again (a boundary with nothing new); for G/R/Q the counter is the newest rendered frame's.
+/// The telemetry build's two frame traces: where they go. AIRFRAMEXR_PIPELINE_CSV (the lab, which has no debug session), else beside the
+/// other files of the debug session while one is on. Found once per place (a pointer clone per row after that); the rows are queued for the
+/// trace writer (`trace.rs`). Until 2.0.4 they were written here, under one mutex, by the intake thread (inside the intake queue's lock),
+/// the clock thread and the encoder thread.
 #[cfg(feature = "telemetry")]
-static MIRRORS: std::sync::Mutex<Option<(std::io::BufWriter<std::fs::File>, std::io::BufWriter<std::fs::File>, u32)>> = std::sync::Mutex::new(None);
-#[cfg(feature = "telemetry")]
-fn mirror_open() -> bool {
-    let mut g = match MIRRORS.lock() { Ok(g) => g, Err(_) => return false };
-    if g.is_none() {
-        let p = match std::env::var("AIRFRAMEXR_PIPELINE_CSV") {
-            Ok(p) => p,
-            // headset sessions: beside the other debug logs
-            Err(_) => match logs::debug_dir() { Some(d) => d.join("host_pipeline.csv").to_string_lossy().into_owned(), None => return false },
-        };
-        let fates = p.replace(".csv", "_fates.csv");
-        let (Ok(a), Ok(b)) = (std::fs::File::create(&p), std::fs::File::create(&fates)) else { return false };
-        use std::io::Write;
-        let (mut a, mut b) = (std::io::BufWriter::new(a), std::io::BufWriter::new(b));
-        let _ = writeln!(a, "{SENT_HEADER}");
-        let _ = writeln!(b, "counter,kind,t,a,b");
-        *g = Some((a, b, 0));
+fn mirror_paths() -> Option<(Arc<std::path::PathBuf>, Arc<std::path::PathBuf>)> {
+    type Paths = (Arc<std::path::PathBuf>, Arc<std::path::PathBuf>);
+    static FROM_ENV: std::sync::OnceLock<Option<Paths>> = std::sync::OnceLock::new();
+    static SESSION: std::sync::RwLock<Option<(std::path::PathBuf, Paths)>> = std::sync::RwLock::new(None);
+    let pair = |p: String| -> Paths { let fates = p.replace(".csv", "_fates.csv"); (Arc::new(p.into()), Arc::new(fates.into())) };
+    if let Some(p) = FROM_ENV.get_or_init(|| std::env::var("AIRFRAMEXR_PIPELINE_CSV").ok().map(pair)) {
+        return Some(p.clone());
     }
-    true
+    if !logs::csv_on() {
+        return None;
+    }
+    if let Some((_, p)) = SESSION.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        return Some(p.clone());   // (the host has one debug session folder for its whole run)
+    }
+    let dir = logs::debug_dir()?;
+    let p = pair(dir.join("host_pipeline.csv").to_string_lossy().into_owned());
+    *SESSION.write().unwrap_or_else(|e| e.into_inner()) = Some((dir, p.clone()));
+    Some(p)
 }
 #[cfg(feature = "telemetry")]
 fn mirror_sent(row: &str) {
-    use std::io::Write;
-    if !mirror_open() { return; }
-    if let Ok(mut g) = MIRRORS.lock() { if let Some((a, _, n)) = g.as_mut() { let _ = writeln!(a, "{row}"); *n += 1; if *n % 90 == 0 { let _ = a.flush(); } } }
+    if let Some((sent, _)) = mirror_paths() {
+        crate::trace::row(sent, SENT_HEADER, row.to_string());
+    }
 }
 #[cfg(not(feature = "telemetry"))]
 #[inline(always)]
 fn fate(_counter: u64, _kind: &str, _t: Instant, _a: u64, _b: u64) {}
 #[cfg(feature = "telemetry")]
 fn fate(counter: u64, kind: &str, t: Instant, a: u64, b: u64) {
-    use std::io::Write;
-    if !mirror_open() { return; }
-    if let Ok(mut g) = MIRRORS.lock() { if let Some((_, f, _)) = g.as_mut() { let _ = writeln!(f, "{counter},{kind},{:.6},{a},{b}", logs::qpc_at(t)); } }
+    if let Some((_, fates)) = mirror_paths() {
+        crate::trace::row(fates, "counter,kind,t,a,b", format!("{counter},{kind},{:.6},{a},{b}", logs::qpc_at(t)));
+    }
 }
 // Lab trace (perf-lab-201, telemetry build): the encoder thread's waits and calls for the output being made, summed per output and written in
 // its sent row: 0 the arrival wait (`fg_wait_arrival`), 1 the ingest (`nvh_fg_ingest`), 2 the pose wait (`fg_pick_sample`). Only the encoder
@@ -166,13 +169,9 @@ fn out_tr(_k: usize, _since: Instant) {
     #[cfg(feature = "telemetry")]
     OUT_TR.with(|c| { let mut v = c.get(); v[_k] += _since.elapsed().as_secs_f64() * 1000.0; c.set(v); });
 }
-/// flushes the mirrors (end of run)
-#[cfg(not(feature = "telemetry"))]
-pub fn mirror_flush() {}
-#[cfg(feature = "telemetry")]
+/// the frame traces' queued rows are in their files (end of run)
 pub fn mirror_flush() {
-    use std::io::Write;
-    if let Ok(mut g) = MIRRORS.lock() { if let Some((a, b, _)) = g.as_mut() { let _ = a.flush(); let _ = b.flush(); } }
+    crate::trace::flush();
 }
 
 /// The sample a frame-generation output is stamped with, from the ring of recent samples (oldest first, timestamps rising) and the last

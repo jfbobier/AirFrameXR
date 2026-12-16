@@ -46,6 +46,7 @@ mod stats;
 mod system;
 mod telemetry;
 mod timing;
+mod trace;
 mod tracking;
 mod vision;
 mod watchdog;

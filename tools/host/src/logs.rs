@@ -20,13 +20,12 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::OnceLock,
+    sync::{Arc, OnceLock, RwLock},
 };
 
 struct State {
     logs_dir: Option<PathBuf>,
     debug_dir: Option<PathBuf>,
-    events: Option<fs::File>,
     alvr: Option<fs::File>,
     alvr_default: Option<PathBuf>,
 }
@@ -34,7 +33,7 @@ struct State {
 static STATE: OnceLock<Mutex<State>> = OnceLock::new();
 
 fn state() -> &'static Mutex<State> {
-    STATE.get_or_init(|| Mutex::new(State { logs_dir: None, debug_dir: None, events: None, alvr: None, alvr_default: None }))
+    STATE.get_or_init(|| Mutex::new(State { logs_dir: None, debug_dir: None, alvr: None, alvr_default: None }))
 }
 
 #[cfg(windows)]
@@ -140,23 +139,13 @@ pub fn level() -> Level {
     logsink::global().map(|s| s.level()).unwrap_or(Level::Info)
 }
 
-/// Waits until the queued lines are on disk (exit, panic), and writes out the debug CSVs' buffered rows.
+/// Waits until the queued lines are on disk (exit, panic), and the queued rows of the debug session's files with them (`trace.rs`; at exit
+/// `process::exit` runs no destructor, and until 2.0.1 the CSVs' last rows were lost: logging review, 2026-12-10).
 pub fn flush() {
     if let Some(s) = logsink::global() {
         s.flush();
     }
-    flush_csvs();
-}
-
-/// The debug CSVs flush every 90 rows; at exit (`process::exit` runs no destructor) and when debug is switched off their last rows were lost
-/// until 2.0.1 (logging review, 2026-12-10). `try_lock`: the panic hook can run on a thread that holds the lock.
-fn flush_csvs() {
-    use std::io::Write;
-    if let Ok(mut files) = CSVS.try_lock() {
-        for (_, w, _) in files.iter_mut() {
-            let _ = w.flush();
-        }
-    }
+    crate::trace::flush();
 }
 
 /// A line of `component` in `AirFrameXR.log`.
@@ -242,10 +231,12 @@ pub fn set_debug(on: bool) -> Option<PathBuf> {
     if let Some(g) = logsink::global() {
         g.set_level(if on { Level::Debug } else { base_level() });
     }
+    if !on {
+        *SESSION_DIR.write().unwrap_or_else(|e| e.into_inner()) = None;   // first: no producer queues a row after this
+        crate::trace::flush();                                             // (before the state lock: the writer logs through it)
+    }
     let mut s = state().lock();
     if !on {
-        flush_csvs();
-        s.events = None;
         s.alvr = if s.logs_dir.is_none() { s.alvr_default.as_ref().and_then(|p| open_append(p)) } else { None };
         return None;
     }
@@ -256,14 +247,20 @@ pub fn set_debug(on: bool) -> Option<PathBuf> {
         s.debug_dir = Some(dir);
     }
     let dir = s.debug_dir.clone()?;
-    s.events = open_append(&dir.join("host_events.jsonl"));
     s.alvr = open_append(&dir.join("alvr.log"));
+    *SESSION_DIR.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(dir.clone()));
     Some(dir)
 }
 
+/// The debug session's folder while the session is on. Its own lock, read at every row of every per-frame file: never held across a
+/// write (until 2.0.4 the question took the logging state's lock, which the event file was written under).
+static SESSION_DIR: RwLock<Option<Arc<PathBuf>>> = RwLock::new(None);
+fn session_dir() -> Option<Arc<PathBuf>> {
+    SESSION_DIR.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 pub fn debug_dir() -> Option<PathBuf> {
-    let s = state().lock();
-    s.events.as_ref().and(s.debug_dir.clone())
+    session_dir().map(|d| (*d).clone())
 }
 
 /// The shim's clock (QPC seconds, what the shim and VDXR log) for host-side timestamps: set once from main with a paired
@@ -332,45 +329,29 @@ pub fn clock_line(origin: std::time::Instant, why: &str) {
 
 /// Whether `csv` writes anything (a debug session is open): per-frame callers check it before formatting a row.
 pub fn csv_on() -> bool {
-    debug_dir().is_some()
+    session_dir().is_some()
 }
 
-/// Per-frame CSV files in the debug session folder (debug mode only): `name` is created on first use with `header`.
-static CSVS: std::sync::Mutex<Vec<(String, std::io::BufWriter<fs::File>, u32)>> = std::sync::Mutex::new(Vec::new());
-pub fn csv(name: &str, header: &str, row: &str) {
-    use std::io::Write;
-    let Some(dir) = debug_dir() else { return };
-    let Ok(mut files) = CSVS.lock() else { return };
-    if !files.iter().any(|(n, _, _)| n == name) {
-        let Ok(f) = fs::File::create(dir.join(name)) else { return };
-        let mut w = std::io::BufWriter::new(f);
-        let _ = writeln!(w, "{header}");
-        files.push((name.to_string(), w, 0));
-    }
-    if let Some((_, w, rows)) = files.iter_mut().find(|(n, _, _)| n == name) {
-        let _ = writeln!(w, "{row}");
-        *rows += 1;
-        if *rows % 90 == 0 || name == "sched.csv" {
-            let _ = w.flush(); // a crash loses at most a second
-        }
+/// Per-frame CSV files in the debug session folder (debug mode only): `name` is created at its first row with `header`. The row is queued
+/// for the trace writer (`trace.rs`): the caller, a thread of the frame path, writes nothing and waits for nothing.
+pub fn csv(name: &str, header: &'static str, row: &str) {
+    if let Some(dir) = session_dir() {
+        crate::trace::row(Arc::new(dir.join(name)), header, row.to_string());
     }
 }
 
-/// A host event (already a JSON line) into the debug session's `host_events.jsonl`.
+/// A host event (already a JSON line) into the debug session's `host_events.jsonl` (queued for the trace writer: the thread that raises
+/// an event does not write it).
 pub fn event_line(line: &str) {
-    let mut s = state().lock();
-    if let Some(f) = s.events.as_mut() {
-        writeln!(f, "{line}").ok();
+    if let Some(dir) = session_dir() {
+        crate::trace::row(Arc::new(dir.join("host_events.jsonl")), "", line.to_string());
     }
 }
 
 /// A line in the debug session folder's file `name` (e.g. gpu.csv), if debug is on.
 pub fn debug_file_line(name: &str, line: &str) {
-    let dir = debug_dir();
-    if let Some(d) = dir {
-        if let Some(mut f) = open_append(&d.join(name)) {
-            writeln!(f, "{line}").ok();
-        }
+    if let Some(dir) = session_dir() {
+        crate::trace::row(Arc::new(dir.join(name)), "", line.to_string());
     }
 }
 
