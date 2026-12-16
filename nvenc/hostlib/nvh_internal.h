@@ -91,10 +91,9 @@ struct Nvh {
     std::unique_ptr<FFR> ffr[airframexr_ipc::kSlots];   // foveated compression of the shim slot (output = encoder input)
     std::string gpuName;
     ID3D11Texture2D* shared[airframexr_ipc::kSlots] = {};   // opened shim slots (by slot index)
-    // frame generation: the event query issued after a slot's history copy, and whether that copy is still to run on the GPU
-    // (nvh_fg_ingest / nvh_slot_read_done)
-    ID3D11Query* slotRead[airframexr_ipc::kSlots] = {};
-    bool slotReadPending[airframexr_ipc::kSlots] = {};
+    // markers in the device's command stream (nvh_gpu_marker): event queries, reused; `markersFree` are the ones not in flight
+    std::vector<ID3D11Query*> markers;
+    std::vector<int> markersFree;
     uint64_t sharedHandle[airframexr_ipc::kSlots] = {};
     std::unique_ptr<KeepAlive> keepAlive;
     int gpuPriority = 0; long gpuPriorityHr = 0;   // IDXGIDevice::SetGPUThreadPriority on the encoder device (0 = not set)

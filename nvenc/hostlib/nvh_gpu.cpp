@@ -193,3 +193,32 @@ int pickNvidiaAdapter(IDXGIFactory1* fac, Nvh* n) {
     }
     return pick;
 }
+
+// A marker in the encoder device's command stream (nvh.h): an event query, taken from a small pool.
+int nvh_gpu_marker(void* hh) {
+    auto* n = (Nvh*)hh;
+    if (!n) return -1;
+    int id = -1;
+    if (!n->markersFree.empty()) {
+        id = n->markersFree.back();
+        n->markersFree.pop_back();
+    } else {
+        D3D11_QUERY_DESC qd{ D3D11_QUERY_EVENT, 0 };
+        ID3D11Query* q = nullptr;
+        if (FAILED(n->render->GetDevice()->CreateQuery(&qd, &q)) || !q) return -1;
+        n->markers.push_back(q);
+        id = (int)n->markers.size() - 1;
+    }
+    n->render->GetContext()->End(n->markers[id]);
+    return id;
+}
+
+int nvh_gpu_marker_reached(void* hh, int id, int flush) {
+    auto* n = (Nvh*)hh;
+    if (!n || id < 0 || id >= (int)n->markers.size()) return 1;
+    BOOL done = FALSE;
+    const HRESULT hr = n->render->GetContext()->GetData(n->markers[id], &done, sizeof(done), flush ? 0 : D3D11_ASYNC_GETDATA_DONOTFLUSH);
+    if (hr == S_FALSE) return 0;
+    n->markersFree.push_back(id);   // any other answer (reached, or the device is lost) ends the wait: nothing is kept for ever
+    return 1;
+}

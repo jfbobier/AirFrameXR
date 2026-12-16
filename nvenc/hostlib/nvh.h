@@ -106,10 +106,14 @@ int nvh_fg_enable(void* nvh, int on, int synth, double neural_scale, char* err, 
 // first frame, -1 on error. The slot may be released as soon as this returns.
 // frame_s: the frame's content time (the display time it was rendered for, s; 0 = unknown)
 int nvh_fg_ingest(void* nvh, void* ipc, uint32_t slot, const float* q_render8, double frame_s, char* err, int errlen);
-// 2.0.4: whether the GPU has executed nvh_fg_ingest's history copy of this slot (1 = done or nothing queued, 0 = still to run). The copy
-// is only queued when the ingest returns; the caller keeps the slot until this says done. flush 0: asks without submitting the queued
-// commands (after an encode); 1: submits them first (no encode coming). Encoder thread only. Reports; frees nothing.
-int nvh_slot_read_done(void* nvh, uint32_t slot, int flush);
+// 2.0.4: a marker in the encoder device's command stream, and whether the GPU has reached it: everything queued before the marker has
+// then been executed. What the host uses to know that nvh_fg_ingest's history copy of a ring slot has run (the copy is only queued when
+// the ingest returns) before it gives the slot back; the library knows nothing of slots (tools/host/src/slots.rs keeps the marker with
+// the lease). nvh_gpu_marker: the marker's id, or -1 when none could be made (the caller takes it as reached). nvh_gpu_marker_reached:
+// 1 = reached (the id is free again: do not ask twice), 0 = not yet; flush 0 asks without submitting the queued commands (after an
+// encode), 1 submits them first (no encode coming). Encoder thread only (the device's immediate context).
+int nvh_gpu_marker(void* nvh);
+int nvh_gpu_marker_reached(void* nvh, int marker, int flush);
 // Encodes a generated frame through the foveation pass + NVENC: mode 0 = the newest rendered frame rotated to q_out4 (x y z w, the head
 // orientation of the tracking sample the frame is stamped with), mode 1 = the frame at fraction t between the two newest rendered frames
 // (0.5 = midpoint), rotated likewise. Returns the time in ms (render + encode), < 0 on error.

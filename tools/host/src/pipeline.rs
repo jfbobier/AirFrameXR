@@ -661,7 +661,8 @@ impl Pipeline {
         out_tr(1, t_ingest);
         fate(a.counter, "I", Instant::now(), r as u64, 0);
         if r >= 0 {
-            self.slots.release_when_read(h.lease);   // the copy is queued, not run: the slot is the host's until the GPU has executed it
+            // the copy is queued, not run: the slot is the host's until the GPU has reached a marker queued behind it
+            self.slots.release_when_read(h.lease, unsafe { nvh::nvh_gpu_marker(handle) });
         }   // (a failed ingest queued nothing: the lease ends with this call and the slot goes back now)
         if r < 0 {
             let n = self.fg_errors.fetch_add(1, Ordering::Relaxed) + 1;

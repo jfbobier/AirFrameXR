@@ -630,7 +630,8 @@ void nvh_destroy(void* hh) {
     if (n->ctx1) { n->ctx1->Release(); n->ctx1 = nullptr; }
     for (auto& f : n->ffr) f.reset();
     for (auto& t : n->shared) if (t) { t->Release(); t = nullptr; }
-    for (auto& q : n->slotRead) if (q) { q->Release(); q = nullptr; }
+    for (auto* q : n->markers) if (q) q->Release();
+    n->markers.clear(); n->markersFree.clear();
     if (n->green) n->green->Release();
     if (n->qDisjoint) n->qDisjoint->Release();
     if (n->qT0) n->qT0->Release();

@@ -5,7 +5,8 @@
 //!
 //! - **C++ (`nvenc/hostlib`) has the mechanisms**, the ones that need the block's layout or the GPU. `nvh_ipc_take_frame` reads the newest
 //!   frame and marks its slot in the same step (the mark has to be set before the read is validated, so the two cannot be separated);
-//!   `nvh_ipc_slot_busy` clears a mark; `nvh_slot_read_done` says whether the GPU has executed frame generation's copy of a slot.
+//!   `nvh_ipc_slot_busy` clears a mark; `nvh_gpu_marker` / `nvh_gpu_marker_reached` say whether the GPU has executed what was queued
+//!   before a point (frame generation's copy of a slot). The library knows nothing of leases, and keeps no list of slots.
 //! - **This module owns every slot's lifetime.** A [`SlotLease`] is the host's hold on one slot, made once for each frame taken. The slot
 //!   goes back to the shim when the lease is released or dropped, whatever path the frame takes: encoded, superseded in the intake queue,
 //!   replaced in the encoder's mailbox, discarded on an error, or left over when the pipeline stops. No other code clears a mark.
@@ -28,8 +29,9 @@ pub(crate) struct Slots {
     /// leases alive per slot. One at most while the shim keeps to the mask (it never publishes into a marked slot); counted so that a
     /// second lease on a slot, should one ever exist, keeps the mark until the last one goes
     held: Vec<AtomicU32>,
-    /// frame generation: slots whose history copy the GPU has not executed yet (`release_when_read`)
-    reading: Mutex<Vec<SlotLease>>,
+    /// frame generation: slots whose history copy the GPU has not executed yet, each with the marker queued behind its copy
+    /// (`release_when_read`). The one list of that fact: the C++ side only answers for a marker.
+    reading: Mutex<Vec<(SlotLease, i32)>>,
 }
 
 /// The host's hold on one ring slot. Not `Clone`: one frame, one hold. Dropping it gives the slot back.
@@ -68,10 +70,11 @@ impl Slots {
         }
     }
 
-    /// Frame generation has queued its copy of the slot (`nvh_fg_ingest`): the hold lasts until the GPU has executed it. The copy is only
-    /// queued when the ingest returns; released then, the shim could draw the next frame into a texture not read yet.
-    pub fn release_when_read(&self, lease: SlotLease) {
-        self.reading.lock().push(lease);
+    /// Frame generation has queued its copy of the slot (`nvh_fg_ingest`): the hold lasts until the GPU has executed it, which `marker`
+    /// (`nvh_gpu_marker`, queued behind the copy) tells. The copy is only queued when the ingest returns; released then, the shim could
+    /// draw the next frame into a texture not read yet. A marker below 0 (none could be made) counts as reached at the next ask.
+    pub fn release_when_read(&self, lease: SlotLease, marker: i32) {
+        self.reading.lock().push((lease, marker));
     }
 
     /// Gives back the slots whose copy the GPU has executed; returns how many are still being read. `flush`: submit the device's queued
@@ -79,7 +82,7 @@ impl Slots {
     /// encoder device's immediate context).
     pub fn release_read(&self, nvh_handle: *mut c_void, flush: bool) -> usize {
         let mut reading = self.reading.lock();
-        reading.retain(|l| !nvh_handle.is_null() && unsafe { nvh::nvh_slot_read_done(nvh_handle, l.slot, flush as i32) } == 0);
+        reading.retain(|(_, marker)| *marker >= 0 && !nvh_handle.is_null() && unsafe { nvh::nvh_gpu_marker_reached(nvh_handle, *marker, flush as i32) } == 0);
         reading.len()
     }
 
@@ -147,7 +150,7 @@ mod tests {
     #[test]
     fn a_slot_being_read_is_held_until_the_read_is_reported_done() {
         let s = Slots::with_slots(0, 6);
-        s.release_when_read(s.lease(4));
+        s.release_when_read(s.lease(4), 0);
         assert_eq!(s.held(4), 1);
         assert_eq!(s.release_read(std::ptr::null_mut(), false), 0); // no encoder: nothing can still be reading
         assert_eq!(s.held(4), 0);
@@ -156,7 +159,7 @@ mod tests {
     #[test]
     fn close_gives_back_what_is_being_read_and_a_slot_out_of_range_is_ignored() {
         let s = Slots::with_slots(0, 6);
-        s.release_when_read(s.lease(1));
+        s.release_when_read(s.lease(1), -1);
         s.close();
         assert_eq!(s.held(1), 0);
         drop(s.lease(99));

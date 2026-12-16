@@ -28,32 +28,7 @@ int nvh_fg_ingest(void* hh, void* i, uint32_t slot, const float* q_render8, doub
     if (!n || !n->fg) { seterr(err, errlen, "frame generation off"); return -1; }
     ID3D11Texture2D* src = openSlot(n, ipc, slot, err, errlen);
     if (!src) return -1;
-    const int r = n->fg->Ingest(src, q_render8, &ipc->state->host.eyeFovTan[0][0], err, errlen, frame_s);
-    if (r >= 0) {
-        // The history copy is only queued (CopyResource returns at once): an event query issued behind it tells when the GPU has executed
-        // it (nvh_slot_read_done), and the host keeps the slot until then (tools/host/src/slots.rs). Until 2.0.4 the slot was freed as soon
-        // as this returned: with the ring short of slots (a GPU far behind) the shim could draw the next frame into a texture the host had
-        // not read yet. No query (it could not be made): the read counts as done.
-        if (!n->slotRead[slot]) {
-            D3D11_QUERY_DESC qd{ D3D11_QUERY_EVENT, 0 };
-            if (FAILED(n->render->GetDevice()->CreateQuery(&qd, &n->slotRead[slot]))) n->slotRead[slot] = nullptr;
-        }
-        if (n->slotRead[slot]) { n->render->GetContext()->End(n->slotRead[slot]); n->slotReadPending[slot] = true; }
-    }
-    return r;
-}
-
-// Whether the GPU has executed the generator's copy of this slot (nvh_fg_ingest): 1 = done (or nothing was queued), 0 = still to run.
-// flush 0: asks without submitting the device's queued commands (after an encode: they went out with it); 1: submits them first, for a
-// caller with no encode coming. The encoder thread only (the device's immediate context). It reports; it frees nothing.
-int nvh_slot_read_done(void* hh, uint32_t slot, int flush) {
-    auto* n = (Nvh*)hh;
-    if (!n || slot >= (uint32_t)airframexr_ipc::kSlots || !n->slotReadPending[slot]) return 1;
-    BOOL done = FALSE;
-    const HRESULT hr = n->render->GetContext()->GetData(n->slotRead[slot], &done, sizeof(done), flush ? 0 : D3D11_ASYNC_GETDATA_DONOTFLUSH);
-    if (hr == S_FALSE) return 0;
-    n->slotReadPending[slot] = false;   // any other answer (done, or the device is lost) ends the wait: a slot is never kept for ever
-    return 1;
+    return n->fg->Ingest(src, q_render8, &ipc->state->host.eyeFovTan[0][0], err, errlen, frame_s);
 }
 
 // The generator's foveation pass, bound to the generator's output texture (made again when that texture is): it resamples the output into
