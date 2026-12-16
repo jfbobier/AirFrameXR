@@ -836,6 +836,7 @@ fn connection_pipeline(
             if !streaming.started() {
                 return;
             }
+            let mut send_failures = 0u64; // AirFrameXR 2.0.4: a frame that did not leave whole is said (the result was dropped)
             while streaming.get() {
                 let VideoPacket { header, payload } =
                     match video_channel_receiver.recv_timeout(STREAMING_RECV_TIMEOUT) {
@@ -849,7 +850,14 @@ fn connection_pipeline(
                 buffer
                     .get_range_mut(0, payload.len())
                     .copy_from_slice(&payload);
-                video_sender.send(buffer).ok();
+                if let Err(e) = video_sender.send(buffer) {
+                    // the frame is lost for the headset: its packet index is consumed (stream_socket.rs), the receiver sees the gap and
+                    // the client asks for a keyframe
+                    send_failures += 1;
+                    if send_failures <= 3 || send_failures % 300 == 0 {
+                        warn!("video: a frame was not sent whole ({send_failures} so far): {e:?}");
+                    }
+                }
             }
         }
     });

@@ -104,6 +104,13 @@ impl<H> StreamSender<H> {
         let data_size = actual_buffer_size - SHARD_PREFIX_SIZE;
         let shards_count = (data_size as f32 / max_shard_data_size as f32).ceil() as usize;
 
+        // AirFrameXR 2.0.4: the index is this packet's whether or not every shard leaves. It was advanced after the last shard only: a send
+        // that failed part-way left it, and the next packet went out under the same index. The receiver groups shards by index: it built the
+        // next packet over the failed one's shards and saw no gap, so nothing asked for a keyframe after the lost frame.
+        let packet_index = self.next_packet_index;
+        self.next_packet_index = self.next_packet_index.wrapping_add(1);
+        let mut result = Ok(());
+
         for idx in 0..shards_count {
             // this overlaps with the previous shard, this is intended behavior and allows to
             // reduce allocations
@@ -121,18 +128,19 @@ impl<H> StreamSender<H> {
             sub_buffer[0..4]
                 .copy_from_slice(&((packet_length - mem::size_of::<u32>()) as u32).to_be_bytes());
             sub_buffer[4..6].copy_from_slice(&self.stream_id.to_be_bytes());
-            sub_buffer[6..10].copy_from_slice(&self.next_packet_index.to_be_bytes());
+            sub_buffer[6..10].copy_from_slice(&packet_index.to_be_bytes());
             sub_buffer[10..14].copy_from_slice(&(shards_count as u32).to_be_bytes());
             sub_buffer[14..18].copy_from_slice(&(idx as u32).to_be_bytes());
 
-            self.inner.lock().send(&sub_buffer[..packet_length])?;
+            if let Err(e) = self.inner.lock().send(&sub_buffer[..packet_length]) {
+                result = Err(e);
+                break;
+            }
         }
 
-        self.next_packet_index += 1;
+        self.used_buffers.push(buffer.inner); // also after a failed send: the buffer is reused either way
 
-        self.used_buffers.push(buffer.inner);
-
-        Ok(())
+        result
     }
 }
 
@@ -622,5 +630,50 @@ impl StreamSocket {
         self.shard_recv_state = None;
 
         Ok(())
+    }
+}
+
+// AirFrameXR 2.0.4 (audit R6): a send that fails part-way consumes its packet index.
+#[cfg(test)]
+mod airframexr_tests {
+    use super::*;
+
+    struct FailsSecondCall {
+        calls: usize,
+        seen: Arc<Mutex<Vec<(u32, u32)>>>, // (packet index, shard index) of every shard that left
+    }
+    impl SocketWriter for FailsSecondCall {
+        fn send(&mut self, data: &[u8]) -> Result<()> {
+            self.calls += 1;
+            if self.calls == 2 {
+                return Err(std::io::Error::other("simulated send failure").into());
+            }
+            self.seen.lock().push((
+                u32::from_be_bytes(data[6..10].try_into().unwrap()),
+                u32::from_be_bytes(data[14..18].try_into().unwrap()),
+            ));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_failed_send_consumes_its_packet_index() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let mut sender = StreamSender::<()> {
+            inner: Arc::new(Mutex::new(Box::new(FailsSecondCall { calls: 0, seen: seen.clone() }))),
+            stream_id: 1,
+            max_packet_size: SHARD_PREFIX_SIZE + 32,
+            next_packet_index: 7,
+            used_buffers: vec![],
+            _phantom: PhantomData,
+        };
+        // two shards each: the first packet's second shard fails
+        let mut first = sender.get_buffer(&()).unwrap();
+        first.get_range_mut(0, 64).fill(1);
+        assert!(sender.send(first).is_err());
+        let mut second = sender.get_buffer(&()).unwrap();
+        second.get_range_mut(0, 64).fill(2);
+        sender.send(second).unwrap();
+        assert_eq!(*seen.lock(), vec![(7, 0), (8, 0), (8, 1)]);
     }
 }
