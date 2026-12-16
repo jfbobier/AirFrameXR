@@ -522,8 +522,7 @@ namespace AirFrameXR
                     }
                     var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -Command \"Get-CimInstance Win32_SoundDevice | ForEach-Object { $_.Name }\"")
                     { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-                    string text;
-                    using (var p = System.Diagnostics.Process.Start(psi)) { text = await Task.Run(() => { var o = p.StandardOutput.ReadToEnd(); p.WaitForExit(15000); return o; }); }
+                    string text = await Task.Run(() => ChildOutput.Run(psi, 15000) ?? "");   // (2.0.4: 15 s that hold)
                     var names = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
                     var cable = AudioRoute.FindCable();
                     ctx.R.AudioNote = AudioNote(ctx.R, () => names.Count == 0 ? L.Tests_NoAudioDevice : (cable != null ? string.Format(L.Tests_AudioDevicesCable, names.Count, cable) : string.Format(L.Tests_AudioDevicesNoCable, names.Count)));

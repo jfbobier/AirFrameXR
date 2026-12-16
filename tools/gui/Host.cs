@@ -158,19 +158,15 @@ namespace AirFrameXR
             try
             {
                 var psi = new ProcessStartInfo(Paths.Host, "--system-check") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8 };
-                using (var p = Process.Start(psi))
+                var err = new HostErrors();   // its error output into the general log (read on the side: the answer is on the standard output)
+                // 15 s that hold (ChildOutput, 2.0.4): the output was read to its end before the wait began, so a host that hung kept this thread
+                var outp = ChildOutput.Run(psi, 15000, out _, p => { p.ErrorDataReceived += (s, e) => err.Line(e.Data); p.BeginErrorReadLine(); });
+                if (outp != null) err.WaitEnd();
+                foreach (var line in (outp ?? "").Split('\n'))
                 {
-                    var err = new HostErrors();   // its error output into the general log (read on the side: the answer is on the standard output)
-                    p.ErrorDataReceived += (s, e) => err.Line(e.Data);
-                    p.BeginErrorReadLine();
-                    var outp = p.StandardOutput.ReadToEnd();
-                    if (p.WaitForExit(15000)) err.WaitEnd();
-                    foreach (var line in outp.Split('\n'))
-                    {
-                        if (!line.TrimStart().StartsWith("{")) continue;
-                        var d = Json.Parse(line);
-                        if (d.TryGetValue("data", out var x) && x is Dictionary<string, object> data) return data;
-                    }
+                    if (!line.TrimStart().StartsWith("{")) continue;
+                    var d = Json.Parse(line);
+                    if (d.TryGetValue("data", out var x) && x is Dictionary<string, object> data) return data;
                 }
             }
             catch (Exception e) { Log.Write("ERROR", "system check failed: " + e.Message); }

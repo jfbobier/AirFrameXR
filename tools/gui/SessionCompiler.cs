@@ -67,17 +67,21 @@ namespace AirFrameXR
         }
 
         /// Before the host starts: takes ALVR's pairing back, compiles, writes config\session.json (atomic). Returns the log line; never throws (a failure is a warning and the
-        /// previous session.json stays).
+        /// previous session.json stays). 2.0.4 (audit R13): "stays" also when the failure comes after session.json was written (the derived settings in airframexr.json
+        /// could not be saved): the previous file is put back, so the host never starts on a new session with the old render quality, box, mask and neural scale.
         public static string Compile(AppSettings st, double[] declared)
         {
+            byte[] previous = null; bool written = false;
             try
             {
+                try { if (File.Exists(Paths.Session)) previous = File.ReadAllBytes(Paths.Session); } catch { }
                 var aside = FovForHeadsetKind();
                 if (aside != null) Log.Write("INFO", aside);
                 var golden = Session.Load();
                 AbsorbPairing(golden);
                 var s = Build(golden, declared, out var log, out var scratch);
                 Json.Save(Paths.Session, s);
+                written = true;
                 var real = new AppSettings();
                 var q = Json.Get(scratch.Root, "video.fov_render_quality");
                 bool changed = false;
@@ -97,7 +101,14 @@ namespace AirFrameXR
                 if (changed) real.Save();
                 return log ?? "session compiled (no stream size known yet)";
             }
-            catch (Exception e) { Log.Write("WARN", "session compile failed: " + e.Message); return null; }
+            catch (Exception e)
+            {
+                bool restored = false;
+                if (written && previous != null) { try { File.WriteAllBytes(Paths.Session, previous); restored = true; } catch { } }
+                Log.Write("WARN", "session compile failed: " + e.Message + (written ? (restored ? " (the previous session.json was put back: the stream starts on the last compiled pair)"
+                    : " (session.json is the new one, the derived settings are the old ones)") : " (the previous session.json stays)"));
+                return null;
+            }
         }
 
         /// 1.5.2 (owner, 2026-11-27): the field-of-view restriction, and with it the mask of its profile, is the Vision Pro's. A Quest or another headset runs on its own view (Meta

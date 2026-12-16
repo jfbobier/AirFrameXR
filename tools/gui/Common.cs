@@ -564,4 +564,33 @@ namespace AirFrameXR
             }) { IsBackground = true, Name = "ui-stall-watch" }.Start();
         }
     }
+
+    /// A child program's standard output within a time limit that holds (2.0.4, audit R12). The windows read a child's output to its end and
+    /// only then waited "at most N seconds" for it: a child that never ended (a WMI query that hangs, a driver call in the system check) was
+    /// read for ever, and the limit never started. Here the output is read on the side, the wait is the limit, and a child still running at
+    /// the limit is stopped (only the child started here).
+    public static class ChildOutput
+    {
+        /// What `psi` wrote to its standard output (psi redirects it), or null when it did not end within `ms` or could not be read.
+        /// `started` runs once the child exists (to read its error output on the side); `exitCode` is -1 when there is none.
+        public static string Run(ProcessStartInfo psi, int ms, out int exitCode, Action<Process> started = null)
+        {
+            exitCode = -1;
+            using (var p = Process.Start(psi))
+            {
+                started?.Invoke(p);
+                var read = p.StandardOutput.ReadToEndAsync();
+                if (!p.WaitForExit(ms))
+                {
+                    try { p.Kill(); } catch { }
+                    Log.Write("WARN", Path.GetFileName(psi.FileName) + " did not end within " + (ms / 1000) + " s: stopped, its answer is not used");
+                    return null;
+                }
+                exitCode = p.ExitCode;
+                // the child has ended: its output ends with it, unless a program it started still holds the pipe (2 s, then no answer)
+                try { return read.Wait(2000) ? read.Result : null; } catch { return null; }
+            }
+        }
+        public static string Run(ProcessStartInfo psi, int ms) => Run(psi, ms, out _);
+    }
 }

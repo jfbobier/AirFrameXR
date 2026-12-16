@@ -338,8 +338,8 @@ namespace AirFrameXR
         {
             try
             {
-                var p = Process.Start(new ProcessStartInfo("powercfg.exe", args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.Default });
-                var o = p.StandardOutput.ReadToEnd(); p.WaitForExit(5000); return p.ExitCode == 0 ? o : null;
+                var o = ChildOutput.Run(new ProcessStartInfo("powercfg.exe", args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.Default }, 5000, out var code);
+                return code == 0 ? o : null;
             }
             catch { return null; }
         }

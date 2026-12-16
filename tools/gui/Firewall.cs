@@ -45,7 +45,7 @@ namespace AirFrameXR
         {
             var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + script.Replace("\"", "\\\"") + "\"")
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 };
-            using (var p = System.Diagnostics.Process.Start(psi)) { var t = p.StandardOutput.ReadToEnd(); p.WaitForExit(ms); return t; }
+            return ChildOutput.Run(psi, ms) ?? "";   // (2.0.4: the limit holds; a PowerShell that never ended was read for ever)
         }
 
         static IEnumerable<Dictionary<string, object>> Items(object o)
