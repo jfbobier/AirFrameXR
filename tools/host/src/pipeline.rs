@@ -295,6 +295,23 @@ struct Picked {
     boundary_idx: u64,
 }
 
+/// What one output is stamped with: the pose timestamp it carries, the app frame it shows (0: none) and when the app submitted that frame.
+struct OutputStamp {
+    ts: Duration,
+    counter: u64,
+    submit_s: f64,
+}
+
+/// One packet of an encoded frame as the encoder's callback kept it (`LiveCtx::pending`): timestamp, bytes, key frame, the configuration
+/// NALs to set before it.
+type Packet = (Duration, Vec<u8>, bool, Option<Vec<u8>>);
+
+/// The encoder thread's own counts from one output to the next.
+struct EncoderRun {
+    consecutive_errors: usize,
+    fg_encodes: u64,
+}
+
 /// Per-frame histories the main thread drains into its own vectors (statistics windows, end-of-run report).
 #[derive(Default)]
 pub struct Drained {
@@ -1013,270 +1030,350 @@ impl Pipeline {
 
     // ---- encoder ------------------------------------------------------------------------------------------------------
 
+    /// The encoder thread: one output per job the clock hands over, until the pipeline stops or an encode error ends it. The steps of
+    /// an output are `encode_one`'s.
     fn encoder_loop(&self) {
         set_thread_priority(2);
-        let ipc = self.ipc();
-        let origin = self.cfg.origin;
-        let mut consecutive_errors = 0usize;
-        let mut fg_encodes = 0u64;
-        loop {
-            let p = {
-                let mut g = self.picked.lock();
-                while g.is_none() && !self.stop.load(Ordering::Relaxed) {
-                    self.picked_cv.wait(&mut g);
-                }
-                if self.stop.load(Ordering::Relaxed) {
-                    return;
-                }
-                g.take().unwrap()
-            };
-            #[cfg(feature = "telemetry")]
-            let t_pickup = Instant::now();
-            #[cfg(feature = "telemetry")]
-            OUT_TR.with(|c| c.set([0.0; 3]));
-            let mut enc = self.enc.lock();
-            if enc.handle.is_null() {
-                continue;   // (the picked frame is dropped with `p`: its slot goes back)
+        let mut run = EncoderRun { consecutive_errors: 0, fg_encodes: 0 };
+        while let Some(p) = self.next_job() {
+            if !self.encode_one(p, &mut run) {
+                return;
             }
-            let handle = enc.handle;
-            // ---- what this boundary encodes: the picked slot, the green idle frame, or (frame generation) a generated picture
-            let fg_on = self.fg_on.load(Ordering::Relaxed);
-            let mut plan = match (p.job, fg_on) {
-                (Job::Green, _) => Plan::Green,
-                (Job::App(h), false) => Plan::Slot(h),
-                (Job::App(h), true) => self.fg_plan_app(handle, ipc, h),
-                (Job::FgHold, true) => match self.fg_wait_arrival(p.boundary) {
-                    Some(a) => {
-                        fate(a.frame.counter, "P", p.boundary, p.boundary_idx, 1);
-                        self.slots_filled.fetch_add(1, Ordering::Relaxed);
-                        self.fg_plan_app(handle, ipc, a)
-                    }
-                    None => self.fg_plan_hold(),
-                },
-                (Job::FgHold, false) => Plan::Skip,
-            };
-            if fg_on {
-                self.fg_real_due.store(!self.fg.lock().due.is_empty(), Ordering::Relaxed);
-            }
-            if matches!(plan, Plan::Skip) {
-                continue;
-            }
-            // timestamp: the pose the app rendered with (client tracking timestamp); generated frames carry the sample they were rotated
-            // to; green frames carry no pose and are stamped clearly in the past, never behind the last frame sent
-            let (ts, counter, submit_s) = match &plan {
-                Plan::Slot(Held { frame: a, .. }) => {
-                    let ts = if a.ts_ns != 0 {
-                        Duration::from_nanos(a.ts_ns)
-                    } else {
-                        self.frames_before_first_tracking.fetch_add(1, Ordering::Relaxed);
-                        self.shared.latest_sample_ts.lock().unwrap_or_default()
-                    };
-                    (ts, a.counter, a.submit_s)
-                }
-                Plan::Fg { ts, counter, submit_s, .. } => (*ts, *counter, *submit_s),
-                Plan::Green | Plan::Skip => {
-                    let floor = (*self.last_sent_ts.lock()).max(*self.last_green_ts.lock());   // never behind any frame sent, green or not
-                    let ts = self.shared.latest_sample_ts.lock().map(|t| t.saturating_sub(Duration::from_millis(50)))
-                        .unwrap_or_else(|| origin.elapsed()).max(floor);
-                    (ts, 0, 0.0)
-                }
-            };
-            let is_green = matches!(plan, Plan::Green);
-            {
-                let mut last_idr = self.last_idr_restart.lock();
-                if self.shared.restart_from_idr.load(Ordering::SeqCst) && last_idr.elapsed() >= Duration::from_millis(100) {
-                    self.shared.restart_from_idr.store(false, Ordering::SeqCst);
-                    *last_idr = Instant::now();
-                    self.idr_restarts.fetch_add(1, Ordering::Relaxed);
-                    self.frame_idx.store(0, Ordering::Relaxed);
-                }
-            }
-            let force_idr = self.frame_idx.fetch_add(1, Ordering::Relaxed) == 0;
-            {
-                let mut last = self.last_sent_ts.lock();
-                if !is_green && ts != Duration::ZERO && ts == *last {
-                    SAME_TS_FRAMES.fetch_add(1, Ordering::Relaxed);
-                }
-                let mut green = self.last_green_ts.lock();
-                (*last, *green) = after_send(*last, *green, ts, is_green);
-            }
-            let l = &mut *enc.live;
-            l.packet_bytes = 0;
-            l.packet_idr = false;
+        }
+    }
+
+    /// Sleeps until the clock has handed a job over (`hand_over`); None when the pipeline stops.
+    fn next_job(&self) -> Option<Picked> {
+        let mut g = self.picked.lock();
+        while g.is_none() && !self.stop.load(Ordering::Relaxed) {
+            self.picked_cv.wait(&mut g);
+        }
+        if self.stop.load(Ordering::Relaxed) {
+            return None;
+        }
+        g.take()
+    }
+
+    /// One boundary's output, from the job the clock picked to its packets in ALVR's queue, in this order: what to encode (`plan_output`),
+    /// its timestamp (`stamp_of`), whether it is a key frame (`keyframe_due`), the timings ALVR is told (`report_timings`), the encode
+    /// (`encode`), the slots given back, the counts, and the send (`send`), which needs the encoder no more: its lock is dropped before.
+    /// False: an encode error ended the pipeline (`encode_failed`).
+    fn encode_one(&self, p: Picked, run: &mut EncoderRun) -> bool {
+        #[cfg(feature = "telemetry")]
+        let t_pickup = Instant::now();
+        #[cfg(feature = "telemetry")]
+        OUT_TR.with(|c| c.set([0.0; 3]));
+        let mut enc = self.enc.lock();
+        if enc.handle.is_null() {
+            return true;   // (the picked frame is dropped with `p`: its slot goes back)
+        }
+        let handle = enc.handle;
+        let (boundary, boundary_idx) = (p.boundary, p.boundary_idx);
+        let mut plan = self.plan_output(handle, p.job, boundary, boundary_idx);
+        if matches!(plan, Plan::Skip) {
+            return true;
+        }
+        let stamp = self.stamp_of(&plan);
+        let is_green = matches!(plan, Plan::Green);
+        let force_idr = self.keyframe_due();
+        self.note_stamp(stamp.ts, is_green);
+        let l = &mut *enc.live;
+        l.packet_bytes = 0;
+        l.packet_idr = false;
+        l.pending.clear();
+        l.hold_now = true; // the frame's packets are kept until the encode has returned, then sent below
+        self.report_timings(handle, &plan, &stamp);
+        let t0 = Instant::now();
+        let (ms, err) = self.encode(handle, &plan, &stamp, force_idr);
+        if let Plan::Slot(h) = &mut plan {
+            // the foveation pass consumed the slot (Transmit returns after the packet is out): the shim may reuse it, now rather than
+            // when the plan is dropped at the end of this output
+            h.lease.release();
+        }
+        // frame generation: the slots whose history copy the GPU has executed (the encode above went through the same device queue)
+        self.slots.release_read(handle, false);
+        if ms < 0.0 {
             l.pending.clear();
-            l.hold_now = true; // the frame's packets are kept until the encode has returned, then sent below
-            if is_green {
-                self.ctx.report_present(ts, Duration::ZERO);
-                self.ctx.report_composed(ts, Duration::ZERO);
-                if !self.green_active.swap(true, Ordering::Relaxed) {
-                    unsafe { nvh::nvh_release_shared(handle) }; // the app's ring is gone: free its VRAM (and the generator's frame history)
-                    self.fg_have_frame.store(false, Ordering::Relaxed);
-                    self.fg.lock().due.clear();
-                    self.fg_real_due.store(false, Ordering::Relaxed);
-                }
-            } else {
-                // real timings for ALVR's statistics: the app presented at submit_s, the shim finished composing then. In generation mode every
-                // output (the real frame, the synthetic one, a repeat) is presented at its own boundary: the real frame's submit time would be
-                // reported twice (the synthetic output carries it too), ALVR's present interval would read zero and its server fps, bitrate
-                // and latency figures run off to 1e6 / 1e9 (Lies of P 2026-10-19: "latency 4958802102 ms" in the game record).
-                let since_submit = if matches!(plan, Plan::Fg { .. }) { Duration::ZERO }
-                    else { Duration::from_secs_f64((unsafe { nvh::nvh_qpc_seconds() } - submit_s).max(0.0)) };
-                self.ctx.report_present(ts, since_submit);
-                self.ctx.report_composed(ts, since_submit);
-                self.green_active.store(false, Ordering::Relaxed);
+            return self.encode_failed(handle, &plan, &err, run);
+        }
+        run.consecutive_errors = 0;
+        self.count_generated(handle, &plan, &stamp, t0, run);
+        // An encoded frame leaves the host as soon as it is encoded (the vsync / phase send pacings were measured to gain nothing).
+        #[cfg(feature = "telemetry")]
+        let trace = Some((self.sent_row_head(&plan, &stamp, boundary, t0, ms), self.sent_row_tail(handle, &plan, boundary_idx, t_pickup)));
+        #[cfg(not(feature = "telemetry"))]
+        let trace: Option<(String, String)> = None;
+        let bytes = l.packet_bytes;
+        #[allow(unused_mut)]
+        let mut pending: Vec<_> = l.pending.drain(..).collect();
+        let codec = l.codec;
+        #[cfg(feature = "simrig")]
+        let sim_ring = if crate::simrig::active() && !is_green {
+            if pending.is_empty() {
+                pending.push((stamp.ts, vec![0u8], force_idr, None)); // the simulated encode produces no bitstream: a token for the send below
             }
-            let t0 = Instant::now();
-            let mut err = [0 as std::ffi::c_char; 256];
-            let ms = match &plan {
-                #[cfg(feature = "simrig")]
-                Plan::Slot(Held { frame: a, .. }) if crate::simrig::active() => crate::simrig::encode(handle, ipc, a.slot, counter as u32, ts.as_nanos() as u64, force_idr, err.as_mut_ptr(), 256),
-                Plan::Slot(Held { frame: a, .. }) => unsafe {
-                    nvh::nvh_encode_shared(handle, ipc, a.slot, counter as u32, ts.as_nanos() as u64, force_idr as i32, err.as_mut_ptr(), 256)
-                },
-                #[cfg(feature = "simrig")]
-                Plan::Fg { mode, t, q, .. } if crate::simrig::active() => crate::simrig::encode_fg(handle, ipc, *mode, *t, q, counter as u32, ts.as_nanos() as u64, force_idr, err.as_mut_ptr(), 256),
-                Plan::Fg { mode, t, q, .. } => unsafe {
-                    nvh::nvh_fg_encode(handle, ipc, *mode, *t, q.as_ptr(), counter as u32, ts.as_nanos() as u64, force_idr as i32, err.as_mut_ptr(), 256)
-                },
-                Plan::Green | Plan::Skip => unsafe { nvh::nvh_encode_green(handle, 0, ts.as_nanos() as u64, force_idr as i32, err.as_mut_ptr(), 256) },
-            };
-            if let Plan::Slot(h) = &mut plan {
-                // the foveation pass consumed the slot (Transmit returns after the packet is out): the shim may reuse it, now rather than
-                // when the plan is dropped at the end of this turn of the loop
-                h.lease.release();
-            }
-            // frame generation: the slots whose history copy the GPU has executed (the encode above went through the same device queue)
-            self.slots.release_read(handle, false);
-            if ms < 0.0 {
-                l.pending.clear();
-                let msg = nvh::cstr(&err);
-                let total = self.encode_errors.fetch_add(1, Ordering::Relaxed) + 1;
-                consecutive_errors += 1;
-                event(origin, "encode_error", json!({ "message": msg, "consecutive": consecutive_errors, "total": total, "generated": matches!(plan, Plan::Fg { .. }) }));
-                if consecutive_errors == 1 || consecutive_errors >= 30 {
-                    logs::general("ERROR", &format!("encode failed ({consecutive_errors} in a row): {msg}"));
+            crate::simrig::last_ring()
+        } else {
+            -1
+        };
+        #[cfg(not(feature = "simrig"))]
+        let sim_ring = -1;
+        let ffr_gpu_ms = unsafe { nvh::nvh_last_ffr_gpu_ms(handle) } as f64;
+        drop(enc);   // the encoder is free (the main thread takes its lock): the send below needs none of it
+        self.record(ms, ffr_gpu_ms, &stamp, bytes, is_green);
+        self.send(pending, codec, bytes, boundary, sim_ring, trace);
+        true
+    }
+
+    /// What this boundary encodes: the picked slot, the green idle frame, or (frame generation) a generated picture.
+    fn plan_output(&self, handle: *mut std::ffi::c_void, job: Job, boundary: Instant, boundary_idx: u64) -> Plan {
+        let ipc = self.ipc();
+        let fg_on = self.fg_on.load(Ordering::Relaxed);
+        let plan = match (job, fg_on) {
+            (Job::Green, _) => Plan::Green,
+            (Job::App(h), false) => Plan::Slot(h),
+            (Job::App(h), true) => self.fg_plan_app(handle, ipc, h),
+            (Job::FgHold, true) => match self.fg_wait_arrival(boundary) {
+                Some(a) => {
+                    fate(a.frame.counter, "P", boundary, boundary_idx, 1);
+                    self.slots_filled.fetch_add(1, Ordering::Relaxed);
+                    self.fg_plan_app(handle, ipc, a)
                 }
-                if !self.cfg.daemon || consecutive_errors >= 30 {
-                    *self.failed.lock() = Some(msg);
-                    return;
-                }
-                unsafe { nvh::nvh_release_shared(handle) };
-                self.fg_have_frame.store(false, Ordering::Relaxed);
-                self.shared.restart_from_idr.store(true, Ordering::SeqCst);
-                continue;
-            }
-            consecutive_errors = 0;
-            if let Plan::Fg { kind, mode, .. } = &plan {
-                match kind {
-                    FgKind::Synth => self.fg_synths.fetch_add(1, Ordering::Relaxed),
-                    FgKind::Real => self.fg_reals.fetch_add(1, Ordering::Relaxed),
-                    FgKind::Repeat => self.fg_repeats.fetch_add(1, Ordering::Relaxed),
-                };
-                fate(counter, match kind { FgKind::Synth => "G", FgKind::Real => "R", FgKind::Repeat => "Q" }, t0, *mode as u64, ts.as_nanos() as u64);
-                fg_encodes += 1;
-                if fg_encodes % 10 == 1 {
-                    let mut buf = [0 as std::ffi::c_char; 4096];
-                    unsafe { nvh::nvh_fg_stats(handle, buf.as_mut_ptr(), 4096) };
-                    *self.fg_stats.lock() = nvh::cstr(&buf);
-                }
-            }
-            // An encoded frame leaves the host as soon as it is encoded (the vsync / phase send pacings were measured to gain nothing).
-            // CSV identity (the telemetry build's per-frame files): the slot (app frames), -1 (green), -2 (synthetic), -3 (a rendered frame re-stamped by the generator)
-            #[cfg(feature = "telemetry")]
-            let row = {
-                let (arrival_s, slot_s) = match &plan {
-                    Plan::Slot(Held { frame: a, .. }) => (logs::qpc_at(a.arrival), a.slot as i64),
-                    Plan::Fg { arrival, kind, .. } => (arrival.map(logs::qpc_at).unwrap_or(0.0), if *kind == FgKind::Synth { -2 } else { -3 }),
-                    Plan::Green | Plan::Skip => (0.0, -1),
-                };
-                format!("{},{},{},{:.6},{:.6},{:.6},{:.3}", if is_green { -1 } else { counter as i64 }, ts.as_nanos(), slot_s,
-                    logs::qpc_at(p.boundary), arrival_s, logs::qpc_at(t0), ms)
-            };
-            // lab trace (perf-lab-201): the output's kind (A a game frame without generation, G generated, R the rendered frame, Q re-sent, N green),
-            // its position in the pair, when the thread took the job, and the waits and calls of `out_tr` plus the generator's render and the transmit
-            #[cfg(feature = "telemetry")]
-            let tail = {
-                let (kind, t_pos) = match &plan {
-                    Plan::Slot(_) => ("A", 1.0),
-                    Plan::Fg { kind: FgKind::Synth, t, .. } => ("G", *t),
-                    Plan::Fg { kind: FgKind::Real, .. } => ("R", 1.0),
-                    Plan::Fg { kind: FgKind::Repeat, .. } => ("Q", 1.0),
-                    Plan::Green | Plan::Skip => ("N", 0.0),
-                };
-                let w = OUT_TR.with(|c| c.get());
-                // a green frame is encoded without the foveation pass: no transmit time of its own (the library keeps the last frame's)
-                let (render_ms, transmit_ms) = (if matches!(plan, Plan::Fg { .. }) { (unsafe { nvh::nvh_last_split_ms(handle, 0) }) as f64 } else { 0.0 },
-                    if matches!(plan, Plan::Fg { .. } | Plan::Slot(_)) { (unsafe { nvh::nvh_last_split_ms(handle, 1) }) as f64 } else { 0.0 });
-                format!("{},{kind},{t_pos:.4},{:.6},{:.3},{:.3},{:.3},{render_ms:.3},{transmit_ms:.3}", p.boundary_idx, logs::qpc_at(t_pickup), w[0], w[1], w[2])
-            };
-            let bytes = l.packet_bytes;
-            #[allow(unused_mut)]
-            let mut pending: Vec<_> = l.pending.drain(..).collect();
-            let codec = l.codec;
-            #[cfg(feature = "simrig")]
-            let sim_ring = if crate::simrig::active() && !is_green {
-                if pending.is_empty() {
-                    pending.push((ts, vec![0u8], force_idr, None)); // the simulated encode produces no bitstream: a token for the send below
-                }
-                crate::simrig::last_ring()
-            } else {
-                -1
-            };
-            let ffr_gpu_ms = unsafe { nvh::nvh_last_ffr_gpu_ms(handle) } as f64;
-            drop(enc);   // the encoder is free (the main thread takes its lock): the send below needs none of it
-            {
-                let mut d = self.drained.lock();
-                if d.encode_ms.len() < 1 << 16 {
-                    d.encode_ms.push(ms);
-                    d.compose_ms.push(unsafe { nvh::nvh_ipc_last_compose_ms(ipc) } as f64);
-                    d.ffr_ms.push(ffr_gpu_ms);
-                    if self.cfg.frame_rows {
-                        d.frame_rows.push(format!("{},{},{},{},{ms:.2}", if is_green { -1 } else { counter as i64 }, ts.as_nanos(), bytes, 0));
-                    }
-                    d.sent_ts.push(ts.as_nanos() as u64);
-                }
-            }
-            if is_green {
-                self.green_frames.fetch_add(1, Ordering::Relaxed);
-            }
-            // ---- send: the frame's packets to ALVR, in order (the configuration NALs before the frame that needs them). `send_video_nal`
-            // does not block: it is a try_send into ALVR's queue for its video send thread (a full queue drops the frame and asks for an IDR).
-            // A frame counts as sent (frames_sent, bytes_sent, its row) only when ALVR queued all its packets; the others are frames_not_queued
-            // (until 2.0.1 every frame handed over counted as sent, and its time was taken before the hand-over)
-            let n = pending.len();
-            let mut queued = true;
-            for (k, (pts, frame, is_idr, config)) in pending.into_iter().enumerate() {
-                let last = k + 1 == n;   // the last packet of the frame: the frame is counted, timed and logged once, with it
-                if let Some(c) = config {
-                    self.ctx.set_video_config_nals(c, codec.alvr());
-                    self.shared.config_sent.fetch_add(1, Ordering::Relaxed);
-                }
-                #[cfg(feature = "simrig")]
-                if crate::simrig::active() {
-                    if last {
-                        crate::simrig::delivered(sim_ring, pts.as_nanos() as u64);
-                    }
+                None => self.fg_plan_hold(),
+            },
+            (Job::FgHold, false) => Plan::Skip,
+        };
+        if fg_on {
+            self.fg_real_due.store(!self.fg.lock().due.is_empty(), Ordering::Relaxed);
+        }
+        plan
+    }
+
+    /// The output's timestamp: the pose the app rendered with (client tracking timestamp); generated frames carry the sample they were
+    /// rotated to; green frames carry no pose and are stamped clearly in the past, never behind the last frame sent.
+    fn stamp_of(&self, plan: &Plan) -> OutputStamp {
+        match plan {
+            Plan::Slot(Held { frame: a, .. }) => {
+                let ts = if a.ts_ns != 0 {
+                    Duration::from_nanos(a.ts_ns)
                 } else {
-                    queued &= self.ctx.send_video_nal(pts, frame, is_idr);
+                    self.frames_before_first_tracking.fetch_add(1, Ordering::Relaxed);
+                    self.shared.latest_sample_ts.lock().unwrap_or_default()
+                };
+                OutputStamp { ts, counter: a.counter, submit_s: a.submit_s }
+            }
+            Plan::Fg { ts, counter, submit_s, .. } => OutputStamp { ts: *ts, counter: *counter, submit_s: *submit_s },
+            Plan::Green | Plan::Skip => {
+                let floor = (*self.last_sent_ts.lock()).max(*self.last_green_ts.lock());   // never behind any frame sent, green or not
+                let ts = self.shared.latest_sample_ts.lock().map(|t| t.saturating_sub(Duration::from_millis(50)))
+                    .unwrap_or_else(|| self.cfg.origin.elapsed()).max(floor);
+                OutputStamp { ts, counter: 0, submit_s: 0.0 }
+            }
+        }
+    }
+
+    /// Whether this output is a key frame: the first after a restart request (a headset connected, a decoder asked), 100 ms apart at
+    /// least. Counts the output either way.
+    fn keyframe_due(&self) -> bool {
+        {
+            let mut last_idr = self.last_idr_restart.lock();
+            if self.shared.restart_from_idr.load(Ordering::SeqCst) && last_idr.elapsed() >= Duration::from_millis(100) {
+                self.shared.restart_from_idr.store(false, Ordering::SeqCst);
+                *last_idr = Instant::now();
+                self.idr_restarts.fetch_add(1, Ordering::Relaxed);
+                self.frame_idx.store(0, Ordering::Relaxed);
+            }
+        }
+        self.frame_idx.fetch_add(1, Ordering::Relaxed) == 0
+    }
+
+    /// The timestamp floors move with the output (`after_send`); a second output with the timestamp of the last one is counted.
+    fn note_stamp(&self, ts: Duration, is_green: bool) {
+        let mut last = self.last_sent_ts.lock();
+        if !is_green && ts != Duration::ZERO && ts == *last {
+            SAME_TS_FRAMES.fetch_add(1, Ordering::Relaxed);
+        }
+        let mut green = self.last_green_ts.lock();
+        (*last, *green) = after_send(*last, *green, ts, is_green);
+    }
+
+    /// What ALVR's statistics are told of the output before it is encoded, and the change to and from the green idle frame.
+    fn report_timings(&self, handle: *mut std::ffi::c_void, plan: &Plan, stamp: &OutputStamp) {
+        let ts = stamp.ts;
+        if matches!(plan, Plan::Green) {
+            self.ctx.report_present(ts, Duration::ZERO);
+            self.ctx.report_composed(ts, Duration::ZERO);
+            if !self.green_active.swap(true, Ordering::Relaxed) {
+                unsafe { nvh::nvh_release_shared(handle) }; // the app's ring is gone: free its VRAM (and the generator's frame history)
+                self.fg_have_frame.store(false, Ordering::Relaxed);
+                self.fg.lock().due.clear();
+                self.fg_real_due.store(false, Ordering::Relaxed);
+            }
+        } else {
+            // real timings for ALVR's statistics: the app presented at submit_s, the shim finished composing then. In generation mode every
+            // output (the real frame, the synthetic one, a repeat) is presented at its own boundary: the real frame's submit time would be
+            // reported twice (the synthetic output carries it too), ALVR's present interval would read zero and its server fps, bitrate
+            // and latency figures run off to 1e6 / 1e9 (Lies of P 2026-10-19: "latency 4958802102 ms" in the game record).
+            let since_submit = if matches!(plan, Plan::Fg { .. }) { Duration::ZERO }
+                else { Duration::from_secs_f64((unsafe { nvh::nvh_qpc_seconds() } - stamp.submit_s).max(0.0)) };
+            self.ctx.report_present(ts, since_submit);
+            self.ctx.report_composed(ts, since_submit);
+            self.green_active.store(false, Ordering::Relaxed);
+        }
+    }
+
+    /// The encode itself: the library call for the plan. Returns its time in ms (below 0: it failed) and the library's error text.
+    fn encode(&self, handle: *mut std::ffi::c_void, plan: &Plan, stamp: &OutputStamp, force_idr: bool) -> (f64, [std::ffi::c_char; 256]) {
+        let ipc = self.ipc();
+        let (counter, ts_ns) = (stamp.counter as u32, stamp.ts.as_nanos() as u64);
+        let mut err = [0 as std::ffi::c_char; 256];
+        let ms = match plan {
+            #[cfg(feature = "simrig")]
+            Plan::Slot(Held { frame: a, .. }) if crate::simrig::active() => crate::simrig::encode(handle, ipc, a.slot, counter, ts_ns, force_idr, err.as_mut_ptr(), 256),
+            Plan::Slot(Held { frame: a, .. }) => unsafe {
+                nvh::nvh_encode_shared(handle, ipc, a.slot, counter, ts_ns, force_idr as i32, err.as_mut_ptr(), 256)
+            },
+            #[cfg(feature = "simrig")]
+            Plan::Fg { mode, t, q, .. } if crate::simrig::active() => crate::simrig::encode_fg(handle, ipc, *mode, *t, q, counter, ts_ns, force_idr, err.as_mut_ptr(), 256),
+            Plan::Fg { mode, t, q, .. } => unsafe {
+                nvh::nvh_fg_encode(handle, ipc, *mode, *t, q.as_ptr(), counter, ts_ns, force_idr as i32, err.as_mut_ptr(), 256)
+            },
+            Plan::Green | Plan::Skip => unsafe { nvh::nvh_encode_green(handle, 0, ts_ns, force_idr as i32, err.as_mut_ptr(), 256) },
+        };
+        (ms, err)
+    }
+
+    /// An encode failed: said (an event; the log at the first of a row and from the 30th), then either the pipeline ends (a host that is
+    /// not a daemon, or 30 in a row: false) or the next output starts over from a key frame without the app's ring (true).
+    fn encode_failed(&self, handle: *mut std::ffi::c_void, plan: &Plan, err: &[std::ffi::c_char; 256], run: &mut EncoderRun) -> bool {
+        let msg = nvh::cstr(err);
+        let total = self.encode_errors.fetch_add(1, Ordering::Relaxed) + 1;
+        run.consecutive_errors += 1;
+        let consecutive_errors = run.consecutive_errors;
+        event(self.cfg.origin, "encode_error", json!({ "message": msg, "consecutive": consecutive_errors, "total": total, "generated": matches!(plan, Plan::Fg { .. }) }));
+        if consecutive_errors == 1 || consecutive_errors >= 30 {
+            logs::general("ERROR", &format!("encode failed ({consecutive_errors} in a row): {msg}"));
+        }
+        if !self.cfg.daemon || consecutive_errors >= 30 {
+            *self.failed.lock() = Some(msg);
+            return false;
+        }
+        unsafe { nvh::nvh_release_shared(handle) };
+        self.fg_have_frame.store(false, Ordering::Relaxed);
+        self.shared.restart_from_idr.store(true, Ordering::SeqCst);
+        true
+    }
+
+    /// Frame generation's counts for an encoded output (synthetic, rendered, repeated), its fate row, and the generator's statistics
+    /// every tenth output.
+    fn count_generated(&self, handle: *mut std::ffi::c_void, plan: &Plan, stamp: &OutputStamp, t0: Instant, run: &mut EncoderRun) {
+        if let Plan::Fg { kind, mode, .. } = plan {
+            match kind {
+                FgKind::Synth => self.fg_synths.fetch_add(1, Ordering::Relaxed),
+                FgKind::Real => self.fg_reals.fetch_add(1, Ordering::Relaxed),
+                FgKind::Repeat => self.fg_repeats.fetch_add(1, Ordering::Relaxed),
+            };
+            fate(stamp.counter, match kind { FgKind::Synth => "G", FgKind::Real => "R", FgKind::Repeat => "Q" }, t0, *mode as u64, stamp.ts.as_nanos() as u64);
+            run.fg_encodes += 1;
+            if run.fg_encodes % 10 == 1 {
+                let mut buf = [0 as std::ffi::c_char; 4096];
+                unsafe { nvh::nvh_fg_stats(handle, buf.as_mut_ptr(), 4096) };
+                *self.fg_stats.lock() = nvh::cstr(&buf);
+            }
+        }
+    }
+
+    /// The telemetry build's sent row, its first columns. CSV identity: the slot (app frames), -1 (green), -2 (synthetic), -3 (a rendered
+    /// frame re-stamped by the generator).
+    #[cfg(feature = "telemetry")]
+    fn sent_row_head(&self, plan: &Plan, stamp: &OutputStamp, boundary: Instant, t0: Instant, ms: f64) -> String {
+        let (arrival_s, slot_s) = match plan {
+            Plan::Slot(Held { frame: a, .. }) => (logs::qpc_at(a.arrival), a.slot as i64),
+            Plan::Fg { arrival, kind, .. } => (arrival.map(logs::qpc_at).unwrap_or(0.0), if *kind == FgKind::Synth { -2 } else { -3 }),
+            Plan::Green | Plan::Skip => (0.0, -1),
+        };
+        format!("{},{},{},{:.6},{:.6},{:.6},{:.3}", if matches!(plan, Plan::Green) { -1 } else { stamp.counter as i64 }, stamp.ts.as_nanos(), slot_s,
+            logs::qpc_at(boundary), arrival_s, logs::qpc_at(t0), ms)
+    }
+
+    /// The sent row's last columns, the lab trace (perf-lab-201): the output's kind (A a game frame without generation, G generated, R the
+    /// rendered frame, Q re-sent, N green), its position in the pair, when the thread took the job, and the waits and calls of `out_tr`
+    /// plus the generator's render and the transmit.
+    #[cfg(feature = "telemetry")]
+    fn sent_row_tail(&self, handle: *mut std::ffi::c_void, plan: &Plan, boundary_idx: u64, t_pickup: Instant) -> String {
+        let (kind, t_pos) = match plan {
+            Plan::Slot(_) => ("A", 1.0),
+            Plan::Fg { kind: FgKind::Synth, t, .. } => ("G", *t),
+            Plan::Fg { kind: FgKind::Real, .. } => ("R", 1.0),
+            Plan::Fg { kind: FgKind::Repeat, .. } => ("Q", 1.0),
+            Plan::Green | Plan::Skip => ("N", 0.0),
+        };
+        let w = OUT_TR.with(|c| c.get());
+        // a green frame is encoded without the foveation pass: no transmit time of its own (the library keeps the last frame's)
+        let (render_ms, transmit_ms) = (if matches!(plan, Plan::Fg { .. }) { (unsafe { nvh::nvh_last_split_ms(handle, 0) }) as f64 } else { 0.0 },
+            if matches!(plan, Plan::Fg { .. } | Plan::Slot(_)) { (unsafe { nvh::nvh_last_split_ms(handle, 1) }) as f64 } else { 0.0 });
+        format!("{},{kind},{t_pos:.4},{:.6},{:.3},{:.3},{:.3},{render_ms:.3},{transmit_ms:.3}", boundary_idx, logs::qpc_at(t_pickup), w[0], w[1], w[2])
+    }
+
+    /// The output's figures for the main thread's statistics windows and the end-of-run report (`drain`).
+    fn record(&self, ms: f64, ffr_gpu_ms: f64, stamp: &OutputStamp, bytes: usize, is_green: bool) {
+        {
+            let mut d = self.drained.lock();
+            if d.encode_ms.len() < 1 << 16 {
+                d.encode_ms.push(ms);
+                d.compose_ms.push(unsafe { nvh::nvh_ipc_last_compose_ms(self.ipc()) } as f64);
+                d.ffr_ms.push(ffr_gpu_ms);
+                if self.cfg.frame_rows {
+                    d.frame_rows.push(format!("{},{},{},{},{ms:.2}", if is_green { -1 } else { stamp.counter as i64 }, stamp.ts.as_nanos(), bytes, 0));
                 }
-                #[cfg(not(feature = "simrig"))]
-                {
-                    queued &= self.ctx.send_video_nal(pts, frame, is_idr);
+                d.sent_ts.push(stamp.ts.as_nanos() as u64);
+            }
+        }
+        if is_green {
+            self.green_frames.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// The send: the frame's packets to ALVR, in order (the configuration NALs before the frame that needs them). `send_video_nal`
+    /// does not block: it is a try_send into ALVR's queue for its video send thread (a full queue drops the frame and asks for an IDR).
+    /// A frame counts as sent (frames_sent, bytes_sent, its row) only when ALVR queued all its packets; the others are frames_not_queued
+    /// (until 2.0.1 every frame handed over counted as sent, and its time was taken before the hand-over). `trace`: the telemetry build's
+    /// sent row (its first and last columns; the send's own go in between); `sim_ring`: the sim rig's ring for the frame (-1 otherwise).
+    #[allow(unused_variables)]
+    fn send(&self, pending: Vec<Packet>, codec: crate::codec::Codec, bytes: usize, boundary: Instant, sim_ring: i32, trace: Option<(String, String)>) {
+        let n = pending.len();
+        let mut queued = true;
+        for (k, (pts, frame, is_idr, config)) in pending.into_iter().enumerate() {
+            let last = k + 1 == n;   // the last packet of the frame: the frame is counted, timed and logged once, with it
+            if let Some(c) = config {
+                self.ctx.set_video_config_nals(c, codec.alvr());
+                self.shared.config_sent.fetch_add(1, Ordering::Relaxed);
+            }
+            #[cfg(feature = "simrig")]
+            if crate::simrig::active() {
+                if last {
+                    crate::simrig::delivered(sim_ring, pts.as_nanos() as u64);
                 }
-                let now = Instant::now();
-                if last && !queued {
-                    self.shared.frames_not_queued.fetch_add(1, Ordering::Relaxed);
-                }
-                if last && queued {
-                    self.shared.bytes_sent.fetch_add(bytes as u64, Ordering::Relaxed);
-                    self.shared.frames_sent.fetch_add(1, Ordering::Relaxed);
-                    push_bounded(&SEND_PHASE_MS, now.saturating_duration_since(p.boundary).as_secs_f64() * 1000.0);
-                    #[cfg(feature = "telemetry")]
-                    {
-                        let row = format!("{row},{:.6},{bytes},{},{tail}", logs::qpc_at(now), is_idr as u8);
-                        mirror_sent(&row);
-                        logs::csv("host_frames.csv", SENT_HEADER, &row);
-                    }
+            } else {
+                queued &= self.ctx.send_video_nal(pts, frame, is_idr);
+            }
+            #[cfg(not(feature = "simrig"))]
+            {
+                queued &= self.ctx.send_video_nal(pts, frame, is_idr);
+            }
+            let now = Instant::now();
+            if last && !queued {
+                self.shared.frames_not_queued.fetch_add(1, Ordering::Relaxed);
+            }
+            if last && queued {
+                self.shared.bytes_sent.fetch_add(bytes as u64, Ordering::Relaxed);
+                self.shared.frames_sent.fetch_add(1, Ordering::Relaxed);
+                push_bounded(&SEND_PHASE_MS, now.saturating_duration_since(boundary).as_secs_f64() * 1000.0);
+                #[cfg(feature = "telemetry")]
+                if let Some((head, tail)) = &trace {
+                    let row = format!("{head},{:.6},{bytes},{},{tail}", logs::qpc_at(now), is_idr as u8);
+                    mirror_sent(&row);
+                    logs::csv("host_frames.csv", SENT_HEADER, &row);
                 }
             }
         }
