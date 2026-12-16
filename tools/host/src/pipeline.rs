@@ -632,16 +632,19 @@ impl Pipeline {
         self.fg_plan_ingested(&mut st, a, r)
     }
 
-    /// Hands a rendered frame to the generator (history copy; the pair's flow and, at x2, the network's early run) and frees its slot for the
-    /// shim. Returns the generator's answer: 1 = a pair exists, 0 = the first frame, < 0 = failed (logged).
+    /// Hands a rendered frame to the generator (history copy; the pair's flow and, at x2, the network's early run). Its slot goes back to
+    /// the shim once the GPU has executed that copy (2.0.4: `nvh_fg_release_read_slots`, asked here and after every encode; until then it
+    /// was freed as this returned, with the copy only queued). Returns the generator's answer: 1 = a pair exists, 0 = the first frame,
+    /// < 0 = failed (logged; the slot is freed at once).
     fn fg_ingest(&self, handle: *mut std::ffi::c_void, ipc: *mut std::ffi::c_void, a: &Arrived) -> i32 {
         let mut err = [0 as std::ffi::c_char; 256];
         // the frame's content time for the generator's camera turn: the display time it was rendered for, else its release
         let frame_s = if a.display_s > 0.0 { a.display_s } else { a.release_s };
         let t_ingest = Instant::now();
+        // slots of earlier frames whose copy has run: with a flush, so that a copy no encode followed (a skipped boundary) is not left queued
+        unsafe { nvh::nvh_fg_release_read_slots(handle, ipc, 1) };
         let r = unsafe { nvh::nvh_fg_ingest(handle, ipc, a.slot, a.render_q.as_ptr(), frame_s, err.as_mut_ptr(), 256) };
         out_tr(1, t_ingest);
-        unsafe { nvh::nvh_ipc_slot_busy(ipc, a.slot, 0) };
         fate(a.counter, "I", Instant::now(), r as u64, 0);
         if r < 0 {
             let n = self.fg_errors.fetch_add(1, Ordering::Relaxed) + 1;
@@ -808,7 +811,8 @@ impl Pipeline {
                 continue;
             }
             let now = Instant::now();
-            // hold the slot for the shim until the encoder has read it (or a newer frame supersedes it)
+            // the slot is held for the host until the encoder has read it (or a newer frame supersedes it). `nvh_ipc_wait_frame` has claimed
+            // it already, inside its read (2.0.4: set here, after the read, a descheduled thread left it unclaimed); this call changes nothing
             unsafe { nvh::nvh_ipc_slot_busy(ipc, slot, 1) };
             #[cfg(feature = "simrig")]
             if crate::simrig::active() {
@@ -1126,6 +1130,8 @@ impl Pipeline {
                 // the foveation pass consumed the slot (Transmit returns after the packet is out): the shim may reuse it
                 unsafe { nvh::nvh_ipc_slot_busy(ipc, s, 0) };
             }
+            // frame generation: the slots whose history copy the GPU has executed (the encode above went through the same device queue)
+            unsafe { nvh::nvh_fg_release_read_slots(handle, ipc, 0) };
             if ms < 0.0 {
                 l.pending.clear();
                 let msg = nvh::cstr(&err);
@@ -1327,6 +1333,20 @@ mod tests {
     const Q: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
     fn ms(v: u64) -> Duration { Duration::from_millis(v) }
     fn ring(ts_ms: &[u64]) -> VecDeque<(Duration, [f32; 4])> { ts_ms.iter().map(|t| (ms(*t), Q)).collect() }
+
+    /// 2.0.4 (audit R3): the headset's clock goes on across a reconnect; the first frame of the new connection is stamped with a sample of
+    /// the new connection, not with the last one of the old (which `pick_fresh` would keep "in hand" as the older of the two newest).
+    #[test]
+    fn the_first_stamp_after_a_reconnect_is_a_sample_of_the_new_connection() {
+        let shared = crate::Shared::default();
+        for t in [1000, 1010] {
+            crate::tracking::push_recent_sample(&shared, ms(t), Q);
+        }
+        crate::tracking::forget_connection_poses(&shared);   // ClientDisconnected; `on_connect` then resets the floor to zero
+        crate::tracking::push_recent_sample(&shared, ms(1020), Q);
+        let picked = pick_fresh(&shared.recent_samples.lock(), Duration::ZERO, ms(10)).unwrap();
+        assert_eq!(picked.0.0, ms(1020));
+    }
 
     #[test]
     fn the_stamp_is_a_sample_newer_than_the_last_frame_sent() {

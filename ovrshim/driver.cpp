@@ -217,7 +217,10 @@ namespace shimlog {
             snprintf(s.text, sizeof(s.text), "%s%.*s", k ? kContinuation : "", (int)pieces[k].len, msg.c_str() + pieces[k].off);
             r.enq.store(e + 1, std::memory_order_release);
         }
-        r.lock.store(0, std::memory_order_release);
+        // 2.0.4: given back only if it is still ours. A producer descheduled for over 50 ms with the lock has had it taken over ("a dead
+        // owner" above); on its return it cleared the lock of whoever held it by then, and let a third producer in beside that one.
+        uint32_t mine = me;
+        r.lock.compare_exchange_strong(mine, 0, std::memory_order_release, std::memory_order_relaxed);
         return true;
     }
 
@@ -2063,7 +2066,6 @@ namespace {
                 m_appTimeS = est;
                 s.appFrameMs = (float)(est * 1000.0);
             }
-            m_lastPublishedSlot = slot;
             {
                 std::lock_guard lock(vdxrinfo::g_mutex);
                 s.gameGpuMsSum = vdxrinfo::g_gameGpuMsSum;   // the sum before the count: a reading over a window is off by one frame at most
@@ -2077,6 +2079,10 @@ namespace {
             s.gateSuppressed = m_gateSuppressed;
             s.frameSeq++; // odd: the host re-reads until it sees the same even value before and after
             MemoryBarrier();
+            // Only now, inside the publication: while the host still reads the frame before this one as stable (frameSeq unchanged), that
+            // frame's slot is still "the last one published" for PickSlot. The host claims a slot (slotBusyMask) before it checks frameSeq,
+            // so the slot is covered by one or the other at every moment (2.0.4; this slot itself stays in m_publishQueue until we return).
+            m_lastPublishedSlot = slot;
             s.frameSlot = slot;
             s.frameClientTsNs = clientTs;
             s.frameSubmitTimeS = QpcSeconds();
@@ -2109,8 +2115,11 @@ namespace {
         uint32_t PickSlot() {
             std::unique_lock lock(m_publishMutex);
             for (int attempt = 0; attempt < 26; attempt++) {
-                const uint32_t busy = m_ipc.state ? *(volatile uint32_t*)&m_ipc.state->host.slotBusyMask : 0;
+                // the last published slot BEFORE the host's mask: a slot that stopped being the last one was claimed by the host before that
+                // (PublishFrame), so a mask read after it shows the claim. The other order could miss both (2.0.4).
                 const uint32_t lastPublished = m_lastPublishedSlot.load();
+                MemoryBarrier();
+                const uint32_t busy = m_ipc.state ? *(volatile uint32_t*)&m_ipc.state->host.slotBusyMask : 0;
                 for (int i = 0; i < airframexr_ipc::kSlots; i++) {
                     const uint32_t s = (m_nextSlot + i) % airframexr_ipc::kSlots;
                     if ((busy & (1u << s)) || s == lastPublished) {
@@ -3229,7 +3238,7 @@ namespace {
         // them (publisher stopping, or the sync wait's 1 s bound), and frames not sent because no ring slot was free (PickSlot kNoSlot)
         std::atomic<uint64_t> m_gpuWaitsOver50ms{0}, m_framesGpuUnfinished{0};
         uint64_t m_framesNoSlot{0};
-        uint64_t m_gateHolds{0}, m_gateSuppressed{0}; // intake gate (WaitForVsync): releases skipped for a standing host queue, standing seen while quiet
+        std::atomic<uint64_t> m_gateHolds{0}, m_gateSuppressed{0}; // (atomic since 2.0.4: counted on the app thread, read by the publisher) intake gate (WaitForVsync): releases skipped for a standing host queue, standing seen while quiet
         long long m_gateQuietUntil{0};                 // boundary index until which the gate stays quiet after a skip (its effect is still in flight)
         uint32_t m_nextSlot{0};                    // round-robin position of PickSlot
         std::atomic<uint32_t> m_lastPublishedSlot{0xFFFFFFFFu};

@@ -69,6 +69,8 @@ void nvh_ipc_publish_input(void* ipc, int side, uint32_t clicks, uint32_t touche
 void nvh_ipc_poll_haptic(void* ipc, int side, uint32_t* seq, float* frequency, float* amplitude);
 // Waits up to timeout_ms for a frame from the shim. Returns 1 and the newest frame's info, 0 on timeout. render_q8 (8 floats, may be null):
 // the per-eye orientation the frame's projection layer was rendered with; has_projection: 0 when the frame has no projection layer.
+// A frame returned has its slot claimed for the host already (slotBusyMask, set before the read is validated: 2.0.4); the caller frees it
+// with nvh_ipc_slot_busy(slot, 0) when it is done with the frame.
 int nvh_ipc_wait_frame(void* ipc, int timeout_ms, uint64_t* counter, uint32_t* slot, uint64_t* ts, double* submit, float* render_q8, int* has_projection, double* display_s, double* release_s);
 // QPC seconds, the clock the shim stamps frames with.
 double nvh_qpc_seconds(void);
@@ -98,6 +100,10 @@ int nvh_fg_enable(void* nvh, int on, int synth, double neural_scale, char* err, 
 // first frame, -1 on error. The slot may be released as soon as this returns.
 // frame_s: the frame's content time (the display time it was rendered for, s; 0 = unknown)
 int nvh_fg_ingest(void* nvh, void* ipc, uint32_t slot, const float* q_render8, double frame_s, char* err, int errlen);
+// 2.0.4: nvh_fg_ingest keeps the slot (slotBusyMask) until the GPU has executed its history copy, and this frees the slots whose copy is
+// done. Returns how many are still being read. flush 0: asks without submitting the queued commands (call it after an encode); 1: submits
+// them (a caller with no encode coming). Encoder thread only.
+int nvh_fg_release_read_slots(void* nvh, void* ipc, int flush);
 // Encodes a generated frame through the foveation pass + NVENC: mode 0 = the newest rendered frame rotated to q_out4 (x y z w, the head
 // orientation of the tracking sample the frame is stamped with), mode 1 = the frame at fraction t between the two newest rendered frames
 // (0.5 = midpoint), rotated likewise. Returns the time in ms (render + encode), < 0 on error.

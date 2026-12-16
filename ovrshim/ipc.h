@@ -80,7 +80,9 @@ struct HostToShim {
     float colorBrightness, colorContrast, colorSaturation, colorSharpening; // user colour correction (0 = neutral), on the final output
     uint32_t debugOn;              // 1: write the verbose shim log into debugDir
     wchar_t debugDir[260];         // the host's debug session folder (logs/debug/<time>), empty when debug is off
-    uint32_t slotBusyMask;         // bit i: the host holds ring slot i (newest published frame, or being read by its encoder): the shim never renders into it
+    uint32_t slotBusyMask;         // bit i: the host holds ring slot i (newest published frame, or being read by its encoder): the shim never renders into it.
+                                   // 2.0.4: set by the host inside its read of the frame (before it checks frameSeq), kept with frame generation until the GPU
+                                   // has executed the history copy, and cleared by a host that starts (the bits of a host that was killed)
     float runningStartMs;          // > 0: WaitToBeginFrame releases the app appFrameMs + this margin before the next boundary (running start); 0: at the tick
     // Hand pose convention fix: ALVR's controller poses follow its SteamVR driver's (OpenVR Touch) convention; LibOVR's Touch poses
     // differ by a fixed local transform (VDXR's grip/aim offsets were calibrated against the Oculus runtime). Applied per hand as

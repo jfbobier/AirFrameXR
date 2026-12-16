@@ -27,8 +27,42 @@ int nvh_fg_ingest(void* hh, void* i, uint32_t slot, const float* q_render8, doub
     auto* n = (Nvh*)hh; auto* ipc = (Ipc*)i;
     if (!n || !n->fg) { seterr(err, errlen, "frame generation off"); return -1; }
     ID3D11Texture2D* src = openSlot(n, ipc, slot, err, errlen);
-    if (!src) return -1;
-    return n->fg->Ingest(src, q_render8, &ipc->state->host.eyeFovTan[0][0], err, errlen, frame_s);
+    if (!src) { nvh_ipc_slot_busy(i, slot, 0); return -1; }
+    const int r = n->fg->Ingest(src, q_render8, &ipc->state->host.eyeFovTan[0][0], err, errlen, frame_s);
+    if (r >= 0) {
+        // The history copy is only queued (CopyResource returns at once): the slot stays the host's until the GPU has executed it, which
+        // the event query issued behind it tells (nvh_fg_release_read_slots). Until 2.0.4 the slot was freed as soon as this returned: with
+        // the ring short of slots (a GPU far behind) the shim could draw the next frame into a texture the host had not read yet.
+        if (slot < (uint32_t)airframexr_ipc::kSlots && !n->slotRead[slot]) {
+            D3D11_QUERY_DESC qd{ D3D11_QUERY_EVENT, 0 };
+            if (FAILED(n->render->GetDevice()->CreateQuery(&qd, &n->slotRead[slot]))) n->slotRead[slot] = nullptr;
+        }
+        if (slot < (uint32_t)airframexr_ipc::kSlots && n->slotRead[slot]) {
+            n->render->GetContext()->End(n->slotRead[slot]);
+            n->slotReadPending[slot] = true;
+            return r;
+        }
+    }
+    nvh_ipc_slot_busy(i, slot, 0);   // nothing was copied (the ingest failed), or no query could be made: free at once, as before 2.0.4
+    return r;
+}
+
+// Frees for the shim (ipc.h slotBusyMask) the slots whose history copy the GPU has finished. Returns how many are still being read.
+// flush = 0: asks without submitting the device's queued commands (after an encode: they went out with it); 1: submits them, for a caller
+// that has no encode coming (the copy would otherwise sit in the queue). Encoder thread only (the device's immediate context).
+int nvh_fg_release_read_slots(void* hh, void* i, int flush) {
+    auto* n = (Nvh*)hh;
+    if (!n) return 0;
+    int pending = 0;
+    for (uint32_t k = 0; k < (uint32_t)airframexr_ipc::kSlots; k++) {
+        if (!n->slotReadPending[k]) continue;
+        BOOL done = FALSE;
+        const HRESULT hr = n->render->GetContext()->GetData(n->slotRead[k], &done, sizeof(done), flush ? 0 : D3D11_ASYNC_GETDATA_DONOTFLUSH);
+        if (hr == S_FALSE) { pending++; continue; }   // any other answer (done, or the device is lost) ends the hold: a slot is never kept for ever
+        n->slotReadPending[k] = false;
+        if (i) nvh_ipc_slot_busy(i, k, 0);
+    }
+    return pending;
 }
 
 // The generator's foveation pass, bound to the generator's output texture (made again when that texture is): it resamples the output into

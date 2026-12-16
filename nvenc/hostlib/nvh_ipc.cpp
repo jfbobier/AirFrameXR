@@ -4,6 +4,14 @@
 void* nvh_ipc_open(void) {
     auto* ipc = new Ipc();
     if (!airframexr_ipc::OpenIpc(*ipc)) { delete ipc; return nullptr; }
+    // The block outlives a host while a game holds it. A host killed in the middle of a pose publication left headSeq odd, and this host's
+    // publications (two increments each) would all end odd: the shim's readers never get a stable copy again and the game keeps the last
+    // pose it read. This host is the only writer of headSeq: make it even before the first publication (2.0.4).
+    auto& h = ipc->state->host;
+    if (h.headSeq & 1) { h.headSeq++; MemoryBarrier(); }
+    // The slots the previous host held when it went (killed, or stopped with frames in hand) are nobody's: left set, the shim of a game
+    // that outlived it kept them out of its ring for good. This host holds none yet.
+    InterlockedExchange((volatile LONG*)&h.slotBusyMask, 0);
     return ipc;
 }
 
@@ -75,34 +83,60 @@ int nvh_ipc_wait_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slo
     MemoryBarrier();
     if (now() == last || now() == 0) return 0;
     // seqlock: the shim may start publishing the next frame while we read; all fields must belong to one frame.
-    // A publish takes microseconds. A sequence that stays odd is a game killed in the middle of one: the loop gives up after 2 ms (it spun
-    // for ever, at the intake thread's priority, and the host could not stop) and reports no frame; while the same odd value stands, the
-    // next calls wait for the frame event instead of spinning again. The next game's first complete frame clears it.
+    // A publish takes microseconds. A sequence that stays on the "writing" parity is a game killed in the middle of one: the loop gives up
+    // after 2 ms (it spun for ever, at the intake thread's priority, and the host could not stop) and reports no frame; while the same value
+    // stands, the next calls wait for the frame event instead of spinning again.
+    // The block outlives the game (this host holds it), and the next game's publications are two increments each: after such a death they
+    // all END on what was the writing parity, and until 2.0.4 no frame was read again before the host restarted (the comment here said the
+    // next game's first frame cleared it; it did not). Now: a SECOND, different value of the writing parity that also stands for 2 ms means
+    // whole publications end there, so that parity becomes the stable one (a writer merely descheduled in mid-publication resumes onto the
+    // other parity, and is never seen standing on two different values). Costs the first frame or two of the game after the killed one.
+    static bool oddIsStable = false;
+    static bool haveStuck = false;
     static uint32_t stuckSeq = 0;
     double spinStart = 0.0;
+    bool claimedHere = false;   // this call set the slot's bit (false: the host held that slot already)
     for (;;) {
         uint32_t q1 = *(volatile uint32_t*)&s.frameSeq;
-        if (q1 & 1) {
+        if (((q1 & 1) != 0) != oddIsStable) {
             if (spinStart == 0.0) spinStart = airframexr_ipc::QpcSeconds();
-            if (q1 == stuckSeq || airframexr_ipc::QpcSeconds() - spinStart > 0.002) {
-                stuckSeq = q1;
+            const bool same = haveStuck && q1 == stuckSeq;
+            if (same || airframexr_ipc::QpcSeconds() - spinStart > 0.002) {
+                if (haveStuck && !same) {
+                    oddIsStable = !oddIsStable; haveStuck = false; spinStart = 0.0;
+                    continue;   // q1 is a stable value now: read it
+                }
+                stuckSeq = q1; haveStuck = true;
                 WaitForSingleObject(ipc->frame, timeout_ms < 0 ? 0 : timeout_ms);
                 return 0;
             }
             YieldProcessor();
             continue;
         }
-        stuckSeq = 0;
+        haveStuck = false;
         MemoryBarrier();
         *counter = s.frameCounter; *slot = s.frameSlot; *ts = s.frameClientTsNs; *submit = s.frameSubmitTimeS;
         if (display_s) *display_s = s.frameDisplayTimeS;
         if (release_s) *release_s = s.frameReleaseTimeS;
         if (render_q8) memcpy(render_q8, s.frameRenderQuat, sizeof(float) * 8);
         if (has_projection) *has_projection = (int)s.frameHasProjection;
+        // The slot is claimed for the host (slotBusyMask) BEFORE the sequence is checked: while the sequence stands, this frame is the last
+        // one published and the shim keeps its slot for that reason; from here on it keeps it for the mask. Until 2.0.4 the caller set the bit
+        // after this function returned: an intake thread descheduled in between left the slot covered by neither once the shim had published
+        // again, and the shim could draw the next frame into the texture the host was about to read. A claim on a frame that turns out to be
+        // superseded (the sequence moved) is given back, unless the bit was already set (a slot the host holds from before).
+        const uint32_t claimSlot = *slot;
+        auto* mask = (volatile LONG*)&ipc->state->host.slotBusyMask;
+        claimedHere = false;
+        if (claimSlot < (uint32_t)airframexr_ipc::kSlots) claimedHere = !(InterlockedOr(mask, (LONG)(1u << claimSlot)) & (LONG)(1u << claimSlot));
         MemoryBarrier();
         if (*(volatile uint32_t*)&s.frameSeq == q1) break;
+        if (claimedHere) InterlockedAnd(mask, (LONG)~(1u << claimSlot));
     }
-    if (*counter == 0) return 0;
+    if (*counter == 0) {   // a new game's ring, nothing published yet: the fields (and the slot just claimed) are the previous game's
+        if (claimedHere) InterlockedAnd((volatile LONG*)&ipc->state->host.slotBusyMask, (LONG)~(1u << *slot));
+        return 0;
+    }
     last = *counter;
     return 1;
 }

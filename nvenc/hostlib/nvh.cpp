@@ -578,6 +578,10 @@ void nvh_release_shared(void* hh) {
     if (n->fg) n->fg->ResetHistory();
     n->fgLast = false;
     for (auto& f : n->ffr) f.reset();
+    // 2.0.4: the mask fill's views too. With foveation off the pass clears the shared slot (or the generator's output) itself, and a view
+    // kept each of those textures alive after the game had gone, until 16 had gathered or the encoder was destroyed ("mask_fill" only).
+    for (auto& kv : n->fillRtv) kv.second->Release();
+    n->fillRtv.clear();
     for (int k = 0; k < airframexr_ipc::kSlots; k++) { if (n->shared[k]) { n->shared[k]->Release(); n->shared[k] = nullptr; } n->sharedHandle[k] = 0; }
 }
 
@@ -626,6 +630,7 @@ void nvh_destroy(void* hh) {
     if (n->ctx1) { n->ctx1->Release(); n->ctx1 = nullptr; }
     for (auto& f : n->ffr) f.reset();
     for (auto& t : n->shared) if (t) { t->Release(); t = nullptr; }
+    for (auto& q : n->slotRead) if (q) { q->Release(); q = nullptr; }
     if (n->green) n->green->Release();
     if (n->qDisjoint) n->qDisjoint->Release();
     if (n->qT0) n->qT0->Release();

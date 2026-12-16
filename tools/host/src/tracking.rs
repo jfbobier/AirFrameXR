@@ -101,6 +101,14 @@ pub(crate) fn push_recent_sample(shared: &Shared, ts: Duration, q: [f32; 4]) {
     shared.sample_wake.notify();   // frame generation may be waiting for this sample (pipeline.rs `fg_pick_sample`)
 }
 
+/// The headset disconnected: its poses are not the next connection's. The latest sample, and (2.0.4) the recent samples: a headset whose
+/// clock goes on (the same app run, back after a link loss) does not trip the ring's own "clock restarted" reset, and with frame generation
+/// the first frame of the new connection was stamped with the last pose of the old one (`pick_fresh` keeps the newest sample in hand).
+pub(crate) fn forget_connection_poses(shared: &Shared) {
+    *shared.latest_sample_ts.lock() = None;
+    shared.recent_samples.lock().clear();
+}
+
 /// Starts the event thread and returns it. It runs until `stop` is set (checked at every event and every 100 ms without one): the host
 /// joins it before it closes the shim's IPC block, which this thread publishes the poses to. `vsync_period_ns` is the host clock's period (this thread sets it from the headset's cadence), `height_m` the headset
 /// height handed to games (0 = the headset's own floor estimate; `height <m>` on stdin changes it), `ipc_addr` the shim's IPC block (0 = no shim).
@@ -173,10 +181,17 @@ pub(crate) fn spawn(events: mpsc::Receiver<ServerCoreEvent>, origin: Instant, ct
                 ServerCoreEvent::ClientDisconnected => {
                     shared.client_connected.store(false, Ordering::SeqCst);
                     shared.stream_ready.store(false, Ordering::SeqCst);
-                    *shared.latest_sample_ts.lock() = None;
+                    // 2.0.4: nothing of this connection reaches the next one (the poses here, the controllers below)
+                    forget_connection_poses(&shared);
+                    // The controllers: the buttons arrive as changes, so what was held when the link went (a trigger, a pushed stick) stayed
+                    // held in the game for as long as the headset was away, and after it until that input changed again.
+                    hands = [HandInputState::default(); 2];
                     if !ipc.is_null() {
                         unsafe { nvh::nvh_ipc_set_connected(ipc, 0) };
                         unsafe { nvh::nvh_ipc_set_controller_model(ipc, 0) };
+                        for side in 0..2 {
+                            unsafe { nvh::nvh_ipc_publish_input(ipc, side, 0, 0, 0.0, 0.0, 0.0, 0.0) };
+                        }
                     }
                     logs::general("INFO", "headset disconnected");
                     event(origin, "client_disconnected", json!(null));

@@ -34,6 +34,7 @@ extern "C" {
     pub fn nvh_ipc_wait_frame(ipc: *mut c_void, timeout_ms: i32, counter: *mut u64, slot: *mut u32, ts: *mut u64, submit_time_s: *mut f64, render_q8: *mut f32, has_projection: *mut i32, display_s: *mut f64, release_s: *mut f64) -> i32;
     pub fn nvh_fg_enable(nvh: *mut c_void, on: i32, synth: i32, neural_scale: f64, err: *mut c_char, errlen: i32) -> i32;
     pub fn nvh_fg_ingest(nvh: *mut c_void, ipc: *mut c_void, slot: u32, q_render8: *const f32, frame_s: f64, err: *mut c_char, errlen: i32) -> i32;
+    pub fn nvh_fg_release_read_slots(nvh: *mut c_void, ipc: *mut c_void, flush: i32) -> i32;
     pub fn nvh_fg_reset(nvh: *mut c_void);
     pub fn nvh_fg_encode(nvh: *mut c_void, ipc: *mut c_void, mode: i32, t: f64, q_out4: *const f32, frame_no: u32, ts_ns: u64, force_idr: i32, err: *mut c_char, errlen: i32) -> f64;
     pub fn nvh_fg_stats(nvh: *mut c_void, buf: *mut c_char, len: i32) -> i32;
