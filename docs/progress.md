@@ -19,57 +19,70 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 ## Not yet tested on a headset
 
 - **2.0.4: the fixes from the audit of 2026-12-16 (branch `2.0.4`, not released, not pushed; owner: "we'll implement the findings in 2.0.4,
-  engine modification allowed there"):** an outside review of 2.0.3 (Codex) with 13 streamer findings, a candidate patch and a visionOS
-  client review. Each finding was checked against the code first; the record, finding by finding, is `docs/AUDIT_2026-12-16.md`, the user's
-  view `docs/releases/v2.0.4.md` (draft). No IPC change (still 42). What changed:
-  - *The frame ring* (R1, R2): the host recovers when a game was killed in the middle of a frame publication (2.0.3: no frame read again
-    until the streamer restarted); a starting host clears what a killed host left (`slotBusyMask`, an odd `headSeq`); a slot is claimed
-    inside the read, and with frame generation given back only when the GPU has executed the history copy. **One owner** (the design
-    review of the same day, owner: "let's make it clean"): `tools/host/src/slots.rs` holds every slot through a lease that gives it back
-    when it ends, on every path; the C++ library keeps the three mechanisms (take a frame, clear a mark, say whether a read has run); the
-    pipeline's six hand-written releases are gone, and taking the host's side of the block is an explicit call (`nvh_ipc_begin_host`).
+  engine modification allowed there", then "let's make it clean" and a proper refactor of the ring and the log path):** an outside review
+  of 2.0.3 (Codex) with 13 streamer findings, a candidate patch and a visionOS client review. Each finding was checked against the code
+  first; the record, finding by finding, with the design that came out of the owner's review, is `docs/AUDIT_2026-12-16.md`; the user's
+  view is `docs/releases/v2.0.4.md` (draft). **IPC 43** (the log ring's layout, `ShimToHost::ringWriter`): host, shim and package from
+  the same build; the libOVR bridge has to be synced. What changed:
+  - *The frame ring* (R1, R2). One writer: a starting app takes the ring (`TakeFrameRing`), and with the app before it gone it puts the
+    sequence right; an app that lost the ring stops publishing (2.0.3: a game killed in the middle of a publication left the next game
+    without a picture until the streamer restarted, and the mirror and a starting game both wrote the frame fields). One owner of a slot's
+    lifetime: `tools/host/src/slots.rs` holds every slot through a lease, claimed inside the read, given back on every path, and with
+    frame generation only when the GPU has reached a marker queued behind the history copy. A host that starts clears what a killed host
+    left; a host that stops gives its slots back.
   - *Reconnection* (R3): the controllers are published at rest on disconnect, the recent pose samples cleared.
   - *Transport* (R6): a send that fails part-way consumes its packet index (ALVR v20's code), so the headset sees the gap and asks for a keyframe.
+  - *Logging* (R10): the shim's log ring has no lock (reserve, write, commit); the host's measurement rows (debug CSVs, events, the telemetry
+    build's frame traces) are queued and written by one thread (`trace.rs`).
   - *Build and lab* (R4, R5): an edit to `ovrshim/ipc.h` rebuilds the host; the bench does not "fit" without a measured frame; the evaluator
     fails a missing measurement and an unknown check name.
-  - *Small ones* (R10, R11, R12, R13): the shim's log lock, two atomic counters, the mask fill's views, the windows' child-process time
-    limits, a failed session compile keeps the previous pair.
-  - *Camera turn*: the audit's candidate (one `atan2`, two `nth_element`).
-  **tested-pass** (RTX 3080 Ti, lab root `VisionALVR_204`, debug flavour, rustc 1.100.1, 2026-12-16):
-  - host unit tests 94/94 (five new: the first stamp after a reconnect, four on the slot lease), `alvr_sockets` 1/1 (new: the failed send), `harness_selftest` 22/22
-    (14 before), `check_cpp`, `check_host --tests`, `check_gui`, and `run.py build host shim gui` on the builder;
-  - `harness/ipc_reader_check.py` (new; the real reader against a model of the shim's publisher): 11/11; **2.0.3's reader: 0 of 6 frames
-    read after a writer died in mid-publication**, and no claim at the read;
+  - *Small ones* (R11, R12, R13): the mask fill's views, the windows' child-process time limits, a failed session compile keeps the previous pair.
+  - *Camera turn*: the audit's candidate (one `atan2`, two `nth_element`). *The encoder loop*: split into named steps, no logic changed.
+  **tested-pass** (RTX 3080 Ti, lab root `VisionALVR_204`, debug flavour, rustc 1.100.1, 2026-12-16; the tree at `139907c` unless said):
+  - host unit tests 95/95 (six new: the first stamp after a reconnect, four on the slot lease, the trace writer), `alvr_sockets` 1/1 (new:
+    the failed send), `harness_selftest` 22/22 (14 before), `check_cpp`, `check_host` in the three flavours, `check_gui`; `run.py build
+    host shim package` on the builder (`build gui` and the window's `session_compile_check`, `firewall_check`, `host_errors_check`,
+    `settings_save_check` on the build of the morning: the window has not changed since);
+  - `harness/ipc_reader_check.py` (new): 25/25. Frame ring, with a second process for another app: a starting app waits for a previous
+    one that still runs, **a previous app killed in the middle of a publication is seen gone and 6 of 6 frames of the next app are read
+    (2.0.3's reader: 0 of 6)**. Log ring: order, a full ring, a producer that dies in the middle of a line (given up after 0.5 s, the
+    next lines go on), four producers against one consumer (240,000 lines, every message's lines together, taken + lost = sent);
   - `e2e_input_released_on_disconnect` (new): the mock headset leaves holding a trigger, a grip, a button and a stick while the OpenXR app
     goes on. **2.0.4: the app's last 90 frames read all six inputs at rest. 2.0.3 (lab root `VisionALVR_203`): trigger 0.48, grip 0.38, X
     and the stick held to the end**;
+  - `e2e_slots_returned_at_stop` (new): the host stops, the app goes on. **2.0.4: the shim's lines written with the host gone say busy
+    mask 0x0. 2.0.3: 0x10** (the slot the host had in hand stayed marked);
   - the IPC header alone: two builds with nothing changed finish in 0.2 s, `ovrshim\ipc.h` touched alone recompiles `alvr_host` (49 s);
-  - the streamer scenarios on the final build: `e2e_baseline`, `e2e_fg_neural_small`, `e2e_fg_neural_13`, `e2e_fg_edge`, `e2e_openxr_input`,
-    `e2e_openxr_foveated`, `e2e_heavy_app_async`, `e2e_mirror_handover`, `e2e_mirror_handover_chain`, `e2e_daemon_reconnect`,
-    `e2e_app_lifecycle`, `e2e_refuse_refresh`, `e2e_game_killed` (through the package, `run.py build package`) pass; the window's
-    `session_compile_check`, `firewall_check`, `host_errors_check`, `settings_save_check` pass;
-  - after the slot-lease refactor (the same build the commits describe): `e2e_fg_neural_small`, `e2e_fg_neural_13`, `e2e_fg_edge`,
-    `e2e_heavy_app_async`, `e2e_mirror_handover`, `e2e_mirror_handover_chain`, `e2e_daemon_reconnect`, `e2e_app_lifecycle`,
-    `e2e_game_killed`, `e2e_input_released_on_disconnect`, `e2e_openxr_foveated` pass, the reader check 11/11. `e2e_baseline`: **3 of 4
-    runs pass**; the first one, straight after the compile and the unit tests, missed one limit (the host clock's tick p99 12.73 ms
-    against 12.5; the whole run was slower, encode p50 11.37 ms) and the three repeats read 11.28 to 11.34 ms, as the four runs of
-    2.0.3 and of the first 2.0.4 build did (11.28 to 11.42). Not explained, not seen again;
-  - ring pressure and timings against 2.0.3's runs of 2026-12-15 on the same laptop: `slot_busy_waits` 0 in every run (the later release
-    of the slots costs no slot), encode p50 11.15 ms (11.07 / 11.15) on `e2e_baseline`, 5.89 (5.99) on `e2e_fg_neural_small`, 10.11
-    (10.15) on `e2e_fg_edge`, the stream at 90.0 and 89.5 fps as before;
+  - scenarios: `e2e_fg_neural_small`, `e2e_fg_neural_13`, `e2e_fg_edge`, `e2e_openxr_input`, `e2e_openxr_foveated`, `e2e_mirror_handover`,
+    `e2e_mirror_handover_chain`, `e2e_mirror_handover_scan`, `e2e_daemon_reconnect`, `e2e_app_lifecycle`, `e2e_game_killed`,
+    `e2e_log_level_verbose`, `e2e_m1_baseline_verbose`, `e2e_refuse_refresh` pass; `slot_busy_waits` 0 in every run;
   - the evaluator: the audit's five incomplete reports all fail now (all five passed), and the old and the new evaluator give the same
     verdict on the 1,006 saved results that still have a scenario.
-  **Measured** (same laptop): the camera-turn CPU time per rendered pair **0.48 -> 0.29 ms** (run medians, twelve alternating judge runs of
-  two hosts that differ only by it, every run after below every run before; angles within 0.0013 deg, corrections identical;
-  `docs/PERFORMANCE_FINDINGS.md`).
-  **Not tested:** a headset, a game, the RTX 5090, the release flavour and its zip (`test-zip`), the full suite (14 scenarios of about 200). The R1 and R2 windows
-  cannot be hit on purpose in a real game: R1 is shown on the reader with a model writer, R2 by reading and by the claim's check. The
-  windows' hang cases (R12) and the failed second save (R13) are built, not reproduced. The failed send (R6) is a unit test with a fake
-  socket, not a network fault. **Left open by decision or for later** (the audit page says why): R7 (pictures before the first keyframe
-  at the start: a client-side question), R8, R9, the trace I/O of the debug level, and the audit's experiments and protocol proposals.
-  The visionOS client's side of the audit is on that repository's local branches (`resume-after-sleep`, and its port to the shipped
-  line): see the client section of the audit page.
-
+  **Measured** (same laptop):
+  - the camera-turn CPU time per rendered pair **0.48 -> 0.29 ms** (run medians, twelve alternating judge runs of two hosts that differ
+    only by it; angles within 0.0013 deg, corrections identical; `docs/PERFORMANCE_FINDINGS.md`);
+  - 2.0.3 against 2.0.4, alternating runs the same hour (the two lab roots): `e2e_baseline` encode p50 11.45 / 11.16 / 11.22 ms (2.0.3)
+    and 11.15 / 11.41 / 11.15 (2.0.4); `e2e_heavy_app_async` app fps 76.4 / 83.1 / 83.5 (2.0.3) and 82.9 / 84.5 / 82.8 (2.0.4): no
+    difference between the builds.
+  **Flaky on this laptop, both builds** (about one run in four): `e2e_baseline`'s and `e2e_m1_baseline_verbose`'s cadence check, when the
+  encode median passes 11.44 ms (the laptop's encoder sits at the 11.11 ms period: 2.0.3 failed it once in the A/B, 2.0.4 once in a
+  batch), and `e2e_heavy_app_async`'s 80 fps floor (once on each build, the same figure: 76.4 and 76.7). `e2e_baseline` also missed the
+  host clock's tick p99 once (12.73 ms against 12.5, straight after a compile; three repeats 11.3).
+  **Not tested:** a headset, a game, the RTX 5090, the release flavour and its zip (`test-zip`), the full suite (about 20 scenarios of
+  200), a desktop mirror that does not leave when a game starts. The R1 and R2 windows cannot be hit on purpose in a real game: R1 is
+  shown with a model publisher and a killed process, R2 by reading and by the claim's check. The windows' hang cases (R12) and the failed
+  second save (R13) are built, not reproduced. The failed send (R6) is a unit test with a fake socket. A host that is killed now loses up
+  to 200 ms of the end of a debug file. **Left open** (the audit page says why): R7 (pictures before the first keyframe at the start: a
+  client-side question), R8, R9, the shim's own debug-level file, and the audit's experiments and protocol proposals. The visionOS
+  client's side of the audit is on that repository's local branches (`resume-after-sleep`, and its port to the shipped line).
+  **The sim rig** (`harness/simrig`, last used in October; a fresh install from the 2.0.4 package, `simrig_install_204` on the laptop): the
+  flavour builds on the builder (host with the viewer, shim, probe) and its null case runs, verdict **CLEAN** (`ideal`, 20 s, the
+  Vision Pro's size). **tested-fail, on 2.0.3 as well**: its frame-generation scenario (`stutter_fg`) ends after 2 to 6 s of the game with
+  `nvEncLockBitstream returned error 4` and the host aborts at its exit ("Rust cannot catch foreign exceptions": a C++ exception out of
+  the encoder's shutdown), at 3552 x 3200 and at 1248 x 1120 per eye, the same on a 2.0.3 sim rig built from `ffe1e2c` in a copy of its lab
+  root (`VisionALVR_203sim`). So the rig's generation path was already broken with 2.0.3's encoder on this laptop; not looked into
+  further (the rig's viewer draws on the encoder's device from its own thread). The rig's `--eye` option edits fields 2.0.3 no longer
+  reads: the size was set through the session's `transcoding_view_resolution` by hand.
 
 - **2.0.3: the frame generation early hand-over removed (2026-12-15, owner: "the code must remain elegant and maintainable"):** the lab
   switch `AIRFRAMEXR_FG_EARLY_INGEST` (off by default, carried from `perf-lab-201`) and its cross-thread prepared frame are gone from

@@ -67,7 +67,7 @@ fits together", "Repository layout"). The code, by module:
 | Module | Language | Files | What it owns |
 |---|---|---|---|
 | **Shim** `ovrshim/` | C++, HLSL | `driver.cpp` (one file: it is loaded into every game, and VDXR's `OVRNull` project is its build), `ipc.h` + `ipc_win.h` (the shared block, also compiled into the host), `render_size.h`, five shaders (`ReprojectVS/PS`, `LayerVS/PS`, `LayerCubePS`) with `constantsbuffer.h` / `layerconstants.h` | the libOVR driver VDXR loads: layer composition into the ring, the game's frame start (running start, intake gate, fps lock), poses to the game, frame identity, the VR guard, its log lines into the IPC ring |
-| **IPC** `ovrshim/ipc.h` | C++ header | one struct per direction, a version (`kVersion`, 42), a log ring | the only contract between the game's process and the streamer: a field added or removed moves the version, and a shim and host of different versions refuse each other |
+| **IPC** `ovrshim/ipc.h` | C++ header | one struct per direction, a version (`kVersion`, 43), a log ring | the only contract between the game's process and the streamer: a field added or removed moves the version, and a shim and host of different versions refuse each other |
 | **Host library** `nvenc/hostlib/` | C++ | `nvh.h` (the C interface Rust calls) and `nvh_internal.h`; `nvh.cpp` (encoder set-up, encode paths, QP map, mask), `nvh_ipc.cpp` (the host's side of the shared block), `nvh_fg.cpp` (the generator's entry points), `nvh_gpu.cpp` (NVML, GPU priority); `framegen.cpp/.h` (the generator: history, optical flow, camera turn, synthesis shaders), `neural.cpp/.h` (the network's prep and CUDA hand-over); lab only: `bench.cpp` + `bench_scene.h`, `simviewer.cpp` | everything that touches D3D11, NVENC, CUDA or the shared block on the streamer's side |
 | **Encoder** `nvenc/encoder/` | C++ | `platform/win32/VideoEncoderNVENC.cpp`, `NvEncoder*.cpp` (NVIDIA's sample classes), `FFR.cpp` (the foveation pass), `d3d-render-utils/`, `alvr_server/shader/` (the two foveation shaders, sources and the `.cso` the build embeds), `alvr_stubs.cpp/.h` (settings and logger glue) | NVENC and the foveation pass. From ALVR v20.14.1, now ordinary code of this repository: no build-time patching |
 | **Neural network** `nvenc/rife/` | CUDA C++ | `airframexr_rife.cu/.h`, `build.ps1` | RIFE 4.4 as one DLL (`airframexr_rife.dll` + weights), loaded by name at run time (docs/NEURAL_RIFE_CUDA.md) |
@@ -174,14 +174,23 @@ the one SteamVR's compositor runs with, so the encoder's copy never queues behin
   (`nvh_ipc_take_frame`, the only place a bit is set), and the shim marks a slot "last published" inside its publication and reads that
   mark before the mask (`PickSlot`): a slot is covered by one or the other without a break. Until then the bit was set after the read
   returned, and an intake thread descheduled there left the slot uncovered once the shim had published again. *The release*: with frame
-  generation the host's history copy of a slot is only queued when `nvh_fg_ingest` returns; the lease is kept until an event query issued
-  behind the copy says the GPU has executed it (`nvh_slot_read_done`, asked after every encode and before the next ingest), not dropped at
-  the return. *What outlives a process*: the block lives as long as either side holds it. A host that starts takes its side explicitly
-  (`nvh_ipc_begin_host`, not part of opening the block: a tool that only looks must not reset it): it clears `slotBusyMask` and makes
-  `headSeq` even (a host killed while it held slots, or in the middle of a pose publication, left them set or odd for the game that
-  outlived it); a host that stops gives back the slots it still holds; the host's reader takes a `frameSeq`
-  that rests on the odd parity as the stable one once two different odd values have each stood for 2 ms (a game killed in the middle of a
-  publication: the next game's publications all ended odd, and no frame was read again until the host restarted).
+  generation the host's history copy of a slot is only queued when `nvh_fg_ingest` returns; the lease is kept, with a marker queued behind
+  the copy in the encoder device's command stream (`nvh_gpu_marker`), until the GPU has reached the marker (asked after every encode and
+  before the next ingest), not dropped at the return. The library knows nothing of slots: the lease list in `slots.rs` is the one record
+  of what is being read. *What outlives a process*: the block lives as long as either side holds it. A host that starts takes its side
+  explicitly (`nvh_ipc_begin_host`, not part of opening the block: a tool that only looks must not reset it): it clears `slotBusyMask` and
+  makes `headSeq` even (a host killed while it held slots, or in the middle of a pose publication, left them set or odd for the game that
+  outlived it); a host that stops gives back the slots it still holds.
+- **One writer of the frame fields** (2.0.4, IPC 43, `ShimToHost::ringWriter`, `ovrshim/ipc_win.h`). The frame fields are a seqlock, which
+  has one writer; the block had none appointed. A starting app takes the ring (`TakeFrameRing`): it waits up to a second for the app before
+  it to be gone (the desktop mirror, told to leave when a game starts), then writes its token (its pid and creation time). The app before
+  gone, it is the only writer and may put the fields in a known state: the sequence even, the counter 0. An app that finds another
+  token stops publishing (`OwnsFrameRing`, at every `PublishFrame`); an app whose session ends gives the ring up. This is what tells a
+  writer that died from one that is slow: until 2.0.4 a game killed in the middle of a publication left the sequence odd, the next game's
+  publications (two increments each) all ended odd, and the host read no frame until it restarted; and the mirror on its way out and a
+  game on its way in both wrote the fields. A previous app still running after the second keeps the sequence as it is (it may be in the
+  middle of a publication) and loses the ring all the same: the newest app's frames are the ones sent. The host's reader is a plain
+  seqlock: a sequence that stays odd for 2 ms is given up for that call, nothing more.
 - **A frame the GPU has not finished** (2.0.1, from the code review; compared with other implementations 2026-12-10). The ring has no keyed
   mutex: the completion event is the only fence before the host reads a slot. OpenXR hands a released image over with the game's GPU work
   possibly still running and leaves the wait to the runtime (the D3D12 binding: the image is "available for read/write on the queue";
@@ -423,10 +432,18 @@ host code / ALVR's log crate ──► Sink::log ──► bounded queue ──�
 - **Lines for putting things on one timeline.** `clock: local <time> <UTC offset>, unix <s>, qpc <s>, run <id>` (and a `clock` event) at the host's start and at every game start (then in the run's log too): the logs are in local time, the events carry `t_ms` and `unix_s`, the CSVs QPC seconds; the run id (16 hex digits, random per host start) is also in the `host_start` and `listening` events. `effective configuration: ...` (and an `effective_config` event) once at start: every setting that is not at its built-in default with its source (flag, env, json, profile), and every `AIRFRAMEXR_*` / `OVRSHIM_*` variable of the environment.
 - **What reading the settings had to say** is logged once the log exists (the settings are read first: the log level is one of them): a file that is not valid JSON, a known key with a value the host cannot use (WARN), the keys it does not know under the sections it reads (INFO; a misspelled key), a start value outside its bounds. Until the refactor these were silent, and the two lines the loader did write (`settings ignored (removed in 1.0.1 ...)`, `settings carried over ...`) were lost for the same reason.
 - **The once-a-minute `client frame gaps` line** is in the run's log only since the refactor (it was about a third of the main log's lines in a real session).
-- **What is not queued** (stated since 2.0.4; the first line of this section is about the log lines). The debug level's CSVs (`sent_frames.csv`
-  and the others in the debug session folder) are buffered and written by the thread that makes the row (the sent-frame rows by the encoder
-  thread, a flush every 90 rows), and the telemetry build's per-frame fate rows are formatted on the intake and clock threads. Neither exists at
-  the default level of the release build; a timing taken at the `debug` level or on the telemetry build includes them.
+- **The measurement rows have their own writer** (2.0.4, `tools/host/src/trace.rs`; audit R10). The debug session's per-frame CSVs, its
+  event stream and side files, and the telemetry build's frame traces (`host_pipeline.csv` and its fates) are queued by the thread that
+  makes the row (one `try_send`, no shared lock, no file) and written by one `trace-writer` thread, which creates the files, buffers and
+  flushes every 200 ms and at every exit. A full queue (16,384 rows) drops the row, counts it, and the general log says the files have
+  gaps. Until 2.0.4 the producers wrote the rows themselves under shared mutexes: the intake thread formatted a frame's fate inside the
+  intake queue's lock, which the clock thread takes at every boundary, so a slow disk could delay the display clock of the run being
+  measured. A queue of its own, not the log's: a burst of rows cannot push a warning out.
+- **The shim's lines reach the host without a lock** (2.0.4, IPC 43, `ovrshim/ipc.h` `LogReserve` / `LogCommit` / `LogTake`; audit R10).
+  A game-side thread reserves the tickets of its message's lines with one compare-exchange, writes them and commits each; the host takes
+  them in ticket order. It never waits for another producer. A line whose producer died in the middle of it is given up by the host after
+  0.5 s (counted lost) and the lines behind it go on. Until IPC 42 the producers took a spin lock in the shared block: a game thread could
+  spin behind a producer that had been descheduled, and a lock "taken over" after 50 ms let two producers write the same slot.
 - **The telemetry build uses the same framework.** It differs only in what it sends to it (the per-frame traces and CSVs at `verbose` and `debug`); there is no second logging path. The stock build keeps the frame path free of per-frame records, as before ([Telemetry](#telemetry)).
 
 **What each file keeps** (2.0.1, read from the code; the review that checked it: 2026-12-10):
