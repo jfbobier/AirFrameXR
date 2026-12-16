@@ -974,6 +974,16 @@ def analyse(sc, outdir: Path):
                     except (ValueError, KeyError, TypeError):
                         pass
         a["game_gpu"] = {"windows": len(vals), "median_ms": sorted(vals)[len(vals) // 2] if vals else None}
+    if sc.get("checks", {}).get("slots_returned") and (outdir / "ovrshim.log").exists():
+        # 2.0.4: the host stops while the game goes on. The shim's periodic lines (every 900 frames: "frames N: ... (host H events, ...)" and
+        # "pacing: ... host busy mask 0x..") say what the host left in slotBusyMask: the lines of an interval without a single host clock
+        # event (H unchanged) were written with the host gone.
+        t = (outdir / "ovrshim.log").read_text(errors="replace")
+        hs = [int(x) for x in re.findall(r"frames \d+: [^\n]*?\(host (\d+) events, \d+ local timeouts\)", t)]
+        ms = [int(x, 16) for x in re.findall(r"host busy mask 0x([0-9a-fA-F]+)", t)]
+        n = min(len(hs), len(ms))
+        a["slots_returned"] = {"lines": n, "masks": ms[:n], "host_events": hs[:n],
+                               "masks_with_the_host_gone": [ms[i] for i in range(1, n) if hs[i] == hs[i - 1]]}
     if sc.get("checks", {}).get("input_released") and (outdir / "app_input.csv").exists():
         # 2.0.4 (audit R3): the headset left before the app ended. What the app read from the controllers over its last frames: the six inputs
         # (trigger_r, squeeze_l, a_r, x_l, stick_lx, stick_ly) must all be at rest; until 2.0.4 they stayed at what was held when the link went.

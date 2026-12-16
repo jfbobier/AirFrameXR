@@ -1,0 +1,82 @@
+{
+  "description": "2.0.4 (slots.rs): the host stops while the OpenXR app goes on (it outlives the host by about 25 s): the ring slots the host held at its stop are given back, so the shim's lines written with the host gone say host busy mask 0x0 (until 2.0.4 what the host had in hand stayed marked for the game)",
+  "topology": {
+    "host": "builder",
+    "client": "builder",
+    "client_bind_ip": "127.0.0.2",
+    "host_launch": "interactive"
+  },
+  "session_overrides": {
+    "session_settings.video.foveated_encoding.enabled": false,
+    "session_settings.connection.client_recv_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.connection.server_send_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.headset.controllers.content.left_controller_position_offset.content": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "session_settings.headset.controllers.content.left_controller_rotation_offset.content": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "session_settings.video.transcoding_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1760,
+        "height": {
+          "set": true,
+          "content": 1600
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.emulated_headset_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1760,
+        "height": {
+          "set": true,
+          "content": 1600
+        }
+      },
+      "variant": "Absolute"
+    }
+  },
+  "host": {
+    "shim": true,
+    "fps": 90,
+    "seconds": 8,
+    "connect_timeout": 45,
+    "gpu_keepalive": 90
+  },
+  "client": {
+    "seconds": 14,
+    "connect_timeout": 45,
+    "yaw_amp": 0.5,
+    "yaw_hz": 0.25
+  },
+  "client_env": {
+    "RUST_LOG": "warn"
+  },
+  "app": {
+    "frames": 3000,
+    "timeout_s": 90
+  },
+  "gpu_sample": true,
+  "timeout_s": 260,
+  "checks": {
+    "client_min_frames": 200,
+    "timestamps_monotonic": true,
+    "max_duplicate_timestamps": 400,
+    "codec": "Hevc",
+    "app_min_frames": 2800,
+    "slots_returned": true
+  }
+}

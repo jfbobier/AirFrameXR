@@ -150,6 +150,14 @@ def evaluate(sc, a):
         if "max_frames_each" in dk:
             chk("dpad.touch_game_reads_none", all(v <= dk["max_frames_each"] for v in seen.values()), seen,
                 "a Touch profile has no d-pad: the Frame bindings stay unpressed")
+    if "slots_returned" in ck:   # 2.0.4: a host that stops gives its ring slots back to a game that goes on
+        sr = a.get("slots_returned")
+        if not sr or not sr["masks_with_the_host_gone"]:
+            missing("slots_returned_at_host_stop", "no line of the shim written with the host gone (the app must outlive the host by 900 frames: ovrshim.log)")
+        else:
+            gone = sr["masks_with_the_host_gone"]
+            chk("slots_returned_at_host_stop", all(m == 0 for m in gone), {"masks_with_the_host_gone": [hex(m) for m in gone], "all": [hex(m) for m in sr["masks"]]},
+                "slotBusyMask is 0 once the host has gone: no slot of the game's ring is left held (until 2.0.4 the slots the host had in hand at its exit stayed marked)")
     if "input_released" in ck:   # 2.0.4: the controllers' inputs are released in the game when the headset disconnects
         ir, want = a.get("input_released"), ck["input_released"]
         if not ir:
