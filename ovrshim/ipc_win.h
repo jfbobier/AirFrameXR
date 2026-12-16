@@ -88,6 +88,53 @@ inline bool OpenIpc(Ipc& ipc) {
     return ipc.state && ipc.vsync && ipc.frame;
 }
 
+// ---- who writes the frame ring (ipc.h ShimToHost::ringWriter, IPC 43) ------------------------------------------------------
+// The frame fields are a seqlock with one writer, and the block outlives every process that maps it. Two things went wrong without an
+// owner: a game killed in the middle of a publication left the sequence odd for the next game (whose publications, two increments each,
+// then all ended odd: the host read no frame until it restarted), and two apps alive at once (the desktop mirror on its way out, a game
+// on its way in) both wrote the fields. With an owner: a starting app waits for the previous one to go, then takes the ring; the
+// previous one gone means it is the only writer, so it may put the sequence right; and an app that lost the ring stops publishing.
+inline uint64_t RingToken(HANDLE process, DWORD pid) {
+    FILETIME created{}, exited{}, kernel{}, user{};
+    const uint32_t low = GetProcessTimes(process, &created, &exited, &kernel, &user) ? (created.dwLowDateTime | 1u) : 1u;   // never 0
+    return ((uint64_t)pid << 32) | low;
+}
+inline uint64_t RingTokenSelf() { return RingToken(GetCurrentProcess(), GetCurrentProcessId()); }
+
+// Is the process a token names still running? (A process we may not open, another elevation, exists: yes.)
+inline bool RingWriterAlive(uint64_t token) {
+    if (!token) return false;
+    const DWORD pid = (DWORD)(token >> 32);
+    HANDLE h = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!h) return GetLastError() == ERROR_ACCESS_DENIED;
+    const bool alive = WaitForSingleObject(h, 0) == WAIT_TIMEOUT && RingToken(h, pid) == token;
+    CloseHandle(h);
+    return alive;
+}
+
+// Takes the frame ring for the process `me` names, waiting up to waitMs for the previous writer to go (it was told to leave when this
+// app started). True: the previous writer is gone (no token, its process ended, or it was this process): this is the only writer, and the
+// frame fields are in a known state (the sequence even, the counter 0: "nothing published yet"). False: the previous writer was still
+// running at the end of the wait. The ring is taken all the same (the newest app wins; the other stops publishing when it sees the
+// token), the counter is 0, but the sequence is left as it is: that writer may be in the middle of a publication.
+inline bool TakeFrameRing(IpcState& st, uint64_t me, DWORD waitMs) {
+    auto* token = (volatile LONG64*)&st.shim.ringWriter;
+    const DWORD t0 = GetTickCount();
+    for (;;) {
+        const uint64_t cur = (uint64_t)*token;
+        const bool gone = cur == me || !RingWriterAlive(cur);
+        if (!gone && GetTickCount() - t0 < waitMs) { Sleep(10); continue; }
+        if ((uint64_t)InterlockedCompareExchange64(token, (LONG64)me, (LONG64)cur) != cur) continue;   // another app took it meanwhile: look again
+        if (gone && (st.shim.frameSeq & 1)) st.shim.frameSeq++;   // a writer that died in the middle of a publication
+        MemoryBarrier();
+        st.shim.frameCounter = 0;
+        return gone;
+    }
+}
+inline bool OwnsFrameRing(const IpcState& st, uint64_t me) { return (uint64_t) * (volatile LONG64*)&st.shim.ringWriter == me; }
+// The app's session ends: the ring is nobody's (only if it is still this app's).
+inline void LeaveFrameRing(IpcState& st, uint64_t me) { InterlockedCompareExchange64((volatile LONG64*)&st.shim.ringWriter, 0, (LONG64)me); }
+
 inline double QpcSeconds() {
     static const double inv = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return 1.0 / (double)f.QuadPart; }();
     LARGE_INTEGER t;

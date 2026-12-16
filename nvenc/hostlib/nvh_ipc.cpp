@@ -90,37 +90,28 @@ int nvh_ipc_take_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slo
     MemoryBarrier();
     if (now() == last || now() == 0) return 0;
     // seqlock: the shim may start publishing the next frame while we read; all fields must belong to one frame.
-    // A publish takes microseconds. A sequence that stays on the "writing" parity is a game killed in the middle of one: the loop gives up
-    // after 2 ms (it spun for ever, at the intake thread's priority, and the host could not stop) and reports no frame; while the same value
-    // stands, the next calls wait for the frame event instead of spinning again.
-    // The block outlives the game (this host holds it), and the next game's publications are two increments each: after such a death they
-    // all END on what was the writing parity, and until 2.0.4 no frame was read again before the host restarted (the comment here said the
-    // next game's first frame cleared it; it did not). Now: a SECOND, different value of the writing parity that also stands for 2 ms means
-    // whole publications end there, so that parity becomes the stable one (a writer merely descheduled in mid-publication resumes onto the
-    // other parity, and is never seen standing on two different values). Costs the first frame or two of the game after the killed one.
-    static bool oddIsStable = false;
-    static bool haveStuck = false;
+    // A publish takes microseconds. A sequence that stays odd is a game killed in the middle of one: the loop gives up after 2 ms (it spun
+    // for ever, at the intake thread's priority, and the host could not stop) and reports no frame; while the same odd value stands, the
+    // next calls wait for the frame event instead of spinning again. The next game puts the sequence right when it takes the ring (IPC 43,
+    // ipc_win.h TakeFrameRing: it is then the ring's only writer). Until 2.0.4 nothing did: the next game's publications, two increments
+    // each, all ended odd, and no frame was read again before the host restarted (the comment here said the next game's first frame
+    // cleared it).
     static uint32_t stuckSeq = 0;
     double spinStart = 0.0;
     bool claimedHere = false;   // this call set the slot's bit (false: the host held that slot already)
     for (;;) {
         uint32_t q1 = *(volatile uint32_t*)&s.frameSeq;
-        if (((q1 & 1) != 0) != oddIsStable) {
+        if (q1 & 1) {
             if (spinStart == 0.0) spinStart = airframexr_ipc::QpcSeconds();
-            const bool same = haveStuck && q1 == stuckSeq;
-            if (same || airframexr_ipc::QpcSeconds() - spinStart > 0.002) {
-                if (haveStuck && !same) {
-                    oddIsStable = !oddIsStable; haveStuck = false; spinStart = 0.0;
-                    continue;   // q1 is a stable value now: read it
-                }
-                stuckSeq = q1; haveStuck = true;
+            if (q1 == stuckSeq || airframexr_ipc::QpcSeconds() - spinStart > 0.002) {
+                stuckSeq = q1;
                 WaitForSingleObject(ipc->frame, timeout_ms < 0 ? 0 : timeout_ms);
                 return 0;
             }
             YieldProcessor();
             continue;
         }
-        haveStuck = false;
+        stuckSeq = 0;
         MemoryBarrier();
         *counter = s.frameCounter; *slot = s.frameSlot; *ts = s.frameClientTsNs; *submit = s.frameSubmitTimeS;
         if (display_s) *display_s = s.frameDisplayTimeS;

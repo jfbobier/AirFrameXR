@@ -616,6 +616,9 @@ namespace {
                 m_serverThread = {};
             }
             StopPublisher();
+            if (m_ipc.state) {
+                airframexr_ipc::LeaveFrameRing(*m_ipc.state, m_ringToken);   // (after the publisher: nothing of this app is in mid-publication)
+            }
 
             while (!m_swapchains.empty()) {
                 Swapchain* swapchain = (Swapchain*)*m_swapchains.begin();
@@ -2042,6 +2045,13 @@ namespace {
         // app thread when there is no publisher.
         void PublishFrame(uint32_t slot, uint64_t clientTs, double composeStart, double releaseS, const FrameTraceRow& tr,
                           const float renderQ[2][4], bool hasProjection, double displayS) {
+            if (!airframexr_ipc::OwnsFrameRing(*m_ipc.state, m_ringToken)) {
+                // a newer app took the ring (IPC 43): the frame fields are its own now, this app's frames are not sent any more
+                if (!m_ringLost.exchange(true)) {
+                    shimlog::General("INFO", "another app took the stream: this app's frames are no longer sent");
+                }
+                return;
+            }
             auto& s = m_ipc.state->shim;
             const double nowS = QpcSeconds();
             s.lastComposeMs = (float)((nowS - composeStart) * 1000.0);
@@ -2741,7 +2751,13 @@ namespace {
                     h.encodeBits == 10 ? "10" : "8", m_displayRate, m_eyeFov[0].LeftTan, m_eyeFov[0].RightTan, m_eyeFov[0].UpTan,
                     m_eyeFov[0].DownTan, m_eyeFov[1].LeftTan, m_eyeFov[1].RightTan, m_eyeFov[1].UpTan, m_eyeFov[1].DownTan);
             MemoryBarrier();
-            m_ipc.state->shim.frameCounter = 0;
+            // This app takes the frame ring (IPC 43, ipc_win.h): it waits a moment for the app before it (the desktop mirror, told to
+            // leave at this app's start) to be gone, then it is the ring's only writer and the frame fields start from a known state. Until
+            // 2.0.4 the counter was set to 0 here and nothing else: a game that had been killed in the middle of a publication left the
+            // sequence odd for this one, and the app before went on writing the same fields for as long as it lived.
+            if (!airframexr_ipc::TakeFrameRing(*m_ipc.state, m_ringToken, 1000)) {
+                shimlog::General("WARN", "the app that was streaming before this one is still running after 1 s: this app takes the stream, the other one's frames are no longer sent");
+            }
         }
 
         std::string GetManufacturerName() const override {
@@ -3226,6 +3242,8 @@ namespace {
         // them (publisher stopping, or the sync wait's 1 s bound), and frames not sent because no ring slot was free (PickSlot kNoSlot)
         std::atomic<uint64_t> m_gpuWaitsOver50ms{0}, m_framesGpuUnfinished{0};
         uint64_t m_framesNoSlot{0};
+        const uint64_t m_ringToken{airframexr_ipc::RingTokenSelf()};   // this process as the frame ring's writer (ipc.h ringWriter)
+        std::atomic<bool> m_ringLost{false};                            // said once: a newer app took the ring
         std::atomic<uint64_t> m_gateHolds{0}, m_gateSuppressed{0}; // (atomic since 2.0.4: counted on the app thread, read by the publisher) intake gate (WaitForVsync): releases skipped for a standing host queue, standing seen while quiet
         long long m_gateQuietUntil{0};                 // boundary index until which the gate stays quiet after a skip (its effect is still in flight)
         uint32_t m_nextSlot{0};                    // round-robin position of PickSlot

@@ -15,7 +15,7 @@
 namespace airframexr_ipc {
 
 constexpr uint32_t kMagic = 0x56414C31; // 'VAL1'
-constexpr uint32_t kVersion = 43;   // 43 (2.0.4): the log ring without a lock (LogRing: head / tail, LogSlot::commit); 42 (2.0.3): the d-pad / View / bumper click bits, HostToShim::controllerModel, ShimToHost::gameGpuMsSum / gameGpuFrames; 41 (refactor): boundaryOffsetMs, headHist, headWaitMs, predictMissingHead, sbsWidth/Height/Format removed; 40 (universal-1.4 candidate): shim.vrGuard; 39 (universal-1.4 Phase B): labIdentity; 38 (1.4-foundation E4): renderCeiling removed
+constexpr uint32_t kVersion = 43;   // 43 (2.0.4): the log ring without a lock (LogRing: head / tail, LogSlot::commit), ShimToHost::ringWriter; 42 (2.0.3): the d-pad / View / bumper click bits, HostToShim::controllerModel, ShimToHost::gameGpuMsSum / gameGpuFrames; 41 (refactor): boundaryOffsetMs, headHist, headWaitMs, predictMissingHead, sbsWidth/Height/Format removed; 40 (universal-1.4 candidate): shim.vrGuard; 39 (universal-1.4 Phase B): labIdentity; 38 (1.4-foundation E4): renderCeiling removed
 constexpr int kSlots = 6;   // SBS ring: the host holds up to 3 arrived frames and the ones it reads, 2 may be in flight on the GPU (docs/ARCHITECTURE.md, Buffers)
 
 struct Pose {
@@ -166,6 +166,11 @@ struct ShimToHost {
     double gameGpuMsSum;
     uint64_t gameGpuFrames;
     uint32_t vrGuard;              // VR guard findings for the running game (bit 0: NVIDIA Smooth Motion active; bit 1: the repeat pattern seen with the compatibility mode off); reset at the game's start
+    // Who writes the frame fields above (IPC 43): the token of the process whose shim owns the ring, (pid << 32) | the low bits of its
+    // creation time (a pid given to a later process is not the same token); 0 = nobody. One writer at a time: a starting app takes the ring
+    // (ipc_win.h TakeFrameRing), an app that no longer holds it stops publishing. It is what tells a writer that died, possibly in the
+    // middle of a publication, from one that is only slow: the next writer finds the token's process gone and puts frameSeq right.
+    uint64_t ringWriter;
 };
 
 // The shim's log lines travel to the host (its writer thread owns every log file: no disk write on the game's threads, no concurrent appends,

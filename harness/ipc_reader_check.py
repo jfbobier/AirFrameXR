@@ -4,13 +4,15 @@ no GPU. 2.0.4, from the audit of 2026-12-16 (findings R1, R2 and R10).
 
     python harness\\ipc_reader_check.py [checkout]        on Windows, with the Visual Studio C++ tools (the builder, or a laptop that has them)
 
-1. The frame ring (nvenc/hostlib/nvh_ipc.cpp: nvh_ipc_take_frame, nvh_ipc_slot_busy, taken from the source as they are, compiled with the
-   real ipc.h; the publisher is a model: two increments of frameSeq around the fields, as ovrshim/driver.cpp PublishFrame):
+1. The frame ring (nvenc/hostlib/nvh_ipc.cpp: nvh_ipc_take_frame, nvh_ipc_slot_busy, taken from the source as they are, and the ring's
+   owner functions of ipc_win.h, IPC 43; the publisher is a model: two increments of frameSeq around the fields, as
+   ovrshim/driver.cpp PublishFrame; another app is a second process):
    - a frame read has its slot claimed in slotBusyMask when the read returns (the claim is inside the read);
-   - a new game's empty ring (counter 0) leaves no claim behind;
-   - a writer that dies in the middle of a publication: the next writer's frames are read again (at most the first two are lost), with the
-     right counter and slot, and a second death flips back (2.0.3's reader: no frame until the host restarts);
-   - a writer only descheduled in the middle of a publication (it finishes it later) does not change what the reader takes for stable.
+   - a new ring (counter 0) leaves no claim behind; a publication is never read half-way;
+   - a starting app waits for a previous one that is still running, then takes the ring and leaves the sequence alone;
+   - a previous app that was killed in the middle of a publication is seen gone at once, the sequence is put right, and every frame of
+     the next app is read (2.0.3: none until the host restarted);
+   - a token whose pid belongs to another process is not alive; leaving gives the ring up only when it is one's own.
 2. The log ring (ovrshim/ipc.h: LogReserve, LogCommit, LogTake, the protocol both sides compile; IPC 43, no lock):
    - lines come out in order; a full ring refuses a message whole and counts its lines; nothing is overwritten;
    - a line reserved and never committed (its producer died in the middle of it) holds the next ones back until the host gives it up
@@ -33,13 +35,25 @@ def function(name):
 
 body = r'''
 #include <cstdio>
+#include <string>
 #include "ipc_win.h"
 using airframexr_ipc::Ipc;
 ''' + function("nvh_ipc_slot_busy") + "\n" + function("nvh_ipc_take_frame") + r'''
 static int fails = 0;
 static void check(const char* name, bool ok) { printf("%s %s\n", ok ? "PASS" : "FAIL", name); fails += ok ? 0 : 1; }
-int main() {
-    airframexr_ipc::IpcState state{};
+// A process to stand for another app's shim: this program again, asleep (argument "sleep").
+static HANDLE spawnSleeper(DWORD* pid) {
+    wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring cmd = L"\""; cmd += exe; cmd += L"\" sleep";
+    STARTUPINFOW si{}; si.cb = sizeof si; PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return nullptr;
+    CloseHandle(pi.hThread); *pid = pi.dwProcessId;
+    return pi.hProcess;
+}
+int main(int argc, char**) {
+    if (argc > 1) { Sleep(60000); return 0; }
+    using namespace airframexr_ipc;
+    static IpcState state{};
     Ipc ipc{}; ipc.state = &state;
     ipc.frame = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     auto& x = state.shim;
@@ -49,43 +63,58 @@ int main() {
     uint64_t counter = 0, ts = 0; uint32_t slot = 0; double submit = 0;
     auto read = [&]() { return nvh_ipc_take_frame(&ipc, 0, &counter, &slot, &ts, &submit, nullptr, nullptr, nullptr, nullptr); };
     auto busy = [&](uint32_t s) { return (state.host.slotBusyMask >> s) & 1u; };
+    const uint64_t me = RingTokenSelf();
 
+    check("an unowned ring is taken at once, as the only writer", TakeFrameRing(state, me, 5000) && OwnsFrameRing(state, me) && x.frameCounter == 0);
     publish(1, 1);
     check("a published frame is read", read() == 1 && counter == 1 && slot == 1 && ts == 100);
     check("its slot is claimed when the read returns", busy(1) == 1);
     check("nothing new: no frame, no other claim", read() == 0 && state.host.slotBusyMask == 2u);
     nvh_ipc_slot_busy(&ipc, 1, 0);
 
-    // a new game's ring: the counter back to 0, the other fields still the last game's
-    x.frameCounter = 0;
+    // the next app's ring: the counter back to 0, the other fields still the last app's
+    check("the same process takes its ring again (a new session)", TakeFrameRing(state, me, 5000) && (x.frameSeq & 1u) == 0);
     check("an empty new ring reads nothing and leaves no claim", read() == 0 && state.host.slotBusyMask == 0u);
 
-    // the writer dies in the middle of a publication (the sequence stays odd); the next game publishes from 1
-    x.frameSeq++;
-    x.frameCounter = 0; read();
+    // another app owns the ring and dies in the middle of a publication (the sequence stays odd)
+    DWORD pid = 0; HANDLE other = spawnSleeper(&pid);
+    const uint64_t its = other ? RingToken(other, pid) : 0;
+    check("another process stands for the previous app", other != nullptr && its != me && RingWriterAlive(its));
+    x.ringWriter = its;
+    begin(5, 4);                                            // ... it got this far
+    const int half = read();                                // the host: 2 ms, then gives up; nothing is read half-way
+    DWORD t0 = GetTickCount();
+    const bool sole = TakeFrameRing(state, me, 300);        // this app starts while the other one is still alive
+    const DWORD waited = GetTickCount() - t0;
+    check("a publication left half-way is not read", half == 0);
+    check("a starting app waits for a previous one that is still running, then takes the ring without touching the sequence",
+          !sole && waited >= 280 && OwnsFrameRing(state, me) && !OwnsFrameRing(state, its) && (x.frameSeq & 1u) == 1 && x.frameCounter == 0);
+    end();                                                  // (the other app finishes its publication; it will not start another: it lost the ring)
+    x.frameCounter = 0;
+
+    x.ringWriter = its;                                     // again, and this time it is killed in the middle
+    begin(6, 4);
+    TerminateProcess(other, 0); WaitForSingleObject(other, 5000);
+    t0 = GetTickCount();
+    const bool sole2 = TakeFrameRing(state, me, 5000);
+    check("a previous app that was killed is seen gone at once", !RingWriterAlive(its) && sole2 && GetTickCount() - t0 < 1000);
+    check("the ring it left in mid-publication is put right: sequence even, nothing published", (x.frameSeq & 1u) == 0 && x.frameCounter == 0 && read() == 0);
     int got = 0; bool right = true;
     for (uint64_t i = 1; i <= 6; i++) {
         publish(i, (uint32_t)(i % 6));
         if (read()) { got++; right = right && counter == i && slot == (uint32_t)(i % 6) && busy(slot); nvh_ipc_slot_busy(&ipc, slot, 0); }
     }
-    printf("after a writer died in mid-publication: %d of 6 frames read (sequence now %u)\n", got, x.frameSeq);
-    check("frames are read again after a writer died in mid-publication (at most the first two lost)", got >= 4 && right);
-    publish(7, 1);
-    check("and the next one at once, with no claim left behind", read() == 1 && counter == 7 && state.host.slotBusyMask == 2u);
-    nvh_ipc_slot_busy(&ipc, 1, 0);
+    printf("after a writer was killed in mid-publication: %d of 6 frames of the next app read\n", got);
+    check("every frame of the next app is read", got == 6 && right && state.host.slotBusyMask == 0u);
+    CloseHandle(other);
 
-    // a second death puts the parity back
-    x.frameSeq++;
-    x.frameCounter = 0; read();
-    got = 0; right = true;
-    for (uint64_t i = 1; i <= 6; i++) {
-        publish(i, (uint32_t)(i % 6));
-        if (read()) { got++; right = right && counter == i && slot == (uint32_t)(i % 6); nvh_ipc_slot_busy(&ipc, slot, 0); }
-    }
-    check("a second death in mid-publication recovers the same way", got >= 4 && right && state.host.slotBusyMask == 0u);
+    check("a token whose pid now belongs to another process is not alive", !RingWriterAlive(me ^ 0x10u) && !RingWriterAlive(0));
+    LeaveFrameRing(state, its);
+    const bool kept = OwnsFrameRing(state, me);
+    LeaveFrameRing(state, me);
+    check("leaving gives up the ring only when it is one's own", kept && x.ringWriter == 0);
 
-    // a writer descheduled in the middle of one publication (over 2 ms) finishes it: the stable parity must not change
-    const uint32_t restParity = x.frameSeq & 1u;
+    // a writer descheduled in the middle of one publication (over 2 ms) finishes it
     begin(8, 2);
     const int during = read();              // spins 2 ms, gives up
     Sleep(5);
@@ -93,10 +122,8 @@ int main() {
     end();
     const int after = read();
     check("a publication that takes 5 ms is not read half-way", during == 0 && during2 == 0);
-    check("and is read once finished", after == 1 && counter == 8 && slot == 2 && (x.frameSeq & 1u) == restParity);
+    check("and is read once finished", after == 1 && counter == 8 && slot == 2);
     nvh_ipc_slot_busy(&ipc, 2, 0);
-    publish(9, 3);
-    check("the reader's stable parity did not change", read() == 1 && counter == 9 && slot == 3);
     CloseHandle(ipc.frame);
     printf("ipc_reader_check (frame ring): %s\n", fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;
