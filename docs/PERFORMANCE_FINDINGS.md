@@ -671,3 +671,22 @@ headset, scenarios `pacing/exp/ab_x3_1k60_*`, 4 rounds base / x3 / both interlea
 - **Same as the x2 early hand-over** (2026-11-25): a host-side margin. It could only matter where generated frames are late.
 - **Removed** (owner 2026-12-15): no complication the data does not justify. The switch is reverted on `perf-lab-201`.
 
+## 2026-12-16: the camera-turn measurement's arithmetic (2.0.4, from the audit's candidate patch)
+
+`harvestTurn` in `framegen.cpp` reads the pair's block vectors back and turns each into an azimuth change. Two changes, same results: one
+`atan2` of the sine and cosine of the difference instead of two `atan2` and a wrap, and two `nth_element` instead of a full sort for the
+10th-to-90th percentile spread. The audit measured both formulas on the same 712,197 blocks: no block accepted or binned differently.
+
+A/B on the RTX 3080 Ti, two debug-flavour hosts from the `2.0.4` tree that differ only by this (`runs\turnab`), the judge at 1024 x 1024 per
+eye, 36 cases (scene, head, both, pans at 60 deg/s, pan stops and reversals), twelve runs in the order A B B A B A A B A B B A:
+
+| | Camera-turn CPU time per pair, median of each run | Median of the six |
+|---|---|---|
+| Before (A) | 0.55, 0.49, 0.44, 0.52, 0.47, 0.44 ms | 0.48 ms |
+| After (B) | 0.29, 0.28, 0.31, 0.25, 0.31, 0.24 ms | 0.29 ms |
+
+- Every run after is below every run before; case by case (median of the six runs of each arm) **-0.12 ms**, 34 of 36 cases faster.
+- The measured angle differs by 0.0013 deg at most, the corrections are the same in all 36 cases. The pictures: median PSNR difference
+  under 0.0001 dB for both syntheses; the pan-stop cases move by up to several dB between two runs of the same host, in both arms.
+- What it is not: a latency measurement. It is 0.1 to 0.2 ms of the encoder thread's CPU per rendered pair, on a laptop CPU, at the
+  judge's size; nothing was measured on the 5090 or in a game.
