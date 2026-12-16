@@ -7,10 +7,11 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## State at 2.0 (2026-12-09)
 
-- Released: **2.0.3** (2026-12-15, the recommended version: AV1, one NVENC encoder per streamer start, the Encoding and foveation settings,
+- Released: **2.0.4** (2026-12-16, owner: "it's tested enough": the fixes from the audit of 2.0.3, lab-tested on the RTX 3080 Ti only, no
+  headset, `docs/releases/v2.0.4.md`; IPC 43); 2.0.3 (2026-12-15: AV1, one NVENC encoder per streamer start, the Encoding and foveation settings,
   the Steam Frame's d-pad, `docs/releases/v2.0.3.md`); 2.0.2 (2026-12-12: the window in seven languages, `docs/releases/v2.0.2.md`);
   2.0.1 pre-release 1 (2026-12-09/10: the calibration with the mouse, the review fixes, `docs/releases/v2.0.1-pre.1.md`); 2.0.0 (2026-12-05,
-  `docs/releases/v2.0.0.md`). Earlier releases: `docs/releases/`. IPC version 42 since 2.0.3 (`ovrshim/ipc.h`): host,
+  `docs/releases/v2.0.0.md`). Earlier releases: `docs/releases/`. IPC version 43 since 2.0.4, 42 in 2.0.3 (`ovrshim/ipc.h`): host,
   shim and package come from the same build.
 - Chain: game (OpenXR/UEVR via VDXR + our shim) -> host (frame generation, foveation, NVENC) -> ALVR streaming -> visionOS client (Apple Vision Pro), Quest 3 also works. See `docs/ARCHITECTURE.md`, `docs/FRAME_GENERATION.md`, `docs/PERFORMANCE_FINDINGS.md`.
 - Lab: `harness/` (see `harness/README.md`).
@@ -18,11 +19,11 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
-- **2.0.4: the fixes from the audit of 2026-12-16 (branch `2.0.4`, not released, not pushed; owner: "we'll implement the findings in 2.0.4,
+- **2.0.4: the fixes from the audit of 2026-12-16 (branch `2.0.4`, released 2026-12-16 on the owner's go; owner: "we'll implement the findings in 2.0.4,
   engine modification allowed there", then "let's make it clean" and a proper refactor of the ring and the log path):** an outside review
   of 2.0.3 (Codex) with 13 streamer findings, a candidate patch and a visionOS client review. Each finding was checked against the code
   first; the record, finding by finding, with the design that came out of the owner's review, is `docs/AUDIT_2026-12-16.md`; the user's
-  view is `docs/releases/v2.0.4.md` (draft). **IPC 43** (the log ring's layout, `ShimToHost::ringWriter`): host, shim and package from
+  view is `docs/releases/v2.0.4.md`. **IPC 43** (the log ring's layout, `ShimToHost::ringWriter`): host, shim and package from
   the same build; the libOVR bridge has to be synced. What changed:
   - *The frame ring* (R1, R2). One writer: a starting app takes the ring (`TakeFrameRing`), and with the app before it gone it puts the
     sequence right; an app that lost the ring stops publishing (2.0.3: a game killed in the middle of a publication left the next game
