@@ -7,8 +7,8 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## State at 2.0 (2026-12-09)
 
-- In progress: **2.0.5** (branch `2.0.5`, local, not released: the audit of 2026-12-17, the Settings page's unsaved changes; `docs/releases/v2.0.5.md` draft).
-- Released: **2.0.4** (2026-12-16, owner: "it's tested enough": the fixes from the audit of 2.0.3, lab-tested on the RTX 3080 Ti only, no
+- Released: **2.0.5** (2026-12-17, owner: "push both releases, make 2.0.5 main": the fixes from the audit of 2.0.4 and the Settings page's
+  unsaved changes, lab-tested on the RTX 3080 Ti only, no headset, `docs/releases/v2.0.5.md`; IPC 43 unchanged); **2.0.4** (2026-12-16, owner: "it's tested enough": the fixes from the audit of 2.0.3, lab-tested on the RTX 3080 Ti only, no
   headset, `docs/releases/v2.0.4.md`; IPC 43); 2.0.3 (2026-12-15: AV1, one NVENC encoder per streamer start, the Encoding and foveation settings,
   the Steam Frame's d-pad, `docs/releases/v2.0.3.md`); 2.0.2 (2026-12-12: the window in seven languages, `docs/releases/v2.0.2.md`);
   2.0.1 pre-release 1 (2026-12-09/10: the calibration with the mouse, the review fixes, `docs/releases/v2.0.1-pre.1.md`); 2.0.0 (2026-12-05,
@@ -20,7 +20,7 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
-- **2.0.5: the fixes from the audit of 2026-12-17, and the Settings page's unsaved changes (branch `2.0.5`, local, not released; owner: "let's
+- **2.0.5: the fixes from the audit of 2026-12-17, and the Settings page's unsaved changes (branch `2.0.5`, released 2026-12-17 on the owner's go, main fast-forwarded to it; owner: "let's
   create a 2.0.5 where you are allowed to make the required engine changes", plus a save ribbon for the Settings tab, harness tests for
   setting changes, and the personal bitrate at 240 Mbps):** a second outside review (Codex) of 2.0.4. Each finding was checked against the
   code first; the record is `docs/AUDIT_2026-12-17.md`, the user's view `docs/releases/v2.0.5.md` (draft). IPC stays **43** (no layout
@@ -55,6 +55,8 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
     after the fix (`4a0df51`): `e2e_baseline` 3 of 3 (cadence 11.09 / 11.38 / 11.10 ms, the counter strictly increasing), `e2e_app_lifecycle`,
     `e2e_openxr_probe`, `e2e_mirror_handover`, `e2e_heavy_app_async` (83.9 fps), `e2e_openxr_input` pass;
   - the evaluator: the 980 saved results that still evaluate give the same failing checks with the 2.0.4 and the 2.0.5 evaluator.
+  - the release zip: `test-zip` 12/12 (the tested zip has the same 48 files as the published one); the libOVR bridge synced (89db806) and
+    rebuilt for 2.0.5 with Visual Studio 2026, released as bridge 1.1.0 (built, not run with a game).
   Not tested: **a real headset, a real game, the RTX 5090**, the Settings ribbon by hand (the self-test drives the real window without a
   screen), a 1.x settings file with `video.qp_map` in the field, the libOVR bridge (IPC 43 still: it works, without the hand-over repair
   until its next sync).
