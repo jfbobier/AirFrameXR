@@ -115,6 +115,32 @@ namespace AirFrameXR
             catch { return null; }
         }
 
+        /// The box the headset declares by itself (outer, inner, upper, lower, the eyes averaged), for sizing a stream with no box sent to its app; null when none is known.
+        /// 2.0.5 (audit 2026-12-17, Q1): a 1.4 app declares the box the streamer sends it (a restriction), and that box was all config\airframexr_views.json kept,
+        /// so the first start after the restriction was switched off sized the stream for the restriction's box (1920 x 2368 instead of 3648 x 3200 per eye on
+        /// Balanced). The 2.0.5 host keeps the headset's own views apart (own_fov_tan) and says which box its last views were declared for (sent_box). A file
+        /// from an older host has only the last views: they count unless they are the box this window sent (video.client_box) or the restriction's tangents.
+        public static double[] ReadOwnFov(AppSettings st)
+        {
+            try
+            {
+                var d = Json.Load(Path.Combine(Paths.Config, "airframexr_views.json"));
+                double[] Avg(double[] f) => f == null || f.Any(x => double.IsNaN(x) || !(x > 0)) ? null : new[] { (f[0] + f[5]) / 2, (f[1] + f[4]) / 2, (f[2] + f[6]) / 2, (f[3] + f[7]) / 2 };
+                var own = Avg(Json.Doubles(d, "own_fov_tan", 8));
+                if (own != null) return own;
+                if (Json.Get(d, "sent_box") != null) return null;   // the last views were the box sent, and no own views were seen yet
+                var last = Avg(Json.Doubles(d, "fov_tan", 8));
+                if (last == null || st == null) return last;
+                bool Near(double[] a) => a != null && a.Length >= 4 && Enumerable.Range(0, 4).All(k => Math.Abs(a[k] - last[k]) <= 0.011);
+                var sent = Json.Doubles(st.Root, "video.client_box", 4);
+                var caps = PipelineModel.StreamDensity.AvpBoxAtFov1;
+                var restriction = new[] { st.FovOuter, st.FovInner, st.FovUpper, st.FovLower };
+                var rcap = restriction.All(x => x > 0.05) ? Enumerable.Range(0, 4).Select(k => Math.Round(Math.Min(restriction[k], caps[k]), 4)).ToArray() : null;
+                return Near(sent) || Near(rcap) ? null : last;
+            }
+            catch { return null; }
+        }
+
         /// the headset's own tangents (outer, inner, upper, lower) the override was made for; null = saved before this was recorded (applies to any headset)
         public double[] FovFor => Json.Doubles(Root, "video.fov_for", 4);
         /// the headset (settings name at the time) the override was saved for; "" = saved before this was recorded

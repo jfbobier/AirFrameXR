@@ -103,9 +103,27 @@ pub(crate) fn load_views(path: &Path) -> Option<([f32; 8], [f32; 6])> {
     Some((arr("fov_tan")?.try_into().ok()?, arr("eye_offsets")?.try_into().ok()?))
 }
 
-/// Keeps the headset's views for the next start (`load_views`).
-pub(crate) fn save_views(path: &Path, v: &([f32; 8], [f32; 6])) {
-    alvr_common::write_atomic(path, json!({ "fov_tan": v.0, "eye_offsets": v.1 }).to_string().as_bytes()).ok();
+/// The headset's own views (`own_fov_tan`): the last ones it declared with no box sent to its app. 2.0.5 (audit 2026-12-17, Q1): a 1.4 app declares the box it
+/// is sent (a field-of-view restriction), and those views were all the file kept: a start after the restriction was switched off sized the stream for the
+/// restriction's box. None in a file written before 2.0.5.
+pub(crate) fn load_own_fov(path: &Path) -> Option<[f32; 8]> {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let f: Vec<f32> = v["own_fov_tan"].as_array()?.iter().map(|x| x.as_f64().map(|f| f as f32)).collect::<Option<_>>()?;
+    let f: [f32; 8] = f.try_into().ok()?;
+    f.iter().all(|x| x.is_finite() && *x > 0.0).then_some(f)
+}
+
+/// Keeps the headset's views for the next start (`load_views`): the last ones (`fov_tan`, `eye_offsets`), the box sent to its app when they were declared
+/// (`sent_box`, absent when none), and its own views (`own_fov_tan`, `load_own_fov`). The window sizes the stream from the own views when no box is sent.
+pub(crate) fn save_views(path: &Path, v: &([f32; 8], [f32; 6]), own: Option<&[f32; 8]>, sent_box: Option<[f64; 4]>) {
+    let mut j = json!({ "fov_tan": v.0, "eye_offsets": v.1 });
+    if let Some(o) = own {
+        j["own_fov_tan"] = json!(o);
+    }
+    if let Some(b) = sent_box {
+        j["sent_box"] = json!(b);
+    }
+    alvr_common::write_atomic(path, j.to_string().as_bytes()).ok();
 }
 
 /// The views the benchmarks render with: the headset's last ones (`config/airframexr_views.json`), else the Vision Pro's defaults, as
@@ -282,5 +300,30 @@ mod encode_mask_tests {
         assert!(parse_encode_mask(&far).is_none(), "a point far outside the eye");
         let one_eye = json!({"kind": "polygon_uv_v1", "left": [[0, 0], [1, 0], [1, 1]]});
         assert!(parse_encode_mask(&one_eye).is_none(), "both eyes or none");
+    }
+}
+
+#[cfg(test)]
+mod own_views_tests {
+    use super::*;
+
+    #[test]
+    fn the_headsets_own_views_survive_a_restriction() {
+        // audit 2026-12-17 Q1: a restriction's box declared by a 1.4 app is the last views; the views it declared with no box sent stay readable apart
+        let dir = std::env::temp_dir().join(format!("afx_views_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("airframexr_views.json");
+        let own = [1.79f32, 1.02, 1.22, 1.02, 1.02, 1.79, 1.22, 1.02];
+        let boxed = ([0.97f32, 0.71, 0.69, 0.63, 0.71, 0.97, 0.69, 0.63], [-0.031f32, 0.0, 0.0, 0.031, 0.0, 0.0]);
+        save_views(&p, &(own, boxed.1), Some(&own), None);
+        assert_eq!(load_own_fov(&p), Some(own));
+        save_views(&p, &boxed, Some(&own), Some([0.97, 0.71, 0.69, 0.63]));
+        assert_eq!(load_views(&p).map(|v| v.0), Some(boxed.0), "the last views are the box's");
+        assert_eq!(load_own_fov(&p), Some(own), "the own views are kept");
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        assert_eq!(v["sent_box"].as_array().map(|a| a.len()), Some(4));
+        std::fs::write(&p, r#"{"fov_tan":[1,1,1,1,1,1,1,1],"eye_offsets":[0,0,0,0,0,0]}"#).unwrap();
+        assert_eq!(load_own_fov(&p), None, "a file from before 2.0.5 has none");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

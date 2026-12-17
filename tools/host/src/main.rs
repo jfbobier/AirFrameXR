@@ -59,7 +59,7 @@ use args::Args;
 use clock::NOMINAL_PERIOD_NS;
 use encoder::{configure_encoder, describe_encoder, on_packet, on_params, run_bench, session_rate_fill, LiveCtx, NOISE_AMP, NOISE_BLOCK};
 use events::{event, exit_now, fatal, flush_events, setup_fail};
-use fov::{effective_fov_scale, load_views, log_fov_restriction, save_views};
+use fov::{effective_fov_scale, load_own_fov, load_views, log_fov_restriction, save_views};
 use frame_gen::{apply_fg_pacing, enable_frame_gen, fg_pacing, log_fg_config, set_frame_gen_live, PerfLog};
 use games::{fg_counts, fg_repeats, shim_submitted, GameRun, RunStats};
 use pipeline::FgRate;
@@ -560,6 +560,15 @@ fn main() {
     let mut sent_ts: Vec<u64> = vec![];
     let views_path = args.config_dir.join("airframexr_views.json");
     let mut last_views = load_views(&views_path);
+    // 2.0.5 (audit 2026-12-17, Q1): the headset's own views, kept apart from views it declared for a box this streamer sent (a restriction). With no box sent
+    // now, they stand in until this connection's real views arrive: the last views may be a restriction switched off since, and a game starting before the
+    // headset's views would take that box for its whole run.
+    let mut own_fov = load_own_fov(&views_path);
+    if args.client_box.is_none() {
+        if let (Some(own), Some(v)) = (own_fov, last_views.as_mut()) {
+            v.0 = own;
+        }
+    }
     let mut real_views_seen = false;   // this connection's real views arrived (not the app's stand-in)
     let mut placeholders_ignored = 0usize;
     let mut logged_fov = ([1.0f32; 4], 0.0f32);   // the field-of-view restriction last logged (a change, or the first publish with one, is logged once)
@@ -861,7 +870,10 @@ fn main() {
                     real_views_seen |= !stand_in;
                     last_views = Some(v);
                     if !stand_in {
-                        save_views(&views_path, &v);   // only real views are kept for the next start
+                        if args.client_box.is_none() {
+                            own_fov = Some(v.0);
+                        }
+                        save_views(&views_path, &v, own_fov.as_ref(), args.client_box);   // only real views are kept for the next start
                     }
                     views_published = false;
                 }

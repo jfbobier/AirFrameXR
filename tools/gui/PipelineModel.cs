@@ -626,8 +626,16 @@ namespace AirFrameXR
                 return w;
             }
 
-            /// V as one box (outer, inner, upper, lower): the whole panel the headset declares; no headset seen yet = Apple's frustum from the map
-            public static double[] View(RateMap rm) => AppSettings.ReadClientFov() ?? rm.P;
+            /// V as one box (outer, inner, upper, lower): the whole panel the headset declares; no headset seen yet = Apple's frustum from the map. With the settings
+            /// (2.0.5, audit 2026-12-17 Q1): the box the headset declares by itself (AppSettings.ReadOwnFov); when the saved views are only a box the streamer sent
+            /// (a restriction since switched off), the AirFrameXR app's box at FoV sliders 1 until the headset has declared its own.
+            public static double[] View(RateMap rm, AppSettings st = null)
+            {
+                if (st == null) return AppSettings.ReadClientFov() ?? rm.P;
+                var own = AppSettings.ReadOwnFov(st);
+                if (own != null) return own;
+                return AppSettings.ReadClientFov() != null ? (double[])StreamDensity.AvpBoxAtFov1.Clone() : rm.P;
+            }
 
             /// The stream size from the bitrate budget (the user's constant bitrate, the profile's default being 300 Mbps; owner 2026-11-06): the encoded frame gets
             /// bitrate / (fps x the profile's bits per pixel) pixels, spent as density (px per tangent unit, equal on both axes) over V, never above Apple's own full-rate
@@ -683,9 +691,7 @@ namespace AirFrameXR
                 if (st.Kind != HeadsetKind.VisionPro) return null;
                 rm = rm ?? RateMapFoveation.Load(ProfilePath);
                 if (rm == null) return null;
-                // with a mask the six numbers are always computed (docs/PLAN_1_4_FOUNDATION.md F4: the Settings fields show them, read-only)
-                if (st.FoveationManual && MaskEncoding.Active(st, out _) == null) { if (!explicitChoice) return null; st.FoveationManual = false; }
-                var view = View(rm);
+                var view = View(rm, st);
                 var window = RestrictionWindow(st, view);   // the restriction profile in force, capped at the frame: where the game draws; null = it draws everywhere
                 // 1.4 (docs/FOV_CONTRACT_PLAN.md): with a preset and a restriction, the headset app declares the restriction itself (video.client_box, sent by the host
                 // over the Reserved message): the stream covers exactly it, at the preset's density. Capped at the Vision Pro's own box, not at the box saved at the last
@@ -697,6 +703,10 @@ namespace AirFrameXR
                     if (w.All(x => x > 0.05)) { clientBox = Enumerable.Range(0, 4).Select(k => Math.Round(Math.Min(w[k], StreamDensity.AvpBoxAtFov1[k]), 4)).ToArray(); view = clientBox; window = clientBox; }
                 }
                 if (clientBox != null) Json.Set(st.Root, "video.client_box", clientBox); else Json.Remove(st.Root, "video.client_box");
+                // with a mask the six numbers are always computed (docs/PLAN_1_4_FOUNDATION.md F4: the Settings fields show them, read-only). 2.0.5 (audit 2026-12-17):
+                // after the box above, which is a derived value like the render quality: returning before it kept the box of an earlier compile with the restriction
+                // off (the host still sent it, and the headset app declared it)
+                if (st.FoveationManual && MaskEncoding.Active(st, out _) == null) { if (!explicitChoice) return null; st.FoveationManual = false; }
                 // a restriction as wide as the frame draws everywhere too: nothing outside it to compress, so the foveation follows Apple's map alone (with the window it came out as a
                 // centre as large as the frame, no foveation at all, and the stream sized for the bitrate fell to 1984 x 1600 over a 0.6 box)
                 var fovea = window != null && Enumerable.Range(0, 4).All(k => window[k] >= view[k] - 1e-6) ? null : window;
@@ -706,7 +716,9 @@ namespace AirFrameXR
                 string sized = "";
                 var mode = StreamDensity.Mode(st);
                 string boxSource = clientBox != null ? "the restriction, sent to the headset app to declare (1.4 app)"
-                    : AppSettings.ReadClientFov() != null ? "the box the headset declared at its last connection" : "Apple's frustum (no saved headset box was read: " + (AppSettings.ClientFovProblem() ?? "?") + ")";
+                    : AppSettings.ReadOwnFov(st) != null ? "the box the headset declared at its last connection"
+                    : AppSettings.ReadClientFov() != null ? "the app's box at FoV sliders 1 (the saved box is the restriction's, sent to the headset app: the headset's own box is not known yet)"
+                    : "Apple's frustum (no saved headset box was read: " + (AppSettings.ClientFovProblem() ?? "?") + ")";
                 double sMbps = Json.Num(session, "session_settings.video.bitrate.mode.ConstantMbps", 0), sFps = Json.Num(session, "session_settings.video.preferred_fps", 0);
                 // Faster / Sharper (docs/FOV_CONTRACT_PLAN.md phase 0): the stream size follows the golden resolution and the box the headset declares, not the bitrate
                 if (mode != "bitrate" && eye != null)   // 1.4: the presets size the stream from the golden resolution (a size typed in Settings is that base); the fit tick and the typed-size flag are 1.3's
