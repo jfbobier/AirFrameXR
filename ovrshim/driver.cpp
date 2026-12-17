@@ -2053,6 +2053,12 @@ namespace {
                 return;
             }
             auto& s = m_ipc.state->shim;
+            // a sequence the app before left odd (it stopped or died in the middle of a publication after this app took the ring): put right here
+            // (2.0.5, audit 2026-12-17 T1; ipc_win.h SettleFrameSeq)
+            if (airframexr_ipc::SettleFrameSeq(*m_ipc.state, 0.002) && !m_seqRepaired) {
+                m_seqRepaired = true;
+                shimlog::General("WARN", "the stream's frame sequence was left in the middle of a publication by the app before this one: put right");
+            }
             const double nowS = QpcSeconds();
             s.lastComposeMs = (float)((nowS - composeStart) * 1000.0);
             if (releaseS > 0 && nowS > releaseS) {
@@ -2715,6 +2721,9 @@ namespace {
             desc.Usage = D3D11_USAGE_DEFAULT;
             desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
             desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+            // the slots' shared handles go into the block once this app owns the ring (below): until then the app before it may still be
+            // publishing, and the host resolves its frames' slots against the table (2.0.5, audit 2026-12-17 T1)
+            uint64_t slotHandles[airframexr_ipc::kSlots] = {};
             for (int i = 0; i < airframexr_ipc::kSlots; i++) {
                 winrt::check_hresult(m_submissionDevice->CreateTexture2D(&desc, nullptr, m_sbsTex[i].ReleaseAndGetAddressOf()));
                 winrt::check_hresult(m_submissionDevice->CreateRenderTargetView(
@@ -2723,7 +2732,7 @@ namespace {
                 winrt::check_hresult(m_sbsTex[i].As(&res));
                 HANDLE shared = nullptr;
                 winrt::check_hresult(res->GetSharedHandle(&shared));
-                m_ipc.state->shim.slotHandle[i] = (uint64_t)(uintptr_t)shared;
+                slotHandles[i] = (uint64_t)(uintptr_t)shared;
             }
             {
                 // linear-light FP16 intermediate for multi-layer frames
@@ -2758,6 +2767,8 @@ namespace {
             if (!airframexr_ipc::TakeFrameRing(*m_ipc.state, m_ringToken, 1000)) {
                 shimlog::General("WARN", "the app that was streaming before this one is still running after 1 s: this app takes the stream, the other one's frames are no longer sent");
             }
+            for (int i = 0; i < airframexr_ipc::kSlots; i++) m_ipc.state->shim.slotHandle[i] = slotHandles[i];
+            MemoryBarrier();   // (before this app's first publication, the only thing that makes the host read a slot)
         }
 
         std::string GetManufacturerName() const override {
@@ -3244,6 +3255,7 @@ namespace {
         uint64_t m_framesNoSlot{0};
         const uint64_t m_ringToken{airframexr_ipc::RingTokenSelf()};   // this process as the frame ring's writer (ipc.h ringWriter)
         std::atomic<bool> m_ringLost{false};                            // said once: a newer app took the ring
+        bool m_seqRepaired = false;                                     // said once: PublishFrame put right a sequence the app before left odd (publisher thread)
         std::atomic<uint64_t> m_gateHolds{0}, m_gateSuppressed{0}; // (atomic since 2.0.4: counted on the app thread, read by the publisher) intake gate (WaitForVsync): releases skipped for a standing host queue, standing seen while quiet
         long long m_gateQuietUntil{0};                 // boundary index until which the gate stays quiet after a skip (its effect is still in flight)
         uint32_t m_nextSlot{0};                    // round-robin position of PickSlot

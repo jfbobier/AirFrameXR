@@ -12,7 +12,11 @@ no GPU. 2.0.4, from the audit of 2026-12-16 (findings R1, R2 and R10).
    - a starting app waits for a previous one that is still running, then takes the ring and leaves the sequence alone;
    - a previous app that was killed in the middle of a publication is seen gone at once, the sequence is put right, and every frame of
      the next app is read (2.0.3: none until the host restarted);
-   - a token whose pid belongs to another process is not alive; leaving gives the ring up only when it is one's own.
+   - a token whose pid belongs to another process is not alive; leaving gives the ring up only when it is one's own;
+   - 2.0.5 (audit 2026-12-17 T1): a previous app still running at the end of the wait, then killed in the middle of a publication: the
+     owner puts the sequence right as its first publication starts (ipc_win.h SettleFrameSeq, as PublishFrame calls it) and every frame
+     is read (2.0.4: none); a new app's frame 1 after the old app's frame 1 is read (the writer tells them apart); a frame keeps the
+     texture handle its slot had when it was read, whatever table a new app writes after.
 2. The log ring (ovrshim/ipc.h: LogReserve, LogCommit, LogTake, the protocol both sides compile; IPC 43, no lock):
    - lines come out in order; a full ring refuses a message whole and counts its lines; nothing is overwritten;
    - a line reserved and never committed (its producer died in the middle of it) holds the next ones back until the host gives it up
@@ -113,6 +117,46 @@ int main(int argc, char**) {
     const bool kept = OwnsFrameRing(state, me);
     LeaveFrameRing(state, me);
     check("leaving gives up the ring only when it is one's own", kept && x.ringWriter == 0);
+
+    // 2.0.5 (audit 2026-12-17 T1): the previous app is still running at the end of the wait, then dies in the middle of its publication
+    DWORD pid3 = 0; HANDLE third = spawnSleeper(&pid3);
+    const uint64_t t3 = third ? RingToken(third, pid3) : 0;
+    x.ringWriter = t3;
+    begin(9, 5);                                            // it is in the middle of a publication ...
+    const bool sole3 = TakeFrameRing(state, me, 100);       // ... still running at the end of the wait: the ring is taken, the sequence left alone
+    if (third) { TerminateProcess(third, 0); WaitForSingleObject(third, 5000); }   // ... and it never finishes
+    check("a timed takeover from a running app leaves its half publication alone", third != nullptr && !sole3 && (x.frameSeq & 1u) == 1);
+    int got3 = 0; bool settled = false, right3 = true;
+    for (uint64_t i = 1; i <= 6; i++) {
+        settled |= SettleFrameSeq(state, 0.002);            // the owner as its publication starts (ovrshim/driver.cpp PublishFrame)
+        publish(i, (uint32_t)(i % 6));
+        if (read()) { got3++; right3 = right3 && counter == i; nvh_ipc_slot_busy(&ipc, slot, 0); }
+    }
+    printf("after a timed takeover and the old writer's death in mid-publication: %d of 6 frames read\n", got3);
+    check("the owner puts that sequence right at its first publication, and every frame is read", settled && got3 == 6 && right3 && (x.frameSeq & 1u) == 0);
+    check("an even sequence is left alone", !SettleFrameSeq(state, 0.002) && (x.frameSeq & 1u) == 0);
+    if (third) CloseHandle(third);
+
+    // a new app's frame 1 after the old app's frame 1, the host never having read the 0 in between: the writer tells them apart
+    x.ringWriter = me; x.frameCounter = 0; read();
+    publish(1, 1);
+    const int a1 = read(); nvh_ipc_slot_busy(&ipc, 1, 0);
+    x.ringWriter = me ^ 0x20u;                              // another app took the ring and published its frame 1
+    publish(1, 2);
+    const int b1 = read();
+    check("a new app's frame 1 is read after the old app's frame 1", a1 == 1 && b1 == 1 && slot == 2);
+    nvh_ipc_slot_busy(&ipc, 2, 0);
+
+    // a held frame keeps the texture its slot had when it was read
+    x.slotHandle[3] = 0x1111;
+    publish(5, 3);
+    const int h1 = read();
+    x.slotHandle[3] = 0x2222;                               // a new app writes its own table while the frame is still held
+    check("a frame keeps the handle its slot had when it was read", h1 == 1 && ipc.takenHandle[3] == 0x1111);
+    nvh_ipc_slot_busy(&ipc, 3, 0);
+    publish(6, 3);
+    check("the next frame on that slot has the new handle", read() == 1 && ipc.takenHandle[3] == 0x2222);
+    nvh_ipc_slot_busy(&ipc, 3, 0);
 
     // a writer descheduled in the middle of one publication (over 2 ms) finishes it
     begin(8, 2);

@@ -15,6 +15,11 @@ struct Ipc {
     HANDLE vsync = nullptr;
     HANDLE frame = nullptr;
     bool created = false; // this process created the mapping (zero-initialized by the OS)
+    // the host's reader only (process-local, not in the block; 2.0.5, audit 2026-12-17 T1): each slot's shared handle as it stood when the frame held on
+    // that slot was read (a new app writes its own table when it takes the ring: a frame of the app before, still held, keeps its own texture), and the
+    // writer and the counter of the last frame read (a new app's frames count from 1 again: its frame 1 is not the old app's frame 1)
+    uint64_t takenHandle[kSlots] = {};
+    uint64_t lastWriter = 0, lastCounter = 0;
 };
 
 inline std::wstring SessionPrefix() {
@@ -140,6 +145,23 @@ inline double QpcSeconds() {
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
     return (double)t.QuadPart * inv; // identical to ovrnull::utils::QpcToOvrTime
+}
+
+// The ring's owner, as its publication starts (2.0.5, audit 2026-12-17 T1): the sequence is even then, unless the app before it is in the middle
+// of a publication. That app checked that it owned the ring just before this one took it (it then finishes within microseconds), or it stopped or
+// died there: after a takeover at the end of TakeFrameRing's wait (the app before still running), then ended in the middle of a publication, the
+// sequence stayed odd for good, every publication of the owner added two, and the host read none. Waits up to waitS for the other writer to finish;
+// still odd, puts it right (a writer that comes back later can only make it odd again, and the owner's next publication puts it right again).
+// True when it put it right. The owner's publishing thread only.
+inline bool SettleFrameSeq(IpcState& st, double waitS) {
+    auto seq = [&] { return *(volatile uint32_t*)&st.shim.frameSeq; };
+    if (!(seq() & 1)) return false;
+    const double t0 = QpcSeconds();
+    while ((seq() & 1) && QpcSeconds() - t0 < waitS) YieldProcessor();
+    if (!(seq() & 1)) return false;
+    st.shim.frameSeq++;
+    MemoryBarrier();
+    return true;
 }
 
 } // namespace airframexr_ipc

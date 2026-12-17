@@ -499,7 +499,9 @@ extern "C" void* nvh_sim_slot(void* hh, void* i, uint32_t slot) {
 
 ID3D11Texture2D* openSlot(Nvh* n, Ipc* ipc, uint32_t slot, char* err, int errlen) {
     if (slot >= (uint32_t)airframexr_ipc::kSlots) { seterr(err, errlen, "bad slot"); return nullptr; }
-    uint64_t handle = ipc->state->shim.slotHandle[slot];
+    // the handle the slot had when its frame was read (2.0.5: a new app's table must not give a frame of the app before it the new app's texture);
+    // the table as it stands for a slot read before (the frame generator's history)
+    uint64_t handle = ipc->takenHandle[slot] ? ipc->takenHandle[slot] : ipc->state->shim.slotHandle[slot];
     if (!handle) { seterr(err, errlen, "no shared handle"); return nullptr; }
     if (n->sharedHandle[slot] != handle || !n->shared[slot]) {
         if (n->shared[slot]) { n->shared[slot]->Release(); n->shared[slot] = nullptr; }

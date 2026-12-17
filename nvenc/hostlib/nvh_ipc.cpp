@@ -78,17 +78,20 @@ float nvh_ipc_last_compose_ms(void* i) { return ((Ipc*)i)->state->shim.lastCompo
 
 int nvh_ipc_take_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slot, uint64_t* ts, double* submit, float* render_q8, int* has_projection, double* display_s, double* release_s) {
     auto* ipc = (Ipc*)i;
-    static uint64_t last = 0;
     auto& s = ipc->state->shim;
     auto now = [&] { return *(volatile uint64_t*)&s.frameCounter; };
+    auto writer = [&] { return *(volatile uint64_t*)&s.ringWriter; };
     // A new app's shim resets the counter to 0 when it creates its ring; until its first frame the other fields still describe
     // the previous app's last frame (slot, timestamp), so 0 means "nothing yet", and the next app's frames count from 1 again.
-    if (now() == 0) last = 0;
-    if (now() == last || now() == 0) {
-        if (WaitForSingleObject(ipc->frame, timeout_ms < 0 ? 0 : timeout_ms) != WAIT_OBJECT_0 && (now() == last || now() == 0)) return 0;
+    // A frame is new when its counter or its writer changed (2.0.5, audit 2026-12-17 T1: the counter alone dropped a new app's
+    // frame 1 when the host had read the old app's frame 1 and never saw the 0 in between).
+    auto seen = [&] { return now() == 0 || (now() == ipc->lastCounter && writer() == ipc->lastWriter); };
+    if (now() == 0) ipc->lastCounter = 0;
+    if (seen()) {
+        if (WaitForSingleObject(ipc->frame, timeout_ms < 0 ? 0 : timeout_ms) != WAIT_OBJECT_0 && seen()) return 0;
     }
     MemoryBarrier();
-    if (now() == last || now() == 0) return 0;
+    if (seen()) return 0;
     // seqlock: the shim may start publishing the next frame while we read; all fields must belong to one frame.
     // A publish takes microseconds. A sequence that stays odd is a game killed in the middle of one: the loop gives up after 2 ms (it spun
     // for ever, at the intake thread's priority, and the host could not stop) and reports no frame; while the same odd value stands, the
@@ -98,6 +101,7 @@ int nvh_ipc_take_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slo
     // cleared it).
     static uint32_t stuckSeq = 0;
     double spinStart = 0.0;
+    uint64_t frameWriter = 0, handle = 0;
     bool claimedHere = false;   // this call set the slot's bit (false: the host held that slot already)
     for (;;) {
         uint32_t q1 = *(volatile uint32_t*)&s.frameSeq;
@@ -113,7 +117,9 @@ int nvh_ipc_take_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slo
         }
         stuckSeq = 0;
         MemoryBarrier();
+        frameWriter = writer();
         *counter = s.frameCounter; *slot = s.frameSlot; *ts = s.frameClientTsNs; *submit = s.frameSubmitTimeS;
+        handle = *slot < (uint32_t)airframexr_ipc::kSlots ? *(volatile uint64_t*)&s.slotHandle[*slot] : 0;
         if (display_s) *display_s = s.frameDisplayTimeS;
         if (release_s) *release_s = s.frameReleaseTimeS;
         if (render_q8) memcpy(render_q8, s.frameRenderQuat, sizeof(float) * 8);
@@ -136,7 +142,9 @@ int nvh_ipc_take_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slo
         if (claimedHere) InterlockedAnd((volatile LONG*)&ipc->state->host.slotBusyMask, (LONG)~(1u << *slot));
         return 0;
     }
-    last = *counter;
+    ipc->lastCounter = *counter;
+    ipc->lastWriter = frameWriter;
+    ipc->takenHandle[*slot] = handle;   // (the slot is this frame's now: the host holds it, the shim does not reuse it before its release)
     return 1;
 }
 
