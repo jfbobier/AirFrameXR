@@ -325,6 +325,81 @@ namespace AirFrameXR
         // kept aside, every byte, before the first save over it, and said once; no file is not an error. (2) Two windows that each change a key of airframexr.json
         // both keep theirs (AppSettings.Change / Update). (3) An encode profile the forms do not offer (the lab's qp-map) survives a save, and is the whole frame
         // with the mask. It writes broken files into the config\ next to this exe: only in a folder made for it (the wrapper's), never where settings exist.
+        /// 2.0.5 (audit 2026-12-17 Q1, owner: "harness testing related to setting change"): sequences of settings changes and headset connections through the
+        /// real compiler (SessionCompiler.Compile, as the streamer's start runs it), in the config\ next to this exe (harness/settings_change_check.py made the
+        /// folder: the golden master and the Vision Pro profile). Each case starts from its settings, with no views file; each step sets / removes settings keys,
+        /// writes the views file as the host would after a connection, and compiles. One JSON line per step (the stream's eye, the box sent to the headset app,
+        /// the compile's line); the checks are the harness's.
+        static int SettingsChangeSelfTest(string casesPath, string outDir)
+        {
+            var rows = new List<string>();
+            var viewsPath = Path.Combine(Paths.Config, "airframexr_views.json");
+            var root = J.Parse(File.ReadAllText(casesPath));
+            foreach (var o in (object[])root["cases"])
+            {
+                var c = (Dictionary<string, object>)o;
+                var name = (string)c["name"];
+                File.WriteAllText(Paths.Settings, J.Serialize(c["settings"]));
+                if (File.Exists(viewsPath)) File.Delete(viewsPath);
+                if (File.Exists(Paths.Session)) File.Delete(Paths.Session);
+                int k = 0;
+                foreach (var so in (object[])c["steps"])
+                {
+                    var s = (Dictionary<string, object>)so; k++;
+                    var st = new AppSettings();
+                    if (s.TryGetValue("set", out var set) && set is Dictionary<string, object> sd) foreach (var kv in sd) J.Set(st.Root, kv.Key, kv.Value);
+                    if (s.TryGetValue("remove", out var rem) && rem is object[] ra) foreach (var r in ra) J.Remove(st.Root, (string)r);
+                    st.Save();
+                    if (s.TryGetValue("views", out var vw) && vw != null) File.WriteAllText(viewsPath, J.Serialize(vw));
+                    string line;
+                    try { line = SessionCompiler.Compile(new AppSettings(), AppSettings.ReadClientFov()); }
+                    catch (Exception e) { line = "EXCEPTION " + e.Message; }
+                    var ses = J.Load(Paths.Session);
+                    var w = J.Num(ses, "session_settings.video.transcoding_view_resolution.Absolute.width", 0);
+                    var h = J.Num(ses, "session_settings.video.transcoding_view_resolution.Absolute.height.content", 0);
+                    rows.Add(J.Serialize(new Dictionary<string, object> { ["case"] = name, ["step"] = k, ["eye"] = new object[] { w, h }, ["client_box"] = J.Get(new AppSettings().Root, "video.client_box"), ["line"] = line ?? "" }));
+                }
+            }
+            File.WriteAllLines(Path.Combine(outDir, "settings_change.jsonl"), rows);
+            return 0;
+        }
+
+        /// 2.0.5 (owner, 2026-12-17): the Settings page's unsaved values and the window's notice bar (MainForm.SettingsUnsaved): the bar asks for the save on any
+        /// page while a value differs from the files, Save writes and Discard goes back, a value put back by hand clears it. In the config\ next to this exe.
+        static int SettingsUnsavedSelfTest(string outDir)
+        {
+            var o = new StringBuilder(); int fails = 0;
+            void check(string name, bool ok, string detail = "") { if (!ok) fails++; o.AppendLine($"CHECK {(ok ? "PASS" : "FAIL")} {name}" + (ok || detail.Length == 0 ? "" : ": " + detail)); }
+            StreamerPage.NoHost = true;
+            using (var f = new MainForm(null))
+            {
+                var sp = f.Settings; var b = sp.BitrateBox; var was = b.Value;
+                var other = was + 10 <= b.Maximum ? was + 10 : was - 10;
+                string State() => $"dirty {sp.Dirty}, the bar asks {f.NoticeAsksSave}, '{f.NoticeText}', value {b.Value}, text '{b.Text}'";
+                check("loaded: nothing unsaved, the bar asks nothing", !sp.Dirty && !f.NoticeAsksSave, State());
+                b.Value = other;
+                check("a value changed: the page is unsaved and the bar asks for the save", sp.Dirty && f.NoticeAsksSave && f.NoticeText == L.Main_Unsaved, State());
+                b.Value = was;
+                check("the value put back by hand: nothing unsaved", !sp.Dirty && !f.NoticeAsksSave, State());
+                b.Text = other.ToString(CultureInfo.CurrentCulture);
+                check("a number being typed (the box not left yet) counts", sp.Dirty && f.NoticeAsksSave, State());
+                f.NoticeDiscard();
+                check("Discard: the saved value back, nothing unsaved", b.Value == was && b.Text == was.ToString(CultureInfo.CurrentCulture) && !sp.Dirty && !f.NoticeAsksSave, State());
+                b.Value = other;
+                f.Select(MainForm.Tab.Advanced);
+                check("unsaved and another page in front: the bar still asks for the save", f.NoticeAsksSave && f.Current == MainForm.Tab.Advanced, State());
+                f.Select(MainForm.Tab.Settings);
+                check("back on Settings: the change is still there", b.Value == other && sp.Dirty, State());
+                f.NoticeSave();
+                var saved = J.Num(Session.Load(), "session_settings.video.bitrate.mode.ConstantMbps", -1);
+                check("Save: the value is in the files, nothing unsaved, the bar gone (no streamer running: nothing to restart)", (decimal)saved == other && !sp.Dirty && !f.NoticeAsksSave, State() + $", saved {saved}");
+                b.Value = was; f.NoticeSave();
+                check("Save again: back to the first value", (decimal)J.Num(Session.Load(), "session_settings.video.bitrate.mode.ConstantMbps", -1) == was && !sp.Dirty, State());
+            }
+            File.WriteAllText(Path.Combine(outDir, "settings_unsaved.txt"), o.ToString());
+            return fails == 0 ? 0 : 1;
+        }
+
         static int SettingsSaveSelfTest(string outDir)
         {
             var o = new StringBuilder(); int fails = 0;
@@ -791,6 +866,8 @@ namespace AirFrameXR
             if (Arg("--compare") is string cmpA) return ComparePngs(cmpA, args[Array.IndexOf(args, "--compare") + 2], outDir);
             var dump = args.Contains("--dump");   // 2.0.2: each render's controls (path, bounds, text) beside its PNG: harness/i18n_audit.py compares languages
             if (args.Contains("--settings-save-selftest")) return SettingsSaveSelfTest(outDir);
+            if (Arg("--settings-change-selftest") is string changeCases) return SettingsChangeSelfTest(changeCases, outDir);   // harness/settings_change_check.py
+            if (args.Contains("--settings-unsaved-selftest")) return SettingsUnsavedSelfTest(outDir);                         // harness/settings_change_check.py
             if (args.Contains("--host-errors-selftest")) return HostErrorsSelfTest(outDir);
             var parity = Arg("--settings-parity-selftest");   // harness/settings_parity_check.py: the fixture's path
             if (parity != null) return SettingsParitySelfTest(parity, outDir);
