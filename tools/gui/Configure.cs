@@ -252,6 +252,7 @@ namespace AirFrameXR
         /// the values (SettingsValues: the golden master and the settings) into this tab's controls
         void LoadSettings()
         {
+            baseline = null;   // (the controls change one by one below: no unsaved-changes verdict until Clean at the end)
             var hs = Session.Headset(session);
             headsetName.Text = hs == null ? L.Configure_None : $"{hs.Item2} ({hs.Item1})";
             headsetIp.Text = hs?.Item3 ?? "";
