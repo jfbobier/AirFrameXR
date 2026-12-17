@@ -150,6 +150,26 @@ resolution, 12.7 ms with IFNet's own 0.5 scale; our CUDA network (docs/NEURAL_RI
 cores the game needs (the optical-flow engine does not): 1.8 ms per pair is about 8 % of the GPU at 45 pairs per second. (An earlier backend
 ran the model under TensorRT for RTX; its timings are not published here, its licence forbids it.)
 
+## Filling the border a turn uncovers before the motion search (2026-12-17, RTX 5090, 2.0.6)
+
+Before the motion search, the prep pass turns the older frame into the newer frame's view; the strip the turn uncovers had no older picture and
+was black, and both the optical flow and the network read that black edge as motion. 2.0.6 fills it with the newer frame's own pixel (the idea
+of OFXR-Bridge v1317). Judge A/B: 2.0.6 against the same tree with that commit reverted, both on the 5090 with the same network DLL, the default
+1032 x 1104 eye, `--pans 60,180 --env AIRFRAMEXR_FG_JUDGE_NEURAL=1`, 162 cases paired one to one (new minus old, PSNR in the moving region, dB;
+cases better / worse by more than 0.001 dB):
+
+| scenario | neural x2 (t 0.5) | neural x3 (t 1/3 / 2/3) | edge x2 |
+|---|---|---|---|
+| stick turn (`pan`, 60 and 180 deg/s) | **+1.44** (36 / 0) | **+1.42 / +1.60** (36 / 0 each) | +0.80 (36 / 0) |
+| head turn, scene frozen (`head`) | +0.45 (18 / 0) | +0.40 / +0.43 (18 / 0) | +0.13 (14 / 3) |
+| head turn and moving scene (`both`) | +0.34 (54 / 0) | +0.31 / +0.33 (54 / 0) | +0.08 (38 / 13) |
+| head still (`scene`) | 0.00 (noise) | 0.00 (noise) | 0.00 (noise) |
+
+SSIM, double images and blur on the band move the same way (neural: no case worse on any of them in the turn scenarios). The crops show where:
+without the fill the network shifts the picture over the whole uncovered side of a 180 deg/s stick turn; with it that side matches the
+rendered truth. The pass costs nothing measurable (flow + prep 0.42 / 0.43 ms in the judge, 0.12 ms in the owner's Gears of War run). Raw
+summary: `harness/results/ab_edgefill_5090_2026-12-17/` on the workstation (not committed).
+
 ## What it does not tell
 
 One scene, one GPU, one frame size; PSNR rewards blending and SSIM is a proxy; nothing here sees judder over time or the feel of a double image in a headset.

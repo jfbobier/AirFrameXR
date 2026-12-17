@@ -138,6 +138,8 @@ def report(d):
     if "neural" in kinds:
         ns = cases[-1].get("neural_state", {})
         print(f"neural generator: {ns}")
+        if not ns.get("outputs"):   # the network did not run: its column is the edge synthesis's fallback, not RIFE (2026-12-17: the DLL was in out\neural only)
+            print(f"WARNING: the neural column is NOT the network (it produced no output: {ns.get('info', 'no state')}); its numbers equal edge")
     tc = [c for c in cases if c["scenario"].startswith("pan") and c.get("turn", {}).get("measurements", 0) > 0]
     if tc:
         print("\n== camera turn (edge generator, after the evaluated pair's first output): the turn measured on it (true: the evaluated pair), corrections over the whole sequence")

@@ -12,6 +12,10 @@ $Walks = $Walks.Replace('+', ',')
 # the generator's env tuning knobs for this run (NAME=value, several joined with +), e.g. AIRFRAMEXR_FG_MOTION_LIMIT=0.25
 foreach ($kv in ($FgEnv -split '\+')) { if ($kv -match '^(AIRFRAMEXR_FG_[A-Z_]+)=(.+)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2]; Write-Host "env $($Matches[1])=$($Matches[2])" } }
 $exe = "$root\alvr\target\release\alvr_host.exe"
+# the network's DLL: the host looks in its own neural folder; `run.py build neural` puts it in out\neural (2026-12-17: the judge ran without it, silently)
+if (-not $env:AIRFRAMEXR_FG_NEURAL_DIR -and -not (Test-Path "$root\alvr\target\release\neural\airframexr_rife.dll") -and (Test-Path "$root\out\neural\airframexr_rife.dll")) {
+    $env:AIRFRAMEXR_FG_NEURAL_DIR = "$root\out\neural"; Write-Host "neural folder: $root\out\neural"
+}
 $args = "--config-dir $run\cfg --session $run\session.json --force-session --fg-judge $run\out --bench-scene $root\bench\littlest_tokyo.vab --fgj-eye $Eye --fgj-starts $Starts --fgj-gaps $Gaps --fgj-speeds $Speeds" + $(if ($Pans) { " --fgj-pans $Pans --fgj-pan-warm $PanWarm" } else { "" }) + $(if ($Walks) { " --fgj-walks $Walks" } else { "" }) + $(if ($OutT) { " --fgj-t $OutT" } else { "" })
 $t = Get-Date
 & cmd /c "`"$exe`" $args > `"$run\stdout.jsonl`" 2> `"$run\stderr.txt`""
