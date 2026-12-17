@@ -1,5 +1,5 @@
 {
-  "description": "LAB (2026-12-14, docs/FOLLOW_THE_FRAME_LAB.md experiment 4): e2e_fg_stick_turn_on with the game's GPU load (XR_PROBE_GPU_COPIES 20), so the generator queues behind the game as on the headset; the camera-turn wait read with and without AIRFRAMEXR_FG_CAM_TURN.",
+  "description": "LAB (2026-12-14, docs/FOLLOW_THE_FRAME_LAB.md experiment 4): e2e_fg_stick_turn_on with the game's GPU load (XR_PROBE_GPU_COPIES 20), so the generator queues behind the game as on the headset; the camera-turn wait read with and without AIRFRAMEXR_FG_CAM_TURN. The app's 1400 frames fit the host's 70 s on the 5090, where this load holds the probe at 22.8 fps (2026-12-18; 2400 never finished there); a slower GPU needs fewer.",
   "topology": {
     "host": "builder",
     "client": "builder",
@@ -74,7 +74,7 @@
     "RUST_LOG": "warn"
   },
   "app": {
-    "frames": 2400,
+    "frames": 1400,
     "timeout_s": 85,
     "env": {
       "XR_PROBE_CPU_MS": "1",
