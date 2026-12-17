@@ -84,8 +84,10 @@ int nvh_ipc_take_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slo
     // A new app's shim resets the counter to 0 when it creates its ring; until its first frame the other fields still describe
     // the previous app's last frame (slot, timestamp), so 0 means "nothing yet", and the next app's frames count from 1 again.
     // A frame is new when its counter or its writer changed (2.0.5, audit 2026-12-17 T1: the counter alone dropped a new app's
-    // frame 1 when the host had read the old app's frame 1 and never saw the 0 in between).
-    auto seen = [&] { return now() == 0 || (now() == ipc->lastCounter && writer() == ipc->lastWriter); };
+    // frame 1 when the host had read the old app's frame 1 and never saw the 0 in between). A writer of 0 is nobody: the app that
+    // published the frame left the ring after it (LeaveFrameRing at its session's end) and published nothing new; reading that as a
+    // new frame sent the app's last frame twice (the lab's e2e_baseline, first build of 2.0.5).
+    auto seen = [&] { return now() == 0 || (now() == ipc->lastCounter && (writer() == ipc->lastWriter || writer() == 0)); };
     if (now() == 0) ipc->lastCounter = 0;
     if (seen()) {
         if (WaitForSingleObject(ipc->frame, timeout_ms < 0 ? 0 : timeout_ms) != WAIT_OBJECT_0 && seen()) return 0;
@@ -143,7 +145,7 @@ int nvh_ipc_take_frame(void* i, int timeout_ms, uint64_t* counter, uint32_t* slo
         return 0;
     }
     ipc->lastCounter = *counter;
-    ipc->lastWriter = frameWriter;
+    if (frameWriter) ipc->lastWriter = frameWriter;
     ipc->takenHandle[*slot] = handle;   // (the slot is this frame's now: the host holds it, the shim does not reuse it before its release)
     return 1;
 }

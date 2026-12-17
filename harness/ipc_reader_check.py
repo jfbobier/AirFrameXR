@@ -15,7 +15,8 @@ no GPU. 2.0.4, from the audit of 2026-12-16 (findings R1, R2 and R10).
    - a token whose pid belongs to another process is not alive; leaving gives the ring up only when it is one's own;
    - 2.0.5 (audit 2026-12-17 T1): a previous app still running at the end of the wait, then killed in the middle of a publication: the
      owner puts the sequence right as its first publication starts (ipc_win.h SettleFrameSeq, as PublishFrame calls it) and every frame
-     is read (2.0.4: none); a new app's frame 1 after the old app's frame 1 is read (the writer tells them apart); a frame keeps the
+     is read (2.0.4: none); a new app's frame 1 after the old app's frame 1 is read (the writer tells them apart), and an app leaving the
+     ring after its last frame does not make that frame new again; a frame keeps the
      texture handle its slot had when it was read, whatever table a new app writes after.
 2. The log ring (ovrshim/ipc.h: LogReserve, LogCommit, LogTake, the protocol both sides compile; IPC 43, no lock):
    - lines come out in order; a full ring refuses a message whole and counts its lines; nothing is overwritten;
@@ -146,6 +147,10 @@ int main(int argc, char**) {
     const int b1 = read();
     check("a new app's frame 1 is read after the old app's frame 1", a1 == 1 && b1 == 1 && slot == 2);
     nvh_ipc_slot_busy(&ipc, 2, 0);
+    const uint64_t b1writer = x.ringWriter;
+    LeaveFrameRing(state, b1writer);                        // that app's session ends: the ring is nobody's, nothing new was published
+    check("an app that leaves the ring after its last frame does not make that frame new again", x.ringWriter == 0 && read() == 0 && state.host.slotBusyMask == 0u);
+    x.ringWriter = b1writer;
 
     // a held frame keeps the texture its slot had when it was read
     x.slotHandle[3] = 0x1111;
