@@ -389,7 +389,8 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             "ok": ok, "error": cstr(&r.error), "note": cstr(&r.note),
             "encoded": [r.enc_w, r.enc_h], "encoded_mpix": r.enc_w as f64 * r.enc_h as f64 / 1e6,
             "encode_ms": { "avg": r.encode_avg_ms, "p50": r.encode_p50_ms, "p95": r.encode_p95_ms, "max": r.encode_max_ms },
-            "realtime": ok && r.encode_p95_ms <= budget_ms * 0.85,
+            // no measured frame, no verdict (2.0.5, audit 2026-12-17 H2: --bq-frames 0 read realtime with a p95 of 0)
+            "realtime": ok && cfg.frames > 0 && r.encode_p95_ms > 0.0 && r.encode_p95_ms <= budget_ms * 0.85, "measured_frames": cfg.frames,
             "produced_mbps": r.produced_mbps, "slices_per_frame": r.slices_per_frame,
             "recon": r.recon, "recon_format": cstr(&r.recon_format), "luma": if r.luma601 != 0 { "bt601" } else { "bt709" },
             "y_fit": [r.y_gain, r.y_offset], "metric_frames": r.metric_frames, "nvenc_engines": r.nvenc_engines,
@@ -736,7 +737,13 @@ pub(crate) fn run_from_args(origin: Instant, args: &Args, layout: &alvr_filesyst
         eye_w: args.width.map(|w| w / 2).filter(|v| *v > 0).unwrap_or(cfg.eye_w as i32),
         eye_h: args.height.filter(|v| *v > 0).unwrap_or(cfg.eye_h as i32),
         fps: if args.fps_explicit { args.fps } else { cfg.fps },
-        foveated: cfg.foveated,
+        // an encode profile given to the benchmark decides the warp as it does for the streamer (2.0.5, audit 2026-12-17 H2: without --live the
+        // profile only changed the session in the live branch, and the sweep measured the session's warped frame under a full-frame label)
+        foveated: match args.encode_profile {
+            nvidia_profile::EncodeProfile::Session => cfg.foveated,
+            nvidia_profile::EncodeProfile::Foveated => true,
+            nvidia_profile::EncodeProfile::QpMap | nvidia_profile::EncodeProfile::FullFrame => false,
+        },
         geom: [g(0, 0.45), g(1, 0.4), g(2, 0.4), g(3, 0.1), g(4, 4.0), g(5, 5.0)],
         preset: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_quality_preset").map(|(_, v)| *v as i32).unwrap_or(3),
         aq: nvidia_profile::NVH_KEYS.iter().find(|(k, _)| *k == "nvenc_adaptive_quantization_mode").map(|(_, v)| *v as i32).unwrap_or(1),
