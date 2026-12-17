@@ -4,7 +4,7 @@
 
 # AirFrameXR
 
-**Free wireless PCVR for Apple Vision Pro and Meta Quest. Stream UEVR games from your NVIDIA RTX PC. No SteamVR required.**
+**Free wireless PC VR for Apple Vision Pro and Meta Quest. Stream OpenXR games from your NVIDIA RTX PC. No SteamVR required.**
 
 **[Download the Windows streamer](https://github.com/jfbobier/AirFrameXR/releases/latest)** · [Get the headset app](#headset-apps) · [Install](#install) · [Join the AirFrameXR Discord](https://discord.gg/T2jQep5h6)
 
@@ -14,11 +14,11 @@
 - **Switch games in VR.** Use your controller to launch the next game from your Windows desktop.
 
 <p align="center">
-  <a href="https://youtu.be/Kv51gcCeC2E"><img src="docs/images/airframexr-video.jpg" alt="Watch the AirFrameXR walkthrough on YouTube" width="640"></a><br>
-  <sub><a href="https://youtu.be/Kv51gcCeC2E">Watch the 3½-minute walkthrough on YouTube</a> · Synthetic narration · Charts based on the maintainer's measurements</sub>
+  <a href="https://youtu.be/ZkSkTI4YSvU"><img src="https://i.ytimg.com/vi/ZkSkTI4YSvU/maxresdefault.jpg" alt="Watch the AirFrameXR overview for Apple Vision Pro and Meta Quest 3 on YouTube" width="640"></a><br>
+  <sub><a href="https://youtu.be/ZkSkTI4YSvU">Watch the 48-second AirFrameXR overview on YouTube</a> · Synthetic narration · Charts based on the maintainer's measurements</sub>
 </p>
 
-AirFrameXR streams native OpenXR games and games you bring into VR with UEVR or Luke Ross mods. It combines an OpenXR runtime, frame pacing, optional frame generation, NVENC encoding and wireless delivery in one pipeline. It speaks the ALVR v20 protocol, so you can use the AirFrameXR headset apps or a compatible ALVR client.
+AirFrameXR combines an OpenXR runtime, frame pacing, optional frame generation, NVENC encoding and wireless delivery in one pipeline. It speaks the ALVR v20 protocol, so you can use the AirFrameXR headset apps or a compatible ALVR client.
 
 <p align="center">
   <img src="docs/images/airframexr-pipeline-comparison.png" alt="Architecture comparison: traditional OpenXR game to SteamVR to ALVR streamer to ALVR client, versus an OpenXR game to an integrated NVIDIA-optimized AirFrameXR runtime and streamer to the same ALVR headset client" width="100%">
