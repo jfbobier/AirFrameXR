@@ -388,6 +388,41 @@ def analyse_mirror_clicks(outdir):
     return out
 
 
+def analyse_views_file(outdir):
+    """2.0.5 (audit 2026-12-17 Q1): the views file the host left for the next start (host_cfg/airframexr_views.json, fetched as host_views_final.json):
+    its last views, its own views (own_fov_tan: declared with no box sent) and the box sent when the last ones were declared (sent_box), each as one box
+    (outer, inner, upper, lower: the eyes averaged, the right eye mirrored)."""
+    f = outdir / "host_views_final.json"
+    if not f.exists():
+        return {"error": "the host left no views file (host_cfg/airframexr_views.json)"}
+    try:
+        v = json.loads(f.read_text(encoding="utf-8-sig"))
+    except Exception as e:
+        return {"error": f"views file unreadable: {e}"}
+    def box(k):
+        x = v.get(k)
+        return [round((x[0] + x[5]) / 2, 4), round((x[1] + x[4]) / 2, 4), round((x[2] + x[6]) / 2, 4), round((x[3] + x[7]) / 2, 4)] if isinstance(x, list) and len(x) == 8 else None
+    return {"last": box("fov_tan"), "own": box("own_fov_tan"), "sent_box": v.get("sent_box")}
+
+
+def analyse_trace_gaps(outdir):
+    """2.0.5 (audit 2026-12-17 L2): the host's measurement rows that did not reach their files (encoder_stats `trace_gaps`, present only when some did not:
+    dropped = the writer's queue full or no writer, lost = a file not created or not written), the largest over the run's windows."""
+    windows, worst = 0, {"dropped": 0, "lost": 0}
+    for line in open(outdir / "host_stdout.txt", errors="replace"):
+        if '"encoder_stats"' not in line:
+            continue
+        try:
+            d = json.loads(line)["data"]
+        except Exception:
+            continue
+        windows += 1
+        g = d.get("trace_gaps") or {}
+        for k in worst:
+            worst[k] = max(worst[k], int(g.get(k, 0) or 0))
+    return {"windows": windows, **worst, "gaps": worst["dropped"] + worst["lost"]}
+
+
 def host_views_fov(outdir, last=False):
     """The views the host published to the shim (host_stdout.txt): its views_config events (the headset's real views); without any, its views_placeholder ones
     (1.4.0-pre.2: views with both eyes at one point, as the mock client's default +-45 degrees; the host uses them as is when no box was sent to the headset app
@@ -1105,6 +1140,10 @@ def analyse(sc, outdir: Path):
     if (outdir / "host_stdout.txt").exists():
         a["pipeline"] = analyse_pipeline(outdir)
         a["ts"] = analyse_ts(outdir)
+        if sc.get("checks", {}).get("trace_complete"):
+            a["trace_gaps"] = analyse_trace_gaps(outdir)
+    if sc.get("checks", {}).get("views_file") is not None:
+        a["views_file"] = analyse_views_file(outdir)
     if (outdir / "app_timing.csv").exists():
         a["app_timing"] = analyse_app_timing(outdir, period)
     if sc.get("checks", {}).get("frame_classes") and cl.exists() and cl.stat().st_size > 0:

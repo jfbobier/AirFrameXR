@@ -28,8 +28,8 @@ SCEN = lib.ROOT / "harness" / "scenarios"
 
 # where a scenario file may live: only the top level is part of `all`; a name exists in one folder only (load() refuses a name found in two)
 FOLDERS = ("",                # the suite (`all`)
-           "optional",        # cross-network and machine-dependent scenarios
-           "measure",         # measurement runs of a concluded study (e2e_nsize*: read harness/nsize_summary.py, their checks are not the point)
+           "optional",        # cross-network and machine-dependent scenarios (an AV1 GPU, several NVENC engines, the 5090's speed), and the docs' screenshots
+           "measure",         # measurement runs of a concluded study (the log-level cost M1, the encoder at full size): their checks are not the point
            "pacing",          # pacing lab (`run.py pacing`)
            "pacing/exp",      # experiments (named explicitly)
            "identity")        # frame-identity matrix (`run.py identity`); the e2e_ofxr_tokyo_* rows need the external OFXR build in C:\_ofxr\lab

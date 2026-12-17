@@ -50,6 +50,8 @@ struct Args {
     controllers: bool,
     controllers_csv: Option<String>,
     views_after_first_frame: bool,
+    /// the headset's real views no earlier than this long after streaming starts (2.0.5 lab: a game that starts before them, e2e_views_own_box)
+    views_delay_ms: u64,
     encoding_gamma: f32,
     /// Vision Pro display emulation: a display tick at `refresh` Hz with the visionOS client's frame rule (poll the decoded
     /// queue up to poll_ms, re-present the last frame otherwise, queue capped at queue_max), tracking once per tick with the
@@ -127,6 +129,7 @@ fn parse_args() -> Result<Args, String> {
         controllers: false,
         controllers_csv: None,
         views_after_first_frame: false,
+        views_delay_ms: 0,
         display_sim: false,
         poll_ms: 5.0,
         queue_max: 2,
@@ -179,6 +182,8 @@ fn parse_args() -> Result<Args, String> {
             "--controllers" => a.controllers = true,
             // like the stock visionOS client once it is in its immersive space: ViewsConfig only after the first decoded frame
             "--views-after-first-frame" => a.views_after_first_frame = true,
+            // and no earlier than this many ms after streaming starts: a game that starts before the headset's views (the host's saved views stand in)
+            "--views-delay-ms" => a.views_delay_ms = v()?.parse().map_err(|e| format!("{e}"))?,
             // the visionOS client asks for 1.5 (ALVR uses it unless the session sets server_overrides_encoding_gamma)
             "--encoding-gamma" => a.encoding_gamma = v()?.parse().map_err(|e| format!("{e}"))?,
             "--controllers-csv" => a.controllers_csv = Some(v()?),
@@ -429,6 +434,7 @@ fn main() {
                     let (amp, hz, h) = (args.yaw_amp, args.yaw_hz, args.height);
                     let controllers = args.controllers;
                     let late_views = args.views_after_first_frame;
+                    VIEWS_DELAY_MS.store(args.views_delay_ms, std::sync::atomic::Ordering::Relaxed);
                     let motion = Motion { profile: args.motion.clone(), amp, hz, height: h, noise_mdeg: args.noise_mdeg };
                     if args.display_sim {
                         let (poll, bunch) = (args.poll_ms, args.bunch);
@@ -599,6 +605,7 @@ fn main() {
         "poses_sent": s.poses_sent,
         "total_pipeline_latency_ms": pipeline_latency_ms,
         "views_after_first_frame": args.views_after_first_frame,
+        "views_delay_ms": args.views_delay_ms,
         "display": if args.display_sim { display_report(&s, 1000.0 / args.display_hz.unwrap_or(args.refresh) as f64) } else { serde_json::Value::Null },
         "views_sent_at_ms": s.views_sent_at_ms,
         "haptics": {
@@ -785,6 +792,9 @@ fn gauss_ms(mean: f64, sd: f64) -> f64 {
     (mean + sd * (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()).max(0.0)
 }
 
+/// --views-delay-ms, for the tracking threads
+static VIEWS_DELAY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn display(
     ctx: Arc<ClientCoreContext>,
     streaming: Arc<RelaxedAtomic>,
@@ -828,6 +838,7 @@ fn display(
         [vp, vp]
     };
     let mut views_sent = false;
+    let views_from = Instant::now() + Duration::from_millis(VIEWS_DELAY_MS.load(std::sync::atomic::Ordering::Relaxed));   // --views-delay-ms
     let mut rstart = Instant::now();
     let mut ridx = 0usize;
     let mut rstarted = replay_gate.is_none();
@@ -870,7 +881,7 @@ fn display(
         }
         // tracking for the frame that will be presented at the next tick
         let fed = shared.lock().frames.len() >= frames0 + need;
-        if !views_sent && (!(late_views || after_frame) || fed) {
+        if !views_sent && (!(late_views || after_frame) || fed) && Instant::now() >= views_from {
             ctx.send_view_params(declared_views(vps, shared.lock().headset_view));
             views_sent = true;
             shared.lock().views_sent_at_ms = Some(origin.elapsed().as_secs_f64() * 1000.0);
@@ -1079,9 +1090,10 @@ fn tracking(
         event(origin, "placeholder_views_sent", json!({}));
     }
     let mut views_sent = false;
+    let views_from = Instant::now() + Duration::from_millis(VIEWS_DELAY_MS.load(std::sync::atomic::Ordering::Relaxed));   // --views-delay-ms
     let mut next = Instant::now();
     while streaming.value() {
-        if !views_sent && (!late_views || !shared.lock().frames.is_empty()) {
+        if !views_sent && (!late_views || !shared.lock().frames.is_empty()) && Instant::now() >= views_from {
             ctx.send_view_params(declared_views(vps, shared.lock().headset_view));
             views_sent = true;
             shared.lock().views_sent_at_ms = Some(origin.elapsed().as_secs_f64() * 1000.0);
