@@ -557,9 +557,6 @@ namespace AirFrameXR
                 var mbps = Json.Num(session, V + "bitrate.mode.ConstantMbps", 0);
                 modePanel.Controls.Add(Ui.Line(L.Wizard_CurrentSettingsUsed));
                 modePanel.Controls.Add(Ui.Line(string.Format(L.Wizard_NowSettings, (int)Json.Num(session, V + "preferred_fps", 90), (mbps > 0 ? mbps.ToString("0", CultureInfo.InvariantCulture) + " Mbps" : L.Wizard_NoBitrateSet), settings.EncodeProfile)));
-                var imp = new Button { Text = L.Wizard_ImportAlvrSession, AutoSize = true };
-                imp.Click += (s, e) => { if (AlvrImport.Run(this)) RenderMode(real); };
-                modePanel.Controls.Add(imp);
                 hsGo.Enabled = true;
             }
             else

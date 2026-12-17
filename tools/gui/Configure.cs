@@ -1,7 +1,7 @@
 // The Settings page of AirFrameXR.exe (until 2.0 configure.exe, a window with two tabs): the setup wizard and Check my setup at the top (dialogs of the window: the
 // streamer pauses while their tests run), the settings AirFrameXR actually uses by hand (the values, their read and their write are SettingsValues.cs, shared with the
 // wizard's settings step; everything else stays in config\session.base.json for hand editing), and, folded, three single tests (encoder, picture quality, network
-// with the headset: the host's test modes of TestRunner.cs HostTests) that show where the time goes and recommend a bitrate. Also here: the import of an ALVR session.
+// with the headset: the host's test modes of TestRunner.cs HostTests) that show where the time goes and recommend a bitrate.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -75,9 +75,7 @@ namespace AirFrameXR
             var saveRow = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 10, 0, 0) };
             var save = new Button { Text = L.Configure_SaveSettings, AutoSize = true, Font = Ui.Bold };
             save.Click += (s, e) => SaveSettings(true);
-            var import = new Button { Text = L.Configure_ImportAlvrSettings, AutoSize = true, Margin = new Padding(8, 3, 3, 3) };
-            import.Click += (s, e) => { if (AlvrImport.Run(this)) { session = Session.Load(); LoadSettings(); saveStatus.Text = L.Configure_Imported; saveStatus.ForeColor = Color.SeaGreen; StreamerProc.NeedsRestart(L.Configure_ImportedAlvrSettings); } };
-            saveRow.Controls.Add(save); saveRow.Controls.Add(import); saveRow.Controls.Add(saveStatus);
+            saveRow.Controls.Add(save); saveRow.Controls.Add(saveStatus);
             body.Controls.Add(saveRow);
             body.Controls.Add(Ui.HRule(12, 2));
             body.Controls.Add(Ui.Expander(L.Configure_SingleTests, TestsPanel()));
@@ -498,96 +496,6 @@ namespace AirFrameXR
             bench.OnExit += c => BeginInvoke((Action)(() => { if (!applyBitrate.Enabled && !networkFailed) benchStatus.Text = string.Format(L.Configure_NetworkEnded, c) + Said(); }));
             var err = bench.Start(HostTests.NetworkArgs(list, (int)stepSecs.Value, enc.Profile));   // the encoding just saved
             if (err != null) { benchStatus.Text = err; if (paused) StreamerProc.Start(); }
-        }
-    }
-
-    /// Brings a working ALVR session.json into config\: the user points at their ALVR folder (or the file), we look for session.json around it, check it is an ALVR session,
-    /// keep a backup of the current one and copy it over.
-    public static class AlvrImport
-    {
-        public static string Guess()
-        {
-            foreach (var d in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + "\\ALVR", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) + "\\ALVR",
-                                      Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + "\\ALVR", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + "\\Downloads" })
-                if (Directory.Exists(d)) return d;
-            return "";
-        }
-
-        /// session.json files found in `path` (a file or a folder): the folder itself, config\, its parent, then two levels down.
-        public static List<string> Find(string path)
-        {
-            var r = new List<string>();
-            if (File.Exists(path)) { r.Add(path); return r; }
-            if (!Directory.Exists(path)) return r;
-            foreach (var c in new[] { Path.Combine(path, "session.json"), Path.Combine(path, "config", "session.json"), Path.Combine(path, "..", "session.json") })
-                if (File.Exists(c)) r.Add(Path.GetFullPath(c));
-            if (r.Count == 0)
-                try
-                {
-                    foreach (var d1 in Directory.GetDirectories(path))
-                    {
-                        var f1 = Path.Combine(d1, "session.json"); if (File.Exists(f1)) r.Add(f1);
-                        foreach (var d2 in Directory.GetDirectories(d1)) { var f2 = Path.Combine(d2, "session.json"); if (File.Exists(f2)) r.Add(f2); }
-                    }
-                }
-                catch { }   // an unreadable folder: what was found so far stands
-            return r.Distinct(StringComparer.OrdinalIgnoreCase).Where(f => !f.StartsWith(Paths.Config, StringComparison.OrdinalIgnoreCase)).ToList();
-        }
-
-        public static string Check(string file)
-        {
-            var d = Json.Load(file);
-            return d.ContainsKey("session_settings") ? null : L.Configure_NotAnAlvrSession;
-        }
-
-        /// Backs up config\session.json and replaces it. Returns the backup path, or null with `error`.
-        public static string Import(string file, out string error)
-        {
-            error = Check(file);
-            if (error != null) return null;
-            try
-            {
-                Directory.CreateDirectory(Paths.Config);
-                string bak = null;
-                if (File.Exists(Paths.SessionBase)) { bak = Paths.SessionBase + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"); File.Copy(Paths.SessionBase, bak, true); }
-                File.Copy(file, Paths.SessionBase, true);
-                return bak ?? "";
-            }
-            catch (Exception e) { error = L.Configure_CannotImport + e.Message; return null; }
-        }
-
-        /// The whole dialog flow: ask for the ALVR folder, pick the file, confirm. True when config\session.json was replaced.
-        public static bool Run(IWin32Window owner)
-        {
-            string pick;
-            using (var dlg = new FolderBrowserDialog { Description = L.Configure_ChooseAlvrFolder, ShowNewFolderButton = false })
-            {
-                var g = Guess(); if (g.Length > 0) dlg.SelectedPath = g;
-                if (dlg.ShowDialog(owner) != DialogResult.OK) return false;
-                pick = dlg.SelectedPath;
-            }
-            var found = Find(pick);
-            if (found.Count == 0)
-            {
-                MessageBox.Show(owner, L.Configure_NoSessionFound, L.Configure_ImportCaption, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                using (var f = new OpenFileDialog { Title = L.Configure_ChooseSessionJson, Filter = "session.json|session.json|JSON (*.json)|*.json", CheckFileExists = true })
-                {
-                    if (f.ShowDialog(owner) != DialogResult.OK) return false;
-                    found.Add(f.FileName);
-                }
-            }
-            var file = found[0];
-            if (found.Count > 1)
-            {
-                var lines = string.Join("\n", found.Select((x, i) => (i + 1) + ". " + x + "  (" + File.GetLastWriteTime(x).ToString("yyyy-MM-dd HH:mm") + ")"));
-                if (MessageBox.Show(owner, L.Configure_SeveralFound + lines + L.Configure_UseMostRecent + found.OrderByDescending(File.GetLastWriteTime).First(), L.Configure_ImportCaption, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
-                file = found.OrderByDescending(File.GetLastWriteTime).First();
-            }
-            if (MessageBox.Show(owner, L.Configure_ImportThese + file + L.Configure_KeptAsBackup, L.Configure_ImportCaption, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
-            var bak = Import(file, out var err);
-            if (bak == null) { MessageBox.Show(owner, err, L.Configure_ImportCaption, MessageBoxButtons.OK, MessageBoxIcon.Warning); return false; }
-            Log.Write("INFO", "imported ALVR session " + file + (bak.Length > 0 ? ", backup " + bak : ""));
-            return true;
         }
     }
 }

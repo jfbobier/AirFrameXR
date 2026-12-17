@@ -316,9 +316,6 @@
   <data name="Configure_CheckMySetup" xml:space="preserve"><value>Check my setup</value><comment>ui | button at the top of the Settings page</comment></data>
   <data name="Configure_WizardNote" xml:space="preserve"><value>The wizard pairs a headset and lets its tests propose the settings below; Check my setup runs the same tests on the settings as they are. Both need the headset app open; the streamer pauses while they run.</value><comment>wrap | under the two buttons; 'Check my setup' = the button's name</comment></data>
   <data name="Configure_SaveSettings" xml:space="preserve"><value>Save settings</value><comment>ui | button</comment></data>
-  <data name="Configure_ImportAlvrSettings" xml:space="preserve"><value>Import ALVR settings...</value><comment>ui | button: opens the import of an ALVR session.json</comment></data>
-  <data name="Configure_Imported" xml:space="preserve"><value>Imported: the settings show what was read from it.</value><comment>wrap | status after an ALVR import</comment></data>
-  <data name="Configure_ImportedAlvrSettings" xml:space="preserve"><value>imported ALVR settings</value><comment>wrap | what was saved, in the notice bar 'Saved: ... It takes effect when the streamer restarts.'</comment></data>
   <data name="Configure_SingleTests" xml:space="preserve"><value>Single tests: encoder, picture quality, network</value><comment>ui | folded section title</comment></data>
   <data name="Configure_Headset" xml:space="preserve"><value>Headset</value><comment>ui | section title</comment></data>
   <data name="Configure_PairedHeadset" xml:space="preserve"><value>Paired headset</value><comment>wrap | row label</comment></data>
@@ -413,26 +410,6 @@
   <data name="Configure_RecommendedBitrate" xml:space="preserve"><value>Recommended bitrate: {0} Mbps (highest clean step minus 10%).</value><comment>wrap | test status line; {0} = Mbps</comment></data>
   <data name="Configure_NoStepPassed" xml:space="preserve"><value>No step passed: </value><comment>wrap | test status line; a reason (English, from the test host) follows</comment></data>
   <data name="Configure_NetworkEnded" xml:space="preserve"><value>Network test ended (code {0}) - see logs</value><comment>wrap | test status line; {0} = exit code; an error text may follow</comment></data>
-  <data name="Configure_NotAnAlvrSession" xml:space="preserve"><value>That file is not an ALVR session (no session_settings in it).</value><comment>free | ALVR import error; session_settings = a field name, kept</comment></data>
-  <data name="Configure_CannotImport" xml:space="preserve"><value>Cannot import: </value><comment>free | ALVR import error; the system's message follows</comment></data>
-  <data name="Configure_ChooseAlvrFolder" xml:space="preserve"><value>Choose your ALVR folder (where ALVR is installed, or any folder holding the session.json that works for you).</value><comment>free | folder dialog's description</comment></data>
-  <data name="Configure_NoSessionFound" xml:space="preserve"><value>No session.json found in that folder or just below it.
-If you know the file, choose it directly in the next window.</value><comment>free | ALVR import message</comment></data>
-  <data name="Configure_ImportCaption" xml:space="preserve"><value>Import ALVR settings</value><comment>free | caption of the ALVR import's message boxes</comment></data>
-  <data name="Configure_ChooseSessionJson" xml:space="preserve"><value>Choose session.json</value><comment>free | file dialog's title</comment></data>
-  <data name="Configure_SeveralFound" xml:space="preserve"><value>Several session.json files were found:
-
-</value><comment>free | ALVR import question, first part; the numbered list of files follows</comment></data>
-  <data name="Configure_UseMostRecent" xml:space="preserve"><value>
-
-Use the most recent one?
-</value><comment>free | ALVR import question, after the list; the newest file's path follows</comment></data>
-  <data name="Configure_ImportThese" xml:space="preserve"><value>Import these ALVR settings?
-
-</value><comment>free | ALVR import question, first part; the file's path follows</comment></data>
-  <data name="Configure_KeptAsBackup" xml:space="preserve"><value>
-
-Your current config\session.json is kept as a backup next to it.</value><comment>free | ALVR import question, after the path</comment></data>
   <data name="Find_AllowFirewall" xml:space="preserve"><value>Allow AirFrameXR through the firewall (asks for administrator)</value><comment>ui | Find the headset window: button shown when the firewall blocks discovery</comment></data>
   <data name="Find_UseSelected" xml:space="preserve"><value>Use the selected headset</value><comment>ui | Find the headset window: button</comment></data>
   <data name="Find_Title" xml:space="preserve"><value>AirFrameXR – Find the headset</value><comment>free | window title (also the caption of its message boxes)</comment></data>
@@ -1283,7 +1260,6 @@ AirFrameXR streams with NVIDIA's hardware video encoder (NVENC): it needs an NVI
   <data name="Wizard_CurrentSettingsUsed" xml:space="preserve"><value>Your current settings (config\session.base.json and airframexr.json) are used exactly as they are: the tests check them on this PC and your link, and nothing is changed or searched.</value><comment>wrap | file names stay as they are</comment></data>
   <data name="Wizard_NowSettings" xml:space="preserve"><value>Now: {0} Hz, {1}, encoding '{2}'. At the end you can still change anything.</value><comment>wrap | {0} = refresh rate, {1} = '150 Mbps' or 'no bitrate set', {2} = encoding name (English)</comment></data>
   <data name="Wizard_NoBitrateSet" xml:space="preserve"><value>no bitrate set</value><comment>wrap</comment></data>
-  <data name="Wizard_ImportAlvrSession" xml:space="preserve"><value>Import my working ALVR session.json...</value><comment>ui | button</comment></data>
   <data name="Wizard_ValuesProposed" xml:space="preserve"><value>Values proposed from what the headset reported. Change what you like: the tests measure this PC and your link, and the proposal at the end adjusts what does not hold.</value><comment>wrap</comment></data>
   <data name="Wizard_TheHeadsetSupports" xml:space="preserve"><value>the headset supports </value><comment>wrap | followed by refresh rates, e.g. '90, 96, 100 Hz'</comment></data>
   <data name="Wizard_HzNotAmongThem" xml:space="preserve"><value> Hz is not among them: the headset may refuse it, then pick a listed one</value><comment>wrap | after a refresh rate number, e.g. '120 Hz is not among them'</comment></data>

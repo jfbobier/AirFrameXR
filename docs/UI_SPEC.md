@@ -118,7 +118,7 @@ Auto / lower rate, debug off); the rest under *More suggestions*; every measurem
 Harness: `ui_matrix` wizard pages 0-7, `harness/advice_check.py`, `harness/wizard_e2e.py`.
 
 ### Settings (`configure.exe --settings`, launcher card "Settings"; 0.5: Advanced)
-Tabs: headset (pair), benchmark (network sweep, recommended bitrate), settings (all of ALVR's we expose), and *Import ALVR settings...*.
+Tabs: headset (pair), benchmark (network sweep, recommended bitrate), settings (all of ALVR's we expose). (*Import ALVR settings...* was removed in 2.0.6: an ALVR session.json no longer maps onto AirFrameXR's settings.)
 
 ### Dialogs
 Firewall review (one **Clean up** button: adds the missing rule and removes the ticked leftovers; the rules under *Details*); OpenXR layers review (list with reversible

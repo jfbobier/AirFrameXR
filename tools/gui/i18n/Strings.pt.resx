@@ -315,9 +315,6 @@
   <data name="Configure_CheckMySetup" xml:space="preserve"><value>Testar setup</value></data>
   <data name="Configure_WizardNote" xml:space="preserve"><value>O assistente pareia um headset e deixa os testes proporem os ajustes abaixo; Testar setup roda os mesmos testes nos ajustes atuais. Ambos precisam do app do headset aberto; o streamer pausa enquanto rodam.</value></data>
   <data name="Configure_SaveSettings" xml:space="preserve"><value>Salvar</value></data>
-  <data name="Configure_ImportAlvrSettings" xml:space="preserve"><value>Importar do ALVR...</value></data>
-  <data name="Configure_Imported" xml:space="preserve"><value>Importado: os ajustes mostram o que foi lido do arquivo.</value></data>
-  <data name="Configure_ImportedAlvrSettings" xml:space="preserve"><value>ajustes do ALVR importados</value></data>
   <data name="Configure_SingleTests" xml:space="preserve"><value>Testes avulsos: codificador, imagem, rede</value></data>
   <data name="Configure_Headset" xml:space="preserve"><value>Headset</value></data>
   <data name="Configure_PairedHeadset" xml:space="preserve"><value>Pareado</value></data>
@@ -412,26 +409,6 @@
   <data name="Configure_RecommendedBitrate" xml:space="preserve"><value>Bitrate recomendado: {0} Mbps (maior etapa limpa menos 10%).</value></data>
   <data name="Configure_NoStepPassed" xml:space="preserve"><value>Nenhuma etapa passou: </value></data>
   <data name="Configure_NetworkEnded" xml:space="preserve"><value>Teste de rede terminou (código {0}) - veja os logs</value></data>
-  <data name="Configure_NotAnAlvrSession" xml:space="preserve"><value>Esse arquivo não é uma sessão do ALVR (não tem session_settings).</value></data>
-  <data name="Configure_CannotImport" xml:space="preserve"><value>Não foi possível importar: </value></data>
-  <data name="Configure_ChooseAlvrFolder" xml:space="preserve"><value>Escolha sua pasta do ALVR (onde o ALVR está instalado, ou qualquer pasta com o session.json que funciona para você).</value></data>
-  <data name="Configure_NoSessionFound" xml:space="preserve"><value>Nenhum session.json encontrado nessa pasta ou logo abaixo dela.
-Se você sabe onde está o arquivo, escolha-o direto na próxima janela.</value></data>
-  <data name="Configure_ImportCaption" xml:space="preserve"><value>Importar ajustes do ALVR</value></data>
-  <data name="Configure_ChooseSessionJson" xml:space="preserve"><value>Escolha o session.json</value></data>
-  <data name="Configure_SeveralFound" xml:space="preserve"><value>Foram encontrados vários arquivos session.json:
-
-</value></data>
-  <data name="Configure_UseMostRecent" xml:space="preserve"><value>
-
-Usar o mais recente?
-</value></data>
-  <data name="Configure_ImportThese" xml:space="preserve"><value>Importar estes ajustes do ALVR?
-
-</value></data>
-  <data name="Configure_KeptAsBackup" xml:space="preserve"><value>
-
-Seu config\session.json atual fica guardado como backup ao lado.</value></data>
   <data name="Find_AllowFirewall" xml:space="preserve"><value>Liberar o AirFrameXR no firewall (pede administrador)</value></data>
   <data name="Find_UseSelected" xml:space="preserve"><value>Usar este headset</value></data>
   <data name="Find_Title" xml:space="preserve"><value>AirFrameXR – Buscar o headset</value></data>
@@ -1282,7 +1259,6 @@ O AirFrameXR transmite com o codificador por hardware da NVIDIA (NVENC): exige u
   <data name="Wizard_CurrentSettingsUsed" xml:space="preserve"><value>Seus ajustes atuais (config\session.base.json e airframexr.json) são usados exatamente como estão: os testes os verificam neste PC e no seu link, e nada é alterado ou buscado.</value></data>
   <data name="Wizard_NowSettings" xml:space="preserve"><value>Agora: {0} Hz, {1}, codificação '{2}'. No fim você ainda pode mudar qualquer coisa.</value></data>
   <data name="Wizard_NoBitrateSet" xml:space="preserve"><value>sem bitrate definido</value></data>
-  <data name="Wizard_ImportAlvrSession" xml:space="preserve"><value>Importar meu session.json do ALVR...</value></data>
   <data name="Wizard_ValuesProposed" xml:space="preserve"><value>Valores propostos pelo que o headset informou. Mude o que quiser: os testes medem este PC e seu link, e no fim a recomendação ajusta o que não aguentar.</value></data>
   <data name="Wizard_TheHeadsetSupports" xml:space="preserve"><value>o headset suporta </value></data>
   <data name="Wizard_HzNotAmongThem" xml:space="preserve"><value> Hz não está entre elas: o headset pode recusar; nesse caso escolha uma da lista</value></data>
