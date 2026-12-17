@@ -16,6 +16,9 @@ target/
 /harness/results/
 /harness/cache/
 
+# --- local marketing and video production assets
+/marketing/
+
 # --- local, personal or machine-specific
 /logs/
 /private/
