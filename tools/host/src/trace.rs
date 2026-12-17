@@ -44,6 +44,11 @@ enum Msg {
 
 static TX: OnceLock<SyncSender<Msg>> = OnceLock::new();
 static DROPPED: AtomicU64 = AtomicU64::new(0);
+/// rows that reached the writer and not their file: the file could not be created, or a write or a flush failed (2.0.5, audit 2026-12-17 L2: a file that
+/// could not be created lost its rows with `dropped` at 0 and nothing said)
+static LOST: AtomicU64 = AtomicU64::new(0);
+/// how long a file that could not be created waits before the writer tries again (its folder may come a moment later)
+const REOPEN_AFTER: Duration = Duration::from_secs(1);
 
 fn tx() -> &'static SyncSender<Msg> {
     TX.get_or_init(|| {
@@ -56,20 +61,26 @@ fn tx() -> &'static SyncSender<Msg> {
 /// One row for `path` (created at its first row, with `header` as its first line unless that is empty). Never waits. The path is
 /// shared (`Arc`) so that a producer that writes the same file at every frame keeps one and clones a pointer.
 pub fn row(path: Arc<PathBuf>, header: &'static str, row: String) {
-    if let Err(TrySendError::Full(_)) = tx().try_send(Msg::Row { path, header, row }) {
+    if tx().try_send(Msg::Row { path, header, row }).is_err() {   // full, or no writer thread (it could not start): counted either way
         DROPPED.fetch_add(1, Ordering::Relaxed);
     }
 }
 
-/// Rows dropped because the queue was full (the writer could not keep up with the disk).
+/// Rows dropped because the queue was full (the writer could not keep up with the disk) or there was no writer.
 pub fn dropped() -> u64 {
     DROPPED.load(Ordering::Relaxed)
 }
 
+/// Rows the writer took and could not put in their file (`LOST`); a failed flush counts one (at least one row is in it).
+pub fn lost() -> u64 {
+    LOST.load(Ordering::Relaxed)
+}
+
 /// Waits until every row queued so far is in its file and the files are flushed: the end of a run, the debug session switched off, an
-/// exit (`process::exit` runs no destructor). Two seconds at most, like the log's flush: an exit is not held by a dead disk.
-pub fn flush() {
-    let Some(tx) = TX.get() else { return };
+/// exit (`process::exit` runs no destructor). Two seconds at most, like the log's flush: an exit is not held by a dead disk. True when the writer got
+/// there in time (false: it did not, or it is gone; nothing queued: true).
+pub fn flush() -> bool {
+    let Some(tx) = TX.get() else { return true };
     let (ack, done) = sync_channel(1);
     let deadline = Instant::now() + Duration::from_secs(2);
     let mut msg = Msg::Flush(ack);
@@ -80,22 +91,40 @@ pub fn flush() {
                 msg = m;
                 std::thread::sleep(Duration::from_millis(1));
             }
-            Err(_) => return,
+            Err(_) => return false,
         }
     }
-    let _ = done.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+    done.recv_timeout(deadline.saturating_duration_since(Instant::now())).is_ok()
+}
+
+/// A file of the writer: open, or not created (and when to try again).
+enum Sink {
+    Open(BufWriter<File>),
+    Failed(Instant),
 }
 
 fn writer(rx: Receiver<Msg>) {
-    // a file that could not be created is remembered as None: its rows are dropped, not retried at every row
-    let mut files: HashMap<Arc<PathBuf>, Option<BufWriter<File>>> = HashMap::new();
+    // a file that could not be created is tried again after REOPEN_AFTER (not at every row); its rows meanwhile are lost and counted (LOST), and the
+    // general log says so once per file
+    let mut files: HashMap<Arc<PathBuf>, Sink> = HashMap::new();
+    let mut warned: std::collections::HashSet<Arc<PathBuf>> = std::collections::HashSet::new();
     let mut last_flush = Instant::now();
-    let mut reported = 0u64;
-    let flush_all = |files: &mut HashMap<Arc<PathBuf>, Option<BufWriter<File>>>| {
-        for w in files.values_mut().flatten() {
-            let _ = w.flush();
+    let (mut reported, mut reported_lost) = (0u64, 0u64);
+    fn warn_once(warned: &mut std::collections::HashSet<Arc<PathBuf>>, path: &Arc<PathBuf>, what: String) {
+        if warned.insert(path.clone()) {
+            crate::logs::general("WARN", &format!("trace: {what}: its rows are lost (counted) until it works"));
         }
-    };
+    }
+    fn flush_all(files: &mut HashMap<Arc<PathBuf>, Sink>, warned: &mut std::collections::HashSet<Arc<PathBuf>>) {
+        for (p, s) in files.iter_mut() {
+            if let Sink::Open(w) = s {
+                if let Err(e) = w.flush() {
+                    LOST.fetch_add(1, Ordering::Relaxed);
+                    warn_once(warned, p, format!("cannot write {}: {e}", p.display()));
+                }
+            }
+        }
+    }
     // The writer looks at the queue every POLL and takes what is there; it never sleeps IN the queue. A receiver blocked in the queue is
     // woken by the sender of every row (a system call on the frame path's threads, a thousand times a second); with nobody waiting, a
     // producer's `try_send` is a few atomic operations.
@@ -103,38 +132,65 @@ fn writer(rx: Receiver<Msg>) {
         loop {
             match rx.try_recv() {
                 Ok(Msg::Row { path, header, row }) => {
-                    let file = files.entry(path).or_insert_with_key(|p| {
-                        File::create(p.as_path()).ok().map(|f| {
+                    let retry = match files.get(&path) {
+                        None => true,
+                        Some(Sink::Failed(at)) => Instant::now() >= *at,
+                        Some(Sink::Open(_)) => false,
+                    };
+                    if retry {
+                        let opened = File::create(path.as_path()).and_then(|f| {
                             let mut w = BufWriter::new(f);
                             if !header.is_empty() {
-                                let _ = writeln!(w, "{header}");
+                                writeln!(w, "{header}")?;
                             }
-                            w
-                        })
-                    });
-                    if let Some(w) = file {
-                        let _ = writeln!(w, "{row}");
+                            Ok(w)
+                        });
+                        match opened {
+                            Ok(w) => {
+                                files.insert(path.clone(), Sink::Open(w));
+                            }
+                            Err(e) => {
+                                warn_once(&mut warned, &path, format!("cannot create {}: {e}", path.display()));
+                                files.insert(path.clone(), Sink::Failed(Instant::now() + REOPEN_AFTER));
+                            }
+                        }
+                    }
+                    match files.get_mut(&path) {
+                        Some(Sink::Open(w)) => {
+                            if let Err(e) = writeln!(w, "{row}") {
+                                LOST.fetch_add(1, Ordering::Relaxed);
+                                warn_once(&mut warned, &path, format!("cannot write {}: {e}", path.display()));
+                            }
+                        }
+                        _ => {
+                            LOST.fetch_add(1, Ordering::Relaxed);
+                        }
                     }
                 }
                 Ok(Msg::Flush(ack)) => {
-                    flush_all(&mut files);
+                    flush_all(&mut files, &mut warned);
                     last_flush = Instant::now();
                     let _ = ack.send(());
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
-                    flush_all(&mut files);
+                    flush_all(&mut files, &mut warned);
                     return;
                 }
             }
         }
         if last_flush.elapsed() >= FLUSH_EVERY {
-            flush_all(&mut files);
+            flush_all(&mut files, &mut warned);
             last_flush = Instant::now();
             let d = dropped();
             if d != reported {
                 crate::logs::general("WARN", &format!("trace: {} rows were dropped (the trace writer's queue was full: the disk did not keep up); the debug session's files have gaps", d - reported));
                 reported = d;
+            }
+            let l = lost();
+            if l != reported_lost {
+                crate::logs::general("WARN", &format!("trace: {} rows did not reach their file (it could not be created or written); the debug session's files have gaps", l - reported_lost));
+                reported_lost = l;
             }
         }
         std::thread::sleep(POLL);
@@ -171,6 +227,24 @@ mod tests {
         flush();
         assert_eq!(std::fs::read_to_string(a.as_path()).unwrap().lines().last(), Some("last"));
         assert_eq!(dropped(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_created_is_counted_and_tried_again() {
+        // audit 2026-12-17 L2: the folder comes after the first row; the row before it is counted lost, the file is created once the folder exists
+        let dir = std::env::temp_dir().join(format!("airframexr_trace_lost_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let p = Arc::new(dir.join("late.csv"));
+        let before = lost();
+        row(p.clone(), "h", "first".into());
+        assert!(flush());
+        assert!(lost() > before, "the row with no folder is counted");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::thread::sleep(REOPEN_AFTER + Duration::from_millis(50));
+        row(p.clone(), "h", "second".into());
+        assert!(flush());
+        assert_eq!(std::fs::read_to_string(p.as_path()).unwrap().lines().collect::<Vec<_>>(), vec!["h", "second"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

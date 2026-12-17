@@ -205,6 +205,12 @@ impl StatsWindow {
         if let Some(g) = game_gpu_ms {
             e["game_gpu_ms"] = json!(g);
         }
+        // 2.0.5 (audit 2026-12-17 L2): measurement rows that did not reach their files since the start (queue full or no writer; not created or not
+        // written), only when there are some: a lab run can tell a complete trace from one with gaps
+        let (td, tl) = (crate::trace::dropped(), crate::trace::lost());
+        if td + tl > 0 {
+            e["trace_gaps"] = json!({ "dropped": td, "lost": tl });
+        }
         event(origin, "encoder_stats", e);
         *self = Self { start: Instant::now(), first_idx: encode_ms.len(), bytes0: bytes, samples0: samples, slices0: slices, matched0: matched, fallback0: fallback, ticks0: clock::VSYNC_TICKS.load(Ordering::Relaxed), gpu0: game_gpu.unwrap_or(self.gpu0) };
     }
