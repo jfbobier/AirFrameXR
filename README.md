@@ -4,16 +4,21 @@
 
 # AirFrameXR
 
-**Free wireless PCVR for Apple Vision Pro and Meta Quest on an NVIDIA RTX card: UEVR and flat-to-VR mods without SteamVR, with built-in frame generation.**
+**Free wireless PCVR for Apple Vision Pro and Meta Quest. Stream UEVR games from your NVIDIA RTX PC. No SteamVR required.**
+
+**[Download the Windows streamer](https://github.com/jfbobier/AirFrameXR/releases/latest)** · [Get the headset app](#headset-apps) · [Install](#install) · [Join the AirFrameXR Discord](https://discord.gg/T2jQep5h6)
+
+- **Test your setup.** The wizard checks your PC and network before you play.
+- **Smooth out motion.** Turn on ×2 or ×3 frame generation when your game can't keep up with your headset.
+- **Track down stutter.** Compare game FPS, headset FPS and latency. VR Guard suggests what to change.
+- **Switch games in VR.** Use your controller to launch the next game from your Windows desktop.
 
 <p align="center">
-  <a href="https://youtu.be/Kv51gcCeC2E"><img src="docs/images/airframexr-video.jpg" alt="Watch the AirFrameXR overview on YouTube (3.5 minutes)" width="640"></a><br>
-  <sub>Watch the 3.5-minute overview (YouTube). Narration is synthetic; charts use the maintainer's measurements.</sub>
+  <a href="https://youtu.be/Kv51gcCeC2E"><img src="docs/images/airframexr-video.jpg" alt="Watch the AirFrameXR walkthrough on YouTube" width="640"></a><br>
+  <sub><a href="https://youtu.be/Kv51gcCeC2E">Watch the 3½-minute walkthrough on YouTube</a> · Synthetic narration · Charts based on the maintainer's measurements</sub>
 </p>
 
-**Questions, profiles, test reports: join the [AirFrameXR Discord](https://discord.gg/T2jQep5h6).**
-
-AirFrameXR is for the games that are hardest on a GPU: flat games brought to VR (UEVR, the Luke Ross mods) and native OpenXR titles. It replaces the **SteamVR + ALVR PC streamer** with a **lean, NVIDIA-optimized OpenXR runtime and streaming pipeline**. Frame pacing, optional frame generation, NVENC encoding and wireless delivery run together in one pipeline instead of being layered on top of SteamVR. It speaks the **ALVR v20 protocol**, so the existing ALVR headset apps work with it, and it has its own headset apps for the Apple Vision Pro and the Meta Quest.
+AirFrameXR streams native OpenXR games and games you bring into VR with UEVR or Luke Ross mods. It combines an OpenXR runtime, frame pacing, optional frame generation, NVENC encoding and wireless delivery in one pipeline. It speaks the ALVR v20 protocol, so you can use the AirFrameXR headset apps or a compatible ALVR client.
 
 <p align="center">
   <img src="docs/images/airframexr-pipeline-comparison.png" alt="Architecture comparison: traditional OpenXR game to SteamVR to ALVR streamer to ALVR client, versus an OpenXR game to an integrated NVIDIA-optimized AirFrameXR runtime and streamer to the same ALVR headset client" width="100%">
