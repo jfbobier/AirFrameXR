@@ -80,11 +80,60 @@ static bool takesBeam(float trigger) { return trigger > 0.5f; }
 static bool takeOverReleased(float trigger) { return trigger < 0.15f; }
 static V3 screenPoint(const Screen& s, float u, float v) { return add(add(s.center, mul(s.right, (u - 0.5f) * s.width)), mul(s.up, (0.5f - v) * s.height)); }
 
+// The cursor and the laser share this filtered point while the beam owns the mouse.
+// Keep the original ray for a yielded beam, which can still aim independently.
+struct BeamCursor {
+    float u = 0, v = 0, pressU = 0, pressV = 0;
+    bool tracking = false, pressing = false;
+
+    void move(float rawU, float rawV, int width, int height, float dt, bool down, bool wasDown) {
+        if (!tracking) { u = rawU; v = rawV; tracking = true; }
+        else {
+            const float dpx = std::hypot((rawU - u) * width, (rawV - v) * height);
+            const float tau = 0.04f - 0.035f * std::min(1.f, dpx / 60.f);
+            const float a = 1.f - std::exp(-std::max(dt, 0.004f) / tau);
+            u += (rawU - u) * a; v += (rawV - v) * a;
+        }
+        if (down && !wasDown) { pressU = u; pressV = v; pressing = true; }
+        if (down && pressing && std::hypot((u - pressU) * width, (v - pressV) * height) < 12.f) {
+            u = pressU; v = pressV;
+        } else pressing = false;
+    }
+
+    V3 endpoint(const Screen& screen, bool yielded, float rawU, float rawV) const {
+        return yielded ? screenPoint(screen, rawU, rawV) : screenPoint(screen, u, v);
+    }
+};
+
 // The controls hint: a small badge under the screen ("? controls"); the beam on it opens the panel (the commands) in the same place, larger. Same plane as the screen.
 static const float kBadgeW = 0.30f, kBadgeH = 0.075f, kPanelW = 0.96f, kPanelH = 0.48f, kHintGapM = 0.04f;
 static Screen hintBelow(const Screen& s, float w, float h) {
     return { add(s.center, mul(s.up, -(s.height / 2 + kHintGapM + h / 2))), s.right, s.up, s.normal, w, h };
 }
+
+// A connected pad is the default when there is no VR aim. Once both are available,
+// deliberate input decides which controls to show. Only a VR card follows the ray.
+enum class HintInput { Idle, Vr, Pad, PadHelp };
+struct ControlsHint {
+    bool xbox = false, open = false, wasOver = false;
+    void update(bool connected, bool aiming, HintInput input) {
+        const bool usePad = connected && input != HintInput::Vr &&
+            (xbox || !aiming || input == HintInput::Pad || input == HintInput::PadHelp);
+        if (usePad != xbox) { xbox = usePad; open = false; }
+        if (xbox && input == HintInput::PadHelp) open = !open;   // rising edge of Xbox Y
+    }
+    Screen card(const Screen& s) const {
+        if (xbox) return hintBelow(s, 0.80f, open ? 0.375f : kBadgeH);
+        return hintBelow(s, open ? kPanelW : kBadgeW, open ? kPanelH : kBadgeH);
+    }
+    void hover(bool hit, HintInput input) {
+        // Pointing at the closed badge is enough to get VR help. A parked beam must
+        // neither open a new panel after Y closes it nor dismiss a panel opened by Y.
+        if (xbox && !open && hit && !wasOver && input == HintInput::Idle) xbox = false;
+        if (!xbox) open = hit;
+        wasOver = hit;
+    }
+};
 
 // A thumbstick as a d-pad (the left stick of a controller sends arrow keys): one arrow per PUSH. A push is a deflection past 0.6 that is clearly along one axis (at least 1.5
 // times the other); the stick then stays latched on that direction, whatever it does, until it comes back under 0.3 (the hysteresis) or is pushed clearly along ANOTHER

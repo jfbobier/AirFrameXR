@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#include <iterator>
 
 using Microsoft::WRL::ComPtr;
 
@@ -18,7 +19,7 @@ cbuffer CB : register(b0) {
     float4 cursor;   // xy: uv over the desktop (negative: none), zw: desktop size in pixels
     float4 mode;     // x: 1 = HDR (scRGB), y: SDR white level (scRGB units of the desktop's white), z: 1 = draw the laser, w: eye image height in pixels
     float4 laser;    // the pointing beam in this eye's NDC: x0 y0 x1 y1
-    float4 hintq;    // x: 1 = the quad is the controls hint (drawn from `help`), not the desktop
+    float4 hintq;    // x: 1 = the quad is the controls hint (drawn from `help`), y: rim width in eye pixels (0 = off)
 };
 Texture2D desk : register(t0);
 Texture2D help : register(t1);
@@ -42,6 +43,9 @@ float2 ScreenUV(float2 q) {
     return float2((r0 * m11 - m01 * r1) / det, (m00 * r1 - r0 * m10) / det);
 }
 float4 PS(VSOut i) : SV_Target {
+    // Take derivatives before any lanes return for the beam.
+    float2 uv = ScreenUV(i.ndc);
+    float2 du = ddx(uv), dv = ddy(uv);
     // the beam first (it is drawn over the screen and outside it): 3 px wide in the eye image, a dark edge around it
     if (mode.z > 0.5) {
         float2 k = float2(mode.w * 0.5, mode.w * 0.5);   // NDC to pixels of one eye (an eye image is as tall as it is half-wide at most: the scale is only used for the width)
@@ -52,8 +56,16 @@ float4 PS(VSOut i) : SV_Target {
         if (dist < w) return float4(1.0, 0.35, 0.1, 1);
         if (dist < w + 1.2) return float4(0, 0, 0, 1);
     }
-    float2 uv = ScreenUV(i.ndc);
-    if (uv.x < 0 || uv.x > 1 || uv.y < 0 || uv.y > 1) discard;
+    // On green, put a thin black rim outside the desktop and controls card. Test its outer
+    // edge at the centre of each 2x2 group so 4:2:0 rarely mixes key and picture. Only the
+    // rim snaps to that grid: keep the exact UVs and hit area, even on a tilted screen.
+    float2 delta = 0.5 - float2(uint2(i.pos.xy) & 1u);
+    float2 centre = uv + delta.x * du + delta.y * dv;
+    float2 limit = 0.5 + hintq.y * (abs(du) + abs(dv));
+    bool outside = uv.x < 0 || uv.x > 1 || uv.y < 0 || uv.y > 1;
+    // Near the projection horizon the UV derivatives explode. Reject distant UVs as well.
+    if (outside && (hintq.y == 0 || any(abs(uv - 0.5) > 1.0) || any(abs(centre - 0.5) > limit))) discard;
+    if (outside) return float4(0, 0, 0, 1);
     if (hintq.x > 0.5) return float4(help.Sample(smp, uv).rgb, 1);
     float3 c = desk.Sample(smp, uv).rgb;
     if (mode.x > 0.5) {
@@ -85,9 +97,41 @@ float SdrWhite() {
     return w.SDRWhiteLevel / 1000.f;   // 1000 = 80 nits
 }
 
-// The controls hint, drawn with GDI into two small textures: the badge and the panel (key in orange, what it does in white, on a dark card).
+// The labels use the same amber as the VR controls. Keep the buttons clear of the green key.
+void DrawPadBadge(HDC dc, int w, int h) {
+    const wchar_t* labels[] = { L"Click", L"Double-click", L"Help" };
+    const wchar_t buttons[] = L"ABY";
+    const int diameter = 48, gap = 12;
+    HFONT font = CreateFontW(-35, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(DC_BRUSH));
+    HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
+    SetDCBrushColor(dc, RGB(255, 143, 67));
+    SIZE sizes[3]{};
+    int freeWidth = w;
+    for (int i = 0; i < 3; i++) {
+        GetTextExtentPoint32W(dc, labels[i], lstrlenW(labels[i]), &sizes[i]);
+        freeWidth -= diameter + gap + sizes[i].cx;
+    }
+    const int space = freeWidth / 4;
+    int x = space;
+    for (int i = 0; i < 3; i++) {
+        Ellipse(dc, x, (h - diameter) / 2, x + diameter, (h + diameter) / 2);
+        RECT key{ x, 0, x + diameter, h };
+        SetTextColor(dc, RGB(24, 24, 28));
+        DrawTextW(dc, buttons + i, 1, &key, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        x += diameter + gap;
+        RECT label{ x, 0, x + sizes[i].cx + 2, h };
+        SetTextColor(dc, RGB(255, 255, 255));
+        DrawTextW(dc, labels[i], -1, &label, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        x += sizes[i].cx + space;
+    }
+    SelectObject(dc, oldPen); SelectObject(dc, oldBrush); SelectObject(dc, oldFont); DeleteObject(font);
+}
+
+// The controls cards are rasterized once, on initialization.
 struct HelpLine { const wchar_t* key; const wchar_t* what; };
-bool DrawCard(int w, int h, const HelpLine* lines, int n, bool badge, std::vector<uint32_t>& out) {
+bool DrawCard(int w, int h, const HelpLine* lines, int n, bool xbox, std::vector<uint32_t>& out) {
     BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
     void* bits = nullptr; HDC dc = CreateCompatibleDC(nullptr); HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
     if (!dc || !bmp || !bits) { if (bmp) DeleteObject(bmp); if (dc) DeleteDC(dc); return false; }
@@ -95,7 +139,8 @@ bool DrawCard(int w, int h, const HelpLine* lines, int n, bool badge, std::vecto
     RECT all{ 0, 0, w, h }; HBRUSH bg = CreateSolidBrush(RGB(24, 24, 28)); FillRect(dc, &all, bg); DeleteObject(bg);
     HBRUSH edge = CreateSolidBrush(RGB(255, 90, 25)); FrameRect(dc, &all, edge); RECT in{ 1, 1, w - 1, h - 1 }; FrameRect(dc, &in, edge); DeleteObject(edge);
     SetBkMode(dc, TRANSPARENT);
-    if (badge) {
+    if (!lines && xbox) DrawPadBadge(dc, w, h);
+    else if (!lines) {
         HFONT f = CreateFontW(-h * 5 / 10, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
         HGDIOBJ of = SelectObject(dc, f); SetTextColor(dc, RGB(255, 255, 255)); RECT r = all;
         DrawTextW(dc, L"?  controls", -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -104,7 +149,7 @@ bool DrawCard(int w, int h, const HelpLine* lines, int n, bool badge, std::vecto
         const int pad = w / 32, rowH = (h - 2 * pad) / (n + 1);
         HFONT f = CreateFontW(-rowH * 62 / 100, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
         HFONT fb = CreateFontW(-rowH * 62 / 100, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-        HGDIOBJ of = SelectObject(dc, fb); SetTextColor(dc, RGB(255, 255, 255)); RECT t{ pad, pad, w - pad, pad + rowH }; DrawTextW(dc, L"Controllers", -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        HGDIOBJ of = SelectObject(dc, fb); SetTextColor(dc, RGB(255, 255, 255)); RECT t{ pad, pad, w - pad, pad + rowH }; DrawTextW(dc, xbox ? L"Xbox controller" : L"VR controllers", -1, &t, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         for (int i = 0; i < n; i++) {
             const int y = pad + (i + 1) * rowH;
             SelectObject(dc, fb); SetTextColor(dc, RGB(255, 130, 60)); RECT k{ pad, y, w * 36 / 100, y + rowH }; DrawTextW(dc, lines[i].key, -1, &k, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -118,7 +163,6 @@ bool DrawCard(int w, int h, const HelpLine* lines, int n, bool badge, std::vecto
     SelectObject(dc, old); DeleteObject(bmp); DeleteDC(dc);
     return true;
 }
-const int kBadgePxW = 320, kBadgePxH = 80, kPanelPxW = 960, kPanelPxH = 480;
 
 void seterr(char* err, int len, const char* m) { if (err && len > 0) snprintf(err, len, "%s", m); }
 }
@@ -135,26 +179,37 @@ struct DesktopMirror::Impl {
     // encoder side
     ComPtr<ID3D11Texture2D> src; ComPtr<ID3D11ShaderResourceView> srcSrv;
     ComPtr<ID3D11Texture2D> target; ComPtr<ID3D11RenderTargetView> rtv;
-    ComPtr<ID3D11Texture2D> helpTex[2]; ComPtr<ID3D11ShaderResourceView> helpSrv[2]; float hintNdc[16]; int hintMode = 0;
+    // Each input device has a badge and an expanded panel. Only the selected texture is drawn.
+    ComPtr<ID3D11ShaderResourceView> helpSrv[2][2];
+    float hintNdc[16]; bool xboxHint = false, hintOpen = false;
     bool BuildHelp() {
-        static const HelpLine lines[] = {
-            { L"Trigger", L"left click (the controller that holds the beam)" },
-            { L"A / X / B / Y", L"double click" },
-            { L"Right stick up / down", L"scroll" },
-            { L"Left stick / D-pad", L"arrow keys, one per push" },
-            { L"Grip (either)", L"put the screen in front of you again" },
-            { L"Other trigger", L"gives it the beam (left-handed: press it)" },
-            { L"Xbox pad", L"sticks move the cursor, A click, B double click" },
-            { L"Mouse", L"move it to use it; a button or a sweep of the beam takes back" },
+        static const HelpLine vr[] = {
+            { L"Trigger", L"Click or hold to drag" },
+            { L"A / X / B / Y", L"Double-click" },
+            { L"Right stick", L"Scroll up or down" },
+            { L"Left stick", L"Arrow keys, one per push" },
+            { L"Either grip", L"Recenter the screen" },
+            { L"Other trigger", L"Switch the pointing hand" },
+            { L"Mouse", L"Move to take the pointer" },
         };
-        const int dims[2][2] = { { kBadgePxW, kBadgePxH }, { kPanelPxW, kPanelPxH } };
-        for (int k = 0; k < 2; k++) {
-            std::vector<uint32_t> px; if (!DrawCard(dims[k][0], dims[k][1], lines, (int)(sizeof lines / sizeof lines[0]), k == 0, px)) return false;
-            D3D11_TEXTURE2D_DESC td{}; td.Width = dims[k][0]; td.Height = dims[k][1]; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-            D3D11_SUBRESOURCE_DATA sd{ px.data(), (UINT)(dims[k][0] * 4), 0 };
-            if (FAILED(dev->CreateTexture2D(&td, &sd, &helpTex[k])) || FAILED(dev->CreateShaderResourceView(helpTex[k].Get(), nullptr, &helpSrv[k]))) return false;
-        }
-        return true;
+        static const HelpLine xbox[] = {
+            { L"Either stick", L"Move the pointer" },
+            { L"A", L"Click" },
+            { L"B", L"Double-click" },
+            { L"D-pad", L"Arrow keys" },
+            { L"Y", L"Close help" },
+        };
+        auto make = [&](bool pad, int w, int h, const HelpLine* lines = nullptr, int count = 0) {
+            std::vector<uint32_t> px;
+            if (!DrawCard(w, h, lines, count, pad, px)) return false;
+            D3D11_TEXTURE2D_DESC td{}; td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            D3D11_SUBRESOURCE_DATA sd{ px.data(), (UINT)(w * 4), 0 };
+            ComPtr<ID3D11Texture2D> tex;
+            return SUCCEEDED(dev->CreateTexture2D(&td, &sd, &tex)) &&
+                   SUCCEEDED(dev->CreateShaderResourceView(tex.Get(), nullptr, &helpSrv[pad][lines != nullptr]));
+        };
+        return make(false, 320, 80) && make(false, 960, 480, vr, (int)std::size(vr)) &&
+               make(true, 800, 75) && make(true, 800, 375, xbox, (int)std::size(xbox));
     }
     ComPtr<ID3D11VertexShader> vs; ComPtr<ID3D11PixelShader> ps; ComPtr<ID3D11Buffer> cb; ComPtr<ID3D11SamplerState> smp; ComPtr<ID3D11RasterizerState> rs;
 
@@ -242,7 +297,9 @@ struct DesktopMirror::Impl {
         D3D11_RASTERIZER_DESC rd{}; rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
         dev->CreateRasterizerState(&rd, &rs);
         for (float& f : hintNdc) f = NAN;
-        if (!helpSrv[0] && !BuildHelp()) { helpSrv[0].Reset(); helpSrv[1].Reset(); }   // no hint then; the rest works
+        if (!helpSrv[0][0] && !BuildHelp()) {   // no hint then; the rest works
+            for (auto& pair : helpSrv) for (auto& view : pair) view.Reset();
+        }
         return true;
     }
 
@@ -287,6 +344,8 @@ struct DesktopMirror::Impl {
         Capture();
         const float clear[4] = { ((clearRgb >> 16) & 0xFF) / 255.f, ((clearRgb >> 8) & 0xFF) / 255.f, (clearRgb & 0xFF) / 255.f, 1.f };
         ctx->ClearRenderTargetView(rtv.Get(), clear);
+        // Leave black backgrounds and custom keys alone. Allow for the half-cell offset.
+        const float rim = clearRgb == 0x00FF00 ? 3.5f : 0.f;
         if (!have) {   // nothing captured yet: the plain colour; a log line says so when it lasts (3 s): a screen the duplication does not feed is otherwise a silent green picture
             if (++noPicFrames == 270) { snprintf(status, sizeof status, "desktop capture: no picture after 3 s (waits that timed out %d, access lost %d, updates without a present %d, pictures taken %d)", nTimeout, nLost, nNoPresent, nFrames); statusPending = true; }
             return target.Get();
@@ -309,19 +368,20 @@ struct DesktopMirror::Impl {
             const float* lz = cursor + 2 + eye * 4;   // the beam of this eye (NaN: none)
             f[14] = std::isnan(lz[0]) ? 0.f : 1.f; f[15] = (float)th;
             memcpy(f + 16, lz, 4 * sizeof(float)); if (f[14] == 0.f) f[16] = f[17] = f[18] = f[19] = 0.f;
-            f[20] = f[21] = f[22] = f[23] = 0.f;
+            f[20] = 0.f; f[21] = rim; f[22] = f[23] = 0.f;
             ctx->Unmap(cb.Get(), 0);
             D3D11_VIEWPORT vp{ eye * tw / 2.f, 0.f, tw / 2.f, (float)th, 0.f, 1.f };
             ctx->RSSetViewports(1, &vp);
             ctx->Draw(4, 0);
             const float* hc = hintNdc + eye * 8;
-            if (hintMode > 0 && helpSrv[hintMode - 1] && !std::isnan(hc[0]) && SUCCEEDED(ctx->Map(cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {   // the hint card over the same eye
+            auto& card = helpSrv[xboxHint][hintOpen];
+            if (card && !std::isnan(hc[0]) && SUCCEEDED(ctx->Map(cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {   // the hint card over the same eye
                 float* g = (float*)m.pData; memcpy(g, hc, 8 * sizeof(float));
                 g[8] = -1.f; g[9] = -1.f; g[10] = (float)dw; g[11] = (float)dh; g[12] = 0.f; g[13] = 1.f; g[14] = std::isnan(lz[0]) ? 0.f : 1.f; g[15] = (float)th;
                 memcpy(g + 16, lz, 4 * sizeof(float)); if (g[14] == 0.f) g[16] = g[17] = g[18] = g[19] = 0.f;
-                g[20] = 1.f; g[21] = g[22] = g[23] = 0.f;
+                g[20] = 1.f; g[21] = rim; g[22] = g[23] = 0.f;
                 ctx->Unmap(cb.Get(), 0);
-                ctx->PSSetShaderResources(1, 1, helpSrv[hintMode - 1].GetAddressOf());
+                ctx->PSSetShaderResources(1, 1, card.GetAddressOf());
                 ctx->Draw(4, 0);
             }
         }
@@ -345,6 +405,10 @@ void DesktopMirror::SetTestImage(const void* pixels) {
 int DesktopMirror::DesktopW() const { return I->dw; }
 int DesktopMirror::DesktopH() const { return I->dh; }
 bool DesktopMirror::TakeCaptureStatus(char* out, int n) { if (!I->statusPending) return false; I->statusPending = false; snprintf(out, (size_t)n, "%s", I->status); return true; }
-void DesktopMirror::SetHint(const float ndc[16], int mode) { memcpy(I->hintNdc, ndc, 16 * sizeof(float)); I->hintMode = mode; }
+void DesktopMirror::SetHint(const float ndc[16], bool xbox, bool open) {
+    memcpy(I->hintNdc, ndc, 16 * sizeof(float));
+    I->xboxHint = xbox;
+    I->hintOpen = open;
+}
 bool DesktopMirror::Hdr() const { return I->hdr; }
 ID3D11Texture2D* DesktopMirror::Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen) { return I->Render(ndc, cursor, clearRgb, err, errlen); }

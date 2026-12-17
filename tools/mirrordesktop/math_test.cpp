@@ -63,7 +63,64 @@ int main() {
     // the beam's hand: a firm trigger press takes it, a light touch does not; the take-over press is swallowed until the trigger is released
     check(takesBeam(0.6f) && !takesBeam(0.4f), "beam hand: trigger above 0.5 takes it, less does not");
     check(!takeOverReleased(0.3f) && takeOverReleased(0.1f), "beam hand: the take-over press ends when the trigger is released");
-    printf("math_test: %s\n", fails ? "FAILED" : "OK");
+    // The positions sent to the mouse and both eyes agree even during the start of a click.
+    {
+        BeamCursor beam;
+        auto move = [&](float u, float v, bool down, bool wasDown) { beam.move(u, v, 1920, 1080, 0.01f, down, wasDown); };
+        auto same = [](V3 a, V3 b) { return dot(sub(a, b), sub(a, b)) < 1e-10f; };
+        move(.5f, .5f, false, false);
+        move(.51f, .51f, false, false);
+        check(beam.u > .5f && beam.u < .51f && same(beam.endpoint(s, false, .51f, .51f), screenPoint(s, beam.u, beam.v)), "laser tracks the smoothed cursor");
+        move(.51f, .51f, true, false);
+        const V3 press = screenPoint(s, beam.u, beam.v);
+        move(.512f, .513f, true, true);
+        check(same(beam.endpoint(s, false, .512f, .513f), press), "laser stays on the click while the trigger moves the hand");
+        check(same(beam.endpoint(s, true, .512f, .513f), screenPoint(s, .512f, .513f)), "yielded laser stays independent of the mouse");
+        move(.7f, .6f, true, true);
+        check(!same(beam.endpoint(s, false, .7f, .6f), press) && !beam.pressing, "a drag beyond the hold radius moves the laser");
+        beam = {};
+        move(.2f, .8f, false, false);
+        check(near(beam.u, .2f) && near(beam.v, .8f), "reacquired aim starts at the new hand");
+    }
+    {
+        ControlsHint hint;
+        hint.update(false, false, HintInput::Idle);
+        check(!hint.xbox && !hint.open, "no pad: start with the VR badge");
+        hint.update(true, false, HintInput::Idle);
+        const Screen padBadge = hint.card(s);
+        check(hint.xbox && !hint.open && padBadge.width > kBadgeW, "pad alone shows the Xbox shortcuts before the first press");
+        hint.update(true, true, HintInput::PadHelp);
+        hint.hover(false, HintInput::Idle);
+        const Screen panel = hint.card(s);
+        check(hint.xbox && hint.open && panel.height > padBadge.height &&
+              near(panel.center.y + panel.height / 2, padBadge.center.y + padBadge.height / 2), "Y opens help below the screen with a fixed top edge");
+        hint.update(true, true, HintInput::Idle);
+        hint.hover(false, HintInput::Idle);
+        hint.update(true, true, HintInput::Pad);
+        check(hint.open, "Xbox help stays open during idle tracking and pad movement");
+        hint.update(true, true, HintInput::PadHelp);
+        hint.hover(true, HintInput::PadHelp);
+        hint.update(true, true, HintInput::Idle);
+        hint.hover(true, HintInput::Idle);
+        check(!hint.open && hint.xbox, "second Y closes help even with a parked VR beam");
+        hint.hover(false, HintInput::Idle);
+        hint.hover(true, HintInput::Idle);
+        check(!hint.xbox && hint.open, "aiming back at the badge opens VR help without a click");
+        hint.update(true, true, HintInput::PadHelp);
+        hint.update(true, true, HintInput::Vr);
+        check(!hint.xbox && !hint.open, "VR input takes over and closes Xbox help");
+        hint.hover(true, HintInput::Idle);
+        hint.update(true, true, HintInput::Idle);
+        check(!hint.xbox && hint.open, "VR hover works with an idle pad connected");
+        hint.hover(false, HintInput::Idle);
+        check(!hint.open, "leaving VR help closes it");
+        hint.update(true, true, HintInput::Pad);
+        check(hint.xbox && !hint.open, "pad movement restores Xbox shortcuts");
+        hint.update(true, true, HintInput::PadHelp);
+        hint.update(false, true, HintInput::Idle);
+        check(!hint.open && !hint.xbox, "disconnect clears the Xbox panel");
+    }
+
     // the left stick as arrow keys: one per push, none while held, again after a release or a clear change of direction
     {
         StickArrows a;
@@ -80,5 +137,6 @@ int main() {
         check(b.step(0.f, 0.f) == kArrowNone && b.step(0.65f, 0.f) == kArrowRight, "stick: just past 0.6 counts");
         check(b.step(0.f, 0.f) == kArrowNone && b.step(0.59f, 0.f) == kArrowNone, "stick: just under 0.6 does not");
     }
+    printf("math_test: %s\n", fails ? "FAILED" : "OK");
     return fails ? 1 : 0;
 }

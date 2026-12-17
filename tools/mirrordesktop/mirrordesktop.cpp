@@ -1,10 +1,10 @@
 // mirrordesktop.exe: the Windows desktop in the headset, as an ordinary OpenXR application. The streamer knows nothing about it: it is an app like any game
 // (it connects through the runtime and the shim, renders a projection layer with the views the runtime gives it, reads the controllers through OpenXR
 // actions), except that the host does not record it as a game. Its own jobs: a monitor-sized screen that floats in front of the user, a laser beam from the controller, and the mouse (SendInput): the beam moves the cursor,
-// trigger = left button, A / X / B / Y = double click, right thumbstick = scroll, left thumbstick and an Xbox pad's d-pad = arrow keys (one per push), an Xbox pad (XInput: sticks = cursor, A = click, B = double click), grip (either) = the screen back in front of you (the beam is the right controller's until a
+// trigger = left button, VR A / X / B / Y = double click, right thumbstick = scroll, left thumbstick and an Xbox pad's d-pad = arrow keys (one per push), an Xbox pad (XInput: sticks = cursor, A = click, B = double click, Y = help), grip (either) = the screen back in front of you (the beam is the right controller's until a
 // press of the left trigger hands it over, and back). The screen has one place, in front of the user at the start; a "? controls" badge under it opens the commands
-// when the beam is on it. A physical mouse takes the cursor when it moves; a button press or a sweep of the beam gives it back.
-// Everything that is not the screen is the idle colour (00FF00 by default, the streamer's own), which the headset shows as passthrough.
+// when the beam is on it. The Xbox badge shows the pad shortcuts instead. A physical mouse takes the cursor when it moves; a button press or a sweep of the beam gives it back.
+// The background is the idle colour (00FF00 by default). The desktop and controls have a thin black rim on green.
 //
 //   mirrordesktop.exe [--log <file>] [--seconds N] [--no-mouse] [--clear RRGGBB] [--synthetic [--image-rgba <file>]] [--input-log <csv>]
 //   (the background colour is the streamer's idle colour, config\airframexr.json video.idle_rgb, 00FF00 by default, the streamer's own; --synthetic: a known test picture instead of the
@@ -74,7 +74,7 @@ static void sendArrow(WORD vk) {
 }
 static void wheel(int ticks) { INPUT i{}; i.type = INPUT_MOUSE; i.mi.dwFlags = MOUSEEVENTF_WHEEL; i.mi.mouseData = (DWORD)(ticks * WHEEL_DELTA); SendInput(1, &i, sizeof i); }
 
-// An Xbox controller (XInput, loaded at run time, optional): the sticks move the cursor, A = click, B = double click. It acts like a physical mouse: the cursor moves
+// An Xbox controller (XInput, loaded at run time, optional): the sticks move the cursor, A = click, B = double click, Y = help. It acts like a physical mouse: the cursor moves
 // where it is, so the beam yields to it (below) until a press or a sweep of the beam takes it back. The cursor is set absolutely from the real position (no Windows
 // pointer acceleration), and the pad needs no focus.
 struct Pad {
@@ -84,7 +84,8 @@ struct Pad {
     bool read(XINPUT_STATE& s) {   // the first connected pad; a missing one is looked for once a second only
         if (!get) return false;
         if (idx >= 0 && get((DWORD)idx, &s) == ERROR_SUCCESS) return true;
-        idx = -1; const ULONGLONG now = GetTickCount64(); if (now - scanned < 1000) return false; scanned = now;
+        idx = -1; was = 0; last = { -1, -1 };
+        const ULONGLONG now = GetTickCount64(); if (now - scanned < 1000) return false; scanned = now;
         for (int i = 0; i < 4; i++) if (get((DWORD)i, &s) == ERROR_SUCCESS) { idx = i; return true; }
         return false;
     }
@@ -264,13 +265,15 @@ int main(int argc, char** argv) {
     }
 
     // state
-    Screen screen{}; bool haveScreen = false, replace = true; int64_t lastTime = 0; bool primWas[2] = { false, false }, gripWas[2] = { false, false }, panelOpen = false;
+    Screen screen{}; bool haveScreen = false, replace = true; int64_t lastTime = 0; bool primWas[2] = { false, false }, gripWas[2] = { false, false };
+    ControlsHint hint;
+    BeamCursor beam;
     // a controller is "in use" (and its beam drawn, its aim moving the mouse) only once it is confirmed: it sent an input (trigger, grip, stick, a button), or its aim pose, seen from the head, has moved
     // at least 6 cm and been at least 15 cm from it. A pose the headset reports without a controller (head-locked, or at the origin) does neither: no ray from the head.
     bool confirmed[2] = { false, false }, haveRel[2] = { false, false }; V3 relFirst[2]{}; float relMaxDist[2] = { 0, 0 }, relMoved[2] = { 0, 0 };
     LARGE_INTEGER qpf; QueryPerformanceFrequency(&qpf); auto qpcMs = [&] { LARGE_INTEGER t; QueryPerformanceCounter(&t); return (double)t.QuadPart * 1000.0 / (double)qpf.QuadPart; };
     double perfT0 = qpcMs(), frameStart = 0, frameMaxMs = 0, renderSumMs = 0; int perfFrames = 0;
-    bool seenHand = false, seenHit = false; bool left = false; ULONGLONG lastWheel = 0; float trigMax = 0, sqMax = 0, stickMax = 0; bool primSeen = false; float su = 0, sv_ = 0, pressU = 0, pressV = 0; bool smoothing = false, pressing = false;
+    bool seenHand = false, seenHit = false; bool left = false; ULONGLONG lastWheel = 0; float trigMax = 0, sqMax = 0, stickMax = 0; bool primSeen = false;
     bool yielded = false, haveSent = false; POINT sent{}; float yU = 0, yV = 0;   // yielded: the physical mouse moved the cursor, so the beam stops moving it until a press or a deliberate sweep
     Pad pad; StickArrows leftArrows;   // the left controller's thumbstick as arrow keys (mirror_math.h)
     int activeHand = 1; bool swallow = false;   // the hand that holds the beam (the right one until the left trigger is pressed); swallow: its take-over press does not click
@@ -317,10 +320,11 @@ int main(int argc, char** argv) {
                 for (int h = 0; h < 2; h++) { grip[h] = flt(aSqueeze, h); const bool d = gripDown(grip[h], gripWas[h]); if (d && !gripWas[h]) { gripNew = true; event("recentre", h ? "right grip" : "left grip", aflog::Info); } gripWas[h] = d; }
                 if (gripNew) replace = true;
                 if (!haveScreen || replace) { screen = placeFacing(facingYaw(headYaw(hq)), hp, aspect); haveScreen = true; replace = false; }
+                HintInput hintInput = gripNew ? HintInput::Vr : HintInput::Idle;
                 {   // a press of the trigger on the other controller takes the beam over (that press does not click)
                     const int other = 1 - activeHand; XrSpaceLocation ol;
                     if (confirmed[other] && tracked(other, ol) && takesBeam(flt(aTrigger, other))) {
-                        activeHand = other; swallow = true; smoothing = false; L("the %s controller takes the beam", activeHand ? "right" : "left");
+                        activeHand = other; swallow = true; beam = {}; hintInput = HintInput::Vr; L("the %s controller takes the beam", activeHand ? "right" : "left");
                         event("hand_switch", activeHand ? "right" : "left");
                     }
                 }
@@ -357,41 +361,34 @@ int main(int argc, char** argv) {
                     else if (std::fabs(y) > std::fabs(stickY)) stickY = y;   // the right stick scrolls
                     prim[h] = btn(aPrimary, h) || btn(aSecondary, h);   // A, X, B and Y alike: a double click
                 }
-                // the controls hint under the screen: the beam on its badge opens the panel (the commands) in the same place, until the beam leaves it
-                const Screen hintScreen = hintBelow(screen, panelOpen ? kPanelW : kBadgeW, panelOpen ? kPanelH : kBadgeH); float hu = 0, hv = 0; bool hintHit = false;
                 float cu = -1, cv = -1; bool hit = false; float u = 0, v = 0;
                 if (aimOk) {
                     if (frames % 300 == 0 && frames < 3000) L("aim: %s hand at (%.2f %.2f %.2f) pointing (%.2f %.2f %.2f); screen centre (%.2f %.2f %.2f) normal (%.2f %.2f %.2f) %.2fx%.2f m; head (%.2f %.2f %.2f)", hand ? "right" : "left", o.x, o.y, o.z, d.x, d.y, d.z, screen.center.x, screen.center.y, screen.center.z, screen.normal.x, screen.normal.y, screen.normal.z, screen.width, screen.height, hp.x, hp.y, hp.z);
                     if (!seenHand) { seenHand = true; L("the %s controller / hand is tracked: its beam is drawn", hand ? "right" : "left"); }
                     hit = rayHit(screen, o, d, u, v);
-                    hintHit = rayHit(hintScreen, o, d, hu, hv);
                     if (hit) { cu = u; cv = v; if (!seenHit) { seenHit = true; L("the pointer is on the screen"); } }
                 }
                 // a trigger rarely reaches 1: the left button goes down at 0.3 and up at 0.15; A / X / B / Y is a double click; the grips recentre (above)
                 const bool lWant = trig > (left ? 0.15f : 0.3f);
                 trigMax = std::max(trigMax, trig); sqMax = std::max(sqMax, std::max(grip[0], grip[1])); stickMax = std::max(stickMax, std::fabs(stickY)); primSeen |= prim[0] || prim[1];
                 if (frames % 300 == 0 && frames < 6000) { L("input: trigger max %.2f, grip max %.2f, A/X/B/Y %d, stick y %.2f in the last 5 s; left button %s", trigMax, sqMax, primSeen ? 1 : 0, stickMax, left ? "down" : "up"); trigMax = sqMax = stickMax = 0; primSeen = false; }
-                // the pointer is smoothed (slow movements steadier, fast ones followed at once) and held still while a press starts: the click lands where it was aimed
                 if (hit) {
-                    const float dpx = std::hypot((u - su) * mirror.DesktopW(), (v - sv_) * mirror.DesktopH());
-                    if (!smoothing) { su = u; sv_ = v; smoothing = true; }
-                    else { const float tau = 0.04f - 0.035f * std::min(1.f, dpx / 60.f); const float a = 1.f - std::exp(-std::max(dt, 0.004f) / tau); su += (u - su) * a; sv_ += (v - sv_) * a; }
-                    if (lWant && !left) { pressU = su; pressV = sv_; pressing = true; }
-                    if (!lWant) pressing = false;
-                    if (pressing && std::hypot((su - pressU) * mirror.DesktopW(), (sv_ - pressV) * mirror.DesktopH()) < 12.f) { su = pressU; sv_ = pressV; }   // a click is not a drag
-                    else pressing = false;
-                    cu = su; cv = sv_;
-                } else { smoothing = false; pressing = false; }
+                    beam.move(u, v, mirror.DesktopW(), mirror.DesktopH(), dt, lWant, left);
+                    cu = beam.u; cv = beam.v;
+                } else beam.tracking = beam.pressing = false;
+                if ((lWant && !left) || (prim[0] && !primWas[0]) || (prim[1] && !primWas[1])) hintInput = HintInput::Vr;
+                XINPUT_STATE ps{};
+                const bool padConnected = mouse && pad.read(ps);
                 {
                     if (mouse) {
                         // a physical mouse and the beam do not fight: when the cursor is somewhere other than where the beam put it, the mouse has it (the dot follows the real cursor)
                         // until a button press or a deliberate sweep of the beam (120 desktop pixels from where it was) takes it back; a hand's small tremor does not
                         POINT cp; const bool haveCp = GetCursorPos(&cp) != 0;
                         const bool beamDown = trig > 0.3f || prim[0] || prim[1];
-                        if (!yielded && haveSent && haveCp && std::hypot((float)(cp.x - sent.x), (float)(cp.y - sent.y)) > 4.f && !left) { yielded = true; yU = su; yV = sv_; event("mouse_takes", "physical mouse moved", aflog::Info); }
-                        if (yielded && hit && (beamDown || std::hypot((su - yU) * mirror.DesktopW(), (sv_ - yV) * mirror.DesktopH()) > 120.f)) { yielded = false; haveSent = false; event("beam_takes", beamDown ? "press" : "sweep", aflog::Info); }
+                        if (!yielded && haveSent && haveCp && std::hypot((float)(cp.x - sent.x), (float)(cp.y - sent.y)) > 4.f && !left) { yielded = true; yU = beam.u; yV = beam.v; event("mouse_takes", "physical mouse moved", aflog::Info); }
+                        if (yielded && hit && (beamDown || std::hypot((beam.u - yU) * mirror.DesktopW(), (beam.v - yV) * mirror.DesktopH()) > 120.f)) { yielded = false; haveSent = false; hintInput = HintInput::Vr; event("beam_takes", beamDown ? "press" : "sweep", aflog::Info); }
                         if (yielded && haveCp) { const float mu = (float)(cp.x - g_mon.left) / (float)std::max<LONG>(1, g_mon.right - g_mon.left - 1), mv = (float)(cp.y - g_mon.top) / (float)std::max<LONG>(1, g_mon.bottom - g_mon.top - 1); if (mu >= 0 && mu <= 1 && mv >= 0 && mv <= 1) { cu = mu; cv = mv; } else { cu = -1; cv = -1; } }
-                        else if (hit) { sent = mouseTo(su, sv_); haveSent = true; }
+                        else if (hit) { sent = mouseTo(beam.u, beam.v); haveSent = true; }
                     }
                     const bool l = hit && !yielded && lWant;
                     char det[96];
@@ -406,8 +403,7 @@ int main(int argc, char** argv) {
                         primWas[h] = prim[h];
                     }
                     // the Xbox pad: the stronger stick moves the cursor (up to ~1600 px/s on a 1920 px screen, eased), A clicks, B double clicks, wherever the cursor is
-                    XINPUT_STATE ps{};
-                    if (mouse && pad.read(ps)) {
+                    if (padConnected) {
                         float ax, ay, bx, by; padStick(ps.Gamepad.sThumbLX, ps.Gamepad.sThumbLY, ax, ay); padStick(ps.Gamepad.sThumbRX, ps.Gamepad.sThumbRY, bx, by);
                         if (std::hypot(bx, by) > std::hypot(ax, ay)) { ax = bx; ay = by; }
                         const float mag = std::hypot(ax, ay);
@@ -418,9 +414,14 @@ int main(int argc, char** argv) {
                                 pad.x = std::max((float)g_mon.left, std::min((float)g_mon.right - 1, pad.x + ax * k)); pad.y = std::max((float)g_mon.top, std::min((float)g_mon.bottom - 1, pad.y - ay * k));
                                 const float u = (pad.x - g_mon.left) / (float)std::max<LONG>(1, g_mon.right - g_mon.left - 1), v = (pad.y - g_mon.top) / (float)std::max<LONG>(1, g_mon.bottom - g_mon.top - 1);
                                 pad.last = mouseTo(u, v);
+                                cu = u; cv = v;   // show the new position in this frame, including small stick movements
+                                if (hit && !left && !yielded) { yielded = true; yU = beam.u; yV = beam.v; event("mouse_takes", "Xbox stick", aflog::Info); }
                             }
                         }
                         const WORD b = ps.Gamepad.wButtons, edge = (WORD)(b & ~pad.was); pad.was = b;
+                        const WORD directions = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_RIGHT;
+                        if (edge & XINPUT_GAMEPAD_Y) hintInput = HintInput::PadHelp;
+                        else if (mag > 0.f || (edge & (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B | directions))) hintInput = HintInput::Pad;
                         if (edge & XINPUT_GAMEPAD_A) { event("pad_click", "A"); INPUT in[2]{}; in[0].type = in[1].type = INPUT_MOUSE; in[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN; in[1].mi.dwFlags = MOUSEEVENTF_LEFTUP; SendInput(2, in, sizeof(INPUT)); }
                         // the d-pad: one arrow key per press (the edge of the button, so a held direction sends nothing more; press again for the next)
                         if (edge & XINPUT_GAMEPAD_DPAD_UP) { event("arrow", "up (d-pad)"); sendArrow(VK_UP); }
@@ -433,10 +434,11 @@ int main(int argc, char** argv) {
                     if (const int ad = leftArrows.step(leftX, leftY)) {
                         static const char* const nm[] = { "", "up (stick)", "down (stick)", "left (stick)", "right (stick)" };
                         static const WORD vk[] = { 0, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT };
+                        hintInput = HintInput::Vr;
                         event("arrow", nm[ad]); if (mouse) sendArrow(vk[ad]);
                     }
                     // the right thumbstick scrolls (a tick every 120 ms at full deflection, over the screen only)
-                    if (hit && std::fabs(stickY) > 0.5f && GetTickCount64() - lastWheel > (ULONGLONG)(220 - 100 * std::fabs(stickY))) { event("wheel", stickY > 0 ? "up" : "down"); if (mouse) wheel(stickY > 0 ? 1 : -1); lastWheel = GetTickCount64(); }
+                    if (hit && std::fabs(stickY) > 0.5f && GetTickCount64() - lastWheel > (ULONGLONG)(220 - 100 * std::fabs(stickY))) { hintInput = HintInput::Vr; event("wheel", stickY > 0 ? "up" : "down"); if (mouse) wheel(stickY > 0 ? 1 : -1); lastWheel = GetTickCount64(); }
                 }
 
                 // the pointer the user sees is the dot of the picture (the desktop capture does not carry the cursor): when the beam is not on the screen (no controller, or it points elsewhere)
@@ -448,17 +450,25 @@ int main(int argc, char** argv) {
                         if (mu >= 0 && mu <= 1 && mv >= 0 && mv <= 1) { cu = mu; cv = mv; }
                     }
                 }
-                if (hintHit != panelOpen) { panelOpen = hintHit; L("the controls hint %s", panelOpen ? "opens" : "closes"); }
+                const bool wasOpen = hint.open;
+                hint.update(padConnected, aimOk, hintInput);
+                float hu = 0, hv = 0;
+                const Screen targetCard = hint.card(screen);
+                const bool hintHit = aimOk && rayHit(targetCard, o, d, hu, hv);
+                hint.hover(hintHit, hintInput);
+                const Screen hintScreen = hint.card(screen);
+                if (hint.open != wasOpen) L("the controls hint %s", hint.open ? "opens" : "closes");
                 // the picture
                 float ndc[16], extra[10]; for (float& f : ndc) f = NAN; for (float& f : extra) f = NAN; extra[0] = cu; extra[1] = cv;
                 bool any = false;
                 for (int e = 0; e < 2; e++) if (corners(screen, toEye(views[e]), ndc + e * 8)) any = true; else for (int k = 0; k < 8; k++) ndc[e * 8 + k] = NAN;
                 if (aimOk) {
-                    const V3 end = hit ? screenPoint(screen, u, v) : hintHit ? screenPoint(hintScreen, hu, hv) : add(o, mul(d, 3.f));
+                    const V3 end = hit ? beam.endpoint(screen, yielded, u, v)
+                        : hintHit ? screenPoint(targetCard, hu, hv) : add(o, mul(d, 3.f));
                     for (int e = 0; e < 2; e++) segment(toEye(views[e]), o, end, extra + 2 + e * 4);
                 }
                 { float hn[16]; for (int e = 0; e < 2; e++) if (!corners(hintScreen, toEye(views[e]), hn + e * 8)) for (int k = 0; k < 8; k++) hn[e * 8 + k] = NAN;
-                  mirror.SetHint(hn, panelOpen ? 2 : 1); }
+                  mirror.SetHint(hn, hint.xbox, hint.open); }
                 const double r0 = qpcMs();
                 ID3D11Texture2D* tex = mirror.Render(ndc, extra, clear, err, 256);
                 renderSumMs += qpcMs() - r0;
