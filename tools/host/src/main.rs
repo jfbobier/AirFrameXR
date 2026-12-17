@@ -57,7 +57,7 @@ use alvr_server_core::ServerCoreContext;
 use codec::Codec;
 use args::Args;
 use clock::NOMINAL_PERIOD_NS;
-use encoder::{configure_encoder, describe_encoder, on_packet, on_params, run_bench, session_rate_fill, LiveCtx, NOISE_AMP, NOISE_BLOCK};
+use encoder::{configure_encoder, describe_encoder, on_packet, on_params, run_bench, session_rate_fill, LiveBox, LiveCtx, NOISE_AMP, NOISE_BLOCK};
 use events::{event, exit_now, fatal, flush_events, setup_fail};
 use fov::{effective_fov_scale, load_own_fov, load_views, log_fov_restriction, save_views};
 use frame_gen::{apply_fg_pacing, enable_frame_gen, fg_pacing, log_fg_config, set_frame_gen_live, PerfLog};
@@ -363,7 +363,7 @@ fn main() {
     watchdog::start(origin, Arc::clone(&shared));
 
     // live NVENC encoder (the stream from the session's settings, once per streamer session; the encoder parameters from nvidia_profile)
-    let mut live: Option<Box<LiveCtx>> = None;
+    let mut live: Option<LiveBox> = None;
     let mut eye_size = (0i32, 0i32); // per-eye render size the app uses (the shim composes this; the encoder may see less)
     let mut enc_handle: *mut std::ffi::c_void = std::ptr::null_mut();
     let mut enc_size = (0, 0);
@@ -413,10 +413,10 @@ fn main() {
             (args.width.unwrap_or(w), args.height.unwrap_or(h))
         };
         enc_size = (w, h);
-        let mut l = Box::new(LiveCtx::new(Arc::clone(&ctx), Arc::clone(&shared), !args.shim, session_rate_fill(), args.fps as f32, cur_cfg.codec));
+        let l = LiveBox::new(LiveCtx::new(Arc::clone(&ctx), Arc::clone(&shared), !args.shim, session_rate_fill(), args.fps as f32, cur_cfg.codec));
         let mut err = [0 as std::ffi::c_char; 256];
         enc_handle = unsafe {
-            nvh::nvh_create(w, h, args.noise, on_packet, on_params, &mut *l as *mut LiveCtx as *mut _, err.as_mut_ptr(), 256)
+            nvh::nvh_create(w, h, args.noise, on_packet, on_params, l.user(), err.as_mut_ptr(), 256)
         };
         if enc_handle.is_null() {
             let msg = nvh::cstr(&err);
@@ -1011,7 +1011,7 @@ fn main() {
             continue;
         }
         if let (Some(steps), Some(l)) = (&args.bench_network, live.as_mut()) {
-            if bench_network::step(&mut bench, steps, l, &shared, origin, args.fps, args.bench_step_s) {
+            if bench_network::step(&mut bench, steps, &mut **l, &shared, origin, args.fps, args.bench_step_s) {
                 break;
             }
         }

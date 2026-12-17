@@ -644,4 +644,7 @@ void nvh_destroy(void* hh) {
     if (n->base) n->base->Release();
     for (auto* t : n->noiseTex) t->Release();
     delete n;
+    // the callbacks and their context are the host's (tools/host/src/encoder.rs LiveBox, freed after this call): nothing may reach them past here
+    // (2.0.5, audit 2026-12-17 T2; one encoder per process, the quality bench sets its own)
+    g_stubs.packet_cb = nullptr; g_stubs.params_cb = nullptr; g_stubs.user = nullptr;
 }

@@ -137,6 +137,44 @@ impl LiveCtx {
     }
 }
 
+/// The callbacks' context, owned (2.0.5, audit 2026-12-17 T2). The encoder keeps a pointer to it from `nvh_create` to `nvh_destroy` and its callbacks
+/// (`on_packet`, `on_params`, during an encode) take it through that pointer. Until 2.0.5 it was a `Box` whose pointer was handed out once and which then
+/// moved (a `Box` is a unique owner: the pointer handed out earlier is not supposed to be used after that), and the encoder thread held a `&mut` to it
+/// across the encode while the callbacks made their own: two mutable references at once, undefined behaviour by Rust's rules even on one thread (no wrong
+/// code was seen; the compiler is allowed to produce it). Here the context is reached through one raw pointer only, by the callbacks and by the owner,
+/// and a reference the owner takes (deref) is held for a statement or a short scope: **never across a call into the encoder** (`nvh_encode*`). The owner
+/// frees it on drop, after `nvh_destroy` (main.rs drops it last).
+pub(crate) struct LiveBox(std::ptr::NonNull<LiveCtx>);
+
+impl LiveBox {
+    pub(crate) fn new(l: LiveCtx) -> Self {
+        Self(std::ptr::NonNull::from(Box::leak(Box::new(l))))
+    }
+    /// the pointer the encoder's callbacks are given (`nvh_create`'s user)
+    pub(crate) fn user(&self) -> *mut std::ffi::c_void {
+        self.0.as_ptr() as *mut _
+    }
+}
+
+impl std::ops::Deref for LiveBox {
+    type Target = LiveCtx;
+    fn deref(&self) -> &LiveCtx {
+        unsafe { self.0.as_ref() }
+    }
+}
+
+impl std::ops::DerefMut for LiveBox {
+    fn deref_mut(&mut self) -> &mut LiveCtx {
+        unsafe { self.0.as_mut() }
+    }
+}
+
+impl Drop for LiveBox {
+    fn drop(&mut self) {
+        drop(unsafe { Box::from_raw(self.0.as_ptr()) });
+    }
+}
+
 pub(crate) extern "C" fn on_packet(user: *mut std::ffi::c_void, data: *const u8, len: i32, ts_ns: u64, is_idr: i32) {
     let t0 = Instant::now();
     let live = unsafe { &mut *(user as *mut LiveCtx) };
@@ -295,7 +333,7 @@ pub(crate) fn session_rate_fill() -> Option<RateFill> {
 
 /// `--bench <frames>`: the encoder-only benchmark: back-to-back frames of the test pattern, nothing connected, at the session's bitrate (or
 /// `--bench-mbps`). Prints the `bench` event; returns the host's exit code.
-pub(crate) fn run_bench(args: &Args, n: usize, l: &mut LiveCtx, enc_handle: *mut std::ffi::c_void, enc_size: (i32, i32), session_path: &Path) -> i32 {
+pub(crate) fn run_bench(args: &Args, n: usize, l: &mut LiveBox, enc_handle: *mut std::ffi::c_void, enc_size: (i32, i32), session_path: &Path) -> i32 {
     let mbps = args.bench_mbps.unwrap_or_else(|| {
         session::load(session_path).ok().and_then(|s| s["session_settings"]["video"]["bitrate"]["mode"]["ConstantMbps"].as_u64()).unwrap_or(250)
     });

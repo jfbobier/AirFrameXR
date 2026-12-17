@@ -18,7 +18,7 @@
 //! which never blocks: one thread, one queue and one wake-up per frame for nothing. The encoder thread sends since the refactor.
 
 use crate::{
-    encoder::LiveCtx,
+    encoder::LiveBox,
     events::event,
     logs, nvh,
     stats::{push_bounded, SAME_TS_FRAMES, SEND_PHASE_MS},
@@ -65,7 +65,7 @@ const SENT_HEADER: &str = "frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,
 /// to rebuild the encoder for a renegotiated stream (that one only while no game runs).
 pub struct Encoder {
     pub handle: *mut std::ffi::c_void,
-    pub live: Box<LiveCtx>,
+    pub live: LiveBox,
 }
 unsafe impl Send for Encoder {}
 
@@ -1077,14 +1077,18 @@ impl Pipeline {
         let is_green = matches!(plan, Plan::Green);
         let force_idr = self.keyframe_due();
         self.note_stamp(stamp.ts, is_green);
-        let l = &mut *enc.live;
-        l.packet_bytes = 0;
-        l.packet_idr = false;
-        l.pending.clear();
-        l.hold_now = true; // the frame's packets are kept until the encode has returned, then sent below
+        {
+            // (a scope: no reference to the callbacks' context is held across the encode, whose callbacks take it themselves: encoder::LiveBox)
+            let l = &mut *enc.live;
+            l.packet_bytes = 0;
+            l.packet_idr = false;
+            l.pending.clear();
+            l.hold_now = true; // the frame's packets are kept until the encode has returned, then sent below
+        }
         self.report_timings(handle, &plan, &stamp);
         let t0 = Instant::now();
         let (ms, err) = self.encode(handle, &plan, &stamp, force_idr);
+        let l = &mut *enc.live;
         if let Plan::Slot(h) = &mut plan {
             // the foveation pass consumed the slot (Transmit returns after the packet is out): the shim may reuse it, now rather than
             // when the plan is dropped at the end of this output
