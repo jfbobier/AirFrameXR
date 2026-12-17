@@ -595,8 +595,14 @@ pub(crate) fn apply_settings(a: &mut Args, st: &settings::Settings) {
         fill(src, "video.split_encode", &mut a.split_encode, Some(3), Source::Profile);
     }
     if a.encode_profile == nvidia_profile::EncodeProfile::FullFrame {
-        // the whole frame as rendered: no map (an explicit qp_map on still wins), 3 strips, and no mask (the mask travels in the QP map: it
-        // would bring the map back)
+        // the whole frame as rendered: no map (an explicit qp_map on from the lab's flag or env still wins), 3 strips, and no mask (the mask travels in the
+        // QP map: it would bring the map back). 2.0.5 (audit 2026-12-17, Q2): not from the settings file: `video.qp_map` left the windows in 2.0 (a 1.x Advanced
+        // window saved it), Full frame is the window's choice of "no map", and a leftover true brought the map back with no sign of it in the window
+        if src.get("video.qp_map") == Some(&Source::Json) && a.qp_map == Some(true) {
+            a.qp_map = Some(false);
+            src.insert("video.qp_map", Source::Profile);
+            a.notes.push(("INFO", "video.qp_map true in airframexr.json not used: the encode profile full-frame sends the frame without a QP map (the key is retired since 2.0)".to_string()));
+        }
         fill(src, "video.qp_map", &mut a.qp_map, Some(Some(false)), Source::Profile);
         fill(src, "video.split_encode", &mut a.split_encode, Some(3), Source::Profile);
         if a.encode_mask.take().is_some() {
@@ -844,8 +850,16 @@ mod tests {
         assert_eq!((a.codec, value_of(&a, "video.codec")), (crate::codec::Codec::Av1, json!("av1")));
         let a = resolved(&["--codec", "hevc"], &[], json!({ "video": { "codec": "av1" } }));
         assert_eq!(a.codec, crate::codec::Codec::Hevc, "the flag wins over the file");
+        // 2.0.5 (audit 2026-12-17, Q2): a leftover qp_map true in the settings file does not bring the map back; the lab's flag and env still do
         let a = resolved(&[], &[], json!({ "video": { "encode_profile": "full-frame", "qp_map": true } }));
-        assert_eq!(value_of(&a, "video.qp_map"), json!(true), "an explicit qp_map still wins over the profile");
+        assert_eq!(value_of(&a, "video.qp_map"), json!(false), "the retired key does not win over Full frame");
+        assert!(a.notes.iter().any(|(_, n)| n.contains("video.qp_map true")), "and that is said: {:?}", a.notes);
+        let a = resolved(&["--qp-map", "on"], &[], json!({ "video": { "encode_profile": "full-frame", "qp_map": false } }));
+        assert_eq!(value_of(&a, "video.qp_map"), json!(true), "the lab's flag still wins over the profile");
+        let a = resolved(&[], &[("AIRFRAMEXR_QP_MAP", "1")], json!({ "video": { "encode_profile": "full-frame" } }));
+        assert_eq!(value_of(&a, "video.qp_map"), json!(true), "the lab's env still wins over the profile");
+        let a = resolved(&[], &[], json!({ "video": { "encode_profile": "qp-map", "qp_map": false } }));
+        assert_eq!(value_of(&a, "video.qp_map"), json!(false), "qp-map with an explicit off: only the mask's QP (unchanged)");
     }
 
     #[test]
