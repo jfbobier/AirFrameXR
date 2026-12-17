@@ -81,8 +81,9 @@ struct Rife {
     }
 };
 
-// both frames at the network's resolution, planar float RGB per eye (N = 2 eyes, C = 3), the older one turned into the newer one's camera (black
-// outside its view), as the optical flow's input pass does; zero padding past the used size (the model needs multiples of 32)
+// both frames at the network's resolution, planar float RGB per eye (N = 2 eyes, C = 3), the older one turned into the newer one's camera, as the
+// optical flow's input pass does: where the turn uncovered the older view, the newer frame's own pixel (no difference, no motion; black until
+// 2.0.6, a false edge the network read as motion at every head turn); zero padding past the used size (the model needs multiples of 32)
 const char* kPrepHlsl = R"(
 cbuffer P : register(b0) { float4 rA[2]; float4 rB[2]; float4 rC[2]; float4 tanE[2]; float4 dims; };   // dims: used w h, padded w h
 Texture2D cur : register(t0);
@@ -99,6 +100,7 @@ void CSPrep(uint3 id : SV_DispatchThreadID) {
         const float2 uv = (float2(id.xy) + 0.5) / dims.xy;
         const float x0 = e ? 0.5 : 0.0;
         b = cur.SampleLevel(smp, float2(x0 + uv.x * 0.5, uv.y), 0).rgb;
+        a = b;   // (outside the older frame's view, after its turn: the newer frame's pixel)
         const float4 tn = tanE[e];
         const float3 d = float3(lerp(-tn.x, tn.y, uv.x), lerp(tn.z, -tn.w, uv.y), -1);
         const float3 q = float3(dot(rA[e].xyz, d), dot(rB[e].xyz, d), dot(rC[e].xyz, d));

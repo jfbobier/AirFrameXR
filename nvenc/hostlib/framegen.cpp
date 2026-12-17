@@ -77,11 +77,14 @@ float3 rot(float4 a, float4 b, float4 c, float3 d) { return float3(dot(a.xyz, d)
 float2 sbs(float2 uv) { return float2(eyeRect.x + uv.x * eyeRect.y, uv.y); }
 float2 uvToPx(float2 uv) { return float2(sbs(uv).x * eyeRect.z, uv.y * eyeRect.w); }
 float2 pxToUv(float2 px) { return float2((px.x / eyeRect.z - eyeRect.x) / eyeRect.y, px.y / eyeRect.w); }
-// prep: the flow input of one eye (small). mode 0: the current frame as is; 1: the previous frame seen from the current camera (t0 = that frame)
+// prep: the flow input of one eye (small). mode 0: the current frame as is; 1: the previous frame seen from the current camera (t0 = that frame,
+// t1 = the current frame). Where the head's turn uncovered the previous view (no previous pixel there), the current frame's own pixel: no
+// difference there, so no motion. It was black until 2.0.6: a hard false edge at the border, and the flow engine's pyramid carried vectors
+// from it inward at every head turn (the idea from OFXR-Bridge v1317, its issue #81; the network's input pass in neural.cpp does the same).
 float4 PSPrep(VSOut i) : SV_Target {
     float2 uv = i.uv;
     if (mode.x > 0.5) {
-        if (!projectTo(rot(pA, pB, pC, dirOf(i.uv)), uv)) return float4(0, 0, 0, 1);
+        if (!projectTo(rot(pA, pB, pC, dirOf(i.uv)), uv)) return float4(prev.SampleLevel(smp, sbs(i.uv), 0).rgb, 1);
     }
     return float4(cur.SampleLevel(smp, sbs(uv), 0).rgb, 1);
 }
@@ -749,7 +752,8 @@ void FrameGen::prepFlowInputs(int n) {
     for (int pass = 0; pass < 2; pass++) {   // 0: previous (rotated), 1: current
         const int frame = pass == 0 ? prev : n;
         m_ctx->OMSetRenderTargets(1, &I.flowInRtv[pass], nullptr);
-        m_ctx->PSSetShaderResources(0, 1, &I.realSrv[frame]);
+        ID3D11ShaderResourceView* src[2] = { I.realSrv[frame], I.realSrv[n] };   // t1: the current frame, what fills the uncovered border (PSPrep)
+        m_ctx->PSSetShaderResources(0, 2, src);
         for (int e = 0; e < 2; e++) {
             Cb c{};
             float m[9];
