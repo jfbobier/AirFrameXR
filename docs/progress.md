@@ -7,6 +7,7 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## State at 2.0 (2026-12-09)
 
+- In progress: **2.0.5** (branch `2.0.5`, local, not released: the audit of 2026-12-17, the Settings page's unsaved changes; `docs/releases/v2.0.5.md` draft).
 - Released: **2.0.4** (2026-12-16, owner: "it's tested enough": the fixes from the audit of 2.0.3, lab-tested on the RTX 3080 Ti only, no
   headset, `docs/releases/v2.0.4.md`; IPC 43); 2.0.3 (2026-12-15: AV1, one NVENC encoder per streamer start, the Encoding and foveation settings,
   the Steam Frame's d-pad, `docs/releases/v2.0.3.md`); 2.0.2 (2026-12-12: the window in seven languages, `docs/releases/v2.0.2.md`);
@@ -18,6 +19,45 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 - Below: the changes of 2.0 and after, newest first, each with what it was tested with and what is still owed; then what is known open.
 
 ## Not yet tested on a headset
+
+- **2.0.5: the fixes from the audit of 2026-12-17, and the Settings page's unsaved changes (branch `2.0.5`, local, not released; owner: "let's
+  create a 2.0.5 where you are allowed to make the required engine changes", plus a save ribbon for the Settings tab, harness tests for
+  setting changes, and the personal bitrate at 240 Mbps):** a second outside review (Codex) of 2.0.4. Each finding was checked against the
+  code first; the record is `docs/AUDIT_2026-12-17.md`, the user's view `docs/releases/v2.0.5.md` (draft). IPC stays **43** (no layout
+  change). What changed:
+  - *Vendor after a restriction* (Q1): the host keeps the headset's own views apart in `airframexr_views.json` (`own_fov_tan`, `sent_box`) and
+    the window sizes a start with no box from them (2.0.4: the first Vendor start after the owner's restriction streamed 1920 x 2368 per eye
+    instead of 3648 x 3200). A box left by hand-set foveation numbers is removed (Q2b).
+  - *Full frame and a leftover `video.qp_map`* (Q2): the settings file's key no longer brings the map back; the lab's flag and env still do.
+  - *The ring's hand-over* (T1): the owner puts right a sequence the app before left odd (`SettleFrameSeq`), the handles are written once the
+    ring is taken, a held frame keeps the handle it was read with, the reader tells frames apart by counter and writer (a writer of 0 never
+    makes a frame new: the first build sent an app's last frame twice at its exit, the lab's `e2e_baseline` caught it).
+  - *The encoder callbacks' context* (T2): one raw pointer, no reference across an encode (`encoder::LiveBox`).
+  - *Trace files* (L2): rows that do not reach their file are counted and said; *the quality bench* (H2); *the evaluator* (H1): an empty
+    check block and a misspelled key inside one fail.
+  - *The window*: the Settings page's unsaved values put the notice bar up on every page, with Save and Discard; after Save it offers the
+    restart as before. Two new texts in the seven languages.
+  - Left: T3 and L1 (no consequence, see the record).
+  **tested-pass** (2026-12-17; RTX 3080 Ti, lab root `VisionALVR_205`, debug flavour, rustc 1.100.1):
+  - host unit tests 97/97 (two new: the own views through a restriction, a trace file that cannot be created), `check_cpp`, `check_host` in
+    the three flavours, `check_gui`, `harness_selftest` (the audit's cases inside a block; every scenario file's nested keys known), Codex's
+    `nested.py` (its two false passes now fail);
+  - `harness/ipc_reader_check.py` 29/29 on the builder (four new: a timed takeover then the old writer killed in mid-publication, 6 of 6
+    frames read; a new app's frame 1 after the old app's frame 1; an app leaving the ring after its last frame does not make it new again,
+    which fails on the first build's reader; a frame keeps its handle);
+  - `harness/settings_change_check.py` (new, this PC): 12 steps and 9 ribbon checks pass; **with the 2.0.4 sizing code put back, five steps
+    fail** (Vendor after a restriction at 1920 x 2368, the stale box kept); also `density_check`, `settings_parity_check`,
+    `mask_compile_check`, `host_errors_check`, `settings_save_check`;
+  - scenarios, first build: `e2e_slots_returned_at_stop`, `e2e_input_released_on_disconnect`, `e2e_game_killed`, `e2e_mirror_handover`,
+    `e2e_mirror_handover_chain`, `e2e_fg_edge`, `e2e_fg_neural_small`, `e2e_qpmap_on`, `e2e_qpmap_off`, `e2e_full_frame`,
+    `e2e_fov_client_box`, `e2e_fov_client_box_early`, `e2e_avp_late_views`, `e2e_session_compiled`, `e2e_daemon_reconnect`,
+    `e2e_m1_fg_neural_small_verbose` pass; `e2e_baseline` failed (the app's last frame twice, fixed; and its flaky cadence check);
+    after the fix (`4a0df51`): `e2e_baseline` 3 of 3 (cadence 11.09 / 11.38 / 11.10 ms, the counter strictly increasing), `e2e_app_lifecycle`,
+    `e2e_openxr_probe`, `e2e_mirror_handover`, `e2e_heavy_app_async` (83.9 fps), `e2e_openxr_input` pass;
+  - the evaluator: the 980 saved results that still evaluate give the same failing checks with the 2.0.4 and the 2.0.5 evaluator.
+  Not tested: **a real headset, a real game, the RTX 5090**, the Settings ribbon by hand (the self-test drives the real window without a
+  screen), a 1.x settings file with `video.qp_map` in the field, the libOVR bridge (IPC 43 still: it works, without the hand-over repair
+  until its next sync).
 
 - **2.0.4: the fixes from the audit of 2026-12-16 (branch `2.0.4`, released 2026-12-16 on the owner's go; owner: "we'll implement the findings in 2.0.4,
   engine modification allowed there", then "let's make it clean" and a proper refactor of the ring and the log path):** an outside review
