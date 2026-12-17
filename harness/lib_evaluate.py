@@ -21,7 +21,65 @@ def known_checks():
     return names
 
 
+def known_nested_checks():
+    """2.0.5 (audit 2026-12-17 H1): the names a scenario may put inside a check that is a block ({"pipeline": {"max_encoder_overruns": 0}}): per block, every key
+    this module or the analyser reads from it, found in their own source as known_checks() finds the first level. A block is read through an alias
+    (`x = ck["pipeline"]`, `x, y = ck["display"], a.get("display")`, `x = dict(ck["fg"])`, `x = sc["checks"]["qpmap"]`; the alias holds until it is assigned
+    again) or directly (`ck["layers"].get("min_frames")`); its keys are x["k"], x.get("k"), "k" in x, x.pop("k"). A block read in a loop (`for k in x`,
+    `x.items()`, `x.keys()`) or with a key held in a variable (`x[key]`, `key in x`, `x.get(key)`) is left out: any key goes there. Until 2.0.5 only the first
+    level was checked, and `pipeline.max_encoder_overuns` (misspelled) passed without being evaluated."""
+    from pathlib import Path
+    here = Path(__file__).resolve().parent
+    q = r"""["']([A-Za-z0-9_]+)["']"""
+    block_expr = re.compile(r"""^\(?\s*(?:dict\(\s*)?(?:ck|sc\[["']checks["']\])\[""" + q + r"""\]\s*\)?\s*$""")
+    direct = [re.compile(r"""(?:\bck|sc\[["']checks["']\]|\.get\(["']checks["'],\s*\{\}\))(?:\[""" + q + r"""\]|\.get\(""" + q + r"""\))(?:\[""" + q + r"""\]|\.get\(""" + q + r""")""")]
+    names, generic = {}, set()
+
+    def split_top(s):
+        parts, depth, cur = [], 0, ""
+        for ch in s:
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+            if ch == "," and depth == 0:
+                parts.append(cur)
+                cur = ""
+            else:
+                cur += ch
+        parts.append(cur)
+        return [x.strip() for x in parts]
+
+    for f in ("lib_evaluate.py", "lib_analyse.py"):
+        alias = {}
+        for code in (s for line in (here / f).read_text(encoding="utf-8").splitlines() for s in line.split("#", 1)[0].split(";")):
+            m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*=(?!=)\s*(.+)$", code)
+            if m:
+                lhs = [x.strip() for x in m.group(1).split(",")]
+                rhs = split_top(m.group(2)) if len(lhs) > 1 else [m.group(2).strip()]
+                for i, v in enumerate(lhs):
+                    b = block_expr.match(rhs[i]) if i < len(rhs) else None
+                    if b:
+                        alias[v] = b.group(1)
+                        names.setdefault(b.group(1), set())
+                    else:
+                        alias.pop(v, None)
+            for x in direct:
+                for g in x.findall(code):
+                    blk, key = (g[0] or g[1]), (g[2] or g[3])
+                    names.setdefault(blk, set()).add(key)
+            for v, blk in alias.items():
+                e = re.escape(v)
+                for k in re.findall(r"\b" + e + r"\[" + q + r"\]", code) + re.findall(r"\b" + e + r"\.(?:get|pop)\(" + q, code) + re.findall(q + r"\s+(?:not\s+)?in\s+" + e + r"\b", code):
+                    names[blk].add(k)
+                if (re.search(r"\bfor\s+[^:]*\bin\s+" + e + r"\b(?!\s*\[)", code) or re.search(r"\b" + e + r"\.(?:items|keys|values)\(", code)
+                        or re.search(r"\b" + e + r"(?:\[|\.(?:get|pop)\()\s*[A-Za-z_]", code) or re.search(r"\b[A-Za-z_][A-Za-z0-9_]*\s+(?:not\s+)?in\s+" + e + r"\b", code)):
+                    generic.add(blk)
+    return {b: k for b, k in names.items() if b not in generic}
+
+
 _KNOWN_CHECKS = None
+_KNOWN_NESTED = None
 
 
 def evaluate(sc, a):
@@ -33,12 +91,14 @@ def evaluate(sc, a):
 
     ck = sc.get("checks", {})
     h, c = a.get("host"), a.get("client")
-    global _KNOWN_CHECKS
+    global _KNOWN_CHECKS, _KNOWN_NESTED
     if _KNOWN_CHECKS is None:
         _KNOWN_CHECKS = known_checks()
+        _KNOWN_NESTED = known_nested_checks()
     unknown = sorted(k for k in ck if k not in _KNOWN_CHECKS)
+    unknown += sorted(f"{b}.{k}" for b, v in ck.items() if isinstance(v, dict) and b in _KNOWN_NESTED for k in v if k not in _KNOWN_NESTED[b])   # 2.0.5: inside a block too
     if unknown:   # (a line only when there is something to say: the reports of the scenarios in order are unchanged)
-        chk("checks_known", False, unknown, "every name under `checks` is one the harness evaluates (a misspelled or retired check was skipped in silence until 2.0.4)")
+        chk("checks_known", False, unknown, "every name under `checks` is one the harness evaluates (a misspelled or retired check was skipped in silence until 2.0.4, inside a block until 2.0.5)")
     # 2.0.4: a check the scenario asks for gets a verdict. The host's report is expected unless the scenario has no host of its own (a daemon
     # host writes none): with it expected, a figure missing from it fails the check that needs it instead of dropping the check.
     host_expected = sc.get("host") is not None and not (sc.get("host") or {}).get("daemon")
@@ -392,17 +452,24 @@ def evaluate(sc, a):
                 chk("display_max_repeat_run", dk["repeat_runs"]["max"] <= dc["max_repeat_run"], dk["repeat_runs"]["max"], f"<= {dc['max_repeat_run']} consecutive repeats (no stalls)")
     if "pipeline" in ck:
         pc2, pp = ck["pipeline"], a.get("pipeline")
-        chk("pipeline_measured", pp is not None, pp is not None, "staged pipeline counters in encoder_stats")
+        # 2.0.5 (audit 2026-12-17 H1): an empty block is no measurement (it passed, with its checks skipped), and a counter a check needs that the block lacks fails
+        chk("pipeline_measured", bool(pp), pp is not None and len(pp), "staged pipeline counters in encoder_stats")
         if pp:
             if "max_superseded_frac" in pc2:
-                chk("pipeline_superseded_frac", pp["superseded_frac"] <= pc2["max_superseded_frac"], pp["superseded_frac"], f"<= {pc2['max_superseded_frac']} of arrived frames replaced before a boundary (app faster than the display)")
+                if pp.get("superseded_frac") is None:
+                    missing("pipeline_superseded_frac", "the pipeline counters have no superseded_frac")
+                else:
+                    chk("pipeline_superseded_frac", pp["superseded_frac"] <= pc2["max_superseded_frac"], pp["superseded_frac"], f"<= {pc2['max_superseded_frac']} of arrived frames replaced before a boundary (app faster than the display)")
             if "max_encoder_overruns" in pc2:
                 if pp.get("encoder_overruns") is None:
                     missing("pipeline_encoder_overruns", "the pipeline counters have no encoder_overruns")
                 else:
                     chk("pipeline_encoder_overruns", pp["encoder_overruns"] <= pc2["max_encoder_overruns"], pp.get("encoder_overruns"), f"<= {pc2['max_encoder_overruns']} (encode longer than a period)")
             if "max_empty_frac" in pc2:
-                chk("pipeline_empty_frac", pp["empty_frac"] <= pc2["max_empty_frac"], pp["empty_frac"], f"<= {pc2['max_empty_frac']} boundaries without a new frame")
+                if pp.get("empty_frac") is None:
+                    missing("pipeline_empty_frac", "the pipeline counters have no empty_frac")
+                else:
+                    chk("pipeline_empty_frac", pp["empty_frac"] <= pc2["max_empty_frac"], pp["empty_frac"], f"<= {pc2['max_empty_frac']} boundaries without a new frame")
             if pc2.get("gpu_sched_class") is not None:
                 g = pp.get("gpu_scheduling") or {}
                 chk("pipeline_gpu_sched_class", g.get("class") == pc2["gpu_sched_class"] and g.get("status") == 0, g, f"class {pc2['gpu_sched_class']} granted")

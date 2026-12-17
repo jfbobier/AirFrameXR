@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as td:
     check("negotiated_cfg falls back to ALVR's cache for an older host", negotiated_cfg(td)["eye_resolution_width"] == 1776, negotiated_cfg(td))
 
 # 2.0.4: missing evidence and unknown check names (audit R5). Each incomplete report must fail the scenario, on the named check.
-from lib_evaluate import known_checks
+from lib_evaluate import known_checks, known_nested_checks
 _base = {"host": {"connected": True}, "client": {"connected": True, "timestamps_monotonic": True, "frames": 60, "duplicate_timestamps": 0}}
 _refuse = json.loads((HERE / "scenarios" / "e2e_refuse_refresh.json").read_text(encoding="utf-8"))
 for label, sc, a, name in (
@@ -105,7 +105,11 @@ for label, sc, a, name in (
         ("refusal scenario, client report without a frame count", _refuse,
          {"client": {"connected": True}, "host": {"connected": True}, "host_event_names": ["stream_built", "stream_refused"], "host_event_counts": {"stream_built": 1, "stream_refused": 1}},
          "client_frames_at_most"),
-        ("misspelled check name", {"host": {}, "checks": {"max_encdoe_ms_p95": 16}}, _base, "checks_known")):
+        ("misspelled check name", {"host": {}, "checks": {"max_encdoe_ms_p95": 16}}, _base, "checks_known"),
+        # 2.0.5 (audit 2026-12-17 H1): inside a block
+        ("encoder overruns asked, the pipeline block empty", {"host": {}, "checks": {"pipeline": {"max_encoder_overruns": 0}}}, dict(_base, pipeline={}), "pipeline_measured"),
+        ("misspelled check name inside a block", {"host": {}, "checks": {"pipeline": {"max_encoder_overuns": 0}}}, dict(_base, pipeline={"encoder_overruns": 50}), "checks_known"),
+        ("superseded share asked, counter absent", {"host": {}, "checks": {"pipeline": {"max_superseded_frac": 0.1}}}, dict(_base, pipeline={"arrived": 100}), "pipeline_superseded_frac")):
     r = evaluate(sc, a)
     bad = [c["name"] for c in r if not c["ok"]]
     check(f"missing evidence fails: {label}", name in bad, bad)
@@ -119,6 +123,15 @@ for f in sorted((HERE / "scenarios").rglob("*.json")):
         if k not in _known:
             _unknown.setdefault(k, []).append(f.name)
 check("every check name in every scenario file is one the harness reads", not _unknown, _unknown)
+_nested, _unknown_nested = known_nested_checks(), {}
+for f in sorted((HERE / "scenarios").rglob("*.json")):
+    ck = json.loads(f.read_text(encoding="utf-8")).get("checks", {})
+    for b, v in (ck.items() if isinstance(ck, dict) else []):
+        for k in (v if isinstance(v, dict) and b in _nested else []):
+            if k not in _nested[b]:
+                _unknown_nested.setdefault(f"{b}.{k}", []).append(f.name)
+check("every name inside a check block in every scenario file is one the harness reads (2.0.5)", not _unknown_nested, _unknown_nested)
+check("the pipeline block's names are known (the audit's example)", {"max_encoder_overruns", "max_superseded_frac", "max_empty_frac"} <= _nested.get("pipeline", set()), _nested.get("pipeline"))
 
 print("harness_selftest:", "PASS" if fails == 0 else f"FAIL ({fails})")
 sys.exit(1 if fails else 0)
