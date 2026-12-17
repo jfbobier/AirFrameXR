@@ -92,6 +92,11 @@ namespace AirFrameXR
         readonly Label noticeText = new Label { AutoSize = true, Margin = new Padding(0, 6, 12, 0), MaximumSize = new Size(760, 0) };
         readonly Button noticeRestart = new Button { Text = L.Main_RestartTheStreamer, AutoSize = true, Margin = new Padding(0, 0, 8, 0) };
         readonly Button noticeLater = new Button { Text = L.Main_Later, AutoSize = true, Margin = new Padding(0) };
+        // 2.0.5 (owner, 2026-12-17): the Settings page's values changed and not saved. Its Save button sits at the end of a long page, so a value typed and left
+        // looked applied; the bar is in sight on every page until the change is saved or discarded, then it offers the restart as for any saved change
+        readonly Button noticeSave = new Button { Text = L.Configure_SaveSettings, AutoSize = true, Font = Ui.Bold, Margin = new Padding(0, 0, 8, 0), Visible = false };
+        readonly Button noticeDiscard = new Button { Text = L.Main_Discard, AutoSize = true, Margin = new Padding(0), Visible = false };
+        bool settingsUnsaved;
         readonly Timer noticeTimer = new Timer { Interval = 1000 };
         readonly List<string[]> pending = new List<string[]>();   // { as shown, in English (the log, the duplicate test) }
         readonly bool firstRun;
@@ -150,9 +155,11 @@ namespace AirFrameXR
             var headerRule = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Ui.Rule };
 
             // the notice bar: a saved change that takes effect at the next streamer start (one line, the restart button; greyed while a game has the headset)
-            notice.Controls.Add(noticeText); notice.Controls.Add(noticeRestart); notice.Controls.Add(noticeLater);
+            notice.Controls.Add(noticeText); notice.Controls.Add(noticeRestart); notice.Controls.Add(noticeLater); notice.Controls.Add(noticeSave); notice.Controls.Add(noticeDiscard);
             noticeRestart.Click += (s, e) => RestartNow();
             noticeLater.Click += (s, e) => { pending.Clear(); ShowNotice(); };
+            noticeSave.Click += (s, e) => NoticeSave();
+            noticeDiscard.Click += (s, e) => NoticeDiscard();
             noticeTimer.Tick += (s, e) => ShowNotice();
 
             // footer: the GPU and the OpenXR runtime on the left, debug logging and the logs on the right (the streamer page's controls: they act on its host)
@@ -233,16 +240,35 @@ namespace AirFrameXR
             ShowNotice();
         }
 
+        /// The Settings page says whether its values differ from the files (SettingsPage.Dirty): the bar asks for the save first, whatever page is in front.
+        public void SettingsUnsaved(bool unsaved)
+        {
+            if (InvokeRequired) { BeginInvoke((Action)(() => SettingsUnsaved(unsaved))); return; }
+            if (unsaved == settingsUnsaved) return;
+            settingsUnsaved = unsaved;
+            ShowNotice();
+        }
+        /// the notice bar's Save and Discard (its buttons; uitest's --settings-unsaved-selftest calls them too)
+        internal void NoticeSave() => Settings.SaveFromNotice();
+        internal void NoticeDiscard() { Settings.Reload(); Log.Write("INFO", "settings: the unsaved changes were discarded"); }
+        /// uitest: the bar asks for the save of the Settings page, and what it says
+        internal bool NoticeAsksSave => settingsUnsaved;
+        internal string NoticeText => noticeText.Text;
+
         void ShowNotice()
         {
-            bool show = pending.Count > 0 && Streamer.HostRunning;
-            if (show)
+            bool restart = !settingsUnsaved && pending.Count > 0 && Streamer.HostRunning;
+            bool show = settingsUnsaved || restart;
+            if (settingsUnsaved) noticeText.Text = L.Main_Unsaved;
+            else if (restart)
             {
                 var what = pending[pending.Count - 1][0] + (pending.Count > 1 ? string.Format(L.Main_AndMore, pending.Count - 1) : "");
                 noticeText.Text = Streamer.GameRunning ? string.Format(L.Main_SavedAfterGame, what)
                                                        : string.Format(L.Main_SavedRestart, what);
                 noticeRestart.Enabled = !Streamer.GameRunning;
             }
+            noticeSave.Visible = noticeDiscard.Visible = settingsUnsaved;
+            noticeRestart.Visible = noticeLater.Visible = !settingsUnsaved;
             if (notice.Visible != show) notice.Visible = show;
             if (show && !noticeTimer.Enabled) noticeTimer.Start(); else if (!show) noticeTimer.Stop();
         }

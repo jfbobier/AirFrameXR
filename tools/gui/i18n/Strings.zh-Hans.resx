@@ -781,6 +781,8 @@ visionOS 报告的 Vision Pro 视场角（左眼）：正切值外侧 1.78、内
   <data name="Main_AndMore" xml:space="preserve"><value> （及另外 {0} 项）</value></data>
   <data name="Main_SavedAfterGame" xml:space="preserve"><value>已保存：{0}。串流器重启时生效：游戏结束后。</value></data>
   <data name="Main_SavedRestart" xml:space="preserve"><value>已保存：{0}。串流器重启时生效。</value></data>
+  <data name="Main_Unsaved" xml:space="preserve"><value>设置：更改尚未保存。</value></data>
+  <data name="Main_Discard" xml:space="preserve"><value>放弃更改</value></data>
   <data name="Main_GameRunningSetupTests" xml:space="preserve"><value>游戏正在运行。设置测试需要使用头显：测试完成前游戏将失去头显。是否继续？</value></data>
   <data name="Main_WizardFailed" xml:space="preserve"><value>设置向导失败： </value></data>
   <data name="Main_HostNotFound" xml:space="preserve"><value>未找到 bin\alvr_host.exe。请解压整个 AirFrameXR 文件夹，并从中启动 AirFrameXR.exe。</value></data>

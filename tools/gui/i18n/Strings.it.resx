@@ -781,6 +781,8 @@ Il gioco lo recepisce all'avvio. Una modifica chiude lo streamer (riavvialo quan
   <data name="Main_AndMore" xml:space="preserve"><value> (e altri {0})</value></data>
   <data name="Main_SavedAfterGame" xml:space="preserve"><value>Salvato: {0}. Ha effetto al riavvio dello streamer: dopo il gioco.</value></data>
   <data name="Main_SavedRestart" xml:space="preserve"><value>Salvato: {0}. Ha effetto al riavvio dello streamer.</value></data>
+  <data name="Main_Unsaved" xml:space="preserve"><value>Opzioni: le modifiche non sono ancora salvate.</value></data>
+  <data name="Main_Discard" xml:space="preserve"><value>Annulla</value></data>
   <data name="Main_GameRunningSetupTests" xml:space="preserve"><value>Un gioco è in esecuzione. I test di configurazione richiedono il visore: il gioco lo perde finché non finiscono. Continuare?</value></data>
   <data name="Main_WizardFailed" xml:space="preserve"><value>La configurazione guidata non è riuscita: </value></data>
   <data name="Main_HostNotFound" xml:space="preserve"><value>bin\alvr_host.exe non trovato. Estrai l'intera cartella AirFrameXR e avvia AirFrameXR.exe da lì.</value></data>

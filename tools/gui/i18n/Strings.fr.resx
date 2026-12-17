@@ -781,6 +781,8 @@ Le jeu le prend à son démarrage. Un changement ferme le streamer (relancez-le 
   <data name="Main_AndMore" xml:space="preserve"><value> (et {0} autre(s))</value></data>
   <data name="Main_SavedAfterGame" xml:space="preserve"><value>Enregistré : {0}. Prend effet au redémarrage du streamer : après le jeu.</value></data>
   <data name="Main_SavedRestart" xml:space="preserve"><value>Enregistré : {0}. Prend effet au redémarrage du streamer.</value></data>
+  <data name="Main_Unsaved" xml:space="preserve"><value>Options : les modifications ne sont pas encore enregistrées.</value></data>
+  <data name="Main_Discard" xml:space="preserve"><value>Annuler</value></data>
   <data name="Main_GameRunningSetupTests" xml:space="preserve"><value>Un jeu est en cours. Les tests de configuration ont besoin du casque : le jeu le perd jusqu'à la fin. Continuer ?</value></data>
   <data name="Main_WizardFailed" xml:space="preserve"><value>L'assistant de configuration a échoué : </value></data>
   <data name="Main_HostNotFound" xml:space="preserve"><value>bin\alvr_host.exe est introuvable. Décompressez tout le dossier AirFrameXR et lancez AirFrameXR.exe depuis celui-ci.</value></data>

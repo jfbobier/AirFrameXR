@@ -781,6 +781,8 @@ O jogo aplica isso ao iniciar. Uma mudança fecha o streamer (inicie de novo qua
   <data name="Main_AndMore" xml:space="preserve"><value> (e mais {0})</value></data>
   <data name="Main_SavedAfterGame" xml:space="preserve"><value>Salvo: {0}. Vale quando o streamer reiniciar: depois do jogo.</value></data>
   <data name="Main_SavedRestart" xml:space="preserve"><value>Salvo: {0}. Vale quando o streamer reiniciar.</value></data>
+  <data name="Main_Unsaved" xml:space="preserve"><value>Ajustes: as alterações ainda não foram salvas.</value></data>
+  <data name="Main_Discard" xml:space="preserve"><value>Descartar</value></data>
   <data name="Main_GameRunningSetupTests" xml:space="preserve"><value>Um jogo está rodando. Os testes de configuração precisam do headset: o jogo o perde até eles terminarem. Continuar?</value></data>
   <data name="Main_WizardFailed" xml:space="preserve"><value>O assistente de configuração falhou: </value></data>
   <data name="Main_HostNotFound" xml:space="preserve"><value>bin\alvr_host.exe não foi encontrado. Descompacte a pasta inteira do AirFrameXR e inicie o AirFrameXR.exe dela.</value></data>

@@ -69,7 +69,9 @@ namespace AirFrameXR
             topNote.ForeColor = Color.DimGray;
             body.Controls.Add(topNote);
             body.Controls.Add(Ui.HRule(8, 0));
-            body.Controls.Add(SettingsTable());
+            var table = SettingsTable();
+            body.Controls.Add(table);
+            Track(table);
             var saveRow = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 10, 0, 0) };
             var save = new Button { Text = L.Configure_SaveSettings, AutoSize = true, Font = Ui.Bold };
             save.Click += (s, e) => SaveSettings(true);
@@ -86,8 +88,49 @@ namespace AirFrameXR
             FormClosing += (s, e) => { bench?.Stop(1000); };
         }
 
-        /// What the files hold now (the setup wizard saved, the VR guard applied a bitrate, another program wrote them).
-        public void Reload() { session = Session.Load(); settings.Root = Json.Load(Paths.Settings); LoadSettings(); saveStatus.Text = ""; }
+        /// What the files hold now (the setup wizard saved, the VR guard applied a bitrate, another program wrote them, the notice bar's Discard).
+        public void Reload()
+        {
+            foreach (var n in tracked.OfType<NumericUpDown>()) { var _ = n.Value; }   // a number still being typed is taken first: the load below then always rewrites the box's text
+            session = Session.Load(); settings.Root = Json.Load(Paths.Settings); LoadSettings(); saveStatus.Text = "";
+        }
+
+        // ---------------------------------------------------------------- unsaved changes (2.0.5, owner 2026-12-17)
+        // The page's Save button is at the end of a long page: a value typed and left looked applied. Every value control of the table is compared with what the
+        // page last read or wrote; while one differs, the window's notice bar (MainForm.SettingsUnsaved) offers Save and Discard on every page.
+        readonly List<Control> tracked = new List<Control>();
+        string baseline;
+        /// the page's values differ from the files it last read or wrote
+        public bool Dirty { get; private set; }
+
+        void Track(Control root)
+        {
+            foreach (Control c in root.Controls)
+            {
+                if (c is NumericUpDown n) { n.TextChanged += (s, e) => Changed(); n.ValueChanged += (s, e) => Changed(); tracked.Add(c); }   // the text: a number being typed counts
+                else if (c is ComboBox b) { b.SelectedIndexChanged += (s, e) => Changed(); tracked.Add(c); }
+                else if (c is RadioButton r) { r.CheckedChanged += (s, e) => Changed(); tracked.Add(c); }
+                else if (c is CheckBox k) { k.CheckedChanged += (s, e) => Changed(); tracked.Add(c); }
+                else if (c is TextBox x) { x.TextChanged += (s, e) => Changed(); tracked.Add(c); }
+                else Track(c);
+            }
+        }
+        string Signature() => string.Join("\u001f", tracked.Select(c => c is NumericUpDown n ? n.Text : c is ComboBox b ? b.SelectedIndex.ToString(CultureInfo.InvariantCulture)
+            : c is CheckBox k ? (k.Checked ? "1" : "0") : c is RadioButton r ? (r.Checked ? "1" : "0") : c.Text)) + "\u001f" + idle.BackColor.ToArgb().ToString(CultureInfo.InvariantCulture);
+        /// the values as they are now are the files' (after a load or a save)
+        void Clean() { baseline = Signature(); Changed(); }
+        void Changed()
+        {
+            if (baseline == null) return;   // still building
+            var dirty = Signature() != baseline;
+            if (dirty == Dirty) return;
+            Dirty = dirty;
+            Main?.SettingsUnsaved(dirty);
+        }
+        /// the notice bar's Save: as the page's own button
+        public void SaveFromNotice() => SaveSettings(true);
+        /// uitest: a value control of the page
+        internal NumericUpDown BitrateBox => bitrate;
 
         protected override void PageShown(bool first)
         {
@@ -181,7 +224,7 @@ namespace AirFrameXR
             return g;
         }
 
-        void SetIdle(Color c) { idle.BackColor = c; idle.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}"; idle.ForeColor = c.GetBrightness() > 0.5 ? Color.Black : Color.White; }
+        void SetIdle(Color c) { idle.BackColor = c; idle.Text = $"#{c.R:X2}{c.G:X2}{c.B:X2}"; idle.ForeColor = c.GetBrightness() > 0.5 ? Color.Black : Color.White; Changed(); }
 
         readonly Button sizeAuto = new Button { Text = L.Configure_Automatic, AutoSize = true, AccessibleName = L.Configure_StreamSizeFromBitrate };
         readonly Label sizeNote = new Label { AutoSize = true };
@@ -238,6 +281,7 @@ namespace AirFrameXR
             packet.Value = Clamp(packet, v.PacketSize);
             haptics.Value = Clamp(haptics, v.Haptics);
             Seen();
+            Clean();
         }
 
         static decimal Clamp(NumericUpDown n, double v) => Math.Max(n.Minimum, Math.Min(n.Maximum, (decimal)v));
@@ -262,6 +306,7 @@ namespace AirFrameXR
             Seen();
             if (err != null) { MessageBox.Show(this, err, Text); return false; }
             enc.Lab.Saved();
+            Clean();
             if (confirm)
             {
                 saveStatus.Text = StreamerProc.Running ? L.Configure_SavedRestart : L.Configure_SavedStart;

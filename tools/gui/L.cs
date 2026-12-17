@@ -722,6 +722,8 @@ namespace AirFrameXR
         public static string Main_AndMore => Lang.Text("Main_AndMore");
         public static string Main_SavedAfterGame => Lang.Text("Main_SavedAfterGame");
         public static string Main_SavedRestart => Lang.Text("Main_SavedRestart");
+        public static string Main_Unsaved => Lang.Text("Main_Unsaved");
+        public static string Main_Discard => Lang.Text("Main_Discard");
         public static string Main_GameRunningSetupTests => Lang.Text("Main_GameRunningSetupTests");
         public static string Main_WizardFailed => Lang.Text("Main_WizardFailed");
         public static string Main_HostNotFound => Lang.Text("Main_HostNotFound");
@@ -2154,6 +2156,8 @@ namespace AirFrameXR
         public static string Main_AndMore => Lang.English("Main_AndMore");
         public static string Main_SavedAfterGame => Lang.English("Main_SavedAfterGame");
         public static string Main_SavedRestart => Lang.English("Main_SavedRestart");
+        public static string Main_Unsaved => Lang.English("Main_Unsaved");
+        public static string Main_Discard => Lang.English("Main_Discard");
         public static string Main_GameRunningSetupTests => Lang.English("Main_GameRunningSetupTests");
         public static string Main_WizardFailed => Lang.English("Main_WizardFailed");
         public static string Main_HostNotFound => Lang.English("Main_HostNotFound");

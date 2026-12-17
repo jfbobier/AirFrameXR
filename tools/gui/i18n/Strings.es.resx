@@ -781,6 +781,8 @@ El juego lo toma al iniciarse. Un cambio cierra el streamer (vuelve a iniciarlo 
   <data name="Main_AndMore" xml:space="preserve"><value> (y {0} más)</value></data>
   <data name="Main_SavedAfterGame" xml:space="preserve"><value>Guardado: {0}. Se aplica cuando se reinicie el streamer: después del juego.</value></data>
   <data name="Main_SavedRestart" xml:space="preserve"><value>Guardado: {0}. Se aplica cuando se reinicie el streamer.</value></data>
+  <data name="Main_Unsaved" xml:space="preserve"><value>Ajustes: los cambios aún no están guardados.</value></data>
+  <data name="Main_Discard" xml:space="preserve"><value>Descartar</value></data>
   <data name="Main_GameRunningSetupTests" xml:space="preserve"><value>Hay un juego en marcha. Las pruebas de configuración necesitan el visor: el juego lo pierde hasta que terminen. ¿Continuar?</value></data>
   <data name="Main_WizardFailed" xml:space="preserve"><value>El asistente de configuración falló: </value></data>
   <data name="Main_HostNotFound" xml:space="preserve"><value>No se encontró bin\alvr_host.exe. Descomprime la carpeta de AirFrameXR completa e inicia AirFrameXR.exe desde ella.</value></data>

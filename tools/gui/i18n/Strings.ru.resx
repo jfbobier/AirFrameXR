@@ -781,6 +781,8 @@
   <data name="Main_AndMore" xml:space="preserve"><value> (и ещё {0})</value></data>
   <data name="Main_SavedAfterGame" xml:space="preserve"><value>Сохранено: {0}. Вступит в силу при перезапуске стримера: после игры.</value></data>
   <data name="Main_SavedRestart" xml:space="preserve"><value>Сохранено: {0}. Вступит в силу при перезапуске стримера.</value></data>
+  <data name="Main_Unsaved" xml:space="preserve"><value>Настройки: изменения ещё не сохранены.</value></data>
+  <data name="Main_Discard" xml:space="preserve"><value>Отменить</value></data>
   <data name="Main_GameRunningSetupTests" xml:space="preserve"><value>Запущена игра. Тестам настройки нужен шлем: игра потеряет его до их окончания. Продолжить?</value></data>
   <data name="Main_WizardFailed" xml:space="preserve"><value>Сбой мастера настройки: </value></data>
   <data name="Main_HostNotFound" xml:space="preserve"><value>bin\alvr_host.exe не найден. Распакуйте всю папку AirFrameXR и запускайте AirFrameXR.exe из неё.</value></data>
