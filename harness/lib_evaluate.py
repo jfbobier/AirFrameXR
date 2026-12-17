@@ -364,6 +364,22 @@ def evaluate(sc, a):
                     ">= 95 % of the samples in the middle of each trimmed margin of the decoded stream are black: the stream still covers the headset's view")
                 chk("fov_restrict_content_inside", fa.get("inside_content_frac", 0) >= 0.95, {"content": fa.get("inside_content_frac")},
                     ">= 95 % of the samples just inside the game's view carry its picture (the restricted view is placed where it belongs)")
+    if "views_file" in ck:   # 2.0.5 (audit 2026-12-17 Q1): what the host keeps for the next start, the headset's own views apart from a box it sent
+        vk, vf = ck["views_file"], a.get("views_file") or {}
+        chk("views_file_present", bool(vf) and not vf.get("error"), vf.get("error") or "present", "the host left config\\airframexr_views.json")
+        if vf and not vf.get("error"):
+            tol = vk.get("tol", 0.002)
+            def near(x, y):
+                return (x is None and y is None) or (x is not None and y is not None and len(x) == len(y) and all(abs(float(p) - float(q)) <= tol for p, q in zip(x, y)))
+            if "own" in vk:
+                chk("views_file_own", near(vf.get("own"), vk["own"]), vf.get("own"), f"own_fov_tan = {vk['own']} (outer, inner, upper, lower; null = none): the views the headset declared with no box sent, kept through a start that sent one")
+            if "sent_box" in vk:
+                chk("views_file_sent_box", near(vf.get("sent_box"), vk["sent_box"]), vf.get("sent_box"), f"sent_box = {vk['sent_box']}: the box in force when the last views were declared (null = none)")
+            if "last" in vk:
+                chk("views_file_last", near(vf.get("last"), vk["last"]), vf.get("last"), f"fov_tan = {vk['last']}: the last views the headset declared")
+    if ck.get("trace_complete"):   # 2.0.5 (audit 2026-12-17 L2): a run that needs its traces has them whole
+        tg = a.get("trace_gaps") or {}
+        chk("trace_complete", tg.get("windows", 0) > 0 and tg.get("gaps", 1) == 0, tg, "no measurement row lost by the host's trace writer (encoder_stats has no trace_gaps), over >= 1 statistics window")
     if "qpmap" in ck:
         qk, qa = ck["qpmap"], a.get("qpmap") or {}
         chk("qpmap_enabled_in_nvenc", qa.get("nvenc_qp_map_mode") == (2 if qk.get("on", True) else 0), qa.get("nvenc_qp_map_mode"), "NVENC reports qpMapMode 2 (delta) when the map is on, 0 when off")

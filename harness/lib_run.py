@@ -357,6 +357,12 @@ def run_scenario(sc, outdir: Path, log=print):
                 sf.write_text(json.dumps(h["host_settings"]))
                 b_put(sf, f"runs/{rid}/host_settings.json")
                 dump_arg += f"--settings {rd}\\host_settings.json "
+            if sc.get("host_views"):   # 2.0.5 (audit 2026-12-17 Q1): the headset views file a previous start left (config\\airframexr_views.json), as the host finds it
+                vf = CACHE / "host_views.json"
+                CACHE.mkdir(parents=True, exist_ok=True)
+                vf.write_text(json.dumps(sc["host_views"]))
+                b_run(f"if not exist {rd}\\host_cfg mkdir {rd}\\host_cfg")
+                b_put(vf, f"runs/{rid}/host_cfg/airframexr_views.json")
             if h.get("encode_mask"):   # docs/PLAN_1_4_FOUNDATION.md F1: the mask object (polygon_uv_v1) as the session compile writes it, handed over as a file
                 mf = CACHE / "encode_mask.json"
                 CACHE.mkdir(parents=True, exist_ok=True)
@@ -530,7 +536,8 @@ def run_scenario(sc, outdir: Path, log=print):
         if sc.get("install"):
             want += [("AirFrameXR/config/session.json", "host_session_final.json"), ("AirFrameXR/logs", "logs")]      # logs: AirFrameXR.log, alvr.log, debug\<time>\...
         else:
-            want += [("host_cfg/session_log.txt", "host_session_log.txt"), ("host_cfg/session.json", "host_session_final.json")]
+            want += [("host_cfg/session_log.txt", "host_session_log.txt"), ("host_cfg/session.json", "host_session_final.json"),
+                     ("host_cfg/airframexr_views.json", "host_views_final.json")]   # the views file the host leaves for the next start (checks.views_file)
         if h.get("dump_qpmap"):
             want.append(("qpmap.json", "qpmap.json"))   # the map the host built (its dump)
     if gpu_p:
