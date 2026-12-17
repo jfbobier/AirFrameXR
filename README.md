@@ -6,6 +6,10 @@
 
 **Free wireless PC VR for Apple Vision Pro and Meta Quest. Stream OpenXR games from your NVIDIA RTX PC. No SteamVR required.**
 
+> [!WARNING]
+> **TEST AT YOUR OWN RISK.**
+> On real headsets it has been tested by a small group (the maintainer's RTX 5090 with a Vision Pro and a Quest 3, plus automated tests on a laptop GPU). Games may crash, fail to start or show a broken image; the stream may stutter. It changes your PC's OpenXR runtime registration and adds a firewall rule (both undone by the launcher's OpenXR runtime button). A frozen or juddering image in a headset can cause discomfort: take the headset off if anything looks wrong. Provided "as is", without warranty of any kind (see [LICENSE](LICENSE)).
+
 **[Download the Windows streamer](https://github.com/jfbobier/AirFrameXR/releases/latest)** · [Get the headset app](#headset-apps) · [Install](#install) · [Join the AirFrameXR Discord](https://discord.gg/T2jQep5h6)
 
 - **Test your setup.** The wizard checks your PC and network before you play.
@@ -33,14 +37,6 @@ AirFrameXR combines an OpenXR runtime, frame pacing, optional frame generation, 
 | Headset | ALVR client | ALVR v20 clients work; the AirFrameXR apps are optimized for it |
 | Compatibility | The whole SteamVR ecosystem | OpenXR first; OpenVR-only games through the bundled [OpenComposite](#games-that-work-and-games-that-do-not) translation; the rest need SteamVR |
 
-## 2.0: the baseline
-
-**2.0 is the final version.** There is no roadmap: the UI and the engine are stable, and from here it is bug fixes and performance improvements. It was tested in the lab (the whole automated suite) and by outside users before the release ([what was tested, what was not](docs/progress.md)). More headsets can be added if I can get one to test on.
-
-- **One pipeline, a short list of settings.** After 1.5 the engine was reworked from its foundations: ALVR's server code and the NVENC encoder are part of this repository, cut down to what the streamer uses, and every experimental switch was measured, then kept without its switch or removed with its code.
-- **Removed features stay removed.** Each one went on a measurement, or because nothing used it: [what was removed, and why](docs/releases/v2.0.0.md#removed-and-why). Bringing one back needs a measurement that shows a gain ([the development philosophy](docs/DEVELOPMENT_PHILOSOPHY.md)).
-- **1.5 and earlier** stay on the [releases page](https://github.com/jfbobier/AirFrameXR/releases); they are not maintained.
-
 ## Headset apps
 
 <table align="center">
@@ -57,7 +53,7 @@ AirFrameXR combines an OpenXR runtime, frame pacing, optional frame generation, 
 - **Apple Vision Pro**: the AirFrameXR app is on the **[App Store](https://apps.apple.com/app/airframexr/id6827774795)**.
 - **Meta Quest**: the AirFrameXR Quest client (a Vulkan rewrite of the ALVR client's renderer, with a welcome panel and a floor-height offset; controllers only, no hand pinch input) is **waiting for Meta's approval**. Until then, sideload the APK from its [releases](https://github.com/jfbobier/airframexr-metaquest/releases). Tested on a Quest 3 only.
 - **The stock ALVR apps** (20.14.x: the ALVR app on the Vision Pro, the Meta-store ALVR app on the Quest) work too, frame generation included, with fewer end-to-end optimizations (the field of view limit, the chroma-key passthrough, the timing reports).
-- **Steam Frame**: an **experimental** client is out: [AirFrameXR for Steam Frame](https://github.com/jfbobier/airframexr-steamframe) ([0.1.0 alpha](https://github.com/jfbobier/airframexr-steamframe/releases/tag/v0.1.0-alpha)), a native SteamOS program with hardware video decoding, built from the Quest client. It has not run on a headset yet, so feedback from Frame owners decides what comes next: install it with its [testing guide](https://github.com/jfbobier/airframexr-steamframe/blob/main/steam_frame/TESTING.md) and tell us what works and what does not in its [issues](https://github.com/jfbobier/airframexr-steamframe/issues), with the log file the guide names.
+- **Steam Frame (experimental).** [Download the alpha](https://github.com/jfbobier/airframexr-steamframe/releases) and follow the [testing guide](https://github.com/jfbobier/airframexr-steamframe/blob/main/steam_frame/TESTING.md). Please include the log file when [reporting results](https://github.com/jfbobier/airframexr-steamframe/issues).
 - Other headsets with an ALVR client (Pico, ...) are not targeted for now.
 
 ## Why build it this way?
@@ -79,10 +75,6 @@ For people with a wireless headset and an NVIDIA GPU who want their games to run
 ### Performance: measurements, not promises
 
 In the maintainer's tests, **up to 10-20 % more fps and up to about 20 ms less latency** were observed in some games against the SteamVR + ALVR path, and users report similar numbers. These are observations from tested configurations, **not guaranteed gains**: they vary with the game, the headset and the network, and in some setups the two paths are at parity. Frame generation is a separate trade (smoother display in GPU-bound games, more latency). What was measured, and what did not work: [docs/PERFORMANCE_FINDINGS.md](docs/PERFORMANCE_FINDINGS.md).
-
-> [!WARNING]
-> **TEST AT YOUR OWN RISK.**
-> On real headsets it has been tested by a small group (the maintainer's RTX 5090 with a Vision Pro and a Quest 3, plus automated tests on a laptop GPU). Games may crash, fail to start or show a broken image; the stream may stutter. It changes your PC's OpenXR runtime registration and adds a firewall rule (both undone by the launcher's OpenXR runtime button). A frozen or juddering image in a headset can cause discomfort: take the headset off if anything looks wrong. Provided "as is", without warranty of any kind (see [LICENSE](LICENSE)).
 
 This is a **personal project**. It targets NVIDIA because that is what I run, and the Vision Pro and the Quest 3 because I own them. It does not aim to compete with commercial applications: it gives the VR community one more option, on open-source foundations. **AMD / Intel GPUs** are not supported and not planned (the encode path is NVENC only; [ALVR](https://github.com/alvr-org/ALVR) supports them).
 
@@ -114,9 +106,7 @@ The windows at 1080p and 125 % scale, rendered by the project's UI harness with 
 
 <p align="center"><img src="docs/images/ui_wizard.png" width="520" alt="The setup wizard: choose a setup"> <img src="docs/images/ui_suggestions.png" width="380" alt="Suggestions: encoder headroom, bursty tracking, GPU power state, with the measured numbers"></p>
 
-**Your field of view.** The profile manager keeps every calibration and every set of values you type, apart from the settings. *Calibrate (2 min, headset on)* shows four edge lines and four corner lines per eye in the headset: with the mouse, push each one out until the lens cuts it, bring it back until it is visible (a right click brings a lost line back), then Space. The maths: [docs/FOV_CALIBRATION.md](docs/FOV_CALIBRATION.md).
-
-<p align="center"><img src="docs/images/ui_fov_manager.png" width="640" alt="The field of view profile manager: the list of profiles, the map of the selected one, the values entered by hand, and the calibrate, fovgrid and import buttons"></p>
+**Your field of view.** Calibrate each eye in the headset and save the result as a profile. The game can then skip rendering pixels you can't see.
 
 **Desktop mirror (optional).** Between games the Windows desktop floats in front of you and a controller is the mouse (trigger clicks, the thumbstick scrolls, a grip puts the screen back in front of you; either hand). Start the next game without taking the headset off. The alternative idle view is chroma-key passthrough (your room). [docs/DESKTOP_MIRROR.md](docs/DESKTOP_MIRROR.md).
 
@@ -157,14 +147,16 @@ the length rule and the checks.
 ## Status
 
 - **Works on real headsets** (RTX 5090 with a Vision Pro, and a Quest 3): the vast majority of UEVR games, Luke Ross mods, native VR games, controllers, haptics, game audio, discovery and pairing.
-- **Known limits**: some OpenXR games need SteamVR + ALVR; OpenVR games only through OpenComposite; no USB streaming except through USB tethering or ALVR's ADBForwarder; no H.264; AV1 only where the GPU and the headset both do it in hardware (tested on a Quest 3; not on an M5 Vision Pro yet; the M2 Vision Pro and the Steam Frame stay on HEVC); the diagnostics' network bandwidth test is not reliable yet.
+- **Known limits**: some OpenXR games need SteamVR + ALVR; OpenVR games only through OpenComposite; no USB streaming except through USB tethering or ALVR's ADBForwarder; no H.264; AV1 only where the GPU and the headset both do it in hardware (tested on a Quest 3; not on an M5 Vision Pro yet; the M2 Vision Pro uses HEVC and the Steam Frame alpha defaults to HEVC); the diagnostics' network bandwidth test is not reliable yet.
 - **Perceived quality varies from one setup to another, especially with frame generation on.** Each time the same build felt different on the same PC and headset, the cause was the setup: the Wi-Fi channel, the panel's refresh rate, the generation rate per game. Most are measured and handled; a new PC, router or headset will find the next one. The logs usually say why: [docs/PERFORMANCE_KNOBS.md](docs/PERFORMANCE_KNOBS.md).
 
 ## Requirements
 
 - Windows 10/11 and an **NVIDIA** GPU with a current driver (NVENC API 12.2+). RTX 40 series or newer recommended (and needed for AV1); neural frame generation needs an RTX 30 series or newer.
-- An **Apple Vision Pro** or a **Meta Quest 3** with the AirFrameXR app (or the stock ALVR app, 20.14.x), on the same LAN as the PC.
-- SteamVR and ALVR's own launcher closed while streaming (same ports).
+- Connect your headset to the same local network as your PC.
+  - **Tested headsets.** Apple Vision Pro and Meta Quest 3 with the [AirFrameXR app](#headset-apps) or the stock ALVR app (20.14.x).
+  - **Experimental.** [AirFrameXR for Steam Frame](https://github.com/jfbobier/airframexr-steamframe) brings the Meta Quest client's Vulkan renderer to SteamOS. Startup was checked under emulation, but the client has **not been tested on a Steam Frame**.
+- Close SteamVR and the ALVR launcher on the PC before streaming. They use the same ports as AirFrameXR.
 - **Wired**: a Quest on USB works through USB tethering or [ADBForwarder](https://github.com/alvr-org/ADBForwarder) (then `127.0.0.1` as the headset address). The Vision Pro Developer Strap works as a network link.
 
 ### Recommended network
