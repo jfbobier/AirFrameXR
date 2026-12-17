@@ -1241,7 +1241,6 @@ AirFrameXR streame avec l'encodeur vidéo matériel de NVIDIA (NVENC) : il faut
   <data name="Wizard_HowConfigure" xml:space="preserve"><value>Comment voulez-vous configurer le flux ?</value></data>
   <data name="Wizard_CommunityProfile" xml:space="preserve"><value>Profil partagé</value></data>
   <data name="Wizard_ManualConfiguration" xml:space="preserve"><value>Config manuelle (pré-remplie)</value></data>
-  <data name="Wizard_ExistingAlvrConfiguration" xml:space="preserve"><value>J'ai déjà une configuration ALVR</value></data>
   <data name="Wizard_Recommended" xml:space="preserve"><value>Recommandé : </value></data>
   <data name="Wizard_RecCommunityProfile" xml:space="preserve"><value>profil partagé pour votre casque</value></data>
   <data name="Wizard_RecManual" xml:space="preserve"><value>config manuelle, pré-remplie d'après votre casque</value></data>
@@ -1256,9 +1255,6 @@ AirFrameXR streame avec l'encodeur vidéo matériel de NVIDIA (NVENC) : il faut
   <data name="Wizard_NoProfileMatches" xml:space="preserve"><value>Aucun profil pour ce casque pour l'instant. Importez-en un partagé (voir docs\HMD_PROFILES.md, le Discord AirFrameXR), ou passez en config manuelle.</value></data>
   <data name="Wizard_ImportAnotherProfile" xml:space="preserve"><value>Importer un autre...</value></data>
   <data name="Wizard_ImportAProfile" xml:space="preserve"><value>Importer...</value></data>
-  <data name="Wizard_CurrentSettingsUsed" xml:space="preserve"><value>Vos réglages actuels (config\session.base.json et airframexr.json) sont utilisés tels quels : les tests les vérifient sur ce PC et votre liaison, et rien n'est changé ni cherché.</value></data>
-  <data name="Wizard_NowSettings" xml:space="preserve"><value>Actuellement : {0} Hz, {1}, encodage '{2}'. À la fin, vous pourrez encore tout changer.</value></data>
-  <data name="Wizard_NoBitrateSet" xml:space="preserve"><value>aucun débit défini</value></data>
   <data name="Wizard_ValuesProposed" xml:space="preserve"><value>Valeurs proposées d'après le casque. Changez ce que vous voulez : les tests mesurent ce PC et votre liaison, et la proposition finale ajuste ce qui ne tient pas.</value></data>
   <data name="Wizard_TheHeadsetSupports" xml:space="preserve"><value>le casque prend en charge </value></data>
   <data name="Wizard_HzNotAmongThem" xml:space="preserve"><value> Hz n'en fait pas partie : le casque risque de refuser, choisissez-en une listée</value></data>

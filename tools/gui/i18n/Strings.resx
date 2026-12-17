@@ -1242,7 +1242,6 @@ AirFrameXR streams with NVIDIA's hardware video encoder (NVENC): it needs an NVI
   <data name="Wizard_HowConfigure" xml:space="preserve"><value>How do you want to configure the stream?</value><comment>wrap</comment></data>
   <data name="Wizard_CommunityProfile" xml:space="preserve"><value>Community profile</value><comment>ui | choice button</comment></data>
   <data name="Wizard_ManualConfiguration" xml:space="preserve"><value>Manual configuration (pre-filled)</value><comment>ui | choice button</comment></data>
-  <data name="Wizard_ExistingAlvrConfiguration" xml:space="preserve"><value>I have an existing ALVR configuration</value><comment>ui | choice button</comment></data>
   <data name="Wizard_Recommended" xml:space="preserve"><value>Recommended: </value><comment>ui | choice button, followed by one of the two next texts</comment></data>
   <data name="Wizard_RecCommunityProfile" xml:space="preserve"><value>community profile for your headset</value><comment>ui | after 'Recommended: '</comment></data>
   <data name="Wizard_RecManual" xml:space="preserve"><value>manual configuration, pre-filled from your headset</value><comment>ui | after 'Recommended: '</comment></data>
@@ -1257,9 +1256,6 @@ AirFrameXR streams with NVIDIA's hardware video encoder (NVENC): it needs an NVI
   <data name="Wizard_NoProfileMatches" xml:space="preserve"><value>No profile matches this headset yet. Import one shared by another user (see docs\HMD_PROFILES.md, the AirFrameXR Discord), or choose the manual configuration.</value><comment>wrap</comment></data>
   <data name="Wizard_ImportAnotherProfile" xml:space="preserve"><value>Import another profile...</value><comment>ui | button</comment></data>
   <data name="Wizard_ImportAProfile" xml:space="preserve"><value>Import a profile...</value><comment>ui | button</comment></data>
-  <data name="Wizard_CurrentSettingsUsed" xml:space="preserve"><value>Your current settings (config\session.base.json and airframexr.json) are used exactly as they are: the tests check them on this PC and your link, and nothing is changed or searched.</value><comment>wrap | file names stay as they are</comment></data>
-  <data name="Wizard_NowSettings" xml:space="preserve"><value>Now: {0} Hz, {1}, encoding '{2}'. At the end you can still change anything.</value><comment>wrap | {0} = refresh rate, {1} = '150 Mbps' or 'no bitrate set', {2} = encoding name (English)</comment></data>
-  <data name="Wizard_NoBitrateSet" xml:space="preserve"><value>no bitrate set</value><comment>wrap</comment></data>
   <data name="Wizard_ValuesProposed" xml:space="preserve"><value>Values proposed from what the headset reported. Change what you like: the tests measure this PC and your link, and the proposal at the end adjusts what does not hold.</value><comment>wrap</comment></data>
   <data name="Wizard_TheHeadsetSupports" xml:space="preserve"><value>the headset supports </value><comment>wrap | followed by refresh rates, e.g. '90, 96, 100 Hz'</comment></data>
   <data name="Wizard_HzNotAmongThem" xml:space="preserve"><value> Hz is not among them: the headset may refuse it, then pick a listed one</value><comment>wrap | after a refresh rate number, e.g. '120 Hz is not among them'</comment></data>

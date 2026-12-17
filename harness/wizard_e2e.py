@@ -14,7 +14,7 @@ wd = rf"C:\Users\{U}\wizard_e2e"
 # --local-profile <file>: a headset profile file (the sample: harness/wizard_e2e_profile.json) copied to config\profiles\ so the mock headset ("Windows PC", 3552x3200, 100 Hz) matches it
 tmpl = sys.argv[sys.argv.index("--template") + 1] if "--template" in sys.argv else rf"C:\Users\{U}\AirFrameXR_0.3test"
 local_profile = sys.argv[sys.argv.index("--local-profile") + 1] if "--local-profile" in sys.argv else None
-# --mode profile|manual|existing: which of the three options of the wizard's step 2 the unattended run takes (default profile)
+# --mode profile|manual|existing: the wizard's setup option the unattended run takes (default profile); existing = the settings as they are (Check my setup's path, no longer a visible option since 2.0.6)
 mode = sys.argv[sys.argv.index("--mode") + 1] if "--mode" in sys.argv else "profile"
 root = live.CLONE
 limit = int(sys.argv[sys.argv.index("--seconds") + 1]) if "--seconds" in sys.argv else 900

@@ -1241,7 +1241,6 @@ AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC)
   <data name="Wizard_HowConfigure" xml:space="preserve"><value>¿Cómo quieres configurar la transmisión?</value></data>
   <data name="Wizard_CommunityProfile" xml:space="preserve"><value>Perfil comunitario</value></data>
   <data name="Wizard_ManualConfiguration" xml:space="preserve"><value>Config. manual (prerrellenada)</value></data>
-  <data name="Wizard_ExistingAlvrConfiguration" xml:space="preserve"><value>Tengo una configuración de ALVR</value></data>
   <data name="Wizard_Recommended" xml:space="preserve"><value>Recomendado: </value></data>
   <data name="Wizard_RecCommunityProfile" xml:space="preserve"><value>perfil comunitario para tu visor</value></data>
   <data name="Wizard_RecManual" xml:space="preserve"><value>configuración manual con datos de tu visor</value></data>
@@ -1256,9 +1255,6 @@ AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC)
   <data name="Wizard_NoProfileMatches" xml:space="preserve"><value>Aún no hay ningún perfil para este visor. Importa uno compartido por otro usuario (ver docs\HMD_PROFILES.md, el Discord de AirFrameXR) o elige la configuración manual.</value></data>
   <data name="Wizard_ImportAnotherProfile" xml:space="preserve"><value>Importar otro perfil...</value></data>
   <data name="Wizard_ImportAProfile" xml:space="preserve"><value>Importar perfil...</value></data>
-  <data name="Wizard_CurrentSettingsUsed" xml:space="preserve"><value>Tus ajustes actuales (config\session.base.json y airframexr.json) se usan tal cual: las pruebas los comprueban en este PC y tu enlace, y no se cambia ni se busca nada.</value></data>
-  <data name="Wizard_NowSettings" xml:space="preserve"><value>Ahora: {0} Hz, {1}, codificación '{2}'. Al final aún puedes cambiar lo que quieras.</value></data>
-  <data name="Wizard_NoBitrateSet" xml:space="preserve"><value>sin bitrate fijado</value></data>
   <data name="Wizard_ValuesProposed" xml:space="preserve"><value>Valores propuestos a partir de lo que informó el visor. Cambia lo que quieras: las pruebas miden este PC y tu enlace, y la propuesta final ajusta lo que no aguante.</value></data>
   <data name="Wizard_TheHeadsetSupports" xml:space="preserve"><value>el visor admite </value></data>
   <data name="Wizard_HzNotAmongThem" xml:space="preserve"><value> Hz no está entre ellas: puede que el visor lo rechace; entonces elige una de la lista</value></data>

@@ -110,8 +110,7 @@ Harness: `ui_matrix` case `performance` (fixtures `harness/fixtures/ui_matrix`, 
 
 ### Diagnose (`configure.exe --diagnose`) and Setup (`configure.exe`)
 Four visible steps numbered from 1: **Headset, Setup, Test, Result** (Diagnose hides *Setup*). *Setup* shows one **Recommended** choice (the matching community profile,
-else the manual configuration pre-filled from the headset) and *Other ways to set up* (an imported profile, or an existing ALVR configuration with *Import my working
-ALVR session.json* which asks for the ALVR folder, finds the file, checks it and keeps a backup). *Result* leads with the verdict (colour + one sentence) and the
+else the manual configuration pre-filled from the headset) and *Other ways to set up* (the option not recommended, or an imported profile; the existing-configuration choice and the ALVR import were removed in 2.0.6). *Result* leads with the verdict (colour + one sentence) and the
 top three suggestions with their measured reason and an **Apply** button where the engine has a setting for it (arrival margin, GPU keepalive, frame generation
 Auto / lower rate, debug off); the rest under *More suggestions*; every measurement under *Details*. Settings page: the values with the reason next to each,
 *Experimental* badges instead of suffixes.

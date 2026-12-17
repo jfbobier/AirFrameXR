@@ -1241,7 +1241,6 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="Wizard_HowConfigure" xml:space="preserve"><value>如何配置串流？</value></data>
   <data name="Wizard_CommunityProfile" xml:space="preserve"><value>社区配置文件</value></data>
   <data name="Wizard_ManualConfiguration" xml:space="preserve"><value>手动配置（已预填）</value></data>
-  <data name="Wizard_ExistingAlvrConfiguration" xml:space="preserve"><value>我已有 ALVR 配置</value></data>
   <data name="Wizard_Recommended" xml:space="preserve"><value>推荐： </value></data>
   <data name="Wizard_RecCommunityProfile" xml:space="preserve"><value>适用于此头显的社区配置文件</value></data>
   <data name="Wizard_RecManual" xml:space="preserve"><value>根据头显信息预填的手动配置</value></data>
@@ -1256,9 +1255,6 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="Wizard_NoProfileMatches" xml:space="preserve"><value>目前没有匹配此头显的配置文件。可导入其他用户分享的配置（参见 docs\HMD_PROFILES.md 或 AirFrameXR Discord），也可选择手动配置。</value></data>
   <data name="Wizard_ImportAnotherProfile" xml:space="preserve"><value>导入其他配置文件...</value></data>
   <data name="Wizard_ImportAProfile" xml:space="preserve"><value>导入配置文件...</value></data>
-  <data name="Wizard_CurrentSettingsUsed" xml:space="preserve"><value>将原样使用当前设置（config\session.base.json 和 airframexr.json）：测试会在此电脑和网络链路上检查它们，不会更改或搜索任何设置。</value></data>
-  <data name="Wizard_NowSettings" xml:space="preserve"><value>当前：{0} Hz，{1}，编码配置“{2}”。测试结束后仍可修改所有设置。</value></data>
-  <data name="Wizard_NoBitrateSet" xml:space="preserve"><value>未设置码率</value></data>
   <data name="Wizard_ValuesProposed" xml:space="preserve"><value>以下数值根据头显报告生成。可自行修改：测试会测量此电脑和网络链路，最后的推荐配置会调整无法维持的项。</value></data>
   <data name="Wizard_TheHeadsetSupports" xml:space="preserve"><value>头显支持 </value></data>
   <data name="Wizard_HzNotAmongThem" xml:space="preserve"><value> Hz 不在其中：头显可能拒绝，届时请选择列表中的刷新率</value></data>

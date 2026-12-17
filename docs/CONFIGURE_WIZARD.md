@@ -29,9 +29,10 @@ It started as a benchmark that informs a configuration; it should become a wizar
 2. **Your headset says.** Connect (the ALVR app open on the headset), capture the headset's advertised capabilities and show them read-only, with one
    button, "Yes, this is my headset: continue" (nothing else on the page: the stats alone took the whole width when the options sat beside them). Going
    Back from step 3 shows them again without reconnecting.
-3. **Choose a setup.** Exactly three options, all leading to the tests (step 4), stacked top to bottom with the profile's notes wrapped below: **Community profile (recommended)** (the matching or an
-   imported profile, plus the network it is for), **Manual configuration** (values pre-filled from the stats: rate, scale, foveation) or **I have an
-   existing ALVR configuration** (config\session.json + airframexr.json used as they are and only verified; step 6 then shows them unchanged). Capabilities come from `VideoStreamingCapabilities` + `display_name` (server_core/src/connection.rs ~575). The
+3. **Choose a setup.** Two options, both leading to the tests (step 4), stacked top to bottom with the profile's notes wrapped below: **Community profile (recommended)** (the matching or an
+   imported profile, plus the network it is for) or **Manual configuration** (values pre-filled from the stats: rate, scale, foveation). Until 2.0.6 a third,
+   **I have an existing ALVR configuration**, used the files as they are; it went with the ALVR import (owner, 2026-12-18): the same path now serves
+   only *Check my setup* (`--diagnose`) and the unattended `--auto-mode existing`. Capabilities come from `VideoStreamingCapabilities` + `display_name` (server_core/src/connection.rs ~575). The
    current host never exposes them (only the negotiated result lands in `openvr_config`), so: a small server_core patch like
    `client-stats-log.patch` (`client-caps-log.patch`: one log line with the JSON), parsed in logs.rs into a `client_capabilities` event, and a new
    `alvr_host --handshake <s>` mode that connects, emits it and disconnects (no game, no SteamVR needed).

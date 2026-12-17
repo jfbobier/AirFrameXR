@@ -1182,7 +1182,6 @@ namespace AirFrameXR
         public static string Wizard_HowConfigure => Lang.Text("Wizard_HowConfigure");
         public static string Wizard_CommunityProfile => Lang.Text("Wizard_CommunityProfile");
         public static string Wizard_ManualConfiguration => Lang.Text("Wizard_ManualConfiguration");
-        public static string Wizard_ExistingAlvrConfiguration => Lang.Text("Wizard_ExistingAlvrConfiguration");
         public static string Wizard_Recommended => Lang.Text("Wizard_Recommended");
         public static string Wizard_RecCommunityProfile => Lang.Text("Wizard_RecCommunityProfile");
         public static string Wizard_RecManual => Lang.Text("Wizard_RecManual");
@@ -1197,9 +1196,6 @@ namespace AirFrameXR
         public static string Wizard_NoProfileMatches => Lang.Text("Wizard_NoProfileMatches");
         public static string Wizard_ImportAnotherProfile => Lang.Text("Wizard_ImportAnotherProfile");
         public static string Wizard_ImportAProfile => Lang.Text("Wizard_ImportAProfile");
-        public static string Wizard_CurrentSettingsUsed => Lang.Text("Wizard_CurrentSettingsUsed");
-        public static string Wizard_NowSettings => Lang.Text("Wizard_NowSettings");
-        public static string Wizard_NoBitrateSet => Lang.Text("Wizard_NoBitrateSet");
         public static string Wizard_ValuesProposed => Lang.Text("Wizard_ValuesProposed");
         public static string Wizard_TheHeadsetSupports => Lang.Text("Wizard_TheHeadsetSupports");
         public static string Wizard_HzNotAmongThem => Lang.Text("Wizard_HzNotAmongThem");
@@ -2602,7 +2598,6 @@ namespace AirFrameXR
         public static string Wizard_HowConfigure => Lang.English("Wizard_HowConfigure");
         public static string Wizard_CommunityProfile => Lang.English("Wizard_CommunityProfile");
         public static string Wizard_ManualConfiguration => Lang.English("Wizard_ManualConfiguration");
-        public static string Wizard_ExistingAlvrConfiguration => Lang.English("Wizard_ExistingAlvrConfiguration");
         public static string Wizard_Recommended => Lang.English("Wizard_Recommended");
         public static string Wizard_RecCommunityProfile => Lang.English("Wizard_RecCommunityProfile");
         public static string Wizard_RecManual => Lang.English("Wizard_RecManual");
@@ -2617,9 +2612,6 @@ namespace AirFrameXR
         public static string Wizard_NoProfileMatches => Lang.English("Wizard_NoProfileMatches");
         public static string Wizard_ImportAnotherProfile => Lang.English("Wizard_ImportAnotherProfile");
         public static string Wizard_ImportAProfile => Lang.English("Wizard_ImportAProfile");
-        public static string Wizard_CurrentSettingsUsed => Lang.English("Wizard_CurrentSettingsUsed");
-        public static string Wizard_NowSettings => Lang.English("Wizard_NowSettings");
-        public static string Wizard_NoBitrateSet => Lang.English("Wizard_NoBitrateSet");
         public static string Wizard_ValuesProposed => Lang.English("Wizard_ValuesProposed");
         public static string Wizard_TheHeadsetSupports => Lang.English("Wizard_TheHeadsetSupports");
         public static string Wizard_HzNotAmongThem => Lang.English("Wizard_HzNotAmongThem");

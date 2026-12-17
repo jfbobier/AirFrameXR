@@ -102,7 +102,7 @@ The windows at 1080p and 125 % scale, rendered by the project's UI harness with 
 
 <p align="center"><img src="docs/images/ui_performance.png" width="860" alt="Statistics: a session drawn from the game to the headset as six stages with the latency split, trend charts over the sessions"></p>
 
-**Setup, once.** The wizard reads what the headset supports, offers a community profile, a manual setup or your existing ALVR settings, then tests the result on your PC and network. **Diagnose** runs the same checks later and lists suggestions with what it measured; nothing changes unless you press a button.
+**Setup, once.** The wizard reads what the headset supports, offers a community profile or a manual setup, then tests the result on your PC and network. **Diagnose** runs the same checks later and lists suggestions with what it measured; nothing changes unless you press a button.
 
 <p align="center"><img src="docs/images/ui_wizard.png" width="520" alt="The setup wizard: choose a setup"> <img src="docs/images/ui_suggestions.png" width="380" alt="Suggestions: encoder headroom, bursty tracking, GPU power state, with the measured numbers"></p>
 

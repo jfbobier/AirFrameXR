@@ -1241,7 +1241,6 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="Wizard_HowConfigure" xml:space="preserve"><value>Выберите способ настройки потока.</value></data>
   <data name="Wizard_CommunityProfile" xml:space="preserve"><value>Профиль сообщества</value></data>
   <data name="Wizard_ManualConfiguration" xml:space="preserve"><value>Вручную (предзаполнено)</value></data>
-  <data name="Wizard_ExistingAlvrConfiguration" xml:space="preserve"><value>У меня есть конфигурация ALVR</value></data>
   <data name="Wizard_Recommended" xml:space="preserve"><value>Рекомендуем: </value></data>
   <data name="Wizard_RecCommunityProfile" xml:space="preserve"><value>профиль сообщества для шлема</value></data>
   <data name="Wizard_RecManual" xml:space="preserve"><value>вручную, с данными вашего шлема</value></data>
@@ -1256,9 +1255,6 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="Wizard_NoProfileMatches" xml:space="preserve"><value>Для этого шлема пока нет профиля. Импортируйте профиль другого пользователя (см. docs\HMD_PROFILES.md, Discord AirFrameXR) или выберите ручную настройку.</value></data>
   <data name="Wizard_ImportAnotherProfile" xml:space="preserve"><value>Другой профиль...</value></data>
   <data name="Wizard_ImportAProfile" xml:space="preserve"><value>Импорт профиля...</value></data>
-  <data name="Wizard_CurrentSettingsUsed" xml:space="preserve"><value>Ваши текущие настройки (config\session.base.json и airframexr.json) используются ровно как есть: тесты проверяют их на этом ПК и вашем соединении, ничего не меняется и не подбирается.</value></data>
-  <data name="Wizard_NowSettings" xml:space="preserve"><value>Сейчас: {0} Hz, {1}, кодирование «{2}». В конце можно изменить что угодно.</value></data>
-  <data name="Wizard_NoBitrateSet" xml:space="preserve"><value>битрейт не задан</value></data>
   <data name="Wizard_ValuesProposed" xml:space="preserve"><value>Значения по данным шлема; меняйте что хотите — тесты измерят ПК и сеть, а итог поправит то, что не держится.</value></data>
   <data name="Wizard_TheHeadsetSupports" xml:space="preserve"><value>шлем поддерживает </value></data>
   <data name="Wizard_HzNotAmongThem" xml:space="preserve"><value> Hz среди них нет: шлем может отказаться, тогда выберите частоту из списка</value></data>

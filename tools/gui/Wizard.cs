@@ -51,7 +51,10 @@ namespace AirFrameXR
         string chosenHost = "", chosenIp = "", chosenName = "";
         // handshake page
         ComboBox rateBox; NumericUpDown scaleBox; CheckBox foveationBox; Label hsStatus; FlowLayoutPanel hsDetails, modePanel; Button hsRetry, hsSkip, hsGo;
-        RadioButton modeProfile, modeManual, modeExisting; HmdProfile matchedProfile;
+        RadioButton modeProfile, modeManual; HmdProfile matchedProfile;
+        // the settings as they are, nothing written: Check my setup (--diagnose) and the unattended --auto-mode existing (until 2.0.6 also a choice on the
+        // setup page, "I have an existing ALVR configuration": removed with the ALVR import, owner 2026-12-18)
+        bool keepSettings;
         ProgressBar hsBar; bool hsReal, hsDone;   // hsDone: the handshake of the paired headset is in hand (Back from the next page does not redo it)
         // tests page
         ListView testList; Label testStatus; Button testCancel;
@@ -166,7 +169,7 @@ namespace AirFrameXR
                 case 2: page = PageHandshake(); next.Visible = false; break;
                 case 3:
                     page = PageMode(); next.Visible = false;
-                    if (diagnose) BeginInvoke((Action)(() => { modeExisting.Checked = true; ContinueToTests(); }));
+                    if (diagnose) BeginInvoke((Action)(() => { KeepSettings(); ContinueToTests(); }));
                     break;
                 case 4: page = PageTests(); next.Enabled = false; break;
                 case 5: page = PageResults(); break;
@@ -436,10 +439,10 @@ namespace AirFrameXR
                 ShowHandshakeResult(true);
                 if (auto)
                 {
-                    // --auto-mode profile (default) | manual | existing: the three options of the next page
+                    // --auto-mode profile (default) | manual: the options of the next page; existing: the settings as they are (Check my setup's path)
                     GoTo(3);
                     if (Arg("--auto-mode") == "manual") modeManual.Checked = true;
-                    else if (Arg("--auto-mode") == "existing") modeExisting.Checked = true;
+                    else if (Arg("--auto-mode") == "existing") KeepSettings();
                     ContinueToTests();
                 }
             }));
@@ -481,17 +484,17 @@ namespace AirFrameXR
             p.Controls.Add(H(L.Wizard_ChooseSetup));
             var real = hsReal;
             matchedProfile = importedProfile ?? (real ? HmdProfiles.Match(hs, HmdProfiles.LoadAll()) : null);
-            // the three ways to a configuration; the tests (next page) then check it on this PC
+            // the two ways to a configuration; the tests (next page) then check it on this PC
+            keepSettings = false;   // Check my setup sets it again once the page is up
             p.Controls.Add(Ui.Line(L.Wizard_HowConfigure, Ui.Big));
             var modes = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(820, 0) };
             modeProfile = new RadioButton { Appearance = Appearance.Button, Text = L.Wizard_CommunityProfile, AutoSize = true, Font = Ui.Body, Padding = new Padding(8) };
             modeManual = new RadioButton { Appearance = Appearance.Button, Text = L.Wizard_ManualConfiguration, AutoSize = true, Font = Ui.Body, Padding = new Padding(8) };
-            modeExisting = new RadioButton { Appearance = Appearance.Button, Text = L.Wizard_ExistingAlvrConfiguration, AutoSize = true, Font = Ui.Body, Padding = new Padding(8) };
             // the recommended way is the one choice shown: the matching community profile, else the pre-filled values; the others sit under "Other ways to set up".
             // The buttons live in two containers, so they are made exclusive by hand.
             var rec = matchedProfile != null ? modeProfile : modeManual;
             rec.Text = L.Wizard_Recommended + (matchedProfile != null ? L.Wizard_RecCommunityProfile : L.Wizard_RecManual);
-            var radios = new[] { modeProfile, modeManual, modeExisting };
+            var radios = new[] { modeProfile, modeManual };
             foreach (var r0 in radios)
             {
                 var r = r0;
@@ -549,16 +552,6 @@ namespace AirFrameXR
                 modePanel.Controls.Add(import);
                 hsGo.Enabled = profile != null;
             }
-            else if (modeExisting.Checked)
-            {
-                profile = null;
-                session = Session.Load();
-                const string V = "session_settings.video.";
-                var mbps = Json.Num(session, V + "bitrate.mode.ConstantMbps", 0);
-                modePanel.Controls.Add(Ui.Line(L.Wizard_CurrentSettingsUsed));
-                modePanel.Controls.Add(Ui.Line(string.Format(L.Wizard_NowSettings, (int)Json.Num(session, V + "preferred_fps", 90), (mbps > 0 ? mbps.ToString("0", CultureInfo.InvariantCulture) + " Mbps" : L.Wizard_NoBitrateSet), settings.EncodeProfile)));
-                hsGo.Enabled = true;
-            }
             else
             {
                 profile = null;
@@ -596,7 +589,13 @@ namespace AirFrameXR
 
         void ContinueToTests()
         {
-            autoconfig = !(modeExisting != null && modeExisting.Checked); ApplyOverrides(); GoTo(4);
+            autoconfig = !keepSettings; ApplyOverrides(); GoTo(4);
+        }
+
+        /// The settings as they are: no profile, the files read again, nothing written by the tests or the verdict
+        void KeepSettings()
+        {
+            keepSettings = true; profile = null; session = Session.Load();
         }
 
         /// "Import profile...": pick a profile file (shared by another user), show what ALVR says about this headset next to what the profile expects,
@@ -667,7 +666,7 @@ namespace AirFrameXR
                 ctxScale = 1.0;
                 ctxFoveation = profile.Foveated && hs.Foveation;
             }
-            else if (modeExisting != null && modeExisting.Checked)
+            else if (keepSettings)
             {
                 ctxFps = Json.Num(session, "session_settings.video.preferred_fps", DefaultRate());
                 ctxScale = 1.0; ctxFoveation = !EncodeProfiles.WholeFrame(settings.EncodeProfile);
@@ -684,7 +683,7 @@ namespace AirFrameXR
         double ctxFps = 90, ctxScale = 1.0; bool ctxFoveation = true;
         /// the setup page's Foveated box was unticked by the wizard's rule, not by the user (Proposal.Build may then fall back to Foveated)
         bool wholeFrameDefault;
-        bool WholeFrameByRule => wholeFrameDefault && profile == null && foveationBox != null && !foveationBox.Checked && !(modeExisting != null && modeExisting.Checked);
+        bool WholeFrameByRule => wholeFrameDefault && profile == null && foveationBox != null && !foveationBox.Checked && !keepSettings;
 
         // ------------------------------------------------------------------------------------------------------------- 3 tests
         Control PageTests()
@@ -737,7 +736,7 @@ namespace AirFrameXR
                 return heard;
             };
             ctx.AskCable = () => { try { Invoke((Action)(() => { using (var f = new CableForm()) f.ShowDialog(this); })); } catch { } };
-            var existing = modeExisting != null && modeExisting.Checked;
+            var existing = keepSettings;
             if (existing)
             {
                 // the user's own configuration: nothing is written, the tests read it as it is
