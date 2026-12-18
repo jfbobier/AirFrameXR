@@ -6,7 +6,7 @@
 //   kPack       the block's input at 1/s of the frame, NHWC halves (block 0: img0 img1 t; later: both frames warped by the fields so far, t,
 //               the mask so far, the flow so far / s): PyTorch's bilinear downscale reads one pixel (s = 1) or the mean of 2x2 (s > 1), so the
 //               warp is computed only at those points
-//   10 convs    3x3 conv + bias + LeakyReLU(0.2): two with stride 2 (to 1/4s), eight with stride 1 (CUTLASS, fp16 in and out, fp32 sums)
+//   10 convs    3x3 conv + bias + LeakyReLU(0.2): two with stride 2, eight with stride 1 (fp16 in/out, fp32 sums in blocks 0-1, fp16 in 2-3)
 //   last conv   ConvTranspose2d(c, 5, 4, 2, 1) to 1/2s, as an ordinary 3x3 conv at 1/4s with 4 x 5 outputs, one set of 5 per output-pixel parity
 //               (each parity uses 2x2 of the 3x3 taps, the export puts zeros in the others): the 2x2 outputs around each input pixel (fp32 out)
 //   kUpAcc      bilinear upscale by 2s to the frame, flow x 2s, written (block 0) or added to the fields (fp32, the caller's buffers)
@@ -165,11 +165,11 @@ __global__ void kUpAcc(const float* __restrict__ tmp, float* __restrict__ flow, 
     }
 }
 
-// ---- the convolutions: CUTLASS implicit GEMM, NHWC fp16 in, fp32 sums; bias = the C operand broadcast (stride 0), epilogue D = acc + bias,
+// ---- the convolutions: CUTLASS implicit GEMM, NHWC fp16 in; bias = the C operand broadcast (stride 0), epilogue D = acc + bias,
 // then LeakyReLU(0.2) and fp16 out (the 10 convs) or fp32 out as is (the last conv) ----
 using Elem = cutlass::half_t;
 using Layout = cutlass::layout::TensorNHWC;
-using Acc = float;   // the convs' sums (fp16 sums: 4 % faster at 960x1184, twice the error; docs/NEURAL_RIFE_CUDA.md "Tiles")
+template <class Acc>
 using EpiLeaky = cutlass::epilogue::thread::LinearCombinationLeakyRelu<Elem, 8, Acc, float, cutlass::epilogue::thread::ScaleType::NoBetaScaling>;
 using EpiLinear = cutlass::epilogue::thread::LinearCombination<float, 4, float, float, cutlass::epilogue::thread::ScaleType::NoBetaScaling>;
 using cutlass::gemm::GemmShape;
@@ -184,8 +184,9 @@ using ConvOp = cutlass::conv::device::ImplicitGemmConvolution<typename cutlass::
 // tiles (docs/NEURAL_RIFE_CUDA.md "Tiles": what was measured). ConvTile: every 3x3 conv but one; ConvFirst: block 3's first conv (16 input
 // channels at the full network size; the "few channels" iterator packs several filter taps into one K step instead of padding each tap's 16
 // channels to the tile's 32: 150 -> 105 us at 960x1184, slower on the other blocks); ConvLast: the transposed conv's rewrite (24 fp32 outputs)
-using ConvFirst = ConvOp<Elem, Acc, EpiLeaky, GemmShape<128, 32, 32>, GemmShape<64, 32, 32>, 4, IteratorAlgorithm::kFewChannels, StrideSupport::kStrided>;
-using ConvTile = ConvOp<Elem, Acc, EpiLeaky, GemmShape<64, 64, 32>, GemmShape<32, 32, 32>, 4, IteratorAlgorithm::kOptimized, StrideSupport::kStrided>;
+using ConvFirst = ConvOp<Elem, Elem, EpiLeaky<Elem>, GemmShape<128, 32, 32>, GemmShape<64, 32, 32>, 4, IteratorAlgorithm::kFewChannels, StrideSupport::kStrided>;
+template <class Acc>
+using ConvTile = ConvOp<Elem, Acc, EpiLeaky<Acc>, GemmShape<64, 64, 32>, GemmShape<32, 32, 32>, 4, IteratorAlgorithm::kOptimized, StrideSupport::kStrided>;
 using ConvLast = ConvOp<float, float, EpiLinear, GemmShape<64, 32, 32>, GemmShape<32, 32, 32>, 4, IteratorAlgorithm::kOptimized, StrideSupport::kUnity>;
 
 struct Conv {
@@ -218,9 +219,94 @@ struct AfxRife {
     float* tmp = nullptr;
     struct Block {
         std::vector<std::unique_ptr<Conv>> convs;   // the 10 convs, then the last
+        cudaGraphNode_t pack = nullptr, up = nullptr;
     } blk[kBlocks];
+    cudaGraph_t graph = nullptr;
+    cudaGraphExec_t exec = nullptr;
     char info[200] = "";
 };
+
+namespace {
+
+// The 44 CUTLASS launches touch only private, fixed buffers. kPack and kUpAcc see the current mappings and timestep.
+// Remember those nodes at capture time. Graph enumeration order and CUTLASS's internal launch count do not matter.
+enum class Pass { Direct, Capture, Update };
+
+// Deduce the argument types from the kernel signature alone, so e.g. the add flag is passed as an int.
+template <class T> struct KernelArg { using type = T; };
+template <class... Args>
+cudaError_t issue(Pass pass, cudaStream_t stream, cudaGraphExec_t exec, cudaGraphNode_t& node, dim3 grid, dim3 block,
+                  void (*func)(Args...), typename KernelArg<Args>::type... args) {
+    void* values[] = {&args...};
+    if (pass == Pass::Update) {
+        cudaKernelNodeParams p{};
+        p.func = reinterpret_cast<void*>(func);
+        p.gridDim = grid;
+        p.blockDim = block;
+        p.kernelParams = values;
+        return cudaGraphExecKernelNodeSetParams(exec, node, &p);
+    }
+    cudaError_t e = cudaLaunchKernel(reinterpret_cast<const void*>(func), grid, block, values, 0, stream);
+    if (e || pass != Pass::Capture) return e;
+    cudaStreamCaptureStatus status;
+    const cudaGraphNode_t* deps = nullptr;
+    size_t count = 0;
+    e = cudaStreamGetCaptureInfo(stream, &status, nullptr, nullptr, &deps, nullptr, &count);
+    if (e) return e;
+    if (status != cudaStreamCaptureStatusActive || count != 1 || !deps) return cudaErrorInvalidValue;
+    node = deps[0];
+    return cudaSuccess;
+}
+
+cudaError_t submit(AfxRife* r, Pass pass, cudaStream_t st, const float* i0, const float* i1, TArr ta,
+                   float* fl, float* mk, char* err, int errlen) {
+    for (int b = 0; b < kBlocks; b++) {
+        auto& block = r->blk[b];
+        const int s = kScale[b], ws = r->W / s, hs = r->H / s;
+        const dim3 bp(16, 8), gp((ws + 15) / 16, (hs + 7) / 8, r->n);
+        cudaError_t e = issue(pass, st, r->exec, block.pack, gp, bp, b == 0 ? kPack<true> : kPack<false>,
+                              i0, i1, fl, mk, ta, r->x, r->W, r->H, s, ws, hs);
+        if (e) return e;
+        if (pass != Pass::Update) {
+            for (auto& conv : block.convs) {
+                const cutlass::Status cs = conv->run(st);
+                if (cs != cutlass::Status::kSuccess) {
+                    const cudaError_t ce = cudaGetLastError();
+                    seterr(err, errlen, "afx_rife_run: block %d conv: %s (%s)", b, cutlassGetStatusString(cs), cudaGetErrorString(ce));
+                    return ce ? ce : cudaErrorUnknown;
+                }
+            }
+        }
+        e = issue(pass, st, r->exec, block.up, dim3((r->W + 31) / 32, (r->H + 7) / 8, r->n), dim3(32, 8), kUpAcc,
+                  r->tmp, fl, mk, r->W, r->H, ws / 2, hs / 2, 1.f / (2.f * s), 2.f * s, b > 0);
+        if (e) return e;
+    }
+    return cudaSuccess;
+}
+
+// Only record on our own temporary stream, never execute the placeholder arguments. Creation is off the frame path.
+// Even a failed capture must be ended. Keep the ordinary launch path available if graphs cannot be instantiated.
+void prepareGraph(AfxRife* r) {
+    cudaStream_t st = nullptr;
+    if (cudaStreamCreateWithFlags(&st, cudaStreamNonBlocking) == cudaSuccess) {
+        if (cudaStreamBeginCapture(st, cudaStreamCaptureModeThreadLocal) == cudaSuccess) {
+            const cudaError_t record = submit(r, Pass::Capture, st, nullptr, nullptr, {}, nullptr, nullptr, nullptr, 0);
+            const cudaError_t end = cudaStreamEndCapture(st, &r->graph);
+            if (!record && !end && r->graph) {
+                cudaGraphExec_t exec = nullptr;
+                if (cudaGraphInstantiate(&exec, r->graph, 0) == cudaSuccess) r->exec = exec;
+            }
+        }
+        cudaStreamDestroy(st);
+    }
+    if (!r->exec) {
+        if (r->graph) cudaGraphDestroy(r->graph);
+        r->graph = nullptr;
+        cudaGetLastError();  // clear the optional capture's error before the direct path
+    }
+}
+
+}  // namespace
 
 extern "C" {
 
@@ -228,6 +314,8 @@ AFX_RIFE_API int afx_rife_abi(void) { return AFX_RIFE_ABI; }
 
 AFX_RIFE_API void afx_rife_destroy(AfxRife* r) {
     if (!r) return;
+    if (r->exec) cudaGraphExecDestroy(r->exec);
+    if (r->graph) cudaGraphDestroy(r->graph);
     for (auto& bl : r->blk) bl.convs.clear();
     cudaFree(r->weights);
     cudaFree(r->x);
@@ -324,8 +412,13 @@ AFX_RIFE_API AfxRife* afx_rife_create(const wchar_t* path, int n, int w, int h, 
                 auto c0 = std::make_unique<ConvT<ConvFirst>>();
                 st = c0->init(pb, l.in, wgt, bias, l.out, {1.f, 1.f, kLeaky});
                 conv = std::move(c0);
+            } else if (b >= 2) {
+                // Preserve the coarse motion estimate. Only the two finer blocks accumulate features in half.
+                auto c2 = std::make_unique<ConvT<ConvTile<Elem>>>();
+                st = c2->init(pb, l.in, wgt, bias, l.out, {1.f, 1.f, kLeaky});
+                conv = std::move(c2);
             } else {
-                auto c1 = std::make_unique<ConvT<ConvTile>>();
+                auto c1 = std::make_unique<ConvT<ConvTile<float>>>();
                 st = c1->init(pb, l.in, wgt, bias, l.out, {1.f, 1.f, kLeaky});
                 conv = std::move(c1);
             }
@@ -348,10 +441,11 @@ AFX_RIFE_API AfxRife* afx_rife_create(const wchar_t* path, int n, int w, int h, 
             r->blk[b].convs.push_back(std::move(conv));
         }
     }
+    prepareGraph(r.get());
     cudaDeviceProp pr{};
     cudaGetDeviceProperties(&pr, dev);
-    snprintf(r->info, sizeof r->info, "RIFE 4.4 (own CUDA + CUTLASS %d.%d.%d), %d x %dx%d, %s sm_%d%d", CUTLASS_MAJOR, CUTLASS_MINOR, CUTLASS_PATCH, n, w, h,
-             pr.name, major, minor);
+    snprintf(r->info, sizeof r->info, "RIFE 4.4 (CUDA + CUTLASS %d.%d.%d, mixed, %s), %d x %dx%d, %s sm_%d%d",
+             CUTLASS_MAJOR, CUTLASS_MINOR, CUTLASS_PATCH, r->exec ? "graph" : "direct", n, w, h, pr.name, major, minor);
     return r.release();
 }
 
@@ -368,27 +462,31 @@ AFX_RIFE_API int afx_rife_run(AfxRife* r, uint64_t img0, uint64_t img1, const fl
     for (int k = 0; k < r->n; k++) ta.v[k] = t[k];
     const float *i0 = (const float*)img0, *i1 = (const float*)img1;
     float *fl = (float*)flow, *mk = (float*)mask;
-    for (int b = 0; b < kBlocks; b++) {
-        const int s = kScale[b], ws = r->W / s, hs = r->H / s, w4 = ws / 4, h4 = hs / 4;
-        const dim3 bp(16, 8), gp((ws + 15) / 16, (hs + 7) / 8, r->n);
-        if (b == 0) kPack<true><<<gp, bp, 0, st>>>(i0, i1, fl, mk, ta, r->x, r->W, r->H, s, ws, hs);
-        else kPack<false><<<gp, bp, 0, st>>>(i0, i1, fl, mk, ta, r->x, r->W, r->H, s, ws, hs);
-        for (auto& c : r->blk[b].convs) {
-            const cutlass::Status cs = c->run(st);
-            if (cs != cutlass::Status::kSuccess) {
-                seterr(err, errlen, "afx_rife_run: block %d conv: %s (%s)", b, cutlassGetStatusString(cs), cudaGetErrorString(cudaGetLastError()));
-                return 1;
-            }
+    // A caller capturing its own graph needs the actual launches with this call's arguments.
+    cudaStreamCaptureStatus status = cudaStreamCaptureStatusNone;
+    cudaError_t e = cudaSuccess;
+    if (r->exec && st && st != cudaStreamLegacy) e = cudaStreamIsCapturing(st, &status);
+    if (!e && r->exec && status == cudaStreamCaptureStatusNone) {
+        e = submit(r, Pass::Update, st, i0, i1, ta, fl, mk, nullptr, 0);
+        if (!e) {
+            e = cudaGraphLaunch(r->exec, st);
+            if (!e) return 0;
+            // Do not retry a launch that might already have submitted work.
+        } else if (e == cudaErrorInvalidValue || e == cudaErrorNotSupported) {
+            // Updating nodes enqueues no work. Never launch with partially refreshed parameters.
+            cudaGraphExecDestroy(r->exec);
+            r->exec = nullptr;
+            cudaGetLastError();
+            e = cudaSuccess;
         }
-        kUpAcc<<<dim3((r->W + 31) / 32, (r->H + 7) / 8, r->n), dim3(32, 8), 0, st>>>(r->tmp, fl, mk, r->W, r->H, w4 * 2, h4 * 2, 1.f / (2.f * s), 2.f * s,
-                                                                                     b > 0);
     }
-    const cudaError_t e = cudaGetLastError();
-    if (e) {
-        seterr(err, errlen, "afx_rife_run: %s", cudaGetErrorString(e));
-        return 1;
+    if (!e) {
+        if (err && errlen > 0) err[0] = 0;
+        e = submit(r, Pass::Direct, st, i0, i1, ta, fl, mk, err, errlen);
+        if (e && err && errlen > 0 && err[0]) return 1;
     }
-    return 0;
+    if (e) seterr(err, errlen, "afx_rife_run: %s", cudaGetErrorString(e));
+    return e ? 1 : 0;
 }
 
 }  // extern "C"

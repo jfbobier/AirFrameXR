@@ -11,7 +11,7 @@ build). Lab: `harness/rife/check_rife_cuda.py` (against PyTorch). User: `nvenc/h
 
 | file | size | what | licence |
 |---|---|---|---|
-| `airframexr_rife.dll` | 747 KB | our kernels + CUTLASS's convolution kernels + the CUDA runtime, linked in. Machine code for sm_86 (RTX 30; also runs on RTX 40, sm_89) and sm_120 (RTX 50), PTX for compute_86 (the driver compiles it for newer GPUs) | ours; CUTLASS BSD-3-Clause; CUDA runtime: NVIDIA CUDA EULA (redistributable part) |
+| `airframexr_rife.dll` | 869 KB | our kernels + CUTLASS's convolution kernels + the CUDA runtime, linked in. Machine code for sm_86 (RTX 30; also runs on RTX 40, sm_89) and sm_120 (RTX 50), PTX for compute_86 (the driver compiles it for newer GPUs) | ours; CUTLASS BSD-3-Clause; CUDA runtime: NVIDIA CUDA EULA (redistributable part) |
 | `rife44.afxw` | 10.5 MB | RIFE 4.4's weights in the DLL's layout | MIT (Practical-RIFE by hzwer, file from vs-rife's release) |
 
 Both go in the host's `neural` folder (or `AIRFRAMEXR_FG_NEURAL_DIR`). CUDA comes from the driver (`nvcuda.dll`). No TensorRT, no ONNX, no Python.
@@ -86,8 +86,9 @@ Equivalences the code relies on (each checked):
    3.8e-6 on values up to 20.
 4. The bias is CUTLASS's C operand with stride 0 (CUTLASS example 17), `ScaleType::NoBetaScaling`: D = acc + bias, then LeakyReLU.
 
-Precision: activations fp16 (as the model runs under fp16), sums fp32, the fields fp32 (the fp16 model keeps them in fp16; ours is closer to
-the fp32 model, see Checks).
+Weights and feature activations use FP16. In the revised 2.0.6 DLL, the ten feature convolutions per block accumulate in FP32
+in the two coarsest blocks (0 and 1) and FP16 in the two finer blocks (2 and 3). The four final projections, warp coordinates,
+flow and mask stay FP32. The original DLL used FP32 accumulation throughout. The 2026-11-22 checks below describe that version.
 
 ## Weight file, layout 2
 
@@ -113,7 +114,50 @@ The streamer (`neural.cpp`): retains the D3D11 adapter's primary CUDA context, l
 both frames at the network's size into D3D11 buffers registered with CUDA (a compute pass: the older frame turned into the newer camera),
 maps them, runs, unmaps (map and unmap order the D3D11 and CUDA work), and composes the output from the fields in its own pass.
 
-## Checks (2026-11-22, RTX 5090, driver 621.24)
+## CUDA Graph replay and mixed precision (2.0.6 update, 2026-12-18)
+
+Each network captures the chain once on a private nonblocking stream during creation. Capture records placeholder arguments without
+executing them. Each call updates the four packing and four upsampling nodes before replay on the caller's stream. The image and
+output addresses can change between D3D mappings, and x3 changes the timestep. The other 44 nodes use private buffers.
+Serialize calls on a network and finish the stream's work before destroying it, as the streamer does.
+
+If capture or instantiation fails, the DLL submits the chain directly. It also uses direct submission inside a caller's own stream
+capture. An unsupported or invalid node update disables internal replay before any work launches. A launch error goes back to the
+caller without a second submission. Neither the ABI nor the weight layout changed.
+
+**Regression test.** In an x64 Visual Studio developer prompt, after building the network with the standard cache and output paths,
+run the following commands from the repository root. Set `CUDA_PATH` to the toolkit directory. The test executable stays in the build
+folder and is excluded from the package.
+
+```bat
+cl /nologo /O2 /MT /EHsc /std:c++17 /I nvenc\rife /I "%CUDA_PATH%\include" harness\rife\check_replay.cpp /Fo:out\check_replay.obj /Fe:out\neural\check_replay.exe /link external\rife-build\obj\airframexr_rife.lib "%CUDA_PATH%\lib\x64\cudart_static.lib"
+out\neural\check_replay.exe out\neural\rife44.afxw
+```
+
+On the RTX 3080 Ti Laptop GPU (driver 621.47, CUDA 13.5, CUTLASS 4.8.1), internal replay matched caller-captured individual
+launches bit for bit at batch sizes 1 through 4, including back-to-back calls with different pointers and times.
+
+**Timing.** Original published 2.0.6 DLL against the replacement, identical weights, two eyes together. CUDA events around
+one warmed `afx_rife_run` with synthetic inputs, 240 interleaved rounds per size, t = 1/2. Median GPU milliseconds per call
+exclude D3D prep, composition, transfer and game load.
+
+| Padded resolution per eye | Original | Updated |
+|---|---:|---:|
+| 320 × 288 | 1.190 | 1.010 |
+| 480 × 416 | 2.007 | 1.713 |
+| 672 × 576 | 3.573 | 3.002 |
+| 960 × 1184 | 10.098 | 8.359 |
+
+At 672 × 576 the p95 fell from 3.600 to 3.029 ms. Median CPU submission fell from 366 to 18 microseconds and overlaps GPU work.
+With alternating input and output buffers and t = 1/3 and 2/3, GPU medians were 3.609 and 3.032 ms. In an earlier test on a synthetic
+moving pattern, switching all four blocks to FP16 sums changed the 99th-percentile flow component by 1.065 network pixels from
+the original. Switching only the finer two changed it by 0.104 pixels.
+
+**Rendered reference.** Littlest Tokyo judge at 1344 × 1146 per eye, 88 neural outputs per DLL and zero failures. Mean boundary-band
+PSNR went from 32.416 to 32.411 dB at 1/2 (44 cases), 31.869 to 31.875 at 1/3 and 31.659 to 31.663 at 2/3 (22 cases each).
+The renders vary slightly between runs. This update has not been tested on a headset, under game load, on a 5090 or against PyTorch.
+
+## Original checks (2026-11-22, RTX 5090, driver 621.24)
 
 Against PyTorch (`check_rife_cuda.py`: vs-rife's model code, same weights, judge frame pairs at 544 x 576 per eye, t = 0.5):
 
@@ -161,7 +205,7 @@ the regression check of the network's output time.
 
 ## Tiles and what was measured
 
-At 960 x 1184 x 2 (1.82 ms): the 3x3 convs about 1.35 ms (block 3's at about 190 TFLOPS, near the 5090's fp16 with fp32 sums), `kPack` 0.22 ms,
+Original 5090 measurements at 960 x 1184 x 2 (1.82 ms): the 3x3 convs about 1.35 ms (block 3's at about 190 TFLOPS, near the 5090's fp16 with fp32 sums), `kPack` 0.22 ms,
 `kUpAcc` 0.13 ms, gaps between the 52 launches about 0.1 ms.
 
 - One CUTLASS tile for the 3x3 convs: threadblock 64 x 64 x 32, warps 32 x 32 x 32, 4 stages, `kOptimized` iterator.
@@ -172,8 +216,7 @@ At 960 x 1184 x 2 (1.82 ms): the 3x3 convs about 1.35 ms (block 3's at about 190
 - The transposed conv as our own kernel (one thread per input pixel): 372 us of 961 at 544 x 576 (block 0 has 612 such pixels). As the
   3x3 conv: 1.06 -> 0.73 ms.
 
-Not done: a CUDA graph (the launch gaps); fusing block 3's packing into its first conv (the 16-channel full-size input is written and read once,
-72 MB at 960 x 1184).
+Block 3's packing is still separate from its first convolution. The 16-channel full-size input is written and read once, 72 MB at 960 x 1184.
 
 ## Updating
 
