@@ -501,7 +501,7 @@ def evaluate(sc, a):
         for rig in (jload(ROOT / "harness" / "rigs.json") or {}).get("rigs", []):   # a slower GPU's own frame generation baseline, per scenario (harness/rigs.json)
             if a.get("rig") and rig["match"].lower() in a["rig"].lower() and sc.get("name") in (rig.get("fg") or {}):
                 rig_fg = rig["name"]
-                want.update(rig["fg"][sc["name"]])
+                want.update(rig["fg"][sc["name"]])   # a rig's null turns the scenario's check off (a GPU without the neural network: no run to count or time)
         on_rig = f" ({rig_fg}'s baseline, harness/rigs.json)" if rig_fg else ""
         chk("fg_reported", bool(f) and not f.get("error"), f.get("error") or f.get("steady_windows"), "fg_perf windows with outputs (the host's frame generation statistics)")
         if f and not f.get("error"):
@@ -517,7 +517,7 @@ def evaluate(sc, a):
                     f"the output pass covers {want['mask_visible']} of each eye (1 = the whole eye)")
             if "mask_pts" in want:   # the output pass's polygon per eye (vertices; [0, 0] = no mask)
                 chk("fg_mask_pts", f.get("mask_pts") == want["mask_pts"], f.get("mask_pts"), f"{want['mask_pts']} vertices per eye")
-            if "neural_runs_per_pair" in want:   # what RIFE actually ran: x2 once per rendered pair, x3 twice (1/3 and 2/3), a corrected turn once more
+            if want.get("neural_runs_per_pair") is not None:   # what RIFE actually ran: x2 once per rendered pair, x3 twice (1/3 and 2/3), a corrected turn once more
                 lo, hi = want["neural_runs_per_pair"]
                 v = (f.get("neural") or {}).get("runs_per_pair")
                 chk("fg_neural_runs_per_pair", v is not None and lo <= v <= hi, v, f"[{lo}, {hi}] network runs per rendered pair over the steady windows")
@@ -527,13 +527,17 @@ def evaluate(sc, a):
             if "min_stream_fps_frac" in want:
                 chk("fg_holds_display_rate", f.get("stream_fps_frac", 0) >= want["min_stream_fps_frac"], f.get("stream_fps_p50"),
                     f">= {want['min_stream_fps_frac']} x the display rate (median of the steady windows; min {f.get('stream_fps_min')}){on_rig}")
-            if "max_neural_ms" in want:   # the neural run's GPU time (a rig's baseline: a slower network or a slower path fails)
+            if want.get("max_neural_ms") is not None:   # the neural run's GPU time (a rig's baseline: a slower network or a slower path fails)
                 nm = (f.get("neural") or {}).get("gpu_ms_avg") or 0
                 chk("fg_neural_ms", 0 < nm <= want["max_neural_ms"], nm, f"(0, {want['max_neural_ms']}] ms per neural run{on_rig}")
             for k, label in (("max_flow_ms", "flow_ms_avg"), ("max_synth_ms", "synth_ms_avg"), ("max_gpu_ms_per_s", "gpu_ms_per_s")):
                 if k in want:
                     chk(f"fg_{label}", 0 < f.get(label, 0) <= want[k], f.get(label), f"(0, {want[k]}]")
-            if want.get("neural"):   # fg-neural: the fields ran and composed (nearly) every generated output, without a failure
+            if want.get("neural") == "fallback":   # a GPU that cannot run the network (2.0.7: FP8 RIFE needs an RTX 40 or newer, harness/rigs.json): it refused it and edge drew every output
+                n = f.get("neural") or {}
+                chk("fg_neural_fallback", not n.get("on") and not n.get("runs") and (n.get("failures") or 0) == 0, {k: n.get(k) for k in ("on", "runs", "failures", "info")},
+                    f"neural off (this GPU cannot run the network), no run, no failure: edge drew every output{on_rig}")
+            elif want.get("neural"):   # fg-neural: the fields ran and composed (nearly) every generated output, without a failure
                 n = f.get("neural") or {}
                 share = (n.get("outputs") or 0) / max(1, n.get("synths_total") or 0)
                 chk("fg_neural", n.get("on") and (n.get("failures") or 0) == 0 and share >= 0.9, {k: n.get(k) for k in ("on", "size", "runs", "outputs", "failures", "gpu_ms_avg", "gpu_ms_per_s", "cpu_ms", "info")},

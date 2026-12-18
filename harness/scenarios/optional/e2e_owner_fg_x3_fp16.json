@@ -1,0 +1,202 @@
+{
+  "description": "OWNER'S SETTINGS, RIFE A/B for 2.0.7 (2026-12-18): the owner's installed 5090 configuration (Vision Pro, golden 3648 x 3200 with the AVP trade-off restriction = stream eye 1920 x 2368, 240 Mbps, 100 Hz, qp-map, the owner's calibrated per-eye mask 7 + 6 vertices), neural frame generation x3 with the network at scale 0.5 (960 x 1184 per eye), network: the revised 2.0.6 FP16 pair (CUDA Graph, FP16 accumulation in the two finer blocks, layout 2), kept in the lab root's out\\neural_fp16_206. Built from e2e_avp_tradeoff_qpmap_fg_x3; compare the pair with ab_report.py (fg.neural gpu ms per run, stream fps, latency).",
+  "topology": {
+    "host": "builder",
+    "client": "builder",
+    "client_bind_ip": "127.0.0.2",
+    "host_launch": "interactive"
+  },
+  "session_overrides": {
+    "session_settings.connection.client_recv_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.connection.server_send_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.video.transcoding_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1920,
+        "height": {
+          "set": true,
+          "content": 2368
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.emulated_headset_view_resolution": {
+      "Scale": 1.0,
+      "Absolute": {
+        "width": 1920,
+        "height": {
+          "set": true,
+          "content": 2368
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.bitrate.mode.ConstantMbps": 240
+  },
+  "host": {
+    "shim": true,
+    "fps": 100,
+    "seconds": 75,
+    "connect_timeout": 45,
+    "gpu_keepalive": 90,
+    "exit_after_frames": 1000000,
+    "running_start_ms": 2.0,
+    "frame_gen": "on",
+    "frame_gen_rate": "third",
+    "env": {
+      "AIRFRAMEXR_FG_SYNTH": "neural",
+      "AIRFRAMEXR_FG_NEURAL_SCALE": "0.5",
+      "AIRFRAMEXR_FG_NEURAL_DIR": "{root}\\out\\neural_fp16_206"
+    },
+    "encode_profile": "qp-map",
+    "dump_qpmap": true,
+    "encode_mask": {
+      "kind": "polygon_uv_v1",
+      "profile": "AVP optimized trade-off",
+      "left": [
+        [
+          0.0518,
+          0.655
+        ],
+        [
+          0.0518,
+          0.3949
+        ],
+        [
+          0.4795,
+          0.035
+        ],
+        [
+          1.0,
+          0.3348
+        ],
+        [
+          1.0,
+          0.6614
+        ],
+        [
+          0.497,
+          1.0
+        ],
+        [
+          0.4026,
+          1.0
+        ]
+      ],
+      "right": [
+        [
+          0.0,
+          0.5851
+        ],
+        [
+          0.0,
+          0.4084
+        ],
+        [
+          0.3968,
+          0.0438
+        ],
+        [
+          0.9548,
+          0.3274
+        ],
+        [
+          0.9548,
+          0.6486
+        ],
+        [
+          0.3781,
+          0.9912
+        ]
+      ]
+    }
+  },
+  "client": {
+    "seconds": 80,
+    "connect_timeout": 45,
+    "yaw_amp": 0.5,
+    "yaw_hz": 0.25,
+    "display_sim": true,
+    "poll_ms": 5,
+    "queue_max": 2,
+    "motion": "yaw",
+    "display_hz": 100
+  },
+  "client_env": {
+    "RUST_LOG": "warn"
+  },
+  "app": {
+    "frames": 2000,
+    "timeout_s": 70,
+    "env": {
+      "XR_PROBE_CPU_MS": "1",
+      "XR_PROBE_GPU_COPIES": "0",
+      "XR_PROBE_LOAD": "fps:62:66"
+    }
+  },
+  "gpu_sample": true,
+  "timeout_s": 240,
+  "checks": {
+    "host_min_frames": 600,
+    "client_min_frames": 600,
+    "max_duplicate_timestamps": 10,
+    "game_run": {
+      "max_latency_ms": 200,
+      "max_latency_outliers": 0
+    },
+    "codec": "Hevc",
+    "stream": {
+      "codec_name": "hevc",
+      "width": 3840,
+      "height": 2368
+    },
+    "negotiated": {
+      "enable_foveated_encoding": false
+    },
+    "foveation": false,
+    "qpmap": {
+      "on": true,
+      "center": -3,
+      "edge": 6,
+      "transition": 0.25,
+      "mask_min_hidden_share": 0.25,
+      "mask_min_band_share": 0.5
+    },
+    "fg": {
+      "frame": [
+        3840,
+        2368
+      ],
+      "neural": true,
+      "mask_pts": [
+        7,
+        6
+      ],
+      "mask_visible": [
+        [
+          0.55,
+          0.68
+        ],
+        [
+          0.52,
+          0.64
+        ]
+      ],
+      "synth_share": [
+        0.55,
+        0.75
+      ],
+      "min_stream_fps_frac": 0.95,
+      "neural_runs_per_pair": [
+        1.9,
+        2.3
+      ]
+    }
+  }
+}
