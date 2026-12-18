@@ -5,7 +5,10 @@ Add a line here for anything a user would notice; write what was tested and how,
 
 Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass** | **tested-fail** | **blocked**.
 
-## 2.0.7 development
+## 2.0.7 (released 2026-12-18)
+
+- **Released 2.0.7** (owner: "yes push to main, release the bundle and build the personal zip"): GitHub release v2.0.7, Latest, zip built on the
+  RTX 5090 from main, test-zip 12/12 on the published zip; the personal zip is in the 5090's Downloads (not installed). Notes: [v2.0.7](releases/v2.0.7.md).
 
 - **FP8 RIFE (tested-pass on RTX 5090).** The Windows neural build uses layout 208 weights and native sm_89 and sm_120 kernels.
   RTX 30 and earlier cards use edge synthesis. The built DLL matched the checked-in pair bit for bit on the stereo fixtures.
@@ -21,7 +24,7 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## State at 2.0 (2026-12-09)
 
-- Released: **2.0.6** (2026-12-18, owner: "commit, push and make it main", then "please push the release too": frame generation fills the border a turn
+- Released: **2.0.7** (2026-12-18, FP8 RIFE on RTX 40/50, edge on older GPUs; section above). Before it, **2.0.6** (2026-12-18, owner: "commit, push and make it main", then "please push the release too": frame generation fills the border a turn
   uncovers before the motion search, the ALVR import and the wizard's existing-configuration choice removed; `docs/releases/v2.0.6.md`; IPC 43).
   Before it: **2.0.5** (2026-12-17, owner: "push both releases, make 2.0.5 main": the fixes from the audit of 2.0.4 and the Settings page's
   unsaved changes, lab-tested on the RTX 3080 Ti only, no headset, `docs/releases/v2.0.5.md`; IPC 43 unchanged); **2.0.4** (2026-12-16, owner: "it's tested enough": the fixes from the audit of 2.0.3, lab-tested on the RTX 3080 Ti only, no
