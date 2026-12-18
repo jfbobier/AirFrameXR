@@ -22,6 +22,12 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **2.0.6 RIFE update (2026-12-18, e8037eb).** The revised ZIP changes only the neural DLL. CUDA Graph replay and FP16
+  feature sums in blocks 2 and 3 reduced median two-eye inference from 3.57 to 3.00 ms at 672 × 576 per eye on the RTX 3080 Ti
+  Laptop GPU. **Tested-pass** on that GPU with the native replay check (batches 1–4), 88 neural judge cases at 1/2, 1/3 and
+  2/3, all 12 ZIP checks and seven neural outputs with the extracted release host. See `docs/NEURAL_RIFE_CUDA.md`.
+  No game, headset, 5090 or PyTorch comparison for this update. The original `v2.0.6` tag is unchanged.
+
 - **2.0.6: the border a turn uncovers, and less ALVR in the window (branch `2.0.6`, main fast-forwarded to it 2026-12-18 on the owner's go;
   released the same day).** Owner, 12-17: "can we implement edge fill before optical flow? ... Engine modification OK targeted to this";
   12-18: remove the ALVR session.json import ("a user tried that and it didn't work"), then the wizard's "I have an existing ALVR configuration".
