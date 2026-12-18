@@ -33,7 +33,7 @@ AirFrameXR combines an OpenXR runtime, frame pacing, optional frame generation, 
 | Runtime | SteamVR runtime and compositor | A dedicated OpenXR runtime ([VirtualDesktop-OpenXR](https://github.com/mbucchia/VirtualDesktop-OpenXR), our fork) with our own driver |
 | Streaming | Separate ALVR PC streamer | Integrated pipeline on ALVR's server code, protocol v20 |
 | Encoding | General-purpose configuration | NVIDIA only: NVENC HEVC 10-bit, or AV1 10-bit when the GPU and the headset both handle it in hardware, at a constant bitrate, split encoding, foveated by a warp or by the encoder's own QP map |
-| Frame generation | A separate tool, if wanted | Optional, built in: a neural interpolator (RIFE) on our own small CUDA engine, with an optical-flow synthesis as the fallback |
+| Frame generation | A separate tool, if wanted | Optional, built in: a neural interpolator (RIFE) on our own lightweight CUDA FP8 engine (RTX 40 and 50 series only), with an optical-flow synthesis as the fallback |
 | Headset | ALVR client | ALVR v20 clients work; the AirFrameXR apps are optimized for it |
 | Compatibility | The whole SteamVR ecosystem | OpenXR first; OpenVR-only games through the bundled [OpenComposite](#games-that-work-and-games-that-do-not) translation; the rest need SteamVR |
 
@@ -50,7 +50,7 @@ AirFrameXR combines an OpenXR runtime, frame pacing, optional frame generation, 
   </tr>
 </table>
 
-- **Apple Vision Pro**: the AirFrameXR app is on the **[App Store](https://apps.apple.com/app/airframexr/id6827774795)**.
+- **Apple Vision Pro**: the AirFrameXR app is on the **[App Store](https://apps.apple.com/app/airframexr/id6827774795)**. **Keep alive:** take the headset off and the app stays connected in the background for up to 30 minutes, the game audio still playing; put it back on and the picture returns, with no reconnect and no restart of the game. Confirmed on a Vision Pro by the maintainer and by users.
 - **Meta Quest**: the AirFrameXR Quest client (a Vulkan rewrite of the ALVR client's renderer, with a welcome panel and a floor-height offset; controllers only, no hand pinch input) is **waiting for Meta's approval**. Until then, sideload the APK from its [releases](https://github.com/jfbobier/airframexr-metaquest/releases). Tested on a Quest 3 only.
 - **The stock ALVR apps** (20.14.x: the ALVR app on the Vision Pro, the Meta-store ALVR app on the Quest) work too, frame generation included, with fewer end-to-end optimizations (the field of view limit, the chroma-key passthrough, the timing reports).
 - **Steam Frame (experimental).** [Download the alpha](https://github.com/jfbobier/airframexr-steamframe/releases) and follow the [testing guide](https://github.com/jfbobier/airframexr-steamframe/blob/main/steam_frame/TESTING.md). Please include the log file when [reporting results](https://github.com/jfbobier/airframexr-steamframe/issues).
@@ -64,7 +64,7 @@ For people with a wireless headset and an NVIDIA GPU who want their games to run
 - **A proven network layer.** [ALVR](https://github.com/alvr-org/ALVR)'s protocol and server code, stabilised by a large community.
 - **Made for NVIDIA.** NVENC HEVC 10-bit, or **AV1 10-bit** when both ends support it natively in hardware: an RTX 40 series or newer to encode, a Quest 3 / 3S or a Vision Pro with the M5 chip to decode ([what it gains](docs/releases/v2.0.3.md#av1)). Split encoding across all of the GPU's NVENC units (the RTX 5090 has three). On a GPU with encoder time to spare, the whole frame can be sent without the foveation warp: the encoder itself gives the centre more bits than the edges, and the periphery arrives as real pixels ([measurements](docs/QP_MAP_TUNING.md)).
 - **The game renders only what you see.** The game can be told a smaller field of view than the headset declares (a window measured on a Vision Pro ships; your own takes a minute in the headset). A game that renders less is a faster game. [How it works](docs/FOV_RESTRICTION.md).
-- **Frame generation in the pipeline.** Optional, off by default, experimental: a [RIFE](https://github.com/hzwer/Practical-RIFE) network finds how the picture moved between two game frames and the streamer draws the frames in between at full resolution. It helps a game that cannot hold the headset's rate, and it **adds latency**: it is not a free fps boost. [Details](docs/FRAME_GENERATION.md).
+- **Frame generation in the pipeline.** Optional, off by default, experimental: a [RIFE](https://github.com/hzwer/Practical-RIFE) network finds how the picture moved between two game frames and the streamer draws the frames in between at full resolution. The network runs on our own lightweight CUDA engine in FP8, with no Python or TensorRT; it is **limited to RTX 40 and 50 series GPUs** (earlier cards use the optical-flow fallback). It helps a game that cannot hold the headset's rate, and it **adds latency**: it is not a free fps boost. [Details](docs/FRAME_GENERATION.md).
 - **Measured per game.** Fps, latency, network and GPU are recorded for each game, and after every game the streamer says what went wrong, if anything, and what to change.
 - **Simple.** One portable folder, one window, a setup wizard that reads what your headset supports and tests the result. No attempt to be a general-purpose SteamVR replacement.
 
