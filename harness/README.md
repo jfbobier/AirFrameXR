@@ -270,6 +270,15 @@ source stream decoded the same way; tolerance = `max_unknown_frame_ratio`, to al
 - `e2e_slots_returned_at_stop` (2.0.4): the host stops while the app goes on for another 25 s; the shim's periodic lines written with the
   host gone (no host clock event in their 900 frames) must say `host busy mask 0x0` (`checks.slots_returned`): the slots the host held at
   its stop were given back.
+- `e2e_views_own_box`, `e2e_views_box_keeps_own` (2.0.5): the host's views file (`host_cfg/airframexr_views.json`, seeded with
+  `host.host_views`, fetched as `host_views_final.json`) keeps the headset's own box (`own_fov_tan`) apart from the box a restriction sent
+  (`sent_box`); a game that starts before the headset's views (mock `--views-delay-ms 4000`) is given the own box, not the restriction's
+  (`checks.views_file`; 2.0.4 fails both). `e2e_full_frame_legacy_qp_map` (2.0.5): Full frame with a leftover `video.qp_map: true` in
+  `airframexr.json` must encode without a QP map.
+- `trace_complete` (2.0.5, in `e2e_baseline`, `e2e_fg_neural_small`, `e2e_installed_layout`): no measurement row dropped or lost by the
+  host's trace writer (`encoder_stats.trace_gaps` absent).
+- `optional/e2e_baseline_p3`, `optional/e2e_benchmark_network_p3` (2026-12-18): the same with `AIRFRAMEXR_NVENC_PRESET=3`, run paired with
+  the P4 originals to read what the preset costs on a GPU (the 3080 Ti Laptop's encode moved at 2.0.3, when P4 became the default).
 - `e2e_avp_late_views`: the user's session with the mock behaving like the stock visionOS client in its immersive space
   (`--views-after-first-frame`: ViewsConfig only after the first decoded frame). Also checks game-audio capture started, pose-matched
   frame timestamps and the async submit mode.
