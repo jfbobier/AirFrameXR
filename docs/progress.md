@@ -7,9 +7,9 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## State at 2.0 (2026-12-09)
 
-- On main, not yet a GitHub release: **2.0.6** (2026-12-18, owner: "commit, push and make it main": frame generation fills the border a turn
+- Released: **2.0.6** (2026-12-18, owner: "commit, push and make it main", then "please push the release too": frame generation fills the border a turn
   uncovers before the motion search, the ALVR import and the wizard's existing-configuration choice removed; `docs/releases/v2.0.6.md`; IPC 43).
-- Released: **2.0.5** (2026-12-17, owner: "push both releases, make 2.0.5 main": the fixes from the audit of 2.0.4 and the Settings page's
+  Before it: **2.0.5** (2026-12-17, owner: "push both releases, make 2.0.5 main": the fixes from the audit of 2.0.4 and the Settings page's
   unsaved changes, lab-tested on the RTX 3080 Ti only, no headset, `docs/releases/v2.0.5.md`; IPC 43 unchanged); **2.0.4** (2026-12-16, owner: "it's tested enough": the fixes from the audit of 2.0.3, lab-tested on the RTX 3080 Ti only, no
   headset, `docs/releases/v2.0.4.md`; IPC 43); 2.0.3 (2026-12-15: AV1, one NVENC encoder per streamer start, the Encoding and foveation settings,
   the Steam Frame's d-pad, `docs/releases/v2.0.3.md`); 2.0.2 (2026-12-12: the window in seven languages, `docs/releases/v2.0.2.md`);
@@ -23,7 +23,7 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 ## Not yet tested on a headset
 
 - **2.0.6: the border a turn uncovers, and less ALVR in the window (branch `2.0.6`, main fast-forwarded to it 2026-12-18 on the owner's go;
-  no GitHub release yet).** Owner, 12-17: "can we implement edge fill before optical flow? ... Engine modification OK targeted to this";
+  released the same day).** Owner, 12-17: "can we implement edge fill before optical flow? ... Engine modification OK targeted to this";
   12-18: remove the ALVR session.json import ("a user tried that and it didn't work"), then the wizard's "I have an existing ALVR configuration".
   - Engine (the granted scope only): the prep pass (`nvenc/hostlib/framegen.cpp` PSPrep) and the network's input (`neural.cpp` CSPrep) take the
     newer frame's pixel where the older frame, turned into the newer view, has nothing (was black). Idea: OFXR-Bridge v1317.
