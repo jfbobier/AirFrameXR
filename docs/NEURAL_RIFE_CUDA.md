@@ -55,6 +55,8 @@ Get-FileHash regenerated.afxw
 The exporter rounds weights to FP16 first, then selects the lowest squared error among 16 scales per output channel for
 the repeated fine layers. It packs weights for the two E4M3 tensor core instructions per output group.
 The checkpoint SHA-256 is `a051572810b025c35013a35f044a08e6edb516ec1ffa1ac2878a48059f30d5fa`.
+`python3 harness/rife_weights_check.py` does all of this and compares: on 2026-12-18 the regenerated file was byte-identical to the
+checked-in one (sha256 `b38fe9bc...`), so the shipped weights are what this exporter makes from the published checkpoint.
 
 ## The network, hard-coded
 

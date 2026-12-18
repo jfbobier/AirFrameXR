@@ -31,6 +31,11 @@ not write a generated file the package stage reads, or when the Cargo workspace 
 and the manifest's `workspace` target disagree (a member that does not exist or is not uploaded). Run it after changing
 either list. A new file a stage reads goes into the manifest and into `build.ps1`.
 
+**RIFE weights.** Since 2.0.7 the neural build copies the checked-in `nvenc/rife/runtime/rife44.afxw` instead of exporting it.
+`python3 harness/rife_weights_check.py` (local, no builder, about 20 s) fetches the pinned public checkpoint into `harness/cache`, runs our exporter
+(`nvenc/rife/export_weights.py`) and fails unless the output is byte for byte the checked-in file and `runtime.ps1` pins its hash (exit 2: the
+checkpoint could not be fetched). Run it after changing the exporter, the weights or the pins. 2026-12-18: byte-identical.
+
 **Library modules.** `harness/lib.py` is the name every script imports; its parts are `lib_builder.py` (the builder: `b_run`, `b_put`, `b_get`,
 `start_limited`, the constants), `lib_run.py` (one scenario run: `run_scenario`, the app launch, the artifact fetch), `lib_artifacts.py`
 (readers of the artifacts and the oracles the checks compare with), `lib_analyse.py` (`analyse` and the `analyse_*` functions) and
