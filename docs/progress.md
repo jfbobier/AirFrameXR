@@ -7,6 +7,8 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## State at 2.0 (2026-12-09)
 
+- On main, not yet a GitHub release: **2.0.6** (2026-12-18, owner: "commit, push and make it main": frame generation fills the border a turn
+  uncovers before the motion search, the ALVR import and the wizard's existing-configuration choice removed; `docs/releases/v2.0.6.md`; IPC 43).
 - Released: **2.0.5** (2026-12-17, owner: "push both releases, make 2.0.5 main": the fixes from the audit of 2.0.4 and the Settings page's
   unsaved changes, lab-tested on the RTX 3080 Ti only, no headset, `docs/releases/v2.0.5.md`; IPC 43 unchanged); **2.0.4** (2026-12-16, owner: "it's tested enough": the fixes from the audit of 2.0.3, lab-tested on the RTX 3080 Ti only, no
   headset, `docs/releases/v2.0.4.md`; IPC 43); 2.0.3 (2026-12-15: AV1, one NVENC encoder per streamer start, the Encoding and foveation settings,
@@ -20,6 +22,20 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Not yet tested on a headset
 
+- **2.0.6: the border a turn uncovers, and less ALVR in the window (branch `2.0.6`, main fast-forwarded to it 2026-12-18 on the owner's go;
+  no GitHub release yet).** Owner, 12-17: "can we implement edge fill before optical flow? ... Engine modification OK targeted to this";
+  12-18: remove the ALVR session.json import ("a user tried that and it didn't work"), then the wizard's "I have an existing ALVR configuration".
+  - Engine (the granted scope only): the prep pass (`nvenc/hostlib/framegen.cpp` PSPrep) and the network's input (`neural.cpp` CSPrep) take the
+    newer frame's pixel where the older frame, turned into the newer view, has nothing (was black). Idea: OFXR-Bridge v1317.
+  - Window: *Import ALVR settings...*, *Import my working ALVR session.json...* and the existing-configuration choice are gone; Check my setup
+    keeps the settings-as-they-are path (`KeepSettings`). 18 texts out of the 7 languages.
+  - Harness (merged from `harness-2.0.5`): the prune, the views-file and legacy-QP-map scenarios, `trace_complete`; the judge finds the
+    network in `out\neural` and warns when it did not run; two optional scenarios recalibrated on the 5090.
+  - Tested: **headset** (owner, Vision Pro 100 Hz, Gears of War: E-Day, FG x3 neural, 21 min: "seems it worked well"; 98.7 fps streamed,
+    0.8 % repeated); **judge A/B on the 5090** (docs/FRAME_GENERATION_JUDGE.md: neural +1.4..1.6 dB on stick turns, +0.3..0.45 on head turns,
+    no case worse); **22 scenarios on the 5090** pass (FG, AV1, full size, network benchmark, the 2.0.5 scenarios, baseline); window: compiles,
+    settings checks PASS, ui_matrix setup page + Settings 0 findings. Owed: the full suite (3080 Ti, 12-18), the window changes by hand,
+    a Quest.
 - **2.0.5: the fixes from the audit of 2026-12-17, and the Settings page's unsaved changes (branch `2.0.5`, released 2026-12-17 on the owner's go, main fast-forwarded to it; owner: "let's
   create a 2.0.5 where you are allowed to make the required engine changes", plus a save ribbon for the Settings tab, harness tests for
   setting changes, and the personal bitrate at 240 Mbps):** a second outside review (Codex) of 2.0.4. Each finding was checked against the
