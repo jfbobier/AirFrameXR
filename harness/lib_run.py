@@ -369,7 +369,11 @@ def run_scenario(sc, outdir: Path, log=print):
                 mf.write_text(json.dumps(h["encode_mask"]))
                 b_put(mf, f"runs/{rid}/encode_mask.json")
                 dump_arg += f"--encode-mask {rd}\\encode_mask.json "
-            envpre = "".join(f"set {k}={v}&& " for k, v in {"AIRFRAMEXR_PIPELINE_CSV": f"{rd}\\host_pipeline.csv", "AIRFRAMEXR_HEAD_CSV": f"{rd}\\host_head.csv", **(h.get("env") or {})}.items())
+            henv = dict(h.get("env") or {})
+            if any("{root}" in str(v) for v in henv.values()):   # a scenario names a folder of the lab root by "{root}" (absolute: e.g. AIRFRAMEXR_FG_NEURAL_DIR, the DLL loader needs it)
+                _, rh = b_run("echo %USERPROFILE%")
+                henv = {k: str(v).replace("{root}", f"{rh.strip().splitlines()[-1].strip()}\\{ROOTNAME}") for k, v in henv.items()}
+            envpre = "".join(f"set {k}={v}&& " for k, v in {"AIRFRAMEXR_PIPELINE_CSV": f"{rd}\\host_pipeline.csv", "AIRFRAMEXR_HEAD_CSV": f"{rd}\\host_head.csv", **henv}.items())
             feedpre = ""
             if sc.get("stdin_feed"):
                 # stability harness: host commands at given times (the GUI's stdin lines: frame_gen, recenter, height, gamma, ...), seconds after the host starts. The pipe is held open

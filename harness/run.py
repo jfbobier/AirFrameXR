@@ -289,6 +289,13 @@ def build(what):
         if "Finished" not in out:
             print(out[-1500:])
             return 2
+    if any(w in ("host", "neural") for w in (what or ["client", "host"])):
+        # the lab's host (alvr\target\release\alvr_host.exe) loads the network from its own neural folder; the build writes it to out\neural (the package's
+        # source). Without this copy the lab's host kept an earlier build's DLL: on 2026-12-18, after the RIFE CUDA Graph update, the lab ran the old
+        # network while the package shipped the new one, and an old/new comparison compared the old DLL with itself
+        rc, out = lib.b_run("if exist out\\neural\\airframexr_rife.dll (if not exist alvr\\target\\release\\neural mkdir alvr\\target\\release\\neural) "
+                            "& xcopy /y /q out\\neural\\* alvr\\target\\release\\neural\\")
+        print("neural DLL beside the lab host:", "copied from out\\neural" if "copi" in out.lower() or "copied" in out.lower() else (out.strip()[-120:] or "no out\\neural yet"))
     return 0
 
 

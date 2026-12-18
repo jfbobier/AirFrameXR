@@ -1,0 +1,39 @@
+{
+  "description": "P3 CONTROL (2026-12-18): e2e_benchmark_network with the NVENC preset of 2.0.2 and before (host env AIRFRAMEXR_NVENC_PRESET=3), run paired with e2e_benchmark_network (P4 since 2.0.3) on the same build to read what the preset costs on this GPU: on the 3080 Ti Laptop the baseline's encode p50 went 9.8 -> 11.1 ms at 2.0.3 and the network benchmark's noise pattern 10.7 -> 26 ms. NETWORK BENCHMARK plumbing: alvr_host --benchmark-network streams random frames at stepped bitrates to the mock client and reports ALVR's client statistics per step plus a recommendation (loopback = TCP on the builder: the numbers mean nothing, only the mechanism is checked)",
+  "topology": {
+    "host": "builder",
+    "client": "builder",
+    "client_bind_ip": "127.0.0.2",
+    "host_launch": "interactive"
+  },
+  "session_overrides": {},
+  "host": {
+    "benchmark_network": "100,200",
+    "bench_step_s": 4,
+    "seconds": 120,
+    "connect_timeout": 45,
+    "live": true,
+    "env": {
+      "AIRFRAMEXR_NVENC_PRESET": "3"
+    }
+  },
+  "client": {
+    "seconds": 40,
+    "connect_timeout": 45
+  },
+  "client_env": {
+    "RUST_LOG": "warn"
+  },
+  "timeout_s": 150,
+  "checks": {
+    "client_min_frames": 50,
+    "host_events": [
+      "bench_step_start",
+      "bench_step",
+      "bench_result"
+    ],
+    "max_duplicate_timestamps": 100000,
+    "bench_tracks_target": true
+  },
+  "gpu_sample": true
+}
