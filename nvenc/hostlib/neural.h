@@ -3,7 +3,7 @@
 // full resolution from these fields (framegen.cpp neuralSynth): one sample of each original frame.
 //
 // Loaded at run time from one folder (default: the host's `neural` folder): airframexr_rife.dll (nvenc/rife/build.ps1; CUTLASS compiled in,
-// BSD-3-Clause) and rife44.afxw (RIFE 4.4's weights, MIT, nvenc/rife/export_weights.py); CUDA through the driver's nvcuda.dll. Without them the
+// BSD-3-Clause) and rife44.afxw (RIFE 4.4, MIT, FP8 layout 208); CUDA through the driver's nvcuda.dll. Without them the
 // streamer works as before (the edge synthesis).
 //
 // Data path per pair: a D3D11 compute pass writes both frames at the network's resolution (the older one turned into the newer one's camera, as

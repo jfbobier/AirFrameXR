@@ -4,50 +4,57 @@ Since 1.4.2 (2026-11-22, on by default). The streamer's neural fields (docs/FRAM
 ourselves: RIFE 4.4's network, hard-coded, as a chain of our CUDA kernels and CUTLASS convolutions. This page is the recipe: what the code
 reproduces from the model, the weight layout, the build, the checks, and what to change for a new CUDA, CUTLASS or RIFE.
 
-Sources: `nvenc/rife/` (`airframexr_rife.h` the C interface, `airframexr_rife.cu` the network, `export_weights.py` the weights, `build.ps1` the
-build). Lab: `harness/rife/check_rife_cuda.py` (against PyTorch). User: `nvenc/hostlib/neural.cpp` (loads the DLL, feeds it from D3D11).
+## What ships in 2.0.7
 
-## What ships
+See [FP8 RIFE findings](RIFE_FP8.md) for measurements and trade-offs. The matched pair in
+[`nvenc/rife/runtime`](../nvenc/rife/runtime) goes in `bin/neural` beside the host, or in the folder selected by
+`AIRFRAMEXR_FG_NEURAL_DIR`. The streamer uses ABI 1. This model requires weight layout 208.
 
-| file | size | what | licence |
-|---|---|---|---|
-| `airframexr_rife.dll` | 869 KB | our kernels + CUTLASS's convolution kernels + the CUDA runtime, linked in. Machine code for sm_86 (RTX 30; also runs on RTX 40, sm_89) and sm_120 (RTX 50), PTX for compute_86 (the driver compiles it for newer GPUs) | ours; CUTLASS BSD-3-Clause; CUDA runtime: NVIDIA CUDA EULA (redistributable part) |
-| `rife44.afxw` | 10.5 MB | RIFE 4.4's weights in the DLL's layout | MIT (Practical-RIFE by hzwer, file from vs-rife's release) |
+| File | Checked-in size | Contents |
+|---|---:|---|
+| `airframexr_rife.dll` | 985,600 bytes | CUDA kernels, CUTLASS and the static CUDA runtime, sm_89 and sm_120 |
+| `rife44.afxw` | 9,502,628 bytes | RIFE 4.4 weights with E4M3 in the repeated fine layers |
 
-Both go in the host's `neural` folder (or `AIRFRAMEXR_FG_NEURAL_DIR`). CUDA comes from the driver (`nvcuda.dll`). No TensorRT, no ONNX, no Python.
-It needs compute capability 8.0 or later (RTX 30 or newer); on anything else the DLL says so and the streamer keeps the edge synthesis.
+The native targets are RTX 40 and RTX 50. On unsupported hardware, including RTX 30, the streamer keeps edge synthesis.
+The driver provides `nvcuda.dll`. The application needs no Python, TensorRT, ONNX or CUDA toolkit installation.
+See [third-party notices](../THIRD_PARTY_NOTICES.md) for the RIFE, vs-rife and CUTLASS licenses.
 
-Clean room: written from vs-rife's model code (`IFNet_HDv3_v4_4.py`, MIT) and CUTLASS's public API and examples (16, 17). No code read from
-other inference engines (libaji / animejanai-inference has no licence).
+## Build and verification
 
-## Build: one command, pinned inputs, same bytes every time
+An ordinary package can use the tested files directly. To build a new versioned DLL from source, run the following at the
+repository root in Windows PowerShell before packaging.
 
-On the Windows builder (`python3 harness/run.py build neural` does this into `out\neural`; `harness/bundle.py` runs it; the package ships
-both files in `bin\neural` and fails without them):
+```powershell
+.\build.ps1 neural
+```
 
-    powershell -ExecutionPolicy Bypass -File nvenc\rife\build.ps1 -Out <dir> [-Python <python.exe>]
+The neural stage runs `nvenc/rife/build.ps1 -Out out\neural` with a Windows version resource. It checks the bundled
+model SHA-256, compiles `airframexr_rife.cu` and `quant.cuh`, and records input and output hashes in `build_manifest.txt`.
+The version resource and source path can change DLL bytes. Compare output fields when checking a rebuild.
 
-| pin | value |
+`runtime.ps1` selects a complete matching pair. A verified local build in `out/neural` takes precedence over the bundled
+files. The app-only build reads its checked engine snapshot. Older layout-2 outputs cannot supply the model.
+
+| Input | Pin |
 |---|---|
-| CUDA toolkit | 13.5 (nvcc V13.5.37); only `nvcc_13.5 crt_13.5 nvvm_13.5 cudart_13.5 cccl_13.5` from `cuda_13.5.0_windows_x86_64_network.exe -s ...` (no driver) |
-| C++ | Visual Studio 2022 (cl 19.44), found by vswhere |
-| CUTLASS | 4.8.1, `https://github.com/NVIDIA/cutlass/archive/refs/tags/v4.8.1.zip`, SHA-256 `3bae692a...a296e5` (headers only) |
-| RIFE 4.4 | `https://github.com/HolyWu/vs-rife/releases/download/model/flownet_v4.4.pkl`, SHA-256 `a0515728...30d5fa` |
-| Python | 3, standard library only (`export_weights.py` reads PyTorch's zip checkpoint itself; same bytes as a torch + numpy export) |
-| flags | `-O3 -std=c++17 --shared -cudart static -DNDEBUG --expt-relaxed-constexpr`, cl `/MT /O2 /EHsc /Zc:__cplusplus /Zc:preprocessor /utf-8`, link `/Brepro`, gencode sm_86 + sm_120 + compute_86 PTX |
+| CUDA toolkit | 13.5 with nvcc, crt, nvvm, cudart and cccl |
+| C++ | Visual Studio C++ x64 with MSVC, detected by vswhere |
+| CUTLASS | [4.8.1](https://github.com/NVIDIA/cutlass/archive/refs/tags/v4.8.1.zip), SHA-256 `3bae692ac08657dd025ac89c88d86558d433776558339f8feef9aedd02a296e5` |
+| Model | SHA-256 `b38fe9bcbc4620c77b8ae235d5c6877fad26fa6a5ff6de746780ac2ab38ec48f` |
 
-The script downloads the two inputs into `external/rife-build` when missing and stops on a hash mismatch, checks nvcc's version (`-AnyVersion`
-to build with another), exports the weights, compiles (about 10 s), and writes `build_manifest.txt`: every tool version, input and output hash,
-no dates. Two builds in the same folder give identical files; the weights are identical anywhere (`c844ab0f...`), the DLL is not: built from
-the same source in another folder (the release builder's against the lab's) its bytes differ (nvcc names a file's internal symbols after its
-path), its results do not (`check_rife_cuda.py` on the 1.4.2 release DLL: the same flow and mask differences as the tested build, 1.81 ms at
-960 x 1184).
+### Optional offline regeneration
 
-The builder needs the CUDA toolkit (today only the 5090 has it). For the lab's `target\release` host, copy `out\neural\*` into
-`target\release\neural`.
+The checked-in weights are sufficient to build and run the network. To regenerate them, obtain the
+[pinned checkpoint](https://github.com/HolyWu/vs-rife/releases/download/model/flownet_v4.4.pkl) and use the standard-library exporter.
 
-Pitfalls met: CUDA 13's CCCL refuses MSVC's traditional preprocessor (`/Zc:preprocessor`; cl's own message never showed, nvcc said only
-"error 0x2"); CUTLASS's device convolution header must come after the kernel header (`implicit_gemm_tensor_c_size`).
+```powershell
+python -I nvenc/rife/export_weights.py flownet_v4.4.pkl regenerated.afxw
+Get-FileHash regenerated.afxw
+```
+
+The exporter rounds weights to FP16 first, then selects the lowest squared error among 16 scales per output channel for
+the repeated fine layers. It packs weights for the two E4M3 tensor core instructions per output group.
+The checkpoint SHA-256 is `a051572810b025c35013a35f044a08e6edb516ec1ffa1ac2878a48059f30d5fa`.
 
 ## The network, hard-coded
 
@@ -61,9 +68,9 @@ Per block (scale s, channels c; `airframexr_rife.cu`):
 |---|---|---|
 | input | `cat(img0, img1, t)` (block 0) or `cat(warp(img0, flow01), warp(img1, flow10), t, mask)`, `F.interpolate(1/s)`, then `+ interpolate(flow, 1/s) / s` | `kPack`: one NHWC fp16 tensor, 8 channels (7 + 0) or 16 (12 + 0) |
 | conv0 | 2 x (3x3 conv stride 2 + LeakyReLU 0.2): c/2, then c channels at 1/4s | CUTLASS fprop, bias + LeakyReLU in the epilogue |
-| convblock | 8 x (3x3 conv + LeakyReLU), no residual in 4.4 | same |
+| convblock | 8 x (3x3 conv + LeakyReLU), no residual in 4.4 | CUTLASS in blocks 0–1, E4M3 `qConv` in 2–3 |
 | lastconv | `ConvTranspose2d(c, 5, 4, 2, 1)` to 1/2s | CUTLASS fprop, a 3x3 conv with 24 outputs (below), fp32 out |
-| output | `interpolate(x 2s)`, flow x 2s, added to the fields (block 0: the fields) | `kUpAcc` |
+| output | `interpolate(x 2s)`, flow x 2s, added to the fields (block 0: the fields) | `predict` at warp taps, then `kUpAcc` once for the final fields |
 
 Shapes at the owner's stream (eye 1920 x 2368, network 960 x 1184 per eye, both eyes batched):
 
@@ -86,18 +93,20 @@ Equivalences the code relies on (each checked):
    3.8e-6 on values up to 20.
 4. The bias is CUTLASS's C operand with stride 0 (CUTLASS example 17), `ScaleType::NoBetaScaling`: D = acc + bias, then LeakyReLU.
 
-Weights and feature activations use FP16. In the revised 2.0.6 DLL, the ten feature convolutions per block accumulate in FP32
-in the two coarsest blocks (0 and 1) and FP16 in the two finer blocks (2 and 3). The four final projections, warp coordinates,
-flow and mask stay FP32. The original DLL used FP32 accumulation throughout. The 2026-11-22 checks below describe that version.
+The coarse blocks accumulate FP16 features in FP32. The fine blocks use FP16 accumulation. Their two stride-2 layers
+feed `qPack`, which converts the resulting features to FP8. Seven `qConv` outputs stay in FP8 and the eighth returns FP16
+for the projection. Final projections, warp coordinates, flow and mask stay FP32.
 
-## Weight file, layout 2
+## Weight file, layout 208
 
-128-byte header: `AFXRIFE1`, uint32 version 2, model 44, blocks 4, convblock 8, c[4], in[4], inPad[4], scale[4], uint64 payload size,
-the source .pkl's SHA-256. The DLL compares every field with its constants and refuses anything else. Then per block, in order:
+The 128-byte header records `AFXRIFE1`, uint32 version 208, model 44, blocks 4, convblock 8, c[4], in[4], inPad[4],
+scale[4], uint64 payload size and the checkpoint SHA-256. The DLL checks the dimensions, layout and exact file length.
+A final little-endian uint32 holds FNV-1a of the preceding payload bytes. Each block contains the following layers.
 
 - conv0a: W fp16 [c/2][3][3][inPad] (PyTorch's [K][C][3][3] as KRSC, input channels 7 -> 8, 12 -> 16 with zeros), b fp16 [c/2]
 - conv0b: W fp16 [c][3][3][c/2], b fp16 [c]
-- convblock 0..7: W fp16 [c][3][3][c], b fp16 [c]
+- convblock 0..7 in blocks 0 and 1 retain FP16 weights [c][3][3][c] and FP16 biases [c].
+- convblock 0..7 in blocks 2 and 3 hold 9 × c × c packed E4M3 bytes, c FP32 scales and c FP16 biases per layer.
 - lastconv as the 3x3 conv: W fp16 [24][3][3][c] (outputs 20..23 zero), b fp32 [24] (the 5 biases per parity)
 
 The .pkl is a training checkpoint: `block_tea.*`, `contextnet.*` and `unet.*` are training-only (vs-rife's inference never loads them) and are
@@ -107,23 +116,22 @@ skipped by name; any other key left over stops the export (another architecture)
 
 `airframexr_rife.h`: `afx_rife_abi()` (1), `afx_rife_create(weights, n, w, h)` on the CUDA context current on the calling thread,
 `afx_rife_run(img0, img1, t[n], flow, mask, stream)` (device pointers, enqueue only), `afx_rife_info`, `afx_rife_destroy`. Fixed buffers inside
-(the packed input, two activation buffers, the last conv's output: 140 MB at 960 x 1184 x 2, plus the 10.5 MB of weights), so a run
-allocates nothing.
+hold packed input, two activation buffers and four compact projections. Each call reuses these allocations.
 
 The streamer (`neural.cpp`): retains the D3D11 adapter's primary CUDA context, loads the DLL by name and checks the interface number, writes
 both frames at the network's size into D3D11 buffers registered with CUDA (a compute pass: the older frame turned into the newer camera),
 maps them, runs, unmaps (map and unmap order the D3D11 and CUDA work), and composes the output from the fields in its own pass.
 
-## CUDA Graph replay and mixed precision (2.0.6 update, 2026-12-18)
+## CUDA Graph replay
 
 Each network captures the chain once on a private nonblocking stream during creation. Capture records placeholder arguments without
-executing them. Each call updates the four packing and four upsampling nodes before replay on the caller's stream. The image and
-output addresses can change between D3D mappings, and x3 changes the timestep. The other 44 nodes use private buffers.
+executing them. Each call updates the four packing nodes and final field reconstruction node before replay on the caller's stream. The image and
+output addresses can change between D3D mappings, and x3 changes the timestep. The 44 convolutions and two FP8 conversions use private buffers.
 Serialize calls on a network and finish the stream's work before destroying it, as the streamer does.
 
 If capture or instantiation fails, the DLL submits the chain directly. It also uses direct submission inside a caller's own stream
 capture. An unsupported or invalid node update disables internal replay before any work launches. A launch error goes back to the
-caller without a second submission. Neither the ABI nor the weight layout changed.
+caller without a second submission. The graph has 51 nodes.
 
 **Regression test.** In an x64 Visual Studio developer prompt, after building the network with the standard cache and output paths,
 run the following commands from the repository root. Set `CUDA_PATH` to the toolkit directory. The test executable stays in the build
@@ -133,6 +141,8 @@ folder and is excluded from the package.
 cl /nologo /O2 /MT /EHsc /std:c++17 /I nvenc\rife /I "%CUDA_PATH%\include" harness\rife\check_replay.cpp /Fo:out\check_replay.obj /Fe:out\neural\check_replay.exe /link external\rife-build\obj\airframexr_rife.lib "%CUDA_PATH%\lib\x64\cudart_static.lib"
 out\neural\check_replay.exe out\neural\rife44.afxw
 ```
+
+## Historical 2.0.6 results with layout 2
 
 On the RTX 3080 Ti Laptop GPU (driver 621.47, CUDA 13.5, CUTLASS 4.8.1), internal replay matched caller-captured individual
 launches bit for bit at batch sizes 1 through 4, including back-to-back calls with different pointers and times.
@@ -221,14 +231,14 @@ Block 3's packing is still separate from its first convolution. The 16-channel f
 ## Updating
 
 **Another CUDA toolkit.** Install its `nvcc crt nvvm cudart cccl` components, run `build.ps1 -Cuda <dir> -AnyVersion`, then
-`check_rife_cuda.py` (the table above: ours vs fp32 must stay below the fp16 model's) and the judge. When they pass, change `$CudaVersion` in
+the replay test and the rendered judge against the current FP8 build. When they pass, change `$CudaVersion` in
 `build.ps1` and the pin here. Watch: compiler flags CCCL demands, deprecated GPU targets (13.x dropped everything before sm_75).
 
 **Another CUTLASS.** Change the version, URL and SHA-256 in `build.ps1`, build, check. The 2.x convolution API used here
 (`conv::device::ImplicitGemmConvolution`, `conv::kernel::DefaultConv2dFprop`, `LinearCombinationLeakyRelu`) has been stable across 3.x and 4.x.
 
-**A new GPU generation.** The compute_86 PTX runs on it (compiled by the driver at first use). For machine code add a `-gencode` line in
-`build.ps1` (a new major version: `arch=compute_XY,code=sm_XY`) and time it.
+**A new GPU generation.** Add a native target in `build.ps1` and update the device guard in `airframexr_rife.cu`.
+Rebuild, run the replay and image quality checks and time it on that GPU. The FP8 build has no generic PTX fallback.
 
 **Another RIFE.** Diff the new `IFNet_HDv3_v4_X.py` against 4.4's, then change in step: (1) the constants at the top of `airframexr_rife.cu`
 (`kC`, `kIn`, `kInPad`, `kScale`, `kConvBlock`, `kLast`); (2) `export_weights.py` (key names, shapes, the training-only prefixes, the pinned

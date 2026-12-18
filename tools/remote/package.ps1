@@ -20,8 +20,12 @@ Copy-Item "$root\alvr\target\release\alvr_host.exe" "$pkg\bin" -Force
 }
 # the neural frame generation network (run.py build neural, nvenc\rife\build.ps1): the streamer loads it from bin\neural
 New-Item -ItemType Directory -Force "$pkg\bin\neural" | Out-Null
-$neuralDir = if ($env:AIRFRAMEXR_ENGINE_SNAPSHOT -eq '1') { "$root\engine\bin\neural" } else { "$root\out\neural" }
-foreach ($f in 'airframexr_rife.dll', 'rife44.afxw') { if (Test-Path "$neuralDir\$f") { Copy-Item "$neuralDir\$f" "$pkg\bin\neural" -Force } }
+. "$root\nvenc\rife\runtime.ps1"
+$neuralDir = Resolve-RifeRuntime -Root $root -Snapshot:($env:AIRFRAMEXR_ENGINE_SNAPSHOT -eq '1')
+Write-Host "RIFE FP8 files from $neuralDir"
+foreach ($f in 'airframexr_rife.dll', 'rife44.afxw') {
+    Copy-Item -LiteralPath "$neuralDir\$f" -Destination "$pkg\bin\neural" -Force -ErrorAction Stop
+}
 # 2.0: one window, AirFrameXR.exe, in the root with its .config (WinForms' per-monitor DPI mode, tools/gui/app.exe.config); the separate exes of 1.x are gone
 if (Test-Path "$root\out\gui\AirFrameXR.exe") { Copy-Item "$root\out\gui\AirFrameXR.exe" $pkg -Force }
 Copy-Item "$root\_tmp\gui\app.exe.config" "$pkg\AirFrameXR.exe.config" -Force

@@ -8,15 +8,19 @@ tensors whose bytes are in <name>/data/<key>), read with an unpickler that accep
 The .pkl's SHA-256 is pinned below; another file (a retrained 4.4, a future version) needs --any-source and, for another architecture, a new
 layout in the DLL and here (the recipe says what to change).
 
-Layout 2: a 128-byte header (magic AFXRIFE1, version 2, model 44, blocks 4, convblock 8, c[4], in[4], inPad[4], scale[4] as uint32, the
+This is an offline regeneration tool. Normal builds ship the verified model without running Python.
+Layout 208: a 128-byte header (magic AFXRIFE1, version 208, model 44, blocks 4, convblock 8, c[4], in[4], inPad[4], scale[4] as uint32, the
 payload size as uint64, the source's SHA-256), then per block: conv0a W b, conv0b W b, convblock 0..7 W b, lastconv W b.
   conv W: float16 [K][3][3][C] (PyTorch's [K][C][3][3] permuted; conv0a's C zero-padded 7 -> 8, 12 -> 16), b: float16 [K]
+  Exception: the eight convblock kernels in each of blocks 2 and 3 use E4M3, FP32 scales and FP16 biases.
+  A little-endian FNV-1a checksum covers the payload before its final four bytes.
   lastconv, ConvTranspose2d(c, 5, 4, stride 2, padding 1), rewritten as a 3x3 conv (stride 1, padding 1) at the input's resolution with 24
   outputs: output (py * 2 + px) * 5 + co is the transposed conv's output co at pixel (2m + py, 2q + px) of input pixel (m, q). Each parity reads
   input rows m - 1 + dr for dr in {py, py + 1} through kernel row ky = 3 + py - 2 dr (columns alike); the other taps are zero.
   W float16 [24][3][3][c] (outputs 20..23 zero), b float32 [24] (the 5 biases per parity, 20..23 zero)
 """
 import array
+import bisect
 import collections
 import hashlib
 import io
@@ -112,13 +116,69 @@ def conv(name, k, c, c_pad):
     return f16(vals) + f16([b.at(o) for o in range(k)])
 
 
+# Positive finite E4M3 values, indexed by the seven magnitude bits. Reserve 0x7f for NaN.
+E4M3 = [i / 512 if i < 8 else (8 + (i & 7)) * 2.0 ** ((i >> 3) - 10) for i in range(127)]
+
+
+def nearest_e4m3(x):
+    hi = bisect.bisect_left(E4M3, x)
+    if hi == 0:
+        return 0
+    if hi == len(E4M3):
+        return hi - 1
+    mid = (E4M3[hi - 1] + E4M3[hi]) * 0.5
+    return hi if x > mid or (x == mid and hi % 2 == 0) else hi - 1
+
+
+def fp8_features(layer, c):
+    # Quantize the same FP16 weights used by layout 2. Search bounded multipliers
+    # per output channel for minimum squared error with FP16 accumulator headroom.
+    count = 9 * c * c
+    weights = struct.unpack_from(f"<{count}e", layer)
+    scales = []
+    quantized = bytearray()
+    for start in range(0, count, 9 * c):
+        channel = weights[start:start + 9 * c]
+        best_error = float("inf")
+        for multiplier in range(16, 32):
+            scale = struct.unpack("<f", struct.pack("<f", 1.0 / multiplier))[0]
+            error = 0.0
+            codes = bytearray()
+            for w in channel:
+                code = nearest_e4m3(abs(w) / scale)
+                diff = abs(w) - scale * E4M3[code]
+                error += diff * diff
+                codes.append(code | (128 if w < 0 else 0))
+            if error < best_error:
+                best_error, best_scale, best_codes = error, scale, codes
+        scales.append(best_scale)
+        quantized.extend(best_codes)
+
+    # Match the B fragments read by qStage and dot8 in quant.cuh. Each lane
+    # owns two sets of eight weights, four values from each half of a K=32 tile.
+    packed = bytearray()
+    for y in range(3):
+        for group in range(0, c, 32):
+            for x in range(3):
+                for block in range(0, c, 16):
+                    for lane in range(32):
+                        for sub in range(2):
+                            oc = block + (lane >> 3) * 4 + ((lane >> 2) & 1) + 2 * sub
+                            base = (oc * 9 + y * 3 + x) * c + group + (lane & 3) * 4
+                            packed.extend(quantized[base:base + 4])
+                            packed.extend(quantized[base + 16:base + 20])
+    assert len(packed) == count
+    return packed + f32(scales) + layer[2 * count:]
+
+
 payload = bytearray()
 for i in range(4):
     c, blk = C[i], f"block{i}"
     payload += conv(f"{blk}.conv0.0.0", c // 2, IN[i], IN_PAD[i])
     payload += conv(f"{blk}.conv0.1.0", c, c // 2, c // 2)
     for k in range(CONVBLOCK):
-        payload += conv(f"{blk}.convblock.{k}.0", c, c, c)
+        layer = conv(f"{blk}.convblock.{k}.0", c, c, c)
+        payload += fp8_features(layer, c) if i >= 2 else layer
     wt = take(f"{blk}.lastconv.weight", (c, 5, 4, 4))                    # [ci][co][ky][kx]
     bt = take(f"{blk}.lastconv.bias", (5,))
     w = [0.0] * (24 * 9 * c)                                              # [24][3][3][c]
@@ -138,7 +198,12 @@ for i in range(4):
 left = sorted(k for k in set(sd) - used if not k.startswith(TRAINING_ONLY))
 assert not left, f"weights the layout does not use (another architecture?): {left}"
 
-header = struct.pack("<8s4I16IQ32s", b"AFXRIFE1", 2, 44, 4, CONVBLOCK, *C, *IN, *IN_PAD, *SCALE, len(payload), sha)
+checksum = 2166136261
+for byte in payload:
+    checksum = ((checksum ^ byte) * 16777619) & 0xFFFFFFFF
+payload += struct.pack("<I", checksum)
+
+header = struct.pack("<8s4I16IQ32s", b"AFXRIFE1", 208, 44, 4, CONVBLOCK, *C, *IN, *IN_PAD, *SCALE, len(payload), sha)
 assert len(header) == 128
 data = header + bytes(payload)
 out.write_bytes(data)

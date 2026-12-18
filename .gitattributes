@@ -13,3 +13,5 @@
 *.cso  binary
 *.vab  binary
 *.hevc binary
+*.afxw binary
+nvenc/rife/runtime/*.dll binary

@@ -5,6 +5,13 @@ Add a line here for anything a user would notice; write what was tested and how,
 
 Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass** | **tested-fail** | **blocked**.
 
+## 2.0.7 development
+
+- **FP8 RIFE (tested-pass on RTX 5090).** The Windows neural build uses layout 208 weights and native sm_89 and sm_120 kernels.
+  RTX 30 and earlier cards use edge synthesis. The built DLL matched the checked-in pair bit for bit on the stereo fixtures.
+  CUDA graph replay passed at batch sizes 1 through 4. The FP8 candidate also ran six P4 loopbacks with the 2.0.6 host across both builds.
+  Native RTX 40 and physical headset tests remain open. See [FP8 findings](RIFE_FP8.md).
+
 ## State at 2.0 (2026-12-09)
 
 - Released: **2.0.6** (2026-12-18, owner: "commit, push and make it main", then "please push the release too": frame generation fills the border a turn

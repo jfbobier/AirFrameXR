@@ -40,10 +40,12 @@ function Write-EngineManifest([string]$tree, [string]$flavour, [string]$source) 
 
 # After an engine build: the build trees' outputs copied into engine\, stamped with the tree id of the sources they came from.
 function Save-EngineSnapshot([string]$flavour) {
+    . "$root\nvenc\rife\runtime.ps1"
+    $neuralDir = Resolve-RifeRuntime -Root $root
     $src = @{
         'bin\alvr_host.exe' = "$root\alvr\target\release\alvr_host.exe"; 'bin\LibOVRRT64_1.dll' = "$root\out\vdxr-shim\LibOVRRT64_1.dll"
         'bin\virtualdesktop-openxr.dll' = "$root\out\vdxr-shim\virtualdesktop-openxr.dll"; 'bin\virtualdesktop-openxr.json' = "$root\out\vdxr-shim\virtualdesktop-openxr.json"
-        'bin\neural\airframexr_rife.dll' = "$root\out\neural\airframexr_rife.dll"; 'bin\neural\rife44.afxw' = "$root\out\neural\rife44.afxw" }
+        'bin\neural\airframexr_rife.dll' = "$neuralDir\airframexr_rife.dll"; 'bin\neural\rife44.afxw' = "$neuralDir\rife44.afxw" }
     foreach ($f in $EngineRequired) { if (-not (Test-Path $src[$f])) { Write-Host "engine snapshot: $($src[$f]) is missing, no snapshot written"; return $false } }
     New-Item -ItemType Directory -Force "$EngineDir\bin\neural" | Out-Null
     Get-ChildItem "$EngineDir\bin" -Recurse -File | Remove-Item -Force

@@ -67,7 +67,8 @@ static void test(const wchar_t* weights, int n, int w, int h) {
         cu(cudaStreamEndCapture(stream, &graph));
         size_t nodes = 0;
         cu(cudaGraphGetNodes(graph, nullptr, &nodes));
-        check(nodes == 52, "caller capture did not record the RIFE 4.4 kernel chain");
+        // Four input warps, 44 convolutions, two E4M3 conversions and one field reconstruction.
+        check(nodes == 51, "caller capture did not record the RIFE 4.4 kernel chain");
         cu(cudaGraphInstantiate(&exec, graph, 0));
         clear(dest);
         cu(cudaGraphLaunch(exec, stream));

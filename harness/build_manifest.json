@@ -59,7 +59,7 @@
    ["nvenc", "nvenc", ["tree"]]
   ],
   "neural": [
-   ["nvenc/rife/*", "nvenc/rife/"]
+   ["nvenc/rife", "nvenc/rife", ["tree"]]
   ],
   "probe": [
    ["tools/probe/xr_probe.cpp", "_tmp/xr_probe.cpp"],
@@ -86,6 +86,8 @@
    ["tools/gui/i18n/*.resx", "_tmp/gui/i18n/"]
   ],
   "package": [
+   ["nvenc/rife/runtime.ps1", "nvenc/rife/runtime.ps1"],
+   ["nvenc/rife/runtime/*", "nvenc/rife/runtime/"],
    ["tools/install/register_openxr_runtime.ps1", "_tmp/install/register_openxr_runtime.ps1"],
    ["tools/install/session.default.json", "_tmp/install/session.default.json"],
    ["tools/install/README.txt", "_tmp/install/README.txt"],

@@ -204,12 +204,12 @@ keeps still content exact where both frames agree within `AIRFRAMEXR_FG_NEURAL_S
 "Output time"). Each output uses fields of its own time: x2, one run per game frame at t = 1/2, made early; x3, one run per output, at 1/3 and 2/3.
 Until the refactor after 1.5.4 the optical flow kept running for every pair, only to feed the camera turn's measurement; the measurement now reads
 the fields and the flow runs only for an output the edge synthesis draws ("Passes per pair" below). Files, loaded at run time from the host's `neural` folder (or
-`AIRFRAMEXR_FG_NEURAL_DIR`): `airframexr_rife.dll` (869 KB, CUTLASS compiled in, BSD-3-Clause) and `rife44.afxw` (10.5 MB of weights), built by
-`nvenc/rife/build.ps1`; CUDA through the driver's nvcuda.dll; RTX 30 or newer. Missing files, a GPU before the RTX 30 series or a failure leave the edge synthesis in charge;
-in debug mode the host log says which ("frame generation neural fields WxH per eye" or "... off: <why>" at enable, a "frame generation neural"
+`AIRFRAMEXR_FG_NEURAL_DIR`): `airframexr_rife.dll` and `rife44.afxw` (FP8 layout 208) form a matched pair.
+2.0.7 uses native kernels on RTX 40 and 50 series cards. Earlier GPUs, missing files or initialization failure leave edge synthesis in charge.
+In debug mode the host log says which ("frame generation neural fields WxH per eye" or "... off: <why>" at enable, a "frame generation neural"
 perf line per window).
 
-The revised 2.0.6 DLL uses CUDA Graphs and mixed precision. See [measurements on the 3080 Ti Laptop GPU](NEURAL_RIFE_CUDA.md#cuda-graph-replay-and-mixed-precision-206-update-2026-12-18).
+See [FP8 measurements on the RTX 5090](RIFE_FP8.md) and [the CUDA recipe](NEURAL_RIFE_CUDA.md).
 
 Original judge measurements (5090, docs/FRAME_GENERATION_JUDGE.md), neural minus edge, boundary band PSNR: +0.91 dB over 60 cases at 1032 x 1104 (stick walks
 +2.3 .. +3.9; t = 1/3: +0.89), +1.04 dB at the owner's 1920 x 2368 (walks +2.5 .. +3.1, head +0.3 .. +0.5, scene x8 -0.3 .. -1.1); fewer double

@@ -1,20 +1,12 @@
 <#
-Builds the neural frame generation network (docs/NEURAL_RIFE_CUDA.md): airframexr_rife.dll (our CUDA + CUTLASS) and rife44.afxw (RIFE 4.4's
-weights in the DLL's layout), from pinned inputs with fixed flags, and writes build_manifest.txt (every tool version, input and output hash; no
-dates). Same inputs and tools -> same files (the linker runs with /Brepro).
-
-    powershell -ExecutionPolicy Bypass -File nvenc\rife\build.ps1 -Out <dir> [-Python <python.exe>]     (harness: run.py build neural)
-
-Inputs, downloaded into -Cache when missing and checked against the pinned SHA-256 (a mismatch stops the build):
-    CUTLASS 4.8.1 (BSD-3-Clause; headers only, compiled in)  https://github.com/NVIDIA/cutlass/archive/refs/tags/v4.8.1.zip
-    RIFE 4.4 weights (MIT)                                   https://github.com/HolyWu/vs-rife/releases/download/model/flownet_v4.4.pkl
-Tools: Python 3 (standard library only; default `python` on the PATH), the CUDA toolkit 13.5 (only the components nvcc, crt, nvvm, cudart, cccl: cuda_13.5.0_windows_x86_64_network.exe -s nvcc_13.5 crt_13.5
-nvvm_13.5 cudart_13.5 cccl_13.5), Visual Studio 2022 C++ (vcvars64.bat). Another toolkit version: -Cuda <dir> -AnyVersion (the recipe says what
-to re-check).
+Rebuild the FP8 RIFE 4.4 DLL from source and stage its pinned layout-208 model.
+    powershell -ExecutionPolicy Bypass -File nvenc\rife\build.ps1 -Out <dir>
+Requires CUDA 13.5 and Visual Studio C++ x64. CUTLASS 4.8.1 headers are fetched
+and checked below. The normal build uses the checked-in model directly.
+See docs/NEURAL_RIFE_CUDA.md for the optional offline weight exporter.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Python = "python",
     [string]$Cache = "",
     [string]$Cuda = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5",
     [string]$Vcvars = "",
@@ -32,10 +24,8 @@ $CudaVersion = "13.5"
 $CutlassVersion = "4.8.1"
 $CutlassUrl = "https://github.com/NVIDIA/cutlass/archive/refs/tags/v4.8.1.zip"
 $CutlassSha = "3bae692ac08657dd025ac89c88d86558d433776558339f8feef9aedd02a296e5"
-$RifeUrl = "https://github.com/HolyWu/vs-rife/releases/download/model/flownet_v4.4.pkl"
-$RifeSha = "a051572810b025c35013a35f044a08e6edb516ec1ffa1ac2878a48059f30d5fa"
-# GPUs: SASS for Ampere (sm_86, also runs on Ada sm_89) and Blackwell (sm_120), PTX of compute_86 for anything newer (the driver compiles it)
-$Gencode = @("-gencode=arch=compute_86,code=sm_86", "-gencode=arch=compute_120,code=sm_120", "-gencode=arch=compute_86,code=compute_86")
+. (Join-Path $src 'runtime.ps1')
+$Gencode = @("-gencode=arch=compute_89,code=sm_89", "-gencode=arch=compute_120,code=sm_120")
 $NvccFlags = @("-O3", "-std=c++17", "--shared", "-cudart", "static", "-DNDEBUG", "--expt-relaxed-constexpr", "-Xcompiler", "/MT,/O2,/EHsc,/Zc:__cplusplus,/Zc:preprocessor,/utf-8",
                "-Xlinker", "/Brepro")
 
@@ -62,8 +52,8 @@ if (-not (Test-Path (Join-Path $cutDir "include\cutlass\version.h"))) {
 $ver = Get-Content (Join-Path $cutDir "include\cutlass\version.h") -Raw
 $parts = foreach ($k in "MAJOR", "MINOR", "PATCH") { if ($ver -match "#define CUTLASS_$k (\d+)") { $Matches[1] } }
 if (($parts -join ".") -ne $CutlassVersion) { throw "CUTLASS headers say $($parts -join '.'), pinned $CutlassVersion" }
-$pkl = Join-Path $Cache "flownet_v4.4.pkl"
-Fetch $RifeUrl $pkl $RifeSha
+$model = Join-Path $src "runtime\rife44.afxw"
+if ((Sha $model) -ne $RifeModelSha) { throw "Expected the pinned RIFE 4.4 FP8 model (layout 208)" }
 
 # ---- tools ----
 $nvcc = Join-Path $Cuda "bin\nvcc.exe"
@@ -79,11 +69,6 @@ if (-not $Vcvars) {
     $Vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
 }
 if (-not (Test-Path $Vcvars)) { throw "no vcvars64.bat ($Vcvars)" }
-
-# ---- weights ----
-$afxw = Join-Path $Out "rife44.afxw"
-& $Python -I (Join-Path $src "export_weights.py") $pkl $afxw
-if ($LASTEXITCODE) { throw "export_weights.py failed" }
 
 # ---- version resource (metadata only) ----
 $verRes = $null
@@ -106,21 +91,23 @@ Write-Host "nvcc $($nvArgs -join ' ')"
 $sw = [Diagnostics.Stopwatch]::StartNew()
 cmd /c $cmd
 if ($LASTEXITCODE) { throw "nvcc failed ($LASTEXITCODE)" }
+$afxw = Join-Path $Out "rife44.afxw"
+Copy-Item -LiteralPath $model -Destination $afxw -Force
 Write-Host ("built in {0:N0} s" -f $sw.Elapsed.TotalSeconds)
 $clVer = (cmd /c "call `"$Vcvars`" >nul && cl 2>&1" | Select-Object -First 1).ToString().Trim()
 
-# ---- manifest (no dates: two builds from the same inputs give the same file) ----
+# ---- toolchain, inputs and outputs ----
 $m = @(
     "airframexr_rife build manifest (nvenc/rife/build.ps1, docs/NEURAL_RIFE_CUDA.md)",
     "nvcc: $nvccVer",
     "cl: $clVer",
     "CUTLASS: $CutlassVersion $CutlassUrl sha256 $CutlassSha",
-    "RIFE weights: $RifeUrl sha256 $RifeSha",
+    "RIFE 4.4 layout 208 (FP8) sha256 $RifeModelSha",
     "nvcc flags: $($NvccFlags -join ' ') $($Gencode -join ' ')",
     "airframexr_rife.cu sha256 $(Sha (Join-Path $src 'airframexr_rife.cu'))",
     "airframexr_rife.h sha256 $(Sha (Join-Path $src 'airframexr_rife.h'))",
     "version resource: $(if ($VersionRc) { Sha $VersionRc } else { 'none' })",
-    "export_weights.py sha256 $(Sha (Join-Path $src 'export_weights.py'))",
+    "quant.cuh sha256 $(Sha (Join-Path $src 'quant.cuh'))",
     "airframexr_rife.dll $((Get-Item $dll).Length) bytes sha256 $(Sha $dll)",
     "rife44.afxw $((Get-Item $afxw).Length) bytes sha256 $(Sha $afxw)"
 )

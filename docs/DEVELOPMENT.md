@@ -150,7 +150,7 @@ Details: `harness/README.md`.
 in `tools/builder.local` makes `tools/builder.sh` use WSL interop and `cp` instead of `ssh` and `scp`. The working copy is then
 `C:\airframexr\<root>` (`AIRFRAMEXR_LOCAL_BASE` changes the base; a user profile can have a space in its name, which the command lines do
 not quote). `harness/run.py setup` and `build` work as on a builder; anything that needs an NVIDIA GPU or the interactive session does not
-(without the CUDA toolkit `build neural` and therefore `package` stop there). First used 2026-12-02 on the laptop: setup, `vdxr`, `client`,
+(the CUDA toolkit is needed for `build neural`, while `package` can use the checked-in FP8 pair). First used 2026-12-02 on the laptop: setup, `vdxr`, `client`,
 `host`, `shim`, `probe`, `mirrordesktop`, `gui` and `nvenc` built from the `refactor` branch with Visual Studio 2026's tools.
 
 ## Rules (keep them)
