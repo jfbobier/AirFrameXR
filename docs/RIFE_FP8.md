@@ -43,3 +43,26 @@ Standalone checks matched the previous FP8 fields bit for bit, including swapped
 In a 301-round D3D11 test with a 1° rotation and synthetic 10-bit stereo textures, the interval from history copy to fields returned fell from 4.209 to 3.589 ms. Changing shader group sizes or resource map hints brought little benefit. Packed 10-bit RGB inputs saved another 0.25 ms in a separate test, but changed individual flow components by up to 8.06 network pixels. Keep the existing planar float inputs.
 
 Six local loopback runs held the game and stream views at 3648×3200 per eye, RIFE at 1824×1600, frame generation at 2× and HEVC at P4. Foveated encoding reduced the transmitted frame to 4288×1664. In four alternating runs (old, new, new, old), mean neural time fell from 3.82 to 3.13 ms while both streamed near 100 fps. One full-width 7296×3200 pair rose from 77.53 to 80.65 fps and still had encoder overruns. All six reported zero neural failures and zero encode errors. These measurements exclude real network and headset latency.
+
+## The owner's settings on the RTX 5090 (2026-12-18)
+
+Same 2.0.7 lab host (telemetry flavour), only the DLL and weights folder swapped (`AIRFRAMEXR_FG_NEURAL_DIR`): the revised 2.0.6 FP16 pair against this FP8 pair.
+The owner's installed configuration: Vision Pro trade-off stream eye 1920 x 2368, 100 Hz, 240 Mbps, qp-map with the calibrated per-eye mask, network at 960 x 1184
+(scale 0.5). Loopback with a simulated display, no headset. Scenarios `optional/e2e_owner_fg_x3` / `_x2` and their `_fp16` copies; judge `harness/fg_judge.py`.
+
+| x3, 3 alternated pairs (x2: 1 pair) | 2.0.6 FP16 | 2.0.7 FP8 |
+|---|---:|---:|
+| Network GPU time per run | 1.64 ms (x2 1.63) | 1.21 ms (x2 1.21), every pair |
+| Network GPU time per second | 97 ms (x2 68) | 72 ms (x2 50) |
+| Network CPU time per run | 0.28 ms | 0.14 ms |
+| Encode p50 / p95 | 5.52 / 8.39 ms | 5.10 / 7.54 ms, every pair |
+| Stream | 100.0 fps | 100.0 fps |
+| Total pipeline latency (client) | 62.7 ms | 62.5 ms (within noise) |
+| Network failures | 0 | 0 |
+
+The 5090 held the rate with either pair, so the saving shows as GPU time given back (about 2.5 % of the GPU at x3) and a slightly shorter encode, not as frame rate or
+latency; a game that keeps the GPU busy is where it can turn into frames. Host VRAM +4 MB.
+
+Judge at the owner's eye and views (1920 x 2368, the trade-off box), x3's two output times (1/3, 2/3), scene, head, both, stick turns 60 and 180 deg/s, walks 1 and 2 m/s:
+378 paired cases, FP8 minus FP16 on the moving boundaries **-0.012 dB** (standard error 0.010; worst case -0.41 dB, none below -0.5 dB), whole frame -0.017 dB;
+neural minus edge +0.79 dB with FP8, +0.80 dB with FP16.

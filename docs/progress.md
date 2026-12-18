@@ -11,6 +11,13 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   RTX 30 and earlier cards use edge synthesis. The built DLL matched the checked-in pair bit for bit on the stereo fixtures.
   CUDA graph replay passed at batch sizes 1 through 4. The FP8 candidate also ran six P4 loopbacks with the 2.0.6 host across both builds.
   Native RTX 40 and physical headset tests remain open. See [FP8 findings](RIFE_FP8.md).
+- **FP8 against FP16 at the owner's settings (tested-pass on RTX 5090, loopback, 2026-12-18).** Network 960 x 1184 at x3: 1.64 -> 1.21 ms of GPU per run in every
+  pair, encode p50 5.52 -> 5.10 ms, 100 fps and latency unchanged; judge 378 paired cases -0.012 dB on the moving boundaries (none below -0.5 dB).
+  [Details](RIFE_FP8.md#the-owners-settings-on-the-rtx-5090-2026-12-18). No headset, no real game.
+- **Edge on GPUs before the RTX 40 series (built; uitest PASS with a stand-in Ampere GPU).** The window reads the GPU architecture from its system check:
+  on an older GPU the Advanced synthesis list holds edge only, greyed, with a note; the setup wizard writes edge and its Littlest Tokyo scene test runs
+  with `--frame-gen-synthesis edge` (RIFE is never loaded there). Not run on a real RTX 30 yet. The 3080 Ti lab rig checks the edge fallback
+  in the neural scenarios (`harness/rigs.json`).
 
 ## State at 2.0 (2026-12-09)
 
