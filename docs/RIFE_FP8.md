@@ -66,3 +66,24 @@ latency; a game that keeps the GPU busy is where it can turn into frames. Host V
 Judge at the owner's eye and views (1920 x 2368, the trade-off box), x3's two output times (1/3, 2/3), scene, head, both, stick turns 60 and 180 deg/s, walks 1 and 2 m/s:
 378 paired cases, FP8 minus FP16 on the moving boundaries **-0.012 dB** (standard error 0.010; worst case -0.41 dB, none below -0.5 dB), whole frame -0.017 dB;
 neural minus edge +0.79 dB with FP8, +0.80 dB with FP16.
+
+## Field result: Gears of War: E-Day on the RTX 5090 and the Apple Vision Pro (2026-12-19)
+
+The owner played Gears at x3 (neural, scale 0.5, 1920 x 2368 per eye, 100 Hz) on the old network (1.80 ms per run in the host log, 12-16 to 12-18 early) and on the
+FP8 network (1.23 ms, 12-18 evening on) and reported it is clearly smoother. The installed release logs, windows of 10 s while playing:
+
+| | old network | FP8 network |
+|---|---|---|
+| game fps, median / worst 5 % / worst 1 % | 32.5-33.3 / 28.8-32.4 / 28.1-30.3 | 33.3 / 32.9 / 30.7 |
+| whole-run rendered fps, long runs | 30.0, 30.4, 32.1, 32.5 | 33.2 (100 min), 33.1 (35 min) |
+| slowest tenth of a long run | 27.6-31.1 | 33.2-33.3 |
+| headset "no new frame", median / 95th percentile | 0.4-0.7 % / 1.9-2.6 % | 0.3 % / 1.1 % |
+| headset queue drops per 10 s, median / 95th percentile | 2-6 / 9-23 | 2 / 9 |
+| skipped display periods per minute, median | 0.6-1.1 % | 0.4 % |
+
+Reading: the old network let the game dip under the 33 fps that x3 needs at 100 Hz; the FP8 network holds it for 100 minutes. This matches the loopback result
+above (less GPU time per run) and what the owner feels. The owner's conclusion: FP8 was the right path.
+
+Not isolated: the two sets were not recorded back to back, the scene was not identical, and the build behind each network cost is inferred from the host log's
+network time (1.80 vs 1.23 ms), not from a version string. Latency was not measured (the release logs do not carry it). Logs and the script:
+`private/logs/2.0.7-fp8-gears-5090-2026-12-19` (not in git).

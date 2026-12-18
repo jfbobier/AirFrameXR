@@ -17,6 +17,9 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 - **FP8 against FP16 at the owner's settings (tested-pass on RTX 5090, loopback, 2026-12-18).** Network 960 x 1184 at x3: 1.64 -> 1.21 ms of GPU per run in every
   pair, encode p50 5.52 -> 5.10 ms, 100 fps and latency unchanged; judge 378 paired cases -0.012 dB on the moving boundaries (none below -0.5 dB).
   [Details](RIFE_FP8.md#the-owners-settings-on-the-rtx-5090-2026-12-18). No headset, no real game.
+- **FP8 RIFE in the field (tested-pass, owner's headset, RTX 5090 + Apple Vision Pro, Gears x3, 2026-12-19).** Owner: clearly smoother; the installed logs agree:
+  long runs 33.1-33.2 fps rendered (old network 30.0-32.5), slowest tenth 33.2 (old 27.6-31.1), headset "no new frame" 95th percentile 1.1 % (old 1.9-2.6 %).
+  Not a back-to-back A/B and latency not measured. [Table](RIFE_FP8.md#field-result-gears-of-war-e-day-on-the-rtx-5090-and-the-apple-vision-pro-2026-12-19).
 - **Edge on GPUs before the RTX 40 series (built; uitest PASS with a stand-in Ampere GPU).** The window reads the GPU architecture from its system check:
   on an older GPU the Advanced synthesis list holds edge only, greyed, with a note; the setup wizard writes edge and its Littlest Tokyo scene test runs
   with `--frame-gen-synthesis edge` (RIFE is never loaded there). Not run on a real RTX 30 yet. The 3080 Ti lab rig checks the edge fallback
