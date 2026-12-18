@@ -18,6 +18,7 @@ namespace AirFrameXR
         public static string Advanced_GameFpsLockDesc => Lang.Text("Advanced_GameFpsLockDesc");
         public static string Advanced_Synthesis => Lang.Text("Advanced_Synthesis");
         public static string Advanced_SynthesisDesc => Lang.Text("Advanced_SynthesisDesc");
+        public static string Advanced_SynthesisNeedsRtx40 => Lang.Text("Advanced_SynthesisNeedsRtx40");
         public static string Advanced_CompatMode => Lang.Text("Advanced_CompatMode");
         public static string Advanced_CompatModeDesc => Lang.Text("Advanced_CompatModeDesc");
         public static string Advanced_TipFpsLockTitle => Lang.Text("Advanced_TipFpsLockTitle");
@@ -1434,6 +1435,7 @@ namespace AirFrameXR
         public static string Advanced_GameFpsLockDesc => Lang.English("Advanced_GameFpsLockDesc");
         public static string Advanced_Synthesis => Lang.English("Advanced_Synthesis");
         public static string Advanced_SynthesisDesc => Lang.English("Advanced_SynthesisDesc");
+        public static string Advanced_SynthesisNeedsRtx40 => Lang.English("Advanced_SynthesisNeedsRtx40");
         public static string Advanced_CompatMode => Lang.English("Advanced_CompatMode");
         public static string Advanced_CompatModeDesc => Lang.English("Advanced_CompatModeDesc");
         public static string Advanced_TipFpsLockTitle => Lang.English("Advanced_TipFpsLockTitle");

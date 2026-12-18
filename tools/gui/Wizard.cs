@@ -760,8 +760,10 @@ namespace AirFrameXR
                 var err = SettingsValues.Write(settings, cand);
                 if (err != null) { testStatus.Text = err; testStatus.ForeColor = Color.Firebrick; }
                 else HmdProfiles.ApplySessionOverrides(profile);   // the field of view is chosen at the Field of view step
-                // the scene test's frame generation part measures the default synthesis; the result decides (SaveConfig)
-                try { settings.Change(st => st.FrameGenSynthesis = "neural"); } catch (Exception e) { Log.Write("WARN", "wizard: synthesis for the scene test not saved: " + e.Message); }
+                // the scene test's frame generation part measures the default synthesis; the result decides (SaveConfig). Edge on a GPU before the RTX 40 series
+                // (2.0.7: the FP8 network does not run there): nothing to measure, edge is what this PC gets
+                var testSynthesis = SystemCheck.NeuralSupported == false ? "edge" : "neural";
+                try { settings.Change(st => st.FrameGenSynthesis = testSynthesis); } catch (Exception e) { Log.Write("WARN", "wizard: synthesis for the scene test not saved: " + e.Message); }
                 ApplyChromaChoice();
             }
             steps = demo ? DemoSteps() : Tests.Build(ctx);
@@ -992,7 +994,7 @@ namespace AirFrameXR
                 ["handshake"] = new Dictionary<string, object> { ["display_name"] = hs.DisplayName, ["hostname"] = hs.Hostname, ["panel"] = new object[] { hs.PanelW, hs.PanelH }, ["rates"] = hs.Rates.Cast<object>().ToArray(), ["foveation"] = hs.Foveation, ["gamma"] = hs.Gamma, ["from_headset"] = hs.FromHeadset },
                 ["results"] = new Dictionary<string, object>
                 {
-                    ["gpu"] = r.GpuName, ["encode_p50"] = r.EncodeP50, ["encode_p95"] = r.EncodeP95, ["budget_ms"] = r.BudgetMs, ["encode_fits"] = r.EncodeFits, ["enc_size"] = new object[] { r.EncW, r.EncH },
+                    ["gpu"] = r.GpuName, ["neural_supported"] = SystemCheck.NeuralSupported, ["encode_p50"] = r.EncodeP50, ["encode_p95"] = r.EncodeP95, ["budget_ms"] = r.BudgetMs, ["encode_fits"] = r.EncodeFits, ["enc_size"] = new object[] { r.EncW, r.EncH },
                     ["quality"] = r.QualityLabel, ["clean_mbps"] = r.CleanMbps, ["loss_per_s"] = r.LossPerS, ["total_ms"] = r.TotalMs, ["network_ms"] = r.NetworkMs, ["decode_ms"] = r.DecodeMs, ["displayed_fps"] = r.DisplayedFps, ["audio"] = r.AudioNoteEn ?? r.AudioNote,
                     ["fg"] = !r.FgRan ? null : new Dictionary<string, object> { ["synthesis"] = r.FgSynthesis, ["holds"] = r.FgHolds, ["stream_fps"] = r.FgStreamFps, ["app_fps"] = r.FgAppFps,
                         ["displayed_fps"] = r.FgDisplayedFps, ["total_ms"] = r.FgTotalMs, ["neural_ms"] = r.FgNeuralMs, ["neural_failures"] = r.FgNeuralFailures, ["written"] = settings.FrameGenSynthesis },

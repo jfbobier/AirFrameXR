@@ -17,7 +17,8 @@
   <data name="Advanced_GameFpsLock" xml:space="preserve"><value>游戏锁帧（fps）</value></data>
   <data name="Advanced_GameFpsLockDesc" xml:space="preserve"><value>0 = 不锁帧。无论是否开启帧生成，都将游戏限制在每秒最多此帧数。适用于帧率波动大的游戏（过场动画锁 30 帧、突发式渲染的游戏），或 GPU 满载而积压帧队列的游戏：锁在略低于其可达帧率的位置可让帧率平稳并降低延迟。请选择能整除头显刷新率的帧率（90 Hz 时选 45 或 30，100 Hz 时选 50 或 25）；不能整除会导致重复帧不均匀。悬停查看数据。</value></data>
   <data name="Advanced_Synthesis" xml:space="preserve"><value>生成帧合成方式</value></data>
-  <data name="Advanced_SynthesisDesc" xml:space="preserve"><value>帧生成绘制中间帧的方式。neural（默认）：由神经网络（RIFE 4.4）找出画面各部分在两帧游戏画面之间移动到了哪里：运动物体的重影和边缘撕裂更少；在 RTX 5090 上以 Vision Pro 的串流尺寸，每对游戏帧约占用 1.8 ms GPU 时间；需要 RTX 30 系列或更新的显卡（较旧的 GPU 会自动使用 edge）。edge：基于 GPU 的光流绘制，开销更低；运动不确定之处显示真实帧（局部轻微抖动），而非重影。若此电脑上 neural 无法维持刷新率，设置向导会写入 edge。悬停查看数据。</value></data>
+  <data name="Advanced_SynthesisDesc" xml:space="preserve"><value>帧生成绘制中间帧的方式。neural（默认）：由神经网络（RIFE 4.4）找出画面各部分在两帧游戏画面之间移动到了哪里：运动物体的重影和边缘撕裂更少；在 RTX 5090 上以 Vision Pro 的串流尺寸，每对游戏帧约占用 1.8 ms GPU 时间；需要 RTX 40 系列或更新的显卡（较旧的 GPU 会自动使用 edge）。edge：基于 GPU 的光流绘制，开销更低；运动不确定之处显示真实帧（局部轻微抖动），而非重影。若此电脑上 neural 无法维持刷新率，设置向导会写入 edge。悬停查看数据。</value></data>
+  <data name="Advanced_SynthesisNeedsRtx40" xml:space="preserve"><value>此 GPU 使用 edge：neural 需要 NVIDIA RTX 40 系列或更新的显卡。</value></data>
   <data name="Advanced_CompatMode" xml:space="preserve"><value>最大 OpenXR 兼容模式（同一画面多次提交的游戏）</value></data>
   <data name="Advanced_CompatModeDesc" xml:space="preserve"><value>适用于每帧将同一画面提交两次或更多次的游戏或 VR 模组（有些模组还会从游戏的平面 Present 中提交），导致其只能以一半帧率运行。开启后：AirFrameXR 一旦发现这种模式，真实画面之后的等待会立即返回，使游戏按每个画面控制一次节奏；每次提交仍会被合成并发送。没有这种模式的游戏不受影响。VR 守护在某局游戏中发现这种模式后会建议开启。若模组仍以一半帧率运行，请检查该游戏是否已关闭 NVIDIA Smooth Motion。</value></data>
   <data name="Advanced_TipFpsLockTitle" xml:space="preserve"><value>游戏锁帧&#xD;

@@ -153,6 +153,20 @@ namespace AirFrameXR
     /// `alvr_host --system-check`: the GPU (NVML architecture: Ada = 8, Blackwell = 10) and ALVR's protocol id.
     public static class SystemCheck
     {
+        /// the last answer that came back (the window and the setup wizard run the check at their start): what the windows ask about this PC's GPU afterwards
+        public static Dictionary<string, object> Last { get; private set; }
+
+        /// Neural frame generation needs an RTX 40 series (Ada, NVML architecture 8) or newer: 2.0.7's FP8 network has native kernels for sm_89 and sm_120 only
+        /// (docs/RIFE_FP8.md). false on an older GPU, where the streamer draws with edge anyway: the windows then show, test and write edge. null when no check
+        /// answered with an architecture (the window's tests, a failed check): the windows keep neural as the default and the streamer decides.
+        public static bool? NeuralSupported
+        {
+            get { var a = Json.Val(Json.Obj(Last, "gpu"), "arch", -1); return a < 0 ? (bool?)null : a >= 8; }
+        }
+
+        /// uitest: a stand-in answer (null: none), for the pages that read NeuralSupported when they are built
+        public static void ForTest(Dictionary<string, object> answer) => Last = answer;
+
         public static Dictionary<string, object> Run()
         {
             try
@@ -166,7 +180,7 @@ namespace AirFrameXR
                 {
                     if (!line.TrimStart().StartsWith("{")) continue;
                     var d = Json.Parse(line);
-                    if (d.TryGetValue("data", out var x) && x is Dictionary<string, object> data) return data;
+                    if (d.TryGetValue("data", out var x) && x is Dictionary<string, object> data) { Last = data; return data; }
                 }
             }
             catch (Exception e) { Log.Write("ERROR", "system check failed: " + e.Message); }

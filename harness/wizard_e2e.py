@@ -76,8 +76,14 @@ if rep.exists():
         print(f"  [{t['state']:8s}] {t['name']}: {t['note']}")
     print(json.dumps(r["results"], indent=1))
     fg = (r.get("results") or {}).get("fg")   # the scene test's frame generation part (2026-11-24): neural stays only if it held the rate, else edge is written
-    if fg is not None and fg.get("synthesis") == "neural":
-        cfgf = out / "config" / "airframexr.json"
+    cfgf = out / "config" / "airframexr.json"
+    if (r.get("results") or {}).get("neural_supported") is False:
+        # 2.0.7: a GPU before the RTX 40 series (FP8 RIFE does not run there): edge is written and the scene test never loads the network
+        got = ((json.loads(cfgf.read_text(encoding="utf-8-sig")) if cfgf.exists() else {}).get("video") or {}).get("frame_gen_synthesis")
+        ran = fg.get("synthesis") if fg is not None else None
+        ok = got == "edge" and ran in (None, "edge")
+        print(f"CHECK {'PASS' if ok else 'FAIL'} wizard_fg_old_gpu: {(r.get('results') or {}).get('gpu')}: neural not supported; the scene test ran {ran or 'no frame generation part'}, written {got} (want edge, never neural)")
+    elif fg is not None and fg.get("synthesis") == "neural":
         got = ((json.loads(cfgf.read_text(encoding="utf-8-sig")) if cfgf.exists() else {}).get("video") or {}).get("frame_gen_synthesis")
         want = "neural" if fg.get("holds") else "edge"
         print(f"CHECK {'PASS' if got == want else 'FAIL'} wizard_fg_synthesis: x2 {fg.get('stream_fps', 0):.1f} fps streamed, neural {fg.get('neural_ms', 0):.1f} ms a run, holds {fg.get('holds')}; written {got} (want {want})")

@@ -73,6 +73,18 @@ namespace AirFrameXR
             yield return new Case { Name = "streamer-headset-seen", Make = () => new MainForm(null), Prepare = f => { S(f).ApplyDemoState(false); S(f).HostEvent("client_disconnected", new Dictionary<string, object>()); S(f).HostEvent("headset_seen", new Dictionary<string, object> { { "hostname", "1234.client.alvr" }, { "ip", "192.168.1.50" } }); } };
             yield return new Case { Name = "streamer-headset-lost", Make = () => new MainForm(null), Prepare = f => { S(f).ApplyDemoState(false); S(f).HostEvent("client_disconnected", new Dictionary<string, object>()); } };
             yield return new Case { Name = "advanced-switches", Make = () => new MainForm(null, MainForm.Tab.Advanced), Prepare = f => S(f).ApplyDemoState(false) };   // the demo footer (the README)
+            // 2.0.7: a GPU before the RTX 40 series (a stand-in system check answer, Ampere): the synthesis list holds edge only, greyed, with the note under it
+            yield return new Case { Name = "advanced-switches-rtx30", Make = () => { SystemCheck.ForTest(new Dictionary<string, object> { ["gpu"] = new Dictionary<string, object> { ["arch"] = 7, ["arch_name"] = "Ampere" } }); return new MainForm(null, MainForm.Tab.Advanced); },
+                                    Prepare = f =>
+                                    {
+                                        S(f).ApplyDemoState(false); SystemCheck.ForTest(null);
+                                        // what the case is for (a wrong state fails the render: "crashed"); the picture needs a tall screen to show the row (--matrix 1920x3000@100)
+                                        var co = Descend(f).OfType<ComboBox>().FirstOrDefault(c => c.AccessibleName == L.Advanced_Synthesis);
+                                        if (co == null || co.Enabled || co.Items.Count != 1 || (string)co.Items[0] != "edge" || (string)co.SelectedItem != "edge")
+                                            throw new Exception("the synthesis list on a GPU before the RTX 40 series: want edge only, selected, greyed");
+                                        if (!Descend(f).OfType<Label>().Any(l => l.Text.Contains(L.Advanced_SynthesisNeedsRtx40.Trim())))
+                                            throw new Exception("the synthesis explanation lacks the RTX 40 note");
+                                    } };
             var avpBox = new[] { 1.045, 0.800, 0.759, 0.871 };   // the AirFrameXR client's declared box
             yield return new Case { Name = "fov-panel-off", Make = () => new FovPanelTestForm(avpBox, false, new[] { 3552, 3200 }, false, FovManagerForm.DemoStore()) };
             yield return new Case { Name = "fov-panel-on", Make = () => new FovPanelTestForm(avpBox, true, new[] { 3552, 3200 }, false, FovManagerForm.DemoStore()) };

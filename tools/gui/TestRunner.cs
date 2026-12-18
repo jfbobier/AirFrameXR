@@ -346,7 +346,10 @@ namespace AirFrameXR
                     };
                     var exited = new TaskCompletionSource<int>();
                     host.OnExit += code => exited.TrySetResult(code);
-                    var herr = host.Start($"--install-dir \"{Paths.Dir}\" --shim --daemon --gui --frame-gen off --frame-gen-rate half");   // generation off for the first part, x2 when it is switched on
+                    // generation off for the first part, x2 when it is switched on; a GPU before the RTX 40 series never loads the neural network (2.0.7: FP8 RIFE does not run
+                    // there): its frame generation part measures edge, what this PC plays with (the wizard has written edge too)
+                    var synthArg = SystemCheck.NeuralSupported == false ? " --frame-gen-synthesis edge" : "";
+                    var herr = host.Start($"--install-dir \"{Paths.Dir}\" --shim --daemon --gui --frame-gen off --frame-gen-rate half{synthArg}");
                     if (herr != null) throw new TestFailed(herr);
                     var reg = ctx.Ct.Register(() => { host.Stop(2000); exited.TrySetCanceled(); });
                     System.Diagnostics.Process app = null;

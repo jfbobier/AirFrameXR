@@ -63,7 +63,10 @@ namespace AirFrameXR
             knobs.AddRange(new[]
             {
                 N(GF, "frame_gen_cap_fps", L.Advanced_GameFpsLock, 0, 0, 240, 5, 0, Live, L.Advanced_GameFpsLockDesc),
-                C(GF, "frame_gen_synthesis", L.Advanced_Synthesis, "neural", new[] { "neural", "edge" }, Restart, L.Advanced_SynthesisDesc),
+                // a GPU before the RTX 40 series (2.0.7, SystemCheck.NeuralSupported): edge is the default and the only choice, the list greyed (AddKnob)
+                SystemCheck.NeuralSupported == false
+                    ? C(GF, "frame_gen_synthesis", L.Advanced_Synthesis, "edge", new[] { "edge" }, Restart, L.Advanced_SynthesisDesc + L.Advanced_SynthesisNeedsRtx40)
+                    : C(GF, "frame_gen_synthesis", L.Advanced_Synthesis, "neural", new[] { "neural", "edge" }, Restart, L.Advanced_SynthesisDesc),
                 B(CP, "drop_duplicate_frames", L.Advanced_CompatMode, false, Restart, L.Advanced_CompatModeDesc),
             });
 
@@ -281,6 +284,7 @@ namespace AirFrameXR
                 default:
                     var co = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 100, AccessibleName = k.Title };
                     co.Items.AddRange(k.Choices);
+                    co.Enabled = k.Choices.Length > 1;   // one value (the synthesis on a GPU before the RTX 40 series): shown, not choosable
                     co.SelectedIndexChanged += (s, e) => Changed(k);
                     k.Ctl = co; shown = Pair(k.Title, co); break;
             }

@@ -152,7 +152,7 @@ the length rule and the checks.
 
 ## Requirements
 
-- Windows 10/11 and an **NVIDIA** GPU with a current driver (NVENC API 12.2+). RTX 40 series or newer recommended (and needed for AV1); neural frame generation needs an RTX 30 series or newer.
+- Windows 10/11 and an **NVIDIA** GPU with a current driver (NVENC API 12.2+). RTX 40 series or newer recommended (and needed for AV1 and for neural frame generation; older GPUs use edge synthesis).
 - Connect your headset to the same local network as your PC.
   - **Tested headsets.** Apple Vision Pro and Meta Quest 3 with the [AirFrameXR app](#headset-apps) or the stock ALVR app (20.14.x).
   - **Experimental.** [AirFrameXR for Steam Frame](https://github.com/jfbobier/airframexr-steamframe) brings the Meta Quest client's Vulkan renderer to SteamOS. Startup was checked under emulation, but the client has **not been tested on a Steam Frame**.
