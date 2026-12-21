@@ -94,6 +94,41 @@ class PacingLab(unittest.TestCase):
         self.assertEqual(group["wait_ms"]["p95"], 6)
         self.assertEqual(group["reacquire_ms"]["p95"], .5)
 
+    def test_slip_from_target(self):
+        # x2: frames 2-3 one period behind their targets, then back on target; a re-send is never a first output
+        shim = [dict(counter=n, t_release=n * .02 - .018, t_target=n * .02) for n in range(1, 7)]
+        out = []
+        for n in range(1, 7):
+            late = .01 if n in (2, 3) else 0
+            out += [dict(frame=n, kind="G0.5000", release=1, boundary=n * .02 + late),
+                    dict(frame=n, kind="R", release=1, boundary=n * .02 + .01 + late)]
+        out.insert(2, dict(frame=1, kind="Q", release=1, boundary=.05))
+        result = fg_age.slip(shim, out, 10)
+        self.assertEqual(result["source"], "t_target")
+        self.assertEqual(result["outputs_per_frame"], 2)
+        self.assertEqual(result["periods"], {"0": 4, "1": 2})
+        self.assertEqual(result["runs"], [[1, 1, 0], [2, 3, 1], [4, 6, 0]])
+        self.assertEqual(result["off_grid"], 0)
+        shim[4]["t_target"] -= .007   # frame 5 predicted 7 ms early: rounds to one period, flagged
+        result = fg_age.slip(shim, out, 10)
+        self.assertEqual((result["off_grid_frames"], result["periods"]["1"]), ([5], 3))
+
+    def test_slip_from_2_0_7_display_time(self):
+        # no t_target column: display_time = target + photons (one period) + one period at x2; frame 1 carries no release
+        shim = [dict(counter=n, t_release=0 if n == 1 else n * .02 - .018, display_time=n * .02 + .02) for n in range(1, 5)]
+        out = [dict(frame=n, kind=k, release=1, boundary=n * .02 + .01 + j * .01)
+               for n in range(1, 5) for j, k in enumerate(("G0.5000", "R"))]
+        result = fg_age.slip(shim, out, 10)
+        self.assertTrue(result["source"].startswith("display_time"))
+        self.assertEqual(result["frames"], 3)
+        self.assertEqual(result["mean_periods"], 1)
+        self.assertEqual(result["runs"], [[2, 4, 1]])
+
+    def test_calibration_levels(self):
+        rows = pacing_load.make("calibrate", 200, 14, 0, 800, 8, 208, levels=(0, 64, 128))
+        self.assertEqual([rows[i][2] for i in (0, 39, 40, 80, 120)], [0, 0, 64, 128, 0])
+        self.assertEqual(pacing_load.make("calibrate", 320, 14, 0, 800, 8, 208)[280][2], 48)
+
     def test_detect_recovery(self):
         for resume in (40, 100):
             outputs = []

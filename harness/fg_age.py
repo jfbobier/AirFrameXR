@@ -122,6 +122,51 @@ def throttle(shim, outputs, period):
     return groups
 
 
+def slip(shim, outputs, period):
+    """Whole periods between the shim's target boundary and each game frame's first output, warm-up included: a run's phase is set in its
+    first frames. Uses t_target when the trace has it. Older traces fall back to the 2.0.7 shim's prediction, display_time - photons (one period)
+    - (outputs per frame - 1) periods. A re-send (Q) is never a frame's first output."""
+    t = period / 1000
+    first, count = {}, defaultdict(int)
+    for r in outputs:
+        if r["kind"] != "Q" and r["release"] is not None:
+            first.setdefault(r["frame"], r["boundary"])
+            count[r["frame"]] += 1
+    if not first or not shim:
+        return None
+    step = st.mode(count.values())
+    traced = "t_target" in shim[0]
+    if not traced and "display_time" not in shim[0]:
+        return None
+    seq = []
+    for sh in shim:
+        n = int(sh["counter"])
+        if n not in first or float(sh["t_release"]) <= 0:
+            continue
+        target = float(sh["t_target"]) if traced else float(sh["display_time"]) - step * t
+        if target > 0:   # 0: released without running start, no target
+            seq.append((n, round((first[n] - target) / t), (first[n] - target) / t))
+    if not seq:
+        return None
+    # a target off the boundary grid (a misplaced prediction, not a slip) is rounded and listed, never hidden
+    off_grid = [n for n, s, x in seq if abs(x - s) > .25]
+    seq = [(n, s) for n, s, _ in seq]
+    seq.sort()
+    runs = []
+    for n, s in seq:
+        if runs and runs[-1][2] == s:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n, s])
+    hist = defaultdict(int)
+    for _, s in seq:
+        hist[s] += 1
+    return dict(source="t_target" if traced else "display_time (2.0.7 shim, photons = one period)", outputs_per_frame=step,
+                frames=len(seq), mean_periods=round(sum(s for _, s in seq) / len(seq), 3),
+                periods={str(k): v for k, v in sorted(hist.items())}, run_count=len(runs), runs=runs[:20],
+                off_grid=len(off_grid), off_grid_frames=off_grid[:20])
+
+
 def recovery(outputs, event, period):
     """Find the first 20 consecutive complete pairs back at their pre-hitch phase and age."""
     groups = defaultdict(list)
@@ -197,7 +242,14 @@ def analyse(folder, period, warmup=.2, hitch=None):
                            for k in ("A", "S", "O")},
                    sent=len(steady), host_resends=sum(r["kind"] == "Q" for r in steady),
                    ticks=len(ticks), repeated_ticks=sum(rep for rep, _ in ticks),
-                   tick_age_ms=stats(age for _, age in ticks), throttle=throttle(releases, out, period))
+                   tick_age_ms=stats(age for _, age in ticks), throttle=throttle(releases, out, period),
+                   slip=slip(shim, out, period))
+    report = folder / "host_report.json"
+    if summary["slip"] and report.exists():
+        fg = (json.loads(report.read_text(encoding="utf-8-sig")).get("pipeline") or {}).get("frame_gen") or {}
+        if fg.get("reals"):
+            # the host's own count of periods a rendered frame waited for the previous pair, per rendered frame: a cross-check of mean_periods
+            summary["slip"]["host_queued_per_real"] = round(fg.get("queued", 0) / fg["reals"], 3)
     if (folder / "workload.csv").exists():
         from pacing_load import verify
         summary["gpu_copy_times"] = verify(folder)

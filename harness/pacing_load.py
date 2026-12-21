@@ -13,6 +13,7 @@ from pathlib import Path
 
 HEADER = ["frame", "cpu_us", "block_ms", "gpu_copies", "post_us"]
 LIMITS = (250000, 250, 256, 250000)
+CALIBRATION = (0, 2, 4, 8, 16, 24, 32, 48)
 
 
 def read(path, frames=None, *, portable=False):
@@ -64,7 +65,7 @@ def write(path, rows):
             w.writerow((i, *row))
 
 
-def make(case, frames, cpu_ms, copies, at, extra_ms, seed):
+def make(case, frames, cpu_ms, copies, at, extra_ms, seed, levels=CALIBRATION):
     """Clustered costs are synthetic until validated with a held-out game session."""
     rng = random.Random(seed)
     if case in ("cpu", "gpu", "stall") and not 1 <= at <= frames:
@@ -75,7 +76,7 @@ def make(case, frames, cpu_ms, copies, at, extra_ms, seed):
     for i in range(1, frames + 1):
         cpu, block, gpu, post = round(cpu_ms * 1000), 0, copies, 0
         if case == "calibrate":
-            gpu = (0, 2, 4, 8, 16, 24, 32, 48)[((i - 1) // 40) % 8]
+            gpu = levels[((i - 1) // 40) % len(levels)]
         elif case == "cpu" and i == at:
             cpu += round(extra_ms * 1000)
         elif case == "stall" and i == at:
@@ -129,6 +130,8 @@ def main():
     p.add_argument("--at", type=int, default=800)
     p.add_argument("--extra-ms", type=float, default=8, help="CPU or stall hitch")
     p.add_argument("--seed", type=int, default=208)
+    p.add_argument("--levels", default=",".join(map(str, CALIBRATION)),
+                   help="calibrate: copy counts, 40 frames each, in turn. On this rig the top count should cost a little more than the largest GPU frame to convert")
     args = p.parse_args()
     if args.case in ("shuffle", "convert"):
         if not args.source or args.output.resolve() == args.source.resolve():
@@ -143,7 +146,10 @@ def main():
     else:
         if args.source:
             p.error("--source is for shuffle or convert only")
-        rows = make(args.case, args.frames, args.cpu_ms, args.copies, args.at, args.extra_ms, args.seed)
+        levels = tuple(int(x) for x in args.levels.split(","))
+        if args.case == "calibrate" and (len(levels) < 3 or sorted(set(levels)) != sorted(levels) or levels[0] != 0):
+            p.error("--levels needs 0 first and at least two distinct non-zero counts")
+        rows = make(args.case, args.frames, args.cpu_ms, args.copies, args.at, args.extra_ms, args.seed, levels)
     write(args.output, rows)
 
 
