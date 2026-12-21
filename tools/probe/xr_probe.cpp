@@ -6,6 +6,7 @@
 // XR_PROBE_LOAD shapes both over time: steady (default) | jitter:<pct> (uniform +-pct per frame) | spikes:<every>:<factor> (every
 // n-th frame costs factor x) | fps:<lo>:<hi> (each frame's CPU time is 1000/uniform(lo,hi) ms; use XR_PROBE_CPU_MS=1) | ramp:<s> (0 -> 2x over s seconds, then back) | burst:<on_s>:<off_s> (full load / none alternating).
 // XR_PROBE_TIMING_CSV = per-frame timing (frame, t_wait_return_ms, t_end_ms, load_factor): the game side of the pacing analysis.
+// XR_PROBE_WORKLOAD = optional, complete per-frame CPU, stall and GPU copy trace (harness/pacing_load.py).
 // XR_PROBE_MOVING=<amp deg>:<Hz>: with XR_PROBE_SCENE=dots, a rectangle swinging below the horizon ring (in-scene motion for the simrig judge).
 // With input_csv it also reads Touch-profile input actions every frame (trigger/squeeze/buttons/thumbstick/grip pose) and
 // fires haptics on both hands periodically.
@@ -27,6 +28,7 @@
 #include <string>
 #include <algorithm>
 #include <random>
+#include "trace_load.h"
 // Run as fovgrid.exe (this exe renamed) it starts in that scene by itself and runs until the session ends.
 // XR_PROBE_SCENE=fovgrid: a head-locked grid of true angles for comparing what two headsets show (see docs/FOV_GRID.md): black, a line every
 // 5 deg (colour by 10 deg step: 10 red, 20 orange, 30 yellow, 40 green, 50 cyan, 60 blue, 70 violet, 80 magenta; the 5s dim grey), 0 deg white
@@ -285,6 +287,14 @@ int main(int argc, char** argv) {
     // synthetic load (see the header)
     const double loadCpuMs = getenv("XR_PROBE_CPU_MS") ? atof(getenv("XR_PROBE_CPU_MS")) : 0.0;
     const int loadGpuCopies = getenv("XR_PROBE_GPU_COPIES") ? atoi(getenv("XR_PROBE_GPU_COPIES")) : 0;
+    const char* profile = getenv("XR_PROBE_WORKLOAD");
+    std::vector<trace_load::Work> work;
+    trace_load::GpuTimes queries;
+    if (profile && !trace_load::read(profile, frames, work)) {
+        L("FAIL invalid XR_PROBE_WORKLOAD at row %zu (need %d frames)", work.size() + 1, frames);
+        return 1;
+    }
+    const bool traceGpu = std::any_of(work.begin(), work.end(), [](const auto& w) { return w.copies > 0; });
     // load pattern (see the header): a per-frame factor applied to both the CPU time and the GPU copies
     std::string loadPattern = getenv("XR_PROBE_LOAD") ? getenv("XR_PROBE_LOAD") : "steady";
     double lpA = 0, lpB = 0;
@@ -299,14 +309,21 @@ int main(int argc, char** argv) {
         return 1.0;
     };
     FILE* timingF = getenv("XR_PROBE_TIMING_CSV") ? fopen(getenv("XR_PROBE_TIMING_CSV"), "w") : nullptr;
-    if (timingF) fprintf(timingF, "frame,display_time_ns,t_wait_return_ms,t_end_ms,load_factor\n");
+    if (profile && !timingF) { L("FAIL trace needs XR_PROBE_TIMING_CSV"); return 1; }
+    if (timingF) fprintf(timingF, "frame,display_time_ns,t_wait_return_ms,t_end_ms,load_factor%s\n",
+                         profile ? ",cpu_ms,block_ms,gpu_copies,post_ms,gpu_sample_frame,gpu_copy_ms" : "");
     ID3D11Texture2D* loadTex[2] = {};
-    if (loadGpuCopies > 0) {
+    if (profile ? traceGpu : loadGpuCopies > 0) {
         D3D11_TEXTURE2D_DESC td{}; td.Width = td.Height = 4096; td.MipLevels = td.ArraySize = 1; td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
         td.SampleDesc.Count = 1; td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
         dev->CreateTexture2D(&td, nullptr, &loadTex[0]); dev->CreateTexture2D(&td, nullptr, &loadTex[1]);
+        if (traceGpu && (!loadTex[0] || !loadTex[1] || !queries.init(dev))) {
+            L("FAIL could not create workload textures or timestamps");
+            return 1;
+        }
     }
-    L("load cpu_ms=%.2f gpu_copies=%d pattern=%s (%.2f, %.2f)", loadCpuMs, loadGpuCopies, loadPattern.c_str(), lpA, lpB);
+    if (profile) L("load trace: %zu rows, GPU timestamps %d", work.size(), (int)traceGpu);
+    else L("load cpu_ms=%.2f gpu_copies=%d pattern=%s (%.2f, %.2f)", loadCpuMs, loadGpuCopies, loadPattern.c_str(), lpA, lpB);
     LARGE_INTEGER qpf; QueryPerformanceFrequency(&qpf);
     auto qpcMs = [&] { LARGE_INTEGER t; QueryPerformanceCounter(&t); return (double)t.QuadPart * 1000.0 / (double)qpf.QuadPart; };
     double loopStartMs = 0;
@@ -482,9 +499,32 @@ int main(int argc, char** argv) {
         if (done == 0) loopStartMs = qpcMs();
         const double tWaitRet = qpcMs();
         movingFrameStartMs = tWaitRet;
-        const double lf = loadFactor(done, (tWaitRet - loopStartMs) / 1000.0);
-        if (loadCpuMs > 0 && lf > 0) { const double t = qpcMs(); while (qpcMs() - t < loadCpuMs * lf) YieldProcessor(); }
-        if (loadTex[0] && loadTex[1]) { const int n = (int)(loadGpuCopies * lf + 0.5); for (int k = 0; k < n; k++) ctx->CopyResource(loadTex[(k + 1) & 1], loadTex[k & 1]); }
+        const double lf = profile ? 1.0 : loadFactor(done, (tWaitRet - loopStartMs) / 1000.0);
+        double cpuMs = 0, blockMs = 0, postMs = 0, gpuMs = -1;
+        int sampled = 0;
+        if (profile) {
+            const auto& w = work.at(done);
+            auto busy = [&](int us) {
+                const double start = qpcMs();
+                while (qpcMs() - start < us * 0.001) YieldProcessor();
+                return qpcMs() - start;
+            };
+            cpuMs = busy(w.cpuUs);
+            if (w.blockMs) {
+                const double start = qpcMs();
+                Sleep(w.blockMs);
+                blockMs = qpcMs() - start;
+            }
+            if (traceGpu) {
+                auto slot = queries.begin(ctx, done + 1, sampled, gpuMs);
+                for (int k = 0; k < w.copies; ++k) ctx->CopyResource(loadTex[(k + 1) & 1], loadTex[k & 1]);
+                queries.end(ctx, slot);
+            }
+            postMs = busy(w.postUs);
+        } else {
+            if (loadCpuMs > 0 && lf > 0) { const double t = qpcMs(); while (qpcMs() - t < loadCpuMs * lf) YieldProcessor(); }
+            if (loadTex[0] && loadTex[1]) { const int n = (int)(loadGpuCopies * lf + 0.5); for (int k = 0; k < n; k++) ctx->CopyResource(loadTex[(k + 1) & 1], loadTex[k & 1]); }
+        }
         if (inputF) {
             XrActiveActionSet act{ aset, XR_NULL_PATH }; XrActionsSyncInfo syn{ XR_TYPE_ACTIONS_SYNC_INFO }; syn.countActiveActionSets = 1; syn.activeActionSets = &act;
             xrSyncActions(sess, &syn);
@@ -952,7 +992,12 @@ int main(int argc, char** argv) {
         fe.displayTime = fs.predictedDisplayTime; fe.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE; fe.layerCount = nl; fe.layers = lay.data();
         r = xrEndFrame(sess, &fe);
         if (XR_FAILED(r)) return fail("xrEndFrame", r);
-        if (timingF) { fprintf(timingF, "%d,%lld,%.3f,%.3f,%.3f\n", done + 1, (long long)fs.predictedDisplayTime, tWaitRet, qpcMs(), lf); if (done % 30 == 0) fflush(timingF); }
+        if (timingF) {
+            fprintf(timingF, "%d,%lld,%.3f,%.3f,%.3f", done + 1, (long long)fs.predictedDisplayTime, tWaitRet, qpcMs(), lf);
+            if (profile) fprintf(timingF, ",%.3f,%.3f,%d,%.3f,%d,%.6f", cpuMs, blockMs, work[done].copies, postMs, sampled, gpuMs);
+            fputc('\n', timingF);
+            if (done % 30 == 0) fflush(timingF);
+        }
         for (int k = 0; k < resubmit && nl > 0; k++) {   // XR_PROBE_RESUBMIT: the same layers again, nothing acquired or released
             XrFrameState fs2{ XR_TYPE_FRAME_STATE };
             r = xrWaitFrame(sess, nullptr, &fs2); if (XR_FAILED(r)) return fail("xrWaitFrame(resubmit)", r);

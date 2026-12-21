@@ -396,7 +396,8 @@ namespace shimlog {
                 tried = true;
             }
             if (f) {
-                fputs("counter,slot,client_ts,display_time,t_release,t_read,t_sample_arrive,t_submit,t_compose_start,t_publish,qx,qy,qz,qw,sqx,sqy,sqz,sqw,spx,spy,spz,lpx,lpy,lpz\n", f);
+                fputs("counter,slot,client_ts,display_time,t_release,t_read,t_sample_arrive,t_submit,t_compose_start,t_publish,qx,qy,qz,qw,sqx,sqy,sqz,sqw,spx,spy,spz,lpx,lpy,lpz,"
+                      "release_id,target_tick,t_target,t_planned,t_predicted,app_cost_s,cap_limited,gated,t_throttle_enter,t_queue_lock,gpu_pending,t_throttle_exit,throttle_timeout\n", f);
             }
             g_csvFile.store(f ? 1 : tried ? 2 : 0, std::memory_order_relaxed);
         }
@@ -413,8 +414,23 @@ namespace shimlog {
 
 #define ShimLog shimlog::Debug
 
+#ifdef AIRFRAMEXR_TELEMETRY
+// Travels with the release, including when the app has already started its next frame at submit.
+struct ReleaseTrace {
+    long long id{0}, targetTick{0};
+    double target{0}, planned{0}, predicted{0}, cost{0};
+    bool capped{false}, gated{false};
+    double enter{0}, locked{0}, exit{0};
+    unsigned pending{0};
+    bool timeout{false};
+};
+#endif
+
 // what the frame trace records about a frame, gathered at submit and completed at publish
 struct FrameTraceRow {
+#ifdef AIRFRAMEXR_TELEMETRY
+    ReleaseTrace release;
+#endif
     double displayTime{0}, tRead{0}, tArrive{0}, tSubmit{0};
     float q[4]{0, 0, 0, 1};
     float sq[4]{0, 0, 0, 1}, sp[3]{0, 0, 0}, lp[3]{0, 0, 0}; // the host sample the game read (orientation, position) and the layer's eye-0 position
@@ -1091,6 +1107,10 @@ namespace {
                                        "HostDriver_WaitForVsync_DirectModeComponent",
                                        TLArg(m_lastSignaledVsync, "LastSignaledVsync"));
 
+#ifdef AIRFRAMEXR_TELEMETRY
+                ReleaseTrace rt;
+                rt.id = frameIndex;
+#endif
                 const float marginMs = m_ipc.state ? m_ipc.state->host.runningStartMs : 0.f;
                 if (marginMs > 0.f && m_latestTickS > 0 && m_vsyncInterval > 0) {
                     // Running start (SteamVR's WaitGetPoses, Meta's Phase Sync): release the app so that its frame (release ->
@@ -1200,6 +1220,15 @@ namespace {
                         std::lock_guard dl(m_displayMutex);
                         // with frame generation the rendered frame is shown one period after its boundary (the interpolated one takes that boundary)
                         m_nextFramePredictedDisplayTime = boundaryTime(target) + m_photonsTime + (double)(step - 1) * period;
+#ifdef AIRFRAMEXR_TELEMETRY
+                        rt.targetTick = target;
+                        rt.target = boundaryTime(target);
+                        rt.planned = rt.target - lead;
+                        rt.predicted = m_nextFramePredictedDisplayTime;
+                        rt.cost = lead - marginMs * 0.001;
+                        rt.capped = capRelease > rt.planned;
+                        rt.gated = wasGated;
+#endif
                         m_lastWaitedFrame = std::max(m_lastWaitedFrame, frameIndex);
                         m_rsDisplayTimeOwned = true;
                     }
@@ -1222,10 +1251,23 @@ namespace {
                     // most one of its submitted frames is still completing on the GPU. Without it a GPU-bound app runs several
                     // frames ahead, its frames then complete in bunches (two in one display period, then none) and the stream
                     // skips and repeats instead of showing one frame per period.
+#ifdef AIRFRAMEXR_TELEMETRY
+                    rt.enter = QpcSeconds();
+#endif
                     std::unique_lock plock(m_publishMutex);
+#ifdef AIRFRAMEXR_TELEMETRY
+                    rt.locked = QpcSeconds();
+                    rt.pending = static_cast<unsigned>(m_publishQueue.size());
+#endif
                     if (!m_publishCv.wait_for(plock, 50ms, [&] { return m_publishQueue.size() <= 1; })) {
                         m_gpuThrottleTimeouts++;
+#ifdef AIRFRAMEXR_TELEMETRY
+                        rt.timeout = true;
+#endif
                     }
+#ifdef AIRFRAMEXR_TELEMETRY
+                    rt.exit = QpcSeconds();
+#endif
                 }
                 lock.lock();
                 m_lastReleaseS = QpcSeconds();
@@ -1233,7 +1275,11 @@ namespace {
                     // the release that starts the frame composed next (a pipelined engine submits frame N after frame N+1's release: the
                     // frame cost read m_lastReleaseS at compose and measured the wrong release, 2 ms "frames" at 1/3, 2026-10-16)
                     std::lock_guard rq(m_releaseQueueMutex);
+#ifdef AIRFRAMEXR_TELEMETRY
+                    m_releaseQueue.push_back({m_lastReleaseS.load(), rt});
+#else
                     m_releaseQueue.push_back(m_lastReleaseS.load());
+#endif
                     while (m_releaseQueue.size() > 4) {
                         m_releaseQueue.pop_front();
                     }
@@ -1939,7 +1985,11 @@ namespace {
                             m_framesGpuUnfinished++;
                         }
                     }
+#ifdef AIRFRAMEXR_TELEMETRY
+                    const double releaseS = TakeFrameRelease(&trace);
+#else
                     const double releaseS = TakeFrameRelease();
+#endif
                     if (queue) {
                         PendingFrame pf{slot, clientTs, composeStart, releaseS, trace};
                         FrameRenderOrientation(layers, pf.renderQ, pf.hasProjection);
@@ -1953,7 +2003,11 @@ namespace {
                     // OVRSHIM_SYNC_SUBMIT=1: wait for the GPU on the app thread (previous behaviour, kill switch); a GPU not done within the
                     // wait's bound (1 s, a hung GPU): not sent (the slot is not the host's, the next frame may take it: same device, in order)
                     const bool done = WaitGpuIdleSpin();
+#ifdef AIRFRAMEXR_TELEMETRY
+                    const double releaseS = TakeFrameRelease(&trace);
+#else
                     const double releaseS = TakeFrameRelease();
+#endif
                     if (done) {
                         float renderQ[2][4];
                         bool hasProjection = false;
@@ -2100,11 +2154,15 @@ namespace {
             SetEvent(m_ipc.frame);
 #ifdef AIRFRAMEXR_TELEMETRY
             if (shimlog::FrameCsvWanted()) {   // H2: no row is formatted (and no lock taken) when no file can take it
-                char line[640];
-                snprintf(line, sizeof(line), "%llu,%u,%llu,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n",
+                char line[1024];
+                const auto& rt = tr.release;
+                snprintf(line, sizeof(line), "%llu,%u,%llu,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.7f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,"
+                         "%lld,%lld,%.6f,%.6f,%.6f,%.6f,%d,%d,%.6f,%.6f,%u,%.6f,%d\n",
                          (unsigned long long)m_framesPublished, slot, (unsigned long long)clientTs, tr.displayTime, releaseS, tr.tRead, tr.tArrive,
                          tr.tSubmit, composeStart, s.frameSubmitTimeS, tr.q[0], tr.q[1], tr.q[2], tr.q[3], tr.sq[0], tr.sq[1], tr.sq[2], tr.sq[3],
-                         tr.sp[0], tr.sp[1], tr.sp[2], tr.lp[0], tr.lp[1], tr.lp[2]);
+                         tr.sp[0], tr.sp[1], tr.sp[2], tr.lp[0], tr.lp[1], tr.lp[2],
+                         rt.id, rt.targetTick, rt.target, rt.planned, rt.predicted, rt.cost, rt.capped, rt.gated,
+                         rt.enter, rt.locked, rt.pending, rt.exit, rt.timeout);
                 shimlog::FrameCsv(line);
             }
 #endif
@@ -3218,13 +3276,28 @@ namespace {
         // the releases not yet matched to a composed frame, oldest first (frames are composed in release order): the frame's own release
         // for its cost (release -> GPU done) and CPU time, right for a pipelined engine too
         std::mutex m_releaseQueueMutex;
+#ifdef AIRFRAMEXR_TELEMETRY
+        struct TracedRelease {
+            double time;
+            ReleaseTrace timing;
+            TracedRelease(double t, ReleaseTrace r = {}) : time(t), timing(r) {} // resubmits have no throttle
+        };
+        std::deque<TracedRelease> m_releaseQueue;
+        double TakeFrameRelease(FrameTraceRow* trace = nullptr) {
+#else
         std::deque<double> m_releaseQueue;
         double TakeFrameRelease() {
+#endif
             std::lock_guard rq(m_releaseQueueMutex);
             if (m_releaseQueue.empty()) {
                 return m_lastReleaseS.load();
             }
+#ifdef AIRFRAMEXR_TELEMETRY
+            if (trace) trace->release = m_releaseQueue.front().timing;
+            const double r = m_releaseQueue.front().time;
+#else
             const double r = m_releaseQueue.front();
+#endif
             m_releaseQueue.pop_front();
             return r;
         }

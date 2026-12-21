@@ -254,6 +254,17 @@ def run_scenario(sc, outdir: Path, log=print):
     lab_env(sc, outdir, log)
     rid = outdir.name
     rd = f"runs\\{rid}"
+    workload = os.environ.get("AIRFRAMEXR_LAB_WORKLOAD")
+    if workload:
+        import pacing_load
+        app = sc.get("app") or {}
+        if not app or app.get("exe", "xr_probe") != "xr_probe" or app.get("then"):
+            raise ValueError("workload replay requires a single xr_probe app")
+        # Canonical numeric data only. Never interpolate the local path into a builder command.
+        rows = pacing_load.read(workload, int(app.get("frames", 300)))
+        pacing_load.write(outdir / "workload.csv", rows)
+        sc["app"] = {**app, "env": {**app.get("env", {}), "XR_PROBE_WORKLOAD": rd + "\\workload.csv"}}
+        log(f"  replaying {len(rows)} work rows in place of the app load pattern")
     steps = {}
     t0 = time.time()
     topo = topology(sc)
@@ -270,6 +281,8 @@ def run_scenario(sc, outdir: Path, log=print):
     kill_stale()
     kill_local_stale()
     b_run(f"mkdir {rd}")
+    if workload:
+        b_put(outdir / "workload.csv", f"runs/{rid}/workload.csv")
     h, c = sc.get("host"), sc.get("client", {})
 
     pin = None
@@ -576,4 +589,7 @@ def run_scenario(sc, outdir: Path, log=print):
     # one copy of the run folder instead of a copy per file, except where the folder holds much that is not wanted: the package of an `install` scenario,
     # the stream dumps of every session of a reconnect storm
     fetch_run(rid, outdir, want, whole=not sc.get("install") and not storm)
+    if workload:
+        steps["gpu_copy_times"] = pacing_load.verify(outdir)
+        (outdir / "gpu_copy_times.json").write_text(json.dumps(steps["gpu_copy_times"], indent=2))
     return steps

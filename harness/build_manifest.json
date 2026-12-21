@@ -63,6 +63,7 @@
   ],
   "probe": [
    ["tools/probe/xr_probe.cpp", "_tmp/xr_probe.cpp"],
+   ["tools/probe/trace_load.h", "_tmp/trace_load.h"],
    ["tools/probe/xr_tool.h", "_tmp/xr_tool.h"],
    ["tools/probe/fit_model.h", "_tmp/fit_model.h"],
    ["tools/probe/xr_modsim.cpp", "_tmp/xr_modsim.cpp"],

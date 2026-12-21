@@ -97,6 +97,7 @@ Set-Content -Path "$repo\_tmp\install\airframexr.personal.json" -Value '{}' -NoN
 Set-Content -Path "$repo\_tmp\install\user_fov_profiles.personal.json" -Value '{}' -NoNewline
 Set-Content -Path "$repo\_tmp\install\personal_files.txt" -Value '' -NoNewline
 Put "$repo\tools\probe\xr_probe.cpp" "$repo\_tmp\xr_probe.cpp"
+Put "$repo\tools\probe\trace_load.h" "$repo\_tmp\trace_load.h"
 Put "$repo\tools\probe\xr_tool.h" "$repo\_tmp\xr_tool.h"
 Put "$repo\tools\probe\fit_model.h" "$repo\_tmp\fit_model.h"   # xr_tool.h's interaction model (2.0.1)
 Put "$repo\tools\probe\xr_modsim.cpp" "$repo\_tmp\xr_modsim.cpp"

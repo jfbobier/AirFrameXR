@@ -1,0 +1,103 @@
+{
+  "description": "Shared 2.0.8 pacing baseline on both GPUs. Edge x2, 100 Hz, HEVC P4 and a steady 14 ms CPU workload unless a per-frame profile is supplied.",
+  "topology": {
+    "host": "builder",
+    "client": "builder",
+    "client_bind_ip": "127.0.0.2",
+    "host_launch": "interactive"
+  },
+  "session_overrides": {
+    "session_settings.video.foveated_encoding.enabled": false,
+    "session_settings.connection.client_recv_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.connection.server_send_buffer_bytes": {
+      "variant": "Custom",
+      "Custom": 16777216
+    },
+    "session_settings.video.transcoding_view_resolution": {
+      "Scale": 1,
+      "Absolute": {
+        "width": 1760,
+        "height": {
+          "set": true,
+          "content": 1600
+        }
+      },
+      "variant": "Absolute"
+    },
+    "session_settings.video.emulated_headset_view_resolution": {
+      "Scale": 1,
+      "Absolute": {
+        "width": 1760,
+        "height": {
+          "set": true,
+          "content": 1600
+        }
+      },
+      "variant": "Absolute"
+    }
+  },
+  "host": {
+    "shim": true,
+    "fps": 100,
+    "seconds": 82,
+    "connect_timeout": 45,
+    "gpu_keepalive": 90,
+    "exit_after_frames": 100000,
+    "running_start_ms": 2,
+    "frame_gen": "on",
+    "env": {
+      "AIRFRAMEXR_FG_SYNTH": "edge",
+      "AIRFRAMEXR_NVENC_PRESET": "4"
+    },
+    "frame_gen_rate": "half"
+  },
+  "client": {
+    "seconds": 87,
+    "connect_timeout": 45,
+    "yaw_amp": 0.5,
+    "yaw_hz": 0.25,
+    "display_sim": true,
+    "poll_ms": 5,
+    "queue_max": 2,
+    "motion": "yaw",
+    "display_hz": 100
+  },
+  "client_env": {
+    "RUST_LOG": "warn"
+  },
+  "app": {
+    "frames": 2000,
+    "timeout_s": 76,
+    "env": {
+      "XR_PROBE_CPU_MS": "14",
+      "XR_PROBE_GPU_COPIES": "0",
+      "XR_PROBE_LOAD": "steady"
+    }
+  },
+  "gpu_sample": true,
+  "timeout_s": 220,
+  "checks": {
+    "host_min_frames": 600,
+    "client_min_frames": 600,
+    "game_run": {
+      "max_latency_ms": 200,
+      "max_latency_outliers": 0
+    },
+    "max_duplicate_timestamps": 10,
+    "fg": {
+      "frame": [
+        3520,
+        1600
+      ],
+      "synth_share": [
+        0.4,
+        0.6
+      ],
+      "min_stream_fps_frac": 0.95
+    },
+    "codec": "Hevc"
+  }
+}
