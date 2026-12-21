@@ -590,6 +590,6 @@ def run_scenario(sc, outdir: Path, log=print):
     # the stream dumps of every session of a reconnect storm
     fetch_run(rid, outdir, want, whole=not sc.get("install") and not storm)
     if workload:
-        steps["gpu_copy_times"] = pacing_load.verify(outdir)
-        (outdir / "gpu_copy_times.json").write_text(json.dumps(steps["gpu_copy_times"], indent=2))
+        steps["gpu_load_times"] = pacing_load.verify(outdir)
+        (outdir / "gpu_load_times.json").write_text(json.dumps(steps["gpu_load_times"], indent=2))
     return steps

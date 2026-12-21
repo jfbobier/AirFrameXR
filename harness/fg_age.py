@@ -252,7 +252,7 @@ def analyse(folder, period, warmup=.2, hitch=None):
             summary["slip"]["host_queued_per_real"] = round(fg.get("queued", 0) / fg["reals"], 3)
     if (folder / "workload.csv").exists():
         from pacing_load import verify
-        summary["gpu_copy_times"] = verify(folder)
+        summary["gpu_load_times"] = verify(folder)
     if hitch is not None:
         app = read(folder, "app_timing.csv")
         t = next((float(r["t_wait_return_ms"]) / 1000 for r in app if int(r["frame"]) == hitch), None)

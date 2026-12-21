@@ -23,11 +23,16 @@ class PacingLab(unittest.TestCase):
         self.folder = Path(tmp.name)
 
     def test_faults(self):
-        for case, special in (("cpu", (22000, 0, 0, 0)), ("stall", (14000, 8, 0, 0)),
-                              ("gpu", (14000, 0, 13, 0))):
+        for case, special in (("cpu", (22000, 0, 0, 0, 0)), ("stall", (14000, 8, 0, 0, 0)),
+                              ("gpu", (14000, 0, 13, 0, 0))):
             rows = pacing_load.make(case, 100, 14, 13 if case == "gpu" else 0, 40, 8, 208)
             self.assertEqual(rows[39], special)
-            self.assertEqual(rows.count((14000, 0, 0, 0)), 99)
+            self.assertEqual(rows.count((14000, 0, 0, 0, 0)), 99)
+        rows = pacing_load.make("gpu", 100, 14, 5, 40, 8, 208, unit="alu")
+        self.assertEqual(rows[39], (14000, 0, 0, 5, 0))
+        mixed = pacing_load.make("mixed", 300, 14, 3, 800, 8, 208, unit="alu")
+        self.assertEqual({r[2] for r in mixed}, {0})
+        self.assertEqual({r[3] for r in mixed}, {3, 6})
 
     def test_workload_validation(self):
         path = self.folder / "workload.csv"
@@ -36,29 +41,52 @@ class PacingLab(unittest.TestCase):
         self.assertEqual(pacing_load.read(path, 2000), rows)
         with self.assertRaises(ValueError):
             pacing_load.read(path, 1999)
-        for bad in ("1,100,0,257,0", "2,100,0,0,0", "1,-20,0,0,0", "1,2,3,4,5,6"):
+        for bad in ("1,100,0,257,0,0", "1,100,0,0,1025,0", "2,100,0,0,0,0", "1,-20,0,0,0,0", "1,2,3,4,5,6,7", "1,2,3,4,5"):
             path.write_text(",".join(pacing_load.HEADER) + "\n" + bad + "\n")
             with self.assertRaises(ValueError):
                 pacing_load.read(path)
+        # a profile written before the compute unit reads with no compute work
+        path.write_text(",".join(pacing_load.OLD_HEADER) + "\n1,5,0,3,7\n")
+        self.assertEqual(pacing_load.read(path), [(5, 0, 3, 0, 7)])
 
     def test_per_gpu_calibration(self):
         costs = [(10, 0, 1500, 400), (12, 3, 0, 0)]
         table_a = {"2": {"median_ms": 1, "n": 20}, "4": {"median_ms": 2, "n": 20}}
         table_b = {"2": {"median_ms": .5, "n": 20}, "8": {"median_ms": 2, "n": 20}}
-        self.assertEqual(pacing_load.convert(costs, table_a), [(10, 0, 3, 400), (12, 3, 0, 0)])
-        self.assertEqual(pacing_load.convert(costs, table_b)[0][2], 6)
+        self.assertEqual(pacing_load.convert(costs, {"copies": table_a}), [(10, 0, 3, 0, 400), (12, 3, 0, 0, 0)])
+        self.assertEqual(pacing_load.convert(costs, {"copies": table_b})[0][2], 6)
+        self.assertEqual(pacing_load.convert(costs, {"alu": table_a}, "alu"), [(10, 0, 0, 3, 400), (12, 3, 0, 0, 0)])
         with self.assertRaises(ValueError):
-            pacing_load.convert([(10, 0, 2400, 0)], table_a)
+            pacing_load.convert([(10, 0, 2400, 0)], {"copies": table_a})
+        with self.assertRaises(ValueError):   # a copy sweep cannot convert into compute dispatches
+            pacing_load.convert(costs, {"copies": table_a, "alu": {}}, "alu")
 
     def test_async_samples_and_stale_probe(self):
-        pacing_load.write(self.folder / "workload.csv", [(10, 0, i, 0) for i in range(1, 11)])
+        pacing_load.write(self.folder / "workload.csv", [(10, 0, i, 0, 0) for i in range(1, 11)])
         timing = self.folder / "app_timing.csv"
-        table(timing, "frame gpu_copies", [(i, i) for i in range(1, 11)])
+        # the probe before the compute unit wrote no gpu_alu column: rebuild it
+        table(timing, "frame gpu_copies gpu_sample_frame gpu_copy_ms", [(i, i, 0, 0) for i in range(1, 11)])
         with self.assertRaises(ValueError):
             pacing_load.verify(self.folder)
-        table(timing, "frame gpu_copies gpu_sample_frame gpu_copy_ms",
-              [(i, i, i - 3 if i > 3 else 0, 1.5) for i in range(1, 11)])
-        self.assertEqual(pacing_load.verify(self.folder)["7"], {"n": 1, "median_ms": 1.5})
+        table(timing, "frame gpu_copies gpu_alu gpu_sample_frame gpu_load_ms",
+              [(i, i, 0, i - 3 if i > 3 else 0, 1.5) for i in range(1, 11)])
+        self.assertEqual(pacing_load.verify(self.folder)["copies"]["7"], {"n": 1, "median_ms": 1.5})
+        table(timing, "frame gpu_copies gpu_alu gpu_sample_frame gpu_load_ms",
+              [(i, i, 1, i - 3 if i > 3 else 0, 1.5) for i in range(1, 11)])
+        with self.assertRaises(ValueError):   # compute dispatches the profile did not command
+            pacing_load.verify(self.folder)
+
+    def test_calibration_per_unit(self):
+        # copies only, compute only, both, idle: each unit is calibrated from the frames where the other is idle
+        pattern = [(10, 0, 2, 0, 0), (10, 0, 0, 3, 0), (10, 0, 2, 3, 0), (10, 0, 0, 0, 0)]
+        work = pattern * 5
+        pacing_load.write(self.folder / "workload.csv", work)
+        cost = {0: 1.0, 1: 2.0, 2: 3.0, 3: .01}
+        table(self.folder / "app_timing.csv", "frame gpu_copies gpu_alu gpu_sample_frame gpu_load_ms",
+              [(i, w[2], w[3], i - 1 if i > 1 else 0, cost[(i - 2) % 4] if i > 1 else 0) for i, w in enumerate(work, 1)])
+        result = pacing_load.verify(self.folder)
+        self.assertEqual(result["copies"], {"0": {"n": 3, "median_ms": .01}, "2": {"n": 4, "median_ms": 1.0}})
+        self.assertEqual(result["alu"], {"0": {"n": 3, "median_ms": .01}, "3": {"n": 4, "median_ms": 2.0}})
 
     def test_two_generated_positions_and_repeat(self):
         d = self.folder
@@ -128,6 +156,8 @@ class PacingLab(unittest.TestCase):
         rows = pacing_load.make("calibrate", 200, 14, 0, 800, 8, 208, levels=(0, 64, 128))
         self.assertEqual([rows[i][2] for i in (0, 39, 40, 80, 120)], [0, 0, 64, 128, 0])
         self.assertEqual(pacing_load.make("calibrate", 320, 14, 0, 800, 8, 208)[280][2], 48)
+        rows = pacing_load.make("calibrate", 200, 14, 0, 800, 8, 208, levels=(0, 64, 128), unit="alu")
+        self.assertEqual((rows[40][2], rows[40][3]), (0, 64))
 
     def test_detect_recovery(self):
         for resume in (40, 100):
@@ -147,6 +177,15 @@ class PacingLab(unittest.TestCase):
         fates = [dict(counter=1, kind="A", b=10, t=1.01), dict(counter=1, kind="G", b=42)]
         sent = [dict(frame=1, ts_ns=43, kind="G", t_pos=.5, t_boundary=1.02, t_send=1.03, bidx=5)]
         self.assertIsNone(fg_age.join_sent(shim, fates, sent)[0]["release"])
+
+    def test_probe_and_harness_agree_on_columns(self):
+        root = Path(__file__).resolve().parents[1]
+        header = (root / "tools/probe/trace_load.h").read_text(encoding="utf-8")
+        self.assertIn('"' + ",".join(pacing_load.HEADER) + '"', header)
+        self.assertIn("values[3] > 256 || values[4] > 1024", header)   # pacing_load.LIMITS for copies and compute
+        self.assertEqual(pacing_load.LIMITS[2:4], (256, 1024))
+        probe = (root / "tools/probe/xr_probe.cpp").read_text(encoding="utf-8")
+        self.assertIn(",cpu_ms,block_ms,gpu_copies,gpu_alu,post_ms,gpu_sample_frame,gpu_load_ms", probe)
 
     def test_both_probe_builds_stage_header(self):
         root = Path(__file__).resolve().parents[1]
