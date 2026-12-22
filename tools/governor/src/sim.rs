@@ -67,8 +67,8 @@ pub enum Headset {
     /// frames carry a target tick: the newest decoded one whose tick has come; an early one waits, a late one is dropped when the
     /// next is there too
     Target,
-    /// frames carry a target tick and are shown in order, one per tick, never before their tick: a late one takes the next tick and
-    /// so do all behind it (nothing dropped; the host sees the period of slack this leaves and bleeds it)
+    /// frames carry a target tick and are shown in order, one per tick, never before their tick: a late one takes the next tick,
+    /// and one that finds its tick taken waits for the next (nothing dropped; the host is told and moves its later targets)
     InOrder,
 }
 
@@ -80,11 +80,11 @@ pub struct Report {
     pub target: Option<i64>,
     /// the headset tick that showed it; None: dropped for a newer frame
     pub shown_at: Option<i64>,
-    /// the pick of its target tick (of the tick that showed it, without a target) minus its decode: negative when it came late
+    /// how long before the pick that showed it the frame was decoded: what it waited at the headset
     pub slack_ms: f64,
-    /// the in-order headset: how many ticks behind their targets its frames ran when this one was shown (the slack is against the
-    /// target moved by that many)
-    pub slipped: i64,
+    /// the pick of its own target tick minus its decode: negative when it came late for it. A frame that was ready for its tick
+    /// and shown later stood behind another one
+    pub early_ms: f64,
 }
 
 impl Output {
@@ -133,8 +133,9 @@ pub struct Host {
     pub intake: VecDeque<Frame>,
     /// host -> shim: frames a tick passed over and still holds (ipc `intakeWaiting`)
     pub intake_waiting: u32,
-    /// tracking samples that have arrived, oldest first (headset tick indices)
+    /// tracking samples that have arrived, oldest first (headset tick indices), and when the newest came
     pub samples: VecDeque<i64>,
+    pub sample_at: f64,
     /// the newest stamp sent
     pub last_sent_stamp: i64,
 }
@@ -265,6 +266,9 @@ pub struct Stats {
     /// when the headset dropped a picture, when it had nothing to show (ms)
     pub drop_times: Vec<f64>,
     pub empty_times: Vec<f64>,
+    /// how long before its pick each shown frame was decoded (ms): the headset's decoder queue
+    pub waits: Vec<f64>,
+    pub head_ticks: u64,
 }
 
 pub struct Run {
@@ -356,8 +360,9 @@ pub struct Sim<'a> {
     queue: VecDeque<Sent>,
     last_decoded: f64,
     last_sample_arrive: f64,
-    /// the in-order headset: how many ticks its frames have slipped behind their targets
-    slipped: i64,
+    /// a recorded session is replayed from here (drawn from the seed), by the count of outputs
+    replay_at: usize,
+    outputs: usize,
     shown: Vec<Shown>,
     stats: Stats,
     /// AFX_DEBUG=<ms>: print every output until that time
@@ -376,6 +381,7 @@ impl<'a> Sim<'a> {
             intake: VecDeque::new(),
             intake_waiting: 0,
             samples: VecDeque::new(),
+            sample_at: 0.0,
             last_sent_stamp: -1,
         };
         Sim {
@@ -399,7 +405,8 @@ impl<'a> Sim<'a> {
             queue: VecDeque::new(),
             last_decoded: 0.0,
             last_sample_arrive: 0.0,
-            slipped: 0,
+            replay_at: 0,
+            outputs: 0,
             shown: vec![],
             stats: Stats::default(),
             debug: std::env::var("AFX_DEBUG").is_ok(),
@@ -416,6 +423,7 @@ impl<'a> Sim<'a> {
         let t = self.sc.period_ms;
         let end = self.sc.seconds() * 1000.0;
         // the two grids start at an unrelated phase; the game starts once both run
+        self.replay_at = (self.rng.unit() * 1e9) as usize;
         let g0 = self.rng.unit() * t;
         self.p0 = self.rng.unit() * t;
         self.push(g0, Ev::Tick);
@@ -434,6 +442,7 @@ impl<'a> Sim<'a> {
                 Ev::Publish(n) => self.on_publish(n),
                 Ev::HeadTick(j) => self.on_head_tick(j),
                 Ev::SampleArrive(j) => {
+                    self.host.sample_at = self.now;
                     self.host.samples.push_back(j);
                     while self.host.samples.len() > 8 {
                         self.host.samples.pop_front();
@@ -573,7 +582,11 @@ impl<'a> Sim<'a> {
                     eprintln!("{:9.2} out tick {:9.2} {:?} frame {} release {:9.2} arrival {:9.2} stamp {}", self.now, tick_time, o.kind, o.b.n, o.b.release, o.b.arrival, o.stamp);
                 }
                 let d = if matches!(o.kind, Kind::Synth(_)) { self.sc.enc_synth } else { self.sc.enc_real };
-                let dur = d.draw(&mut self.rng);
+                self.outputs += 1;
+                let dur = match &self.sc.replay {
+                    Some(r) => r.encode[(self.replay_at + self.outputs) % r.encode.len()].max(0.3),
+                    None => d.draw(&mut self.rng),
+                };
                 self.enc = Enc::Busy(o);
                 self.push(self.now + dur, Ev::EncDone);
                 true
@@ -604,10 +617,16 @@ impl<'a> Sim<'a> {
 
     fn on_enc_done(&mut self) {
         let Enc::Busy(o) = std::mem::replace(&mut self.enc, Enc::Idle) else { return };
-        let mut transit = self.sc.transit.draw(&mut self.rng);
-        if self.rng.chance(self.sc.transit_burst_p) {
-            transit += self.sc.transit_burst_ms;
-        }
+        let transit = match &self.sc.replay {
+            Some(r) => r.transit[(self.replay_at + self.outputs) % r.transit.len()].max(0.5),
+            None => {
+                let mut t = self.sc.transit.draw(&mut self.rng);
+                if self.rng.chance(self.sc.transit_burst_p) {
+                    t += self.sc.transit_burst_ms;
+                }
+                t
+            }
+        };
         // frames are decoded in the order they were sent
         let decoded = (self.now + transit).max(self.last_decoded + 0.05);
         self.last_decoded = decoded;
@@ -620,24 +639,25 @@ impl<'a> Sim<'a> {
     /// The headset's pick at display tick `j` (`Headset`). Nothing to show: the last frame stays (reprojected by the headset).
     /// A mock, not the app's code.
     fn on_head_tick(&mut self, j: i64) {
+        self.stats.head_ticks += 1;
         let t = self.now + self.sc.pick_to_display_ms;
         let (p0, period) = (self.p0, self.sc.period_ms);
         let mut reports = vec![];
         let mut showed = false;
         if self.policy.headset() == Headset::InOrder {
-            // the oldest decoded frame, if its tick has come; a late one moves every later target with it
-            let ready = self.queue.front().map_or(false, |q| q.decoded <= self.now && q.target.map_or(true, |t| t + self.slipped <= j));
-            if ready {
+            // the oldest decoded frame, if its tick has come
+            let due = |q: &Sent| q.decoded <= self.now && q.target.map_or(true, |t| t <= j);
+            if self.queue.front().map_or(false, due) {
                 let q = self.queue.pop_front().expect("the picked frame");
-                let meant = q.target.map_or(j, |t| t + self.slipped);
-                reports.push(Report { tick: q.tick, target: q.target, shown_at: Some(j), slack_ms: p0 + meant as f64 * period - q.decoded, slipped: self.slipped });
-                self.slipped += j - meant;
+                let early_ms = p0 + q.target.unwrap_or(j) as f64 * period - q.decoded;
+                reports.push(Report { tick: q.tick, target: q.target, shown_at: Some(j), slack_ms: self.now - q.decoded, early_ms });
                 self.shown.push(Shown { t, picture: q.picture, pose_ticks: Some(j - q.stamp) });
                 showed = true;
-                // more than three decoded frames waiting: the oldest goes (a bound, not a rule)
-                while self.queue.iter().filter(|q| q.decoded <= self.now).count() > 3 {
+                // more than three frames whose tick has come still wait behind it: the oldest go (a bound: the headset is three
+                // ticks behind). A frame that is early for its tick is not counted: it is the margin
+                while self.queue.iter().take_while(|q| due(q)).count() > 3 {
                     let q = self.queue.pop_front().expect("a waiting frame");
-                    reports.push(Report { tick: q.tick, target: q.target, shown_at: None, slack_ms: 0.0, slipped: self.slipped });
+                    reports.push(Report { tick: q.tick, target: q.target, shown_at: None, slack_ms: 0.0, early_ms: 0.0 });
                     if q.picture.is_some() {
                         self.stats.client_dropped += 1;
                         self.stats.drop_times.push(self.now);
@@ -655,7 +675,7 @@ impl<'a> Sim<'a> {
             for (i, q) in self.queue.drain(..ready).enumerate() {
                 let shown = i + 1 == ready;
                 let slack_ms = p0 + q.target.unwrap_or(j) as f64 * period - q.decoded;
-                reports.push(Report { tick: q.tick, target: q.target, shown_at: shown.then_some(j), slack_ms, slipped: 0 });
+                reports.push(Report { tick: q.tick, target: q.target, shown_at: shown.then_some(j), slack_ms: self.now - q.decoded, early_ms: slack_ms });
                 if shown {
                     self.shown.push(Shown { t, picture: q.picture, pose_ticks: Some(j - q.stamp) });
                     showed = true;
@@ -671,6 +691,9 @@ impl<'a> Sim<'a> {
             self.shown.push(Shown { t, picture: None, pose_ticks: None });
         }
         for r in &reports {
+            if r.shown_at.is_some() {
+                self.stats.waits.push(r.slack_ms);
+            }
             self.slide += self.policy.report(r, &self.host);
         }
         // this tick's tracking sample, on its way to the host

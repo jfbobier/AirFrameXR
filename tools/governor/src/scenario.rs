@@ -55,6 +55,67 @@ pub struct Scenario {
     pub uplink_burst_ms: f64,
     /// the headset's pick -> the display (its render, the compositor)
     pub pick_to_display_ms: f64,
+    /// a recorded session's encode and link times, replayed in order in place of the two draws
+    pub replay: Option<Replay>,
+}
+
+/// A real session's per-frame times (harness/minilab_profile.py), and what its headset measured: for the replay, and for checking
+/// the floor's model against it.
+#[derive(Clone, Debug, Default)]
+pub struct Replay {
+    pub date: String,
+    pub transit: Vec<f64>,
+    pub encode: Vec<f64>,
+    /// the real decoder queue: how long the frames waited at the headset
+    pub queue_p50: f64,
+    pub queue_p90: f64,
+    /// the real share of display intervals longer than 1.5 periods
+    pub stale: f64,
+}
+
+/// Reads a profile (see harness/minilab_profile.py for the format).
+pub fn read_profile(text: &str) -> Option<(f64, Replay)> {
+    let mut r = Replay::default();
+    let mut period = 10.0;
+    let mut lines = text.lines();
+    while let Some(l) = lines.next() {
+        let mut w = l.split_whitespace();
+        let (Some(key), Some(val)) = (w.next(), w.next()) else { continue };
+        match key {
+            "date" => r.date = val.to_string(),
+            "period_ms" => period = val.parse().ok()?,
+            "queue_p50" => r.queue_p50 = val.parse().ok()?,
+            "queue_p90" => r.queue_p90 = val.parse().ok()?,
+            "stale" => r.stale = val.parse().ok()?,
+            "transit" | "encode" => {
+                let n: usize = val.parse().ok()?;
+                let v: Vec<f64> = lines.by_ref().take(n).filter_map(|x| x.trim().parse().ok()).collect();
+                if v.len() != n {
+                    return None;
+                }
+                if key == "transit" { r.transit = v } else { r.encode = v }
+            }
+            _ => {}
+        }
+    }
+    (!r.transit.is_empty() && !r.encode.is_empty()).then_some((period, r))
+}
+
+/// A game of the built-in set on a recorded session's encoder and link.
+pub fn on_recorded(game: &Scenario, name: &str, period_ms: f64, replay: &Replay) -> Scenario {
+    let mut s = game.clone();
+    // the game's times were written for a 10 ms period: they keep their share of the recorded one
+    for p in &mut s.phases {
+        for d in [&mut p.cpu, &mut p.gpu] {
+            d.mean *= period_ms / s.period_ms;
+            d.sd *= period_ms / s.period_ms;
+        }
+        p.spike_ms *= period_ms / s.period_ms;
+    }
+    s.period_ms = period_ms;
+    s.name = format!("{name} / {}", game.name);
+    s.replay = Some(replay.clone());
+    s
 }
 
 impl Scenario {
@@ -87,6 +148,7 @@ impl Scenario {
             uplink_burst_p: 0.05,
             uplink_burst_ms: 6.0,
             pick_to_display_ms: 27.0,
+            replay: None,
         }
     }
 
@@ -185,6 +247,7 @@ pub fn random(seed: u64) -> Scenario {
         uplink_burst_p: uni(0.0, 0.1),
         uplink_burst_ms: uni(3.0, 10.0),
         pick_to_display_ms: 27.0,
+        replay: None,
     }
 }
 
@@ -204,6 +267,13 @@ impl Scenario {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_profile_is_read_back() {
+        let (period, r) = read_profile("date 2026-11-21\nperiod_ms 11.1111\nqueue_p50 8.3\nqueue_p90 14.2\nstale 0.0083\ntransit 3\n12.5\n13.0\n30.25\nencode 2\n3.1\n7.9\n").unwrap();
+        assert_eq!((period, r.transit.len(), r.encode, r.queue_p90, r.date.as_str()), (11.1111, 3, vec![3.1, 7.9], 14.2, "2026-11-21"));
+        assert!(read_profile("transit 3\n1\n2\n").is_none(), "a cut file is refused");
+    }
 
     #[test]
     fn a_random_scenario_repeats_for_its_seed() {

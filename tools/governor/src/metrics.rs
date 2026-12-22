@@ -31,6 +31,10 @@ pub struct Tiers {
     pub shifts_min: f64,
     /// share of the 1 s windows in which more than 5 % of the pictures carry a step: a stretch of uneven pacing, a beat
     pub uneven: f64,
+    /// cadence judder, per minute: runs of five or more swings in a row, alternating up and down, each at least half a period, in the
+    /// time from one new picture to the next or in the age of the shown frames' tracking sample (plan 4.8: what a regime that flips,
+    /// 25 / 35 ms or 57 / 67 ms, looks like)
+    pub judder_min: f64,
     // tier 2: frame rate
     /// rendered frames shown per second
     pub fps: f64,
@@ -58,6 +62,24 @@ pub fn percentile(sorted: &[f64], p: f64) -> f64 {
     }
     let i = ((sorted.len() - 1) as f64 * p).round() as usize;
     sorted[i.min(sorted.len() - 1)]
+}
+
+/// Runs of five or more consecutive swings of a series that alternate in sign, each at least `min_swing`.
+pub fn alternations(series: &[f64], min_swing: f64) -> u64 {
+    let (mut runs, mut run, mut last) = (0u64, 0u32, 0.0f64);
+    for w in series.windows(2) {
+        let swing = w[1] - w[0];
+        if swing.abs() >= min_swing && (run == 0 || swing * last < 0.0) {
+            run += 1;
+        } else {
+            if run >= 5 {
+                runs += 1;
+            }
+            run = if swing.abs() >= min_swing { 1 } else { 0 };
+        }
+        last = swing;
+    }
+    runs + (run >= 5) as u64
 }
 
 pub fn median(v: &[f64]) -> f64 {
@@ -155,6 +177,9 @@ pub fn tiers(shown: &[Shown], period_ms: f64) -> Tiers {
         }
     }
 
+    let onsets: Vec<f64> = pics.windows(2).map(|w| w[1].0 - w[0].0).collect();
+    let pose_ms: Vec<f64> = shown.iter().filter_map(|s| s.pose_ticks).map(|p| p as f64 * period_ms).collect();
+    let judder = alternations(&onsets, period_ms / 2.0) + alternations(&pose_ms, period_ms / 2.0);
     let poses: Vec<i64> = shown.iter().filter_map(|s| s.pose_ticks).collect();
     let pose_flips = poses.windows(2).filter(|w| w[0] != w[1]).count();
     let steps_s = steps / seconds;
@@ -163,6 +188,7 @@ pub fn tiers(shown: &[Shown], period_ms: f64) -> Tiers {
         hitches_min: hitches as f64 * 60.0 / seconds,
         shifts_min: shifts as f64 * 60.0 / seconds,
         uneven: if wn > 0 { uneven as f64 / wn as f64 } else { 0.0 },
+        judder_min: judder as f64 * 60.0 / seconds,
         fps: rendered as f64 / seconds,
         age_ms,
         steps_s,
@@ -183,6 +209,7 @@ pub fn mean(all: &[Tiers]) -> Tiers {
         hitches_min: f(|t| t.hitches_min),
         shifts_min: f(|t| t.shifts_min),
         uneven: f(|t| t.uneven),
+        judder_min: f(|t| t.judder_min),
         fps: f(|t| t.fps),
         age_ms: f(|t| t.age_ms),
         steps_s: f(|t| t.steps_s),
@@ -278,6 +305,28 @@ mod tests {
         let mut v = stream(&[1; 1000], T, 40.0);
         v[300].picture = None;
         assert_eq!(tiers(&v, T).uneven, 0.0);
+    }
+
+    #[test]
+    fn judder_is_an_alternation_that_lasts() {
+        // one late frame swings up and down once: no judder
+        let mut v = stream(&[1; 400], T, 40.0);
+        v[200].picture = None;
+        assert_eq!(tiers(&v, T).judder_min, 0.0);
+        // holds of 1 and 2 ticks in turn for half a second: the interval between pictures swings 10 ms each way
+        let mut holds = vec![1u32; 300];
+        for i in 100..130 {
+            holds[i] = 1 + (i % 2) as u32;
+        }
+        assert!(tiers(&stream(&holds, T, 40.0), T).judder_min > 0.0);
+        // the tracking sample's age flipping between 4 and 5 ticks
+        let mut v = stream(&[1; 400], T, 40.0);
+        for (i, s) in v.iter_mut().enumerate().skip(100).take(20) {
+            s.pose_ticks = Some(4 + (i % 2) as i64);
+        }
+        assert!(tiers(&v, T).judder_min > 0.0);
+        assert_eq!(alternations(&[10.0, 20.0, 10.0, 20.0, 10.0], 5.0), 0, "four swings are not five");
+        assert_eq!(alternations(&[10.0, 20.0, 10.0, 20.0, 10.0, 20.0], 5.0), 1);
     }
 
     #[test]

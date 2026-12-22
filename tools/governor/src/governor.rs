@@ -57,6 +57,17 @@ pub struct Tuning {
     pub direct: bool,
     /// `Headset::Target`: what a dropped frame costs beyond its two steps, ms of age for one second
     pub drop_cost: f64,
+    /// without generation a frame leaves with the tracking sample it was rendered with: the release stays this far from the instant
+    /// the samples arrive, so that the same sample is not taken twice and then one skipped (the pose age flipping by a period)
+    pub stamp_guard_ms: f64,
+    /// without generation, send every output on the host's tick with a fresh tracking sample, as generation does, and the newest
+    /// frame again on a tick without one (plan 5.3, "hold"): the sample's age cannot flip, at the price of the second loop and of
+    /// a pass and an encode on every tick. On by default: it is what the minilab found best (plan section 11); on a real headset
+    /// it is a hypothesis. Off: `direct`
+    pub restamp: bool,
+    /// the most slack the headset loop may ask for: how deep the headset's buffer may get on a bad link (40 = four periods at
+    /// 100 Hz). The latency a bad link can cost is bounded by it; below what the link needs, late frames come back
+    pub headset_cap_ms: f64,
 }
 
 impl Default for Tuning {
@@ -71,13 +82,16 @@ impl Default for Tuning {
             long_ms: 20_000.0,
             boost_step_ms: 1.0,
             boost_decay_s: 30.0,
-            target_fall_ms_s: 0.25,
+            target_fall_ms_s: 0.5,
             slack_frames: 15,
             dead_band_ms: 0.5,
             grace_ms: 15_000.0,
             headset: Headset::InOrder,
             direct: true,
             drop_cost: 3.0,
+            stamp_guard_ms: 2.0,
+            restamp: true,
+            headset_cap_ms: 40.0,
         }
     }
 }
@@ -183,7 +197,12 @@ impl Loop {
 
     /// How far to move for an error, in ms toward more slack (negative: toward less): the dead band, the rate.
     fn step(&mut self, dt_ms: f64, band: f64, t: &Tuning) -> f64 {
-        let Some(err) = self.err() else { return 0.0 };
+        self.step_with(dt_ms, band, 0.0, t)
+    }
+
+    /// The same, with `extra` ms of slack asked for beyond the target.
+    fn step_with(&mut self, dt_ms: f64, band: f64, extra: f64, t: &Tuning) -> f64 {
+        let Some(err) = self.err().map(|e| e + extra) else { return 0.0 };
         let max_move = t.rate_ms_s * dt_ms / 1000.0;
         if err > band {
             err.min(max_move)
@@ -223,18 +242,31 @@ pub struct Governor {
     game: Loop,
     /// the frames against the headset ticks they are meant for
     head: Loop,
-    /// target display tick = ticket + this, learnt from the first frame the headset shows
+    /// target display tick = ticket + this, learnt from the first frame the headset shows; moved later when the headset reports
+    /// that frames stand behind one another (the ticks of the outputs sent before `d_since` are not counted again)
     d: Option<i64>,
+    d_since: u64,
+    last_tick_out: u64,
     /// paced: how far the grid has been slid earlier in all (the headset lead, up to a constant)
     lead_rel: f64,
+    /// per output sent, (its tick, its lead to its target up to a constant): what its reported margin is measured against
+    emits: VecDeque<(u64, f64)>,
     head_last: f64,
-    // paced: what the ticks send
+    // paced: what the ticks send. The outputs of a frame belong to the ticks from `pattern_at` on, `pattern_len` of them; a tick
+    // the encoder missed is not made up for
     started: bool,
-    due: VecDeque<f64>,
+    pattern_at: u64,
+    pattern_len: u64,
     last: Option<Frame>,
     prev: Option<Frame>,
     sample_deadline: Option<f64>,
     no_sample: u64,
+    /// without generation: where the release falls in the period after a tracking sample's arrival (the last releases), and the
+    /// slack added to keep it clear of that instant
+    sample_phase: VecDeque<f64>,
+    stamp_bias: f64,
+    /// direct: frames dropped before the encoder because it was behind
+    shed: u64,
     lock: PhaseLock,
 }
 
@@ -256,21 +288,28 @@ impl Governor {
             game: Loop::new(),
             head: Loop::new(),
             d: None,
+            d_since: 0,
+            last_tick_out: 0,
             lead_rel: 0.0,
+            emits: VecDeque::new(),
             head_last: 0.0,
             started: false,
-            due: VecDeque::new(),
+            pattern_at: 0,
+            pattern_len: 0,
             last: None,
             prev: None,
             sample_deadline: None,
             no_sample: 0,
+            sample_phase: VecDeque::new(),
+            stamp_bias: 0.0,
+            shed: 0,
             lock: PhaseLock::new(PHASE_MARGIN_MS),
         }
     }
 
     /// Without generation, with a headset that takes target ticks: no host queue, one loop end to end.
     fn direct(&self) -> bool {
-        self.tune.direct && self.m == 1 && self.tune.headset != Headset::Newest
+        self.tune.direct && !self.tune.restamp && self.m == 1 && self.tune.headset != Headset::Newest
     }
 
     /// A late frame counts for the raise unless it is the game's own: a start, or a game that cannot hold the cadence.
@@ -278,9 +317,27 @@ impl Governor {
         self.late_asks < 3 && self.start.map_or(false, |s| now - s >= self.tune.grace_ms)
     }
 
-    fn out(&self, kind: Kind, b: Frame, a: Option<Frame>, stamp: i64, tick: u64) -> Plan {
+    fn out(&mut self, kind: Kind, b: Frame, a: Option<Frame>, stamp: i64, tick: u64, period: f64) -> Plan {
         let target = if self.tune.headset == Headset::Newest { None } else { self.d.map(|d| tick as i64 + d) };
+        if let Some(d) = self.d {
+            // its lead to its target, up to a constant: the target's offset, and what the loop has steered so far
+            let steered = if self.direct() { -self.phase } else { self.lead_rel };
+            self.emits.push_back((tick, d as f64 * period + steered));
+            while self.emits.len() > 512 {
+                self.emits.pop_front();
+            }
+        }
+        self.last_tick_out = self.last_tick_out.max(tick);
         Plan::Out(Output { kind, b, a, stamp, tick, target })
+    }
+
+    /// Paced: the output of tick `tick` in the pattern of the newest frame, if the pattern reaches that far.
+    fn owed(&self, tick: u64) -> Option<Kind> {
+        let i = tick.checked_sub(self.pattern_at)?;
+        if self.last.is_none() || i >= self.pattern_len {
+            return None;
+        }
+        Some(if i + 1 < self.pattern_len { Kind::Synth((i + 1) as f64 / self.m as f64) } else { Kind::Real })
     }
 
     /// Paced: a frame's first output, the rest of its pattern owed.
@@ -294,16 +351,11 @@ impl Governor {
         self.prev = self.last;
         self.last = Some(f);
         h.last_sent_stamp = h.last_sent_stamp.max(stamp);
-        if self.m > 1 && pair {
-            let mut pattern: VecDeque<f64> = (1..self.m).map(|k| k as f64 / self.m as f64).collect();
-            pattern.push_back(1.0);
-            let t = pattern.pop_front().unwrap_or(1.0);
-            self.due = pattern;
-            self.out(Kind::Synth(t), f, self.prev, stamp, tick)
-        } else {
-            self.due.clear();
-            self.out(Kind::Real, f, None, stamp, tick)
-        }
+        self.pattern_at = tick;
+        self.pattern_len = if self.m > 1 && pair { self.m } else { 1 };
+        let kind = self.owed(tick).unwrap_or(Kind::Real);
+        let a = if kind == Kind::Real { None } else { self.prev };
+        self.out(kind, f, a, stamp, tick, h.period)
     }
 
     /// Direct: the encoder's next job, if a frame waits.
@@ -373,13 +425,35 @@ impl Policy for Governor {
         if self.late_asks >= 3 {
             return (told, ticket); // the game sets its own pace
         }
+        // without generation the frame's sample is the one it was rendered with: keep the release clear of the samples' arrival
+        if self.m == 1 && !t.restamp && t.stamp_guard_ms > 0.0 && h.sample_at > 0.0 {
+            let period = h.period;
+            self.sample_phase.push_back((h.now - h.sample_at).rem_euclid(period));
+            while self.sample_phase.len() > t.slack_frames {
+                self.sample_phase.pop_front();
+            }
+            // the mean place on the circle of one period
+            let (sin, cos) = self.sample_phase.iter().fold((0.0, 0.0), |(s, c), p| {
+                let a = p / period * std::f64::consts::TAU;
+                (s + a.sin(), c + a.cos())
+            });
+            let phase = (sin.atan2(cos) / std::f64::consts::TAU * period).rem_euclid(period);
+            // where it would fall without the slack added, and the least added slack that puts it in the clear
+            let free = (phase + self.stamp_bias).rem_euclid(period);
+            let g = t.stamp_guard_ms.min(period / 4.0);
+            let want = if free < g { free + g } else if free > period - g { free - (period - g) } else { 0.0 };
+            // at the loop's rate. (Applied at once, to cross the zone in one frame, it jumped back and forth on the noise of the
+            // measured place and the sample flipped six times as often: minilab, 2026-12-22)
+            let step = t.rate_ms_s * dt / 1000.0;
+            self.stamp_bias += (want - self.stamp_bias).clamp(-step, step);
+        }
         // the ratchet on the release: more slack = earlier
         let mv = if self.direct() {
-            self.head.step(dt, 2.0 * t.dead_band_ms, &t)
+            self.head.step_with(dt, 2.0 * t.dead_band_ms, self.stamp_bias, &t)
         } else {
             let period = self.m as f64 * h.period;
             self.game.retarget(h.now, &t, 1000.0 / period, t.late_start_cost, t.latest_start_ms, slip_cost(h.period, t.rate_ms_s), period, 2.5);
-            self.game.step(dt, t.dead_band_ms, &t)
+            self.game.step_with(dt, t.dead_band_ms, self.stamp_bias, &t)
         };
         self.phase -= mv;
         if std::env::var("AFX_GOV").is_ok() && (h.now / 1000.0) as u64 != ((h.now - dt) / 1000.0) as u64 {
@@ -414,14 +488,19 @@ impl Policy for Governor {
 
     fn plan(&mut self, _job: &mut Job, tick: u64, tick_time: f64, h: &mut Host) -> Plan {
         if self.direct() {
-            // the frame goes out as it arrived, with its own sample and its ticket
+            // the frame goes out as it arrived, with its own sample and its ticket. More than one waiting: the encoder is behind, and
+            // the older ones could only be shown late: the newest goes out (the bound on the host; today's mailbox does the same)
+            while h.intake.len() > 1 {
+                h.intake.pop_front();
+                self.shed += 1;
+            }
             let Some(f) = h.intake.pop_front() else { return Plan::Skip };
             h.last_sent_stamp = h.last_sent_stamp.max(f.stamp);
-            return self.out(Kind::Real, f, None, f.stamp, f.ticket);
+            return self.out(Kind::Real, f, None, f.stamp, f.ticket, h.period);
         }
         // paced, one order for every tick: what is owed; else the next frame, in order; else wait until the latest start; else the fill
-        let fg = self.m > 1;
-        if !self.due.is_empty() {
+        let fg = self.m > 1 || self.tune.restamp;
+        if let Some(kind) = self.owed(tick) {
             let s = match stamp(&mut self.sample_deadline, h) {
                 Ok(s) => s,
                 Err(Some(until)) => return Plan::Wait(until),
@@ -432,10 +511,8 @@ impl Policy for Governor {
             };
             h.last_sent_stamp = s;
             let b = self.last.expect("an owed output has its frame");
-            return match self.due.pop_front() {
-                Some(t) if t < 1.0 => self.out(Kind::Synth(t), b, self.prev, s, tick),
-                _ => self.out(Kind::Real, b, None, s, tick),
-            };
+            let a = if kind == Kind::Real { None } else { self.prev };
+            return self.out(kind, b, a, s, tick, h.period);
         }
         if let Some(f) = h.intake.front().copied() {
             let s = if fg {
@@ -463,7 +540,7 @@ impl Policy for Governor {
             return match stamp(&mut self.sample_deadline, h) {
                 Ok(s) => {
                     h.last_sent_stamp = s;
-                    self.out(Kind::Again, b, None, s, tick)
+                    self.out(Kind::Again, b, None, s, tick, h.period)
                 }
                 Err(Some(until)) => Plan::Wait(until),
                 Err(None) => Plan::Skip,
@@ -485,22 +562,27 @@ impl Policy for Governor {
             }
             return 0.0;
         }
-        if r.shown_at.is_none() {
-            return 0.0;
-        }
+        let (Some(shown_at), Some(target)) = (r.shown_at, r.target) else { return 0.0 };
         let t = self.tune;
         let dt = (h.now - self.head_last).clamp(0.0, 100.0);
         self.head_last = h.now;
         self.head.decay(dt, &t);
-        if r.slack_ms < 0.0 {
+        if r.early_ms < 0.0 {
             let counts = self.counts(h.now);
-            self.head.late_frame(counts, 4.0 * h.period, &t);
+            self.head.late_frame(counts, t.headset_cap_ms, &t);
+        } else if shown_at > target && r.tick >= self.d_since {
+            // ready for its tick and shown later: it stood behind another frame. The outputs from here on are meant that much later,
+            // so the queue at the headset is the margin the loop sees and bleeds, not a standing frame nobody owns
+            if let Some(d) = self.d.as_mut() {
+                *d += shown_at - target;
+            }
+            self.d_since = self.last_tick_out + 1;
         }
-        let lead = if self.direct() { -self.phase } else { self.lead_rel };
-        // the frame's transit against the grid, up to a constant: what the headset's slips added to its slack is taken out
-        self.head.observe(h.now, r.slack_ms, lead - r.slack_ms + r.slipped as f64 * h.period, 4 * t.slack_frames, &t);
+        // the frame's time from its release (direct) or its tick (paced) to its decode, up to a constant
+        let Some(lead) = self.emits.iter().rev().find(|e| e.0 == r.tick).map(|e| e.1) else { return 0.0 };
+        self.head.observe(h.now, r.early_ms, lead - r.early_ms, 4 * t.slack_frames, &t);
         let miss_cost = if t.headset == Headset::InOrder { slip_cost(h.period, t.rate_ms_s) } else { 2.0 * J_MS_S + t.drop_cost };
-        self.head.retarget(h.now, &t, 1000.0 / h.period, 0.0, 0.0, miss_cost, 4.0 * h.period, PHASE_MARGIN_MS - t.pad_ms);
+        self.head.retarget(h.now, &t, 1000.0 / h.period, 0.0, 0.0, miss_cost, t.headset_cap_ms, PHASE_MARGIN_MS - t.pad_ms);
         if self.direct() {
             return 0.0;
         }
@@ -512,11 +594,11 @@ impl Policy for Governor {
 
     fn counters(&self) -> String {
         format!(
-            "{}; game: target slack {:.1} ms (raise {:.1}), late {}, raises {}; headset: target slack {:.1} ms (raise {:.1}), late {}, raises {}; phase {:+.1} ms, late asks {}, no sample {}",
+            "{}; game: target slack {:.1} ms (raise {:.1}), late {}, raises {}; headset: target slack {:.1} ms (raise {:.1}), late {}, raises {}; phase {:+.1} ms, late asks {}, no sample {}, shed {}, sample guard +{:.1} ms",
             if self.direct() { "direct" } else { "paced" },
             self.game.target_ms, self.game.boost_ms, self.game.late, self.game.raises,
             self.head.target_ms, self.head.boost_ms, self.head.late, self.head.raises,
-            self.phase, self.late_asks, self.no_sample
+            self.phase, self.late_asks, self.no_sample, self.shed, self.stamp_bias
         )
     }
 }
