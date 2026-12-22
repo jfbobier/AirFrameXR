@@ -395,7 +395,7 @@ Floor -> governor, means over all scenarios of the row. The governor here: hold 
 
 - **The gain is stability, and on a bad link or an encoder with long tails it is paid in latency**: about 1 ms on the built-in scenarios, 10 on the random ones, 16 on the recorded sessions. Capping the headset's margin at 10 ms brings the recorded sessions to 90.0 ms (+10) with 242 / 7 / 15; at 20 ms, 93.8 ms with 249 / 7 / 8.
 - **With generation on a steady game the standing period is gone**: 87.4 -> 80.8 ms at x2, 102.7 -> 91.4 at x3 (built in), with fewer steps.
-- **The 11 losses on the recorded sessions** are three sessions: two whose encoder is saturated when their encode times are replayed at 100 outputs a second (encode median 9.3 and 9.6 ms; the governor has fewer hitches there, more uneven seconds and 25 to 40 ms more age), and latency-only losses of about 5 ms where the stability was equal.
+- **The 11 losses on the recorded sessions** are three sessions. Two have an encoder that is saturated when their encode times are replayed at 100 outputs a second (encode median 9.3 and 9.6 ms): the governor has far fewer hitches there (27 to 66 per minute down to 0 to 13) and less judder, but 2 to 10 points more uneven seconds and 22 to 38 ms more age. The third loses on latency alone, 2 to 5 ms, with the stability counted equal (0.5 to 0.9 % of uneven seconds against none).
 
 ### 11.3 Where the gain comes from
 
