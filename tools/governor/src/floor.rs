@@ -1,0 +1,372 @@
+//! The floor: today's pacing rules (2.0.7) behind the `Policy` interface, with their constants. Ported by reading
+//! `ovrshim/driver.cpp` (`WaitForVsync`, `PublishFrame`), `tools/host/src/pipeline.rs` (`on_boundary`, `intake_loop`, `plan_output`, the
+//! `fg_*` functions) and `tools/host/src/phase.rs`.
+//!
+//! Not ported: the game fps lock (no scenario sets one), the compatibility mode's free waits, frames without a projection layer, the
+//! dark-tracking fallback. One difference in order: a generated output asks for its tracking sample before the frame is taken into
+//! the generator, where the host takes the frame first; the outputs are the same.
+use crate::sim::{Frame, Host, Job, Kind, Output, PhaseLock, Plan, Policy, Release, Report};
+use std::collections::VecDeque;
+
+/// `video.running_start_ms`
+const RUNNING_START_MS: f64 = 2.0;
+/// `m_appTimeS{0.004}`
+const ENVELOPE_START_MS: f64 = 4.0;
+/// AIRFRAMEXR_GATE_AFTER, AIRFRAMEXR_KEEPUP_BOUNDARIES, AIRFRAMEXR_DRAIN_AFTER, AIRFRAMEXR_DRAIN_EVERY_MS
+const GATE_AFTER: u64 = 3;
+const KEEPUP_BOUNDARIES: u64 = 30;
+const DRAIN_AFTER: u64 = 30;
+const DRAIN_EVERY_MS: f64 = 1000.0;
+/// AIRFRAMEXR_LATE_PICK_MS, AIRFRAMEXR_FG_ARRIVAL_WAIT_MS, AIRFRAMEXR_FG_SAMPLE_WAIT_MS, AIRFRAMEXR_PHASE_MARGIN_MS
+const LATE_PICK_MS: f64 = 3.0;
+const FG_ARRIVAL_WAIT_MS: f64 = 4.0;
+pub const FG_SAMPLE_WAIT_MS: f64 = 3.0;
+pub const PHASE_MARGIN_MS: f64 = 8.0;
+
+/// One wait of the game in progress (`WaitForVsync`'s loop).
+struct Waiting {
+    target: u64,
+    gated: bool,
+    /// the gate holds the game until the host's tick after this one has passed, at most until the deadline
+    hold: Option<(u64, f64)>,
+}
+
+pub struct Floor {
+    m: u64,
+    fg: bool,
+    // the shim
+    est: f64,
+    last_target: u64,
+    cur: Option<Waiting>,
+    gate_quiet_until: u64,
+    gate_holds: u64,
+    gate_suppressed: u64,
+    // the host's clock
+    last_empty_idx: u64,
+    standing: u64,
+    drain_last: Option<f64>,
+    last_empty_boundary: Option<(u64, f64)>,
+    late_picks: u64,
+    drains: u64,
+    superseded: u64,
+    // the generator's schedule (`FgState`)
+    have_frame: bool,
+    real_due: bool,
+    due: VecDeque<f64>,
+    last: Option<Frame>,
+    prev: Option<Frame>,
+    sample_deadline: Option<f64>,
+    fg_queued: u64,
+    fg_reals: u64,
+    fg_dropped: u64,
+    fg_no_sample: u64,
+    lock: PhaseLock,
+}
+
+impl Floor {
+    pub fn new(ticks_per_frame: u32) -> Self {
+        Floor {
+            m: ticks_per_frame.max(1) as u64,
+            fg: ticks_per_frame > 1,
+            est: ENVELOPE_START_MS,
+            last_target: 0,
+            cur: None,
+            gate_quiet_until: 0,
+            gate_holds: 0,
+            gate_suppressed: 0,
+            last_empty_idx: 0,
+            standing: 0,
+            drain_last: None,
+            last_empty_boundary: None,
+            late_picks: 0,
+            drains: 0,
+            superseded: 0,
+            have_frame: false,
+            real_due: false,
+            due: VecDeque::new(),
+            last: None,
+            prev: None,
+            sample_deadline: None,
+            fg_queued: 0,
+            fg_reals: 0,
+            fg_dropped: 0,
+            fg_no_sample: 0,
+            lock: PhaseLock::new(PHASE_MARGIN_MS),
+        }
+    }
+
+    /// A fresh tracking sample for an output: now, or after a wait of at most 3 ms (`fg_pick_sample`). Err(Some(t)): wait until t;
+    /// Err(None): the wait is over and none came.
+    fn stamp(&mut self, h: &Host) -> Result<i64, Option<f64>> {
+        stamp(&mut self.sample_deadline, h)
+    }
+
+    /// A rendered frame for the generator (`fg_plan_app`, `fg_plan_ingested`).
+    fn plan_app(&mut self, f: Frame, job: &mut Job, tick: u64, h: &mut Host) -> Plan {
+        let stamp = match self.stamp(h) {
+            Ok(s) => Some(s),
+            Err(Some(until)) => {
+                *job = Job::App(f);
+                return Plan::Wait(until);
+            }
+            Err(None) => None,
+        };
+        if !self.due.is_empty() && self.have_frame {
+            // the encoder fell a boundary behind: the frame still due is dropped and this pair's pattern starts at once
+            self.fg_dropped += 1;
+            self.due.clear();
+        }
+        let pair = self.have_frame;
+        self.prev = self.last;
+        self.last = Some(f);
+        self.have_frame = true;
+        self.fg_reals += 1;
+        let mut pattern: VecDeque<f64> = (1..self.m).map(|k| k as f64 / self.m as f64).collect();
+        pattern.push_back(1.0);
+        match stamp {
+            Some(s) => {
+                h.last_sent_stamp = s;
+                if pair {
+                    let t = pattern.pop_front().unwrap_or(1.0);
+                    self.due = pattern;
+                    Plan::Out(Output { kind: Kind::Synth(t), b: f, a: self.prev, stamp: s, tick, target: None })
+                } else {
+                    self.due.clear();
+                    Plan::Out(Output { kind: Kind::Real, b: f, a: None, stamp: s, tick, target: None })
+                }
+            }
+            None => {
+                // no fresh sample: the whole pattern stays owed and starts at the next boundary
+                self.due = if pair { pattern } else { VecDeque::from(vec![1.0]) };
+                self.fg_no_sample += 1;
+                Plan::Skip
+            }
+        }
+    }
+
+    /// A boundary without a new rendered frame (`fg_plan_hold`): what is still due, else the rendered frame again.
+    fn plan_hold(&mut self, tick: u64, h: &mut Host) -> Plan {
+        if !self.have_frame {
+            return Plan::Skip;
+        }
+        let s = match self.stamp(h) {
+            Ok(s) => s,
+            Err(Some(until)) => return Plan::Wait(until),
+            Err(None) => {
+                self.fg_no_sample += 1;
+                return Plan::Skip;
+            }
+        };
+        h.last_sent_stamp = s;
+        let b = self.last.expect("a frame is in the history");
+        match self.due.pop_front() {
+            Some(t) if t < 1.0 => Plan::Out(Output { kind: Kind::Synth(t), b, a: self.prev, stamp: s, tick, target: None }),
+            Some(_) => Plan::Out(Output { kind: Kind::Real, b, a: None, stamp: s, tick, target: None }),
+            None => Plan::Out(Output { kind: Kind::Again, b, a: None, stamp: s, tick, target: None }),
+        }
+    }
+}
+
+/// See `Floor::stamp`; shared with the governor (the stamp rule stays as built, plan 3.4).
+pub fn stamp(deadline: &mut Option<f64>, h: &Host) -> Result<i64, Option<f64>> {
+    if let Some(s) = h.fresh_stamp() {
+        *deadline = None;
+        return Ok(s);
+    }
+    match *deadline {
+        None => {
+            let d = h.now + FG_SAMPLE_WAIT_MS;
+            *deadline = Some(d);
+            Err(Some(d))
+        }
+        Some(d) if h.now < d => Err(Some(d)),
+        Some(_) => {
+            *deadline = None;
+            Err(None)
+        }
+    }
+}
+
+impl Policy for Floor {
+    fn name(&self) -> &'static str {
+        "floor"
+    }
+
+    /// `WaitForVsync`: the running start, one release per `m` boundaries, the intake gate.
+    fn release(&mut self, h: &Host) -> Release {
+        let t = h.period;
+        let step = self.m;
+        let lead = self.est + RUNNING_START_MS;
+        if h.tick == 0 {
+            return Release::At(h.now + t); // no tick yet
+        }
+        if self.cur.is_none() {
+            if self.last_target == 0 {
+                self.last_target = h.tick;
+            }
+            let mut target = self.last_target + step;
+            while h.tick_time_of(target) - lead < h.now - t * step as f64 {
+                target += step; // far behind: skip boundaries more than a period in the past
+            }
+            self.cur = Some(Waiting { target, gated: false, hold: None });
+        }
+        let c = self.cur.as_mut().expect("a wait is in progress");
+        if let Some((tick_at_hold, deadline)) = c.hold {
+            if h.tick <= tick_at_hold && h.now < deadline {
+                return Release::At((h.tick_time + t + 0.01).max(h.now + 0.05).min(deadline));
+            }
+            c.hold = None;
+            while h.tick_time_of(c.target) - lead < h.now - 0.5 {
+                c.target += step;
+            }
+            self.gate_quiet_until = c.target + (lead / t).ceil() as u64 + 2;
+        }
+        let at = h.tick_time_of(c.target) - lead;
+        if at > h.now + 1e-9 {
+            return Release::At(at);
+        }
+        if !self.fg && !c.gated && h.intake_waiting > 0 {
+            if c.target <= self.gate_quiet_until {
+                self.gate_suppressed += 1;
+            } else {
+                // hold the game until the host's next tick has passed: one real period without a release empties the queue
+                self.gate_holds += 1;
+                c.gated = true;
+                c.hold = Some((h.tick, h.now + 1.5 * t));
+                return Release::At((h.tick_time + t + 0.01).max(h.now + 0.05).min(h.now + 1.5 * t));
+            }
+        }
+        self.last_target = c.target;
+        self.cur = None;
+        Release::Now
+    }
+
+    /// The display time the game is told: its boundary, the photons' period, and with generation the periods its generated frames
+    /// take first (`m_nextFramePredictedDisplayTime`).
+    fn released(&mut self, _n: u64, h: &Host) -> (f64, u64) {
+        (h.tick_time_of(self.last_target) + h.period * self.m as f64, self.last_target)
+    }
+
+    /// `PublishFrame`: the envelope of release -> GPU-complete, fast attack, 0.1 ms per frame of decay.
+    fn published(&mut self, f: &Frame, _h: &Host) {
+        let sample = f.arrival - f.release;
+        self.est = sample.max(self.est - 0.1).clamp(1.0, 100.0);
+    }
+
+    /// `intake_loop`: the late pick (generation off).
+    fn arrival(&mut self, h: &mut Host) -> Option<(Job, u64, f64)> {
+        if self.fg {
+            return None;
+        }
+        let (k, t) = self.last_empty_boundary?;
+        if h.now - t <= LATE_PICK_MS && h.intake.len() == 1 {
+            let a = h.intake.pop_back()?;
+            self.last_empty_boundary = None;
+            self.standing = 0;
+            self.late_picks += 1;
+            return Some((Job::App(a), k, t));
+        }
+        None
+    }
+
+    /// `on_boundary`.
+    fn tick(&mut self, h: &mut Host) -> Option<Job> {
+        let k = h.tick;
+        self.last_empty_boundary = None;
+        let keeps_up = k.wrapping_sub(self.last_empty_idx) > KEEPUP_BOUNDARIES;
+        let fg_queue = self.fg && self.have_frame && self.real_due && !h.intake.is_empty();
+        let newest = if fg_queue {
+            self.fg_queued += 1;
+            None
+        } else {
+            let mut take_older = !self.fg && h.intake.len() >= 2;
+            if take_older {
+                let due = keeps_up && self.standing >= DRAIN_AFTER && self.drain_last.map_or(true, |t| h.now - t >= DRAIN_EVERY_MS);
+                if due {
+                    self.drain_last = Some(h.now);
+                    self.drains += 1;
+                }
+                take_older = !due;
+            }
+            let a = if take_older { h.intake.pop_front() } else { h.intake.pop_back() };
+            if !take_older {
+                self.superseded += h.intake.len() as u64;
+                h.intake.clear();
+            }
+            let standing = if h.intake.is_empty() {
+                self.standing = 0;
+                0
+            } else {
+                self.standing += 1;
+                self.standing
+            };
+            h.intake_waiting = if keeps_up && standing >= GATE_AFTER { h.intake.len() as u32 } else { 0 };
+            a
+        };
+        match newest {
+            Some(a) => Some(Job::App(a)),
+            None => {
+                self.last_empty_idx = k;
+                if self.have_frame && self.fg {
+                    Some(Job::Hold)
+                } else {
+                    self.last_empty_boundary = Some((k, h.now));
+                    None
+                }
+            }
+        }
+    }
+
+    /// `plan_output`.
+    fn plan(&mut self, job: &mut Job, tick: u64, tick_time: f64, h: &mut Host) -> Plan {
+        let plan = match (*job, self.fg) {
+            (Job::App(f), false) => {
+                h.last_sent_stamp = h.last_sent_stamp.max(f.stamp);
+                Plan::Out(Output { kind: Kind::Real, b: f, a: None, stamp: f.stamp, tick, target: None })
+            }
+            (Job::App(f), true) => self.plan_app(f, job, tick, h),
+            (Job::Hold, true) => {
+                if !self.due.is_empty() {
+                    self.plan_hold(tick, h)
+                } else if let Some(f) = h.intake.pop_front() {
+                    // `fg_wait_arrival`: the expected frame, taken as this boundary's
+                    self.plan_app(f, job, tick, h)
+                } else if h.now < tick_time + FG_ARRIVAL_WAIT_MS {
+                    return Plan::Wait(tick_time + FG_ARRIVAL_WAIT_MS);
+                } else {
+                    self.plan_hold(tick, h)
+                }
+            }
+            (Job::Hold, false) => Plan::Skip,
+        };
+        if self.fg {
+            self.real_due = !self.due.is_empty();
+        }
+        plan
+    }
+
+    /// The phase lock reads how long each shown frame waited for its pick.
+    fn report(&mut self, r: &Report, h: &Host) -> f64 {
+        if r.shown_at.is_none() {
+            return 0.0;
+        }
+        self.lock.observe(r.slack_ms, h.now, h.period)
+    }
+
+    fn counters(&self) -> String {
+        format!(
+            "envelope {:.1} ms, gate holds {} (suppressed {}), late picks {}, drains {}, superseded {}, fg queued/reals {:.2}, fg dropped {}, no sample {}, lock {} corrections ({:+.1} ms)",
+            self.est,
+            self.gate_holds,
+            self.gate_suppressed,
+            self.late_picks,
+            self.drains,
+            self.superseded,
+            if self.fg_reals > 0 { self.fg_queued as f64 / self.fg_reals as f64 } else { 0.0 },
+            self.fg_dropped,
+            self.fg_no_sample,
+            self.lock.corrections,
+            self.lock.total_ms
+        )
+    }
+}

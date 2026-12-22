@@ -1,0 +1,13 @@
+# The frame governor (docs/PLAN_2_1_FRAME_GOVERNOR.md): the pacing policy, and the minilab that judges it without a GPU or a headset.
+# No dependency, its own workspace: it builds and runs anywhere (WSL, Windows), and the host will take the policy from here by path.
+[package]
+name = "airframexr_governor"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace]
+
+[[bin]]
+name = "minilab"
+path = "src/bin/minilab.rs"
