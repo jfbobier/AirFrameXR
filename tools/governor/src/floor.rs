@@ -23,6 +23,51 @@ const FG_ARRIVAL_WAIT_MS: f64 = 4.0;
 pub const FG_SAMPLE_WAIT_MS: f64 = 3.0;
 pub const PHASE_MARGIN_MS: f64 = 8.0;
 
+/// Candidate changes to today's rules, each one engine change (docs/POLICY_DESIGN.md, "What 2.1.0 changes"). All off: the floor.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Fixes {
+    /// shim, generation on: the cost envelope starts at one game period instead of 4 ms, so the first frames are not late
+    pub warm: bool,
+    /// with `warm`: the start is capped so that the release lead (envelope + running start) stays 1 ms inside one game period
+    pub warm_capped: bool,
+    /// host, generation on: a rendered frame that a boundary passed over (it waited behind an owed output) starts its pattern one
+    /// slot late: its first interpolation is left out and the host is back on the shim's phase. At most once per `resync_gap_ms`
+    pub host_resync: bool,
+    /// shim, generation on: after the host passed over a rendered frame, the next release targets one boundary later (nothing is
+    /// left out; one game frame takes a period longer). At most once per `resync_gap_ms`
+    pub shim_resync: bool,
+    pub resync_gap_ms: f64,
+    /// when a resync is due. 0: whenever a boundary passes a rendered frame over. N: when each of the last N rendered frames waited
+    /// at least a period less the arrival wait plus `resync_safety_ms` from its arrival to the boundary that took it: the queue
+    /// stands for good and, one period earlier, every one of those frames would still have been taken on time
+    pub resync_frames: usize,
+    pub resync_safety_ms: f64,
+    /// host, generation on: the arrival wait (ms) in place of `FG_ARRIVAL_WAIT_MS`
+    pub arrival_wait_ms: Option<f64>,
+    /// shim, both modes: the cost envelope's decay per frame (ms) in place of 0.1
+    pub env_decay_ms: Option<f64>,
+    /// shim, both modes: N > 0: the envelope is the `env_quantile` of the last N release -> publish samples (no decay)
+    pub env_window: usize,
+    pub env_quantile: f64,
+    /// host, both modes: the phase lock's decoder queue target (ms) in place of `PHASE_MARGIN_MS`
+    pub phase_margin_ms: Option<f64>,
+}
+
+impl Fixes {
+    /// What 2.1.0 ships (tools/host/src/pipeline.rs `FG_ARRIVAL_WAIT_SHARE`, `fg_resync_due`; ovrshim/driver.cpp warm start): the warm
+    /// start, the arrival wait at 60 % of the period, the host resync after 180 standing frames with 1 ms of headroom
+    pub fn v2_1_0(period_ms: f64) -> Self {
+        Fixes {
+            warm: true,
+            host_resync: true,
+            resync_frames: 180,
+            resync_safety_ms: 1.0,
+            arrival_wait_ms: Some(0.6 * period_ms),
+            ..Default::default()
+        }
+    }
+}
+
 /// One wait of the game in progress (`WaitForVsync`'s loop).
 struct Waiting {
     target: u64,
@@ -61,9 +106,49 @@ pub struct Floor {
     fg_dropped: u64,
     fg_no_sample: u64,
     lock: PhaseLock,
+    // the candidate changes and their state
+    fixes: Fixes,
+    warmed: bool,
+    /// the ticket of the rendered frame the last owed boundary passed over
+    passed_over: Option<u64>,
+    /// shim resync: a request from the host, and the first target the shift covers (frames released before it are still behind)
+    resync_request: bool,
+    resync_from: u64,
+    last_resync: Option<f64>,
+    resyncs: u64,
+    /// the last rendered frames' waits from arrival to the boundary that took them (`Fixes::resync_frames`)
+    waits: VecDeque<f64>,
+    /// the last release -> publish samples (`Fixes::env_window`)
+    costs: VecDeque<f64>,
 }
 
 impl Floor {
+    pub fn with_fixes(ticks_per_frame: u32, fixes: Fixes) -> Self {
+        let mut policy = Self::with_phase_settling(ticks_per_frame);
+        policy.fixes = fixes;
+        if let Some(margin) = fixes.phase_margin_ms {
+            policy.lock.margin = margin;
+        }
+        policy
+    }
+
+    fn arrival_wait(&self) -> f64 {
+        self.fixes.arrival_wait_ms.unwrap_or(FG_ARRIVAL_WAIT_MS)
+    }
+
+    fn resync_allowed(&self, now: f64) -> bool {
+        self.last_resync.map_or(true, |t| now - t >= self.fixes.resync_gap_ms)
+    }
+
+    /// `Fixes::resync_frames` > 0: the queue has stood for the whole window, with the headroom to take every frame a period sooner.
+    fn standing_with_headroom(&self, h: &Host) -> bool {
+        let n = self.fixes.resync_frames;
+        n > 0
+            && self.waits.len() == n
+            && self.waits.iter().all(|w| *w >= h.period - self.arrival_wait() + self.fixes.resync_safety_ms)
+            && self.resync_allowed(h.now)
+    }
+
     pub fn with_phase_settling(ticks_per_frame: u32) -> Self {
         let mut policy = Self::new(ticks_per_frame);
         policy.lock.settle = true;
@@ -98,6 +183,15 @@ impl Floor {
             fg_dropped: 0,
             fg_no_sample: 0,
             lock: PhaseLock::new(PHASE_MARGIN_MS),
+            fixes: Fixes::default(),
+            warmed: false,
+            passed_over: None,
+            resync_request: false,
+            resync_from: 0,
+            last_resync: None,
+            resyncs: 0,
+            waits: VecDeque::new(),
+            costs: VecDeque::new(),
         }
     }
 
@@ -108,7 +202,7 @@ impl Floor {
     }
 
     /// A rendered frame for the generator (`fg_plan_app`, `fg_plan_ingested`).
-    fn plan_app(&mut self, f: Frame, job: &mut Job, tick: u64, h: &mut Host) -> Plan {
+    fn plan_app(&mut self, f: Frame, job: &mut Job, tick: u64, tick_time: f64, h: &mut Host) -> Plan {
         let stamp = match self.stamp(h) {
             Ok(s) => Some(s),
             Err(Some(until)) => {
@@ -129,6 +223,28 @@ impl Floor {
         self.fg_reals += 1;
         let mut pattern: VecDeque<f64> = (1..self.m).map(|k| k as f64 / self.m as f64).collect();
         pattern.push_back(1.0);
+        if self.fixes.resync_frames > 0 {
+            if self.waits.len() == self.fixes.resync_frames {
+                self.waits.pop_front();
+            }
+            self.waits.push_back(tick_time - f.arrival);
+        }
+        let due = if self.fixes.resync_frames > 0 {
+            self.standing_with_headroom(h)
+        } else {
+            self.passed_over == Some(f.ticket) && self.resync_allowed(h.now)
+        };
+        if pair && self.fixes.host_resync && due {
+            // a boundary passed this frame over: start its pattern one slot late, back on the shim's phase
+            pattern.pop_front();
+            self.last_resync = Some(h.now);
+            self.resyncs += 1;
+            self.waits.clear();
+        } else if self.fixes.shim_resync && self.fixes.resync_frames > 0 && due && !self.resync_request {
+            // ask the shim for a release one boundary later (`release`)
+            self.resync_request = true;
+            self.waits.clear();
+        }
         match stamp {
             Some(s) => {
                 h.last_sent_stamp = s;
@@ -202,9 +318,29 @@ impl Policy for Floor {
     fn release(&mut self, h: &Host) -> Release {
         let t = h.period;
         let step = self.m;
+        if self.fixes.warm && self.fg && !self.warmed {
+            self.warmed = true;
+            let warm = if self.fixes.warm_capped { t * step as f64 - RUNNING_START_MS - 1.0 } else { t * step as f64 };
+            self.est = self.est.max(warm);
+        }
         let lead = self.est + RUNNING_START_MS;
         if h.tick == 0 {
             return Release::At(h.now + t); // no tick yet
+        }
+        if self.resync_request {
+            // the host passed a frame over: the release in progress (or the next) targets one boundary later
+            self.resync_request = false;
+            if self.cur.is_none() {
+                if self.last_target == 0 {
+                    self.last_target = h.tick;
+                }
+                self.cur = Some(Waiting { target: self.last_target + step + 1, gated: false, hold: None });
+            } else if let Some(c) = self.cur.as_mut() {
+                c.target += 1;
+            }
+            self.resync_from = self.cur.as_ref().map_or(0, |c| c.target);
+            self.last_resync = Some(h.now);
+            self.resyncs += 1;
         }
         if self.cur.is_none() {
             if self.last_target == 0 {
@@ -256,7 +392,19 @@ impl Policy for Floor {
     /// `PublishFrame`: the envelope of release -> GPU-complete, fast attack, 0.1 ms per frame of decay.
     fn published(&mut self, f: &Frame, _h: &Host) {
         let sample = f.arrival - f.release;
-        self.est = sample.max(self.est - 0.1).clamp(1.0, 100.0);
+        let n = self.fixes.env_window;
+        if n > 0 {
+            if self.costs.len() == n {
+                self.costs.pop_front();
+            }
+            self.costs.push_back(sample);
+            let mut v: Vec<f64> = self.costs.iter().copied().collect();
+            v.sort_by(f64::total_cmp);
+            let i = ((v.len() - 1) as f64 * self.fixes.env_quantile).round() as usize;
+            self.est = v[i].clamp(1.0, 100.0);
+            return;
+        }
+        self.est = sample.max(self.est - self.fixes.env_decay_ms.unwrap_or(0.1)).clamp(1.0, 100.0);
     }
 
     /// `intake_loop`: the late pick (generation off).
@@ -283,6 +431,16 @@ impl Policy for Floor {
         let fg_queue = self.fg && self.have_frame && self.real_due && !h.intake.is_empty();
         let newest = if fg_queue {
             self.fg_queued += 1;
+            let ticket = h.intake.front().map(|f| f.ticket);
+            self.passed_over = ticket;
+            if self.fixes.shim_resync
+                && self.fixes.resync_frames == 0
+                && ticket.is_some_and(|k| k >= self.resync_from)
+                && !self.resync_request
+                && self.resync_allowed(h.now)
+            {
+                self.resync_request = true;
+            }
             None
         } else {
             let mut take_older = !self.fg && h.intake.len() >= 2;
@@ -330,15 +488,15 @@ impl Policy for Floor {
                 h.last_sent_stamp = h.last_sent_stamp.max(f.stamp);
                 Plan::Out(Output { kind: Kind::Real, b: f, a: None, stamp: f.stamp, tick, target: None })
             }
-            (Job::App(f), true) => self.plan_app(f, job, tick, h),
+            (Job::App(f), true) => self.plan_app(f, job, tick, tick_time, h),
             (Job::Hold, true) => {
                 if !self.due.is_empty() {
                     self.plan_hold(tick, h)
                 } else if let Some(f) = h.intake.pop_front() {
                     // `fg_wait_arrival`: the expected frame, taken as this boundary's
-                    self.plan_app(f, job, tick, h)
-                } else if h.now < tick_time + FG_ARRIVAL_WAIT_MS {
-                    return Plan::Wait(tick_time + FG_ARRIVAL_WAIT_MS);
+                    self.plan_app(f, job, tick, tick_time, h)
+                } else if h.now < tick_time + self.arrival_wait() {
+                    return Plan::Wait(tick_time + self.arrival_wait());
                 } else {
                     self.plan_hold(tick, h)
                 }
@@ -361,7 +519,7 @@ impl Policy for Floor {
 
     fn counters(&self) -> String {
         format!(
-            "envelope {:.1} ms, gate holds {} (suppressed {}), late picks {}, drains {}, superseded {}, fg queued/reals {:.2}, fg dropped {}, no sample {}, lock {} corrections ({:+.1} ms)",
+            "envelope {:.1} ms, gate holds {} (suppressed {}), late picks {}, drains {}, superseded {}, fg queued/reals {:.2}, fg dropped {}, no sample {}, lock {} corrections ({:+.1} ms), resyncs {}",
             self.est,
             self.gate_holds,
             self.gate_suppressed,
@@ -372,7 +530,8 @@ impl Policy for Floor {
             self.fg_dropped,
             self.fg_no_sample,
             self.lock.corrections,
-            self.lock.total_ms
+            self.lock.total_ms,
+            self.resyncs
         )
     }
 }

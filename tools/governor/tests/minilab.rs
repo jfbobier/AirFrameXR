@@ -1,7 +1,7 @@
 //! What the minilab must keep true, whatever is tuned: the model repeats, the floor shows what the archived runs showed, and the
 //! governor keeps its promises on the scenarios it was built on.
 use airframexr_governor::{
-    floor::Floor,
+    floor::{Fixes, Floor},
     governor::Governor,
     metrics,
     scenario::{self, Scenario},
@@ -57,6 +57,19 @@ fn the_floor_shows_the_standing_period_of_the_archived_runs() {
         }
     }
     assert!(standing >= 10, "{standing} of 16 seeds stand a period");
+}
+
+/// 2.1.0's changes to the rules (the warm start above all): the steady games of the archived runs no longer stand a period.
+#[test]
+fn the_2_1_0_rules_leave_no_standing_period_in_a_steady_game() {
+    for name in ["steady x2 (owner runs)", "steady x3"] {
+        let sc = game(name);
+        for seed in 1..=16 {
+            let r = sim::run(&sc, seed, Box::new(Floor::with_fixes(sc.ticks_per_frame, Fixes::v2_1_0(sc.period_ms))));
+            let slack = slack_after(&r, 10_000.0);
+            assert!(slack < 4.0, "{name}, seed {seed}: {slack:.1} ms, {}", r.counters);
+        }
+    }
 }
 
 #[test]

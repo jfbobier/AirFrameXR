@@ -1,6 +1,6 @@
 //! CPU-only comparison of scheduling policies. See docs/GOVERNOR_MODES.md and docs/GOVERNOR_PREDICT.md.
 use airframexr_governor::{
-    floor::Floor,
+    floor::{Fixes, Floor},
     governor::{Governor, Method, Recovery, Strategy, Tuning},
     metrics, outcomes,
     scenario::{self, Dist, Scenario},
@@ -15,6 +15,78 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     thread,
 };
+
+/// `--arms a,b+c,...` with `--panel policy`: the candidate changes to today's rules (floor::Fixes), paired against `fifo`.
+static ARMS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+
+/// One arm of `--arms`: `fifo` (today's rules), `center` (OFF only), `bridge` (x2 only), or candidate changes joined by `+`:
+/// warm, hostsync (10 s apart), trim (host resync on every passed-over frame), shimsync (10 s apart), shimfast (every time),
+/// waitN (the generation's arrival wait, N ms).
+fn fixes_arm(arm: &str, sc: &Scenario) -> Option<Box<dyn Policy>> {
+    let m = sc.ticks_per_frame;
+    match arm {
+        "fifo" => return Some(Box::new(Floor::with_phase_settling(m))),
+        "center" => return (m == 1).then(|| Box::new(Governor::predictive(1, sc.period_ms, Method::Center)) as Box<dyn Policy>),
+        "bridge" => return (m == 2).then(|| Box::new(Governor::local_host(sc.period_ms)) as Box<dyn Policy>),
+        // the other generation-off controllers of docs/GOVERNOR_PREDICT.md, for comparison with Center
+        "phase" | "latch" | "sync" | "direct" | "elastic" => return (m == 1).then(|| policy(arm, sc)),
+        _ => {}
+    }
+    // only the envelope applies to generation off
+    if m == 1 && !arm.split('+').any(|p| p.starts_with("dec") || p.starts_with("env") || p.starts_with("pm")) {
+        return None;
+    }
+    let mut x = Fixes::default();
+    for part in arm.split('+') {
+        match part {
+            "warm" => x.warm = true,
+            "warmc" => (x.warm, x.warm_capped) = (true, true),
+            "hostsync" => (x.host_resync, x.resync_gap_ms) = (true, 10_000.),
+            "trim" => (x.host_resync, x.resync_gap_ms) = (true, 0.),
+            "shimsync" => (x.shim_resync, x.resync_gap_ms) = (true, 10_000.),
+            "shimfast" => (x.shim_resync, x.resync_gap_ms) = (true, 0.),
+            // decN: envelope decay N/10 ms per frame; envN-Q: quantile Q % of the last N samples
+            w if w.starts_with("pm") => x.phase_margin_ms = Some(w[2..].parse().expect("pmN: N ms")),
+            w if w.starts_with("dec") => x.env_decay_ms = Some(w[3..].parse::<f64>().expect("decN") / 10.),
+            w if w.starts_with("env") => {
+                let (n, q) = w[3..].split_once('-').expect("envN-Q");
+                x.env_window = n.parse().expect("envN");
+                x.env_quantile = q.parse::<f64>().expect("Q") / 100.;
+            }
+            w if w.starts_with("waitp") => x.arrival_wait_ms = Some(sc.period_ms * w[5..].parse::<f64>().expect("waitpN: N % of the period") / 100.),
+            w if w.starts_with("wait") => x.arrival_wait_ms = Some(w[4..].parse().expect("waitN: N ms")),
+            // headroom resyncs: hN / sN = host / shim action after N standing frames; safety in ms after a dash (h45-1)
+            w if w.starts_with('h') || w.starts_with('s') => {
+                let (n, safety) = w[1..].split_once('-').unwrap_or((&w[1..], "1"));
+                x.resync_frames = n.parse().expect("hN or sN");
+                x.resync_safety_ms = safety.parse().expect("safety ms");
+                x.resync_gap_ms = 0.;
+                if w.starts_with('h') { x.host_resync = true } else { x.shim_resync = true }
+            }
+            _ => panic!("unknown arm part {part}"),
+        }
+    }
+    Some(Box::new(Floor::with_fixes(m, x)))
+}
+
+/// Content steps: adjacent ticks with new pictures whose content time advances more than 1.5 periods (a double step, or a game
+/// frame that took longer than its slot).
+fn content_jumps(shown: &[metrics::Shown], period: f64, start: f64) -> usize {
+    let mut last: Option<f64> = None;
+    let mut jumps = 0;
+    for s in shown.iter().filter(|s| s.t >= start) {
+        match s.picture {
+            Some((content, _, _)) => {
+                if last.is_some_and(|c| content - c > 1.5 * period) {
+                    jumps += 1;
+                }
+                last = Some(content);
+            }
+            None => last = None,
+        }
+    }
+    jumps
+}
 
 struct Case {
     sc: Scenario,
@@ -362,6 +434,7 @@ fn main() {
                     | "--reply"
                     | "--notice"
                     | "--spread"
+                    | "--arms"
             ),
             "unknown option {}",
             pair[0]
@@ -377,6 +450,12 @@ fn main() {
     let suite = arg("--suite", "built");
     let panel = arg("--panel", "main");
     assert!(matches!(panel.as_str(), "main" | "follow" | "all") || loop_counters(&panel));
+    if args.iter().any(|x| x == "--arms") {
+        assert_eq!(panel, "policy", "--arms needs --panel policy");
+        let arms: Vec<String> = arg("--arms", "").split(',').map(str::to_owned).collect();
+        assert!(arms.first().is_some_and(|a| a == "fifo"), "--arms starts with fifo, the reference");
+        ARMS.set(arms).unwrap();
+    }
     let seeds = n("--seeds", "8");
     let workers = n("--workers", "6");
     let first = n("--first", "1");
@@ -550,7 +629,8 @@ fn main() {
         "intervene" => display::selection::PROBE,
         _ => "",
     };
-    println!("suite,case,seed,arm,m,period,ticks,real,generated,repeats,tail,hitches,longest,judder_min,uneven,age,p95,p99,onset,overflow,overruns,empty,picks,wait50,wait90,host_lead,submitted,duplicate_stamps,reports,report50,report90{extra}{audit}{signals}{details}");
+    let fixes = if ARMS.get().is_some() { ",jumps,resyncs,standing" } else { "" };
+    println!("suite,case,seed,arm,m,period,ticks,real,generated,repeats,tail,hitches,longest,judder_min,uneven,age,p95,p99,onset,overflow,overruns,empty,picks,wait50,wait90,host_lead,submitted,duplicate_stamps,reports,report50,report90{extra}{audit}{signals}{details}{fixes}");
     let next = AtomicUsize::new(0);
     thread::scope(|scope| {
         for _ in 0..workers {
@@ -572,7 +652,9 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
     let m = sc.ticks_per_frame;
     let period = sc.period_ms * (1. + model.skew_ppm * 1e-6);
     let mut arms = vec!["floor"];
-    if panel == "policy" {
+    if let Some(list) = ARMS.get() {
+        arms = list.iter().map(String::as_str).collect();
+    } else if panel == "policy" {
         arms = vec!["fifo", "fifokind"];
         if m == 2 {
             arms.extend(["fifoflag", "bridgefifokind", "standing", "burst1", "burst2"]);
@@ -745,7 +827,14 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
             if arm == "standing" {
                 model.standing_ms = sc.period_ms * 1.1;
             }
-            if arm == "bridgefifokind" {
+            if ARMS.get().is_some() {
+                model.picture_kind = false;
+                model.one_bit = false;
+                match fixes_arm(arm, sc) {
+                    Some(p) => p,
+                    None => continue,
+                }
+            } else if arm == "bridgefifokind" {
                 Box::new(Governor::local_host(sc.period_ms)) as Box<dyn Policy>
             } else {
                 Box::new(Floor::with_phase_settling(m))
@@ -827,6 +916,11 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
         }
         if panel == "intervene" {
             extra += &flow.selection.intervention(&r.shown, period);
+        }
+        if ARMS.get().is_some() {
+            let resyncs = r.counters.rsplit("resyncs ").next().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
+            let standing = r.counters.split("fg queued/reals ").nth(1).and_then(|v| v.split(',').next()).and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(f64::NAN);
+            extra += &format!(",{},{resyncs},{standing}", content_jumps(&r.shown, period, 5000.));
         }
         let name = sc.name.replace('"', "\"\"");
         println!(
