@@ -82,6 +82,14 @@ impl Pending {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Model {
+    /// App Store FIFO and retry semantics, enabled only by the policy panel.
+    pub fifo: bool,
+    pub picture_kind: bool,
+    /// Minimum age of the middle picture before permitting a swap.
+    pub standing_ms: f64,
+    /// Maximum decode-completion separation of the two possible victims.
+    pub max_extra_queue_ms: f64,
+    pub one_bit: bool,
     pub trial: resume::Trial,
     pub lane: Option<lanes::Lane>,
     pub poll_ms: f64,
@@ -109,6 +117,11 @@ pub struct Model {
 impl Default for Model {
     fn default() -> Self {
         Self {
+            fifo: false,
+            picture_kind: false,
+            standing_ms: 0.,
+            max_extra_queue_ms: f64::INFINITY,
+            one_bit: false,
             trial: resume::Trial::default(),
             lane: None,
             poll_ms: 4.,
@@ -139,6 +152,7 @@ pub struct Trace {
 
 #[derive(Clone, Copy)]
 struct Video {
+    resend: bool,
     output_id: OutputId,
     command: Option<Directive>,
     prediction: Option<crate::governor::Decision>,
@@ -168,6 +182,7 @@ impl Video {
             output_id,
             command: None,
             prediction: None,
+            resend: o.kind == Kind::Again,
             render_stamp: o.b.stamp,
             cost: [0.; 8],
             tick: o.tick,
@@ -204,6 +219,7 @@ pub(super) struct Client<'a> {
     period: f64,
     transit: VecDeque<Video>,
     ready: VecDeque<Video>,
+    retry: Option<Video>,
     poll: Option<i64>,
     last_poll: i64,
     miss_at: Option<i64>,
@@ -240,6 +256,7 @@ impl<'a> Client<'a> {
             period,
             transit: VecDeque::new(),
             ready: VecDeque::new(),
+            retry: None,
             poll: None,
             last_poll: -1,
             miss_at: None,
@@ -308,6 +325,18 @@ impl<'a> Client<'a> {
             self.refused = true;
             return Some(v);
         }
+        // Only on a compulsory eviction. The one-bit control cannot distinguish
+        // a real endpoint from a resend that may have been displayed already.
+        if cap == 2 && self.ready.len() == cap && (self.model.picture_kind || self.model.one_bit)
+            && self.ready[0].picture.2 && !self.ready[1].picture.2 && v.picture.2
+            && (self.model.one_bit || (!self.ready[0].resend && !v.resend))
+            && self.ready[1].decoded - self.ready[0].decoded <= self.model.max_extra_queue_ms
+            && v.decoded - self.ready[1].decoded >= self.model.standing_ms
+        {
+            let victim = self.ready.remove(1);
+            self.ready.push_back(v);
+            return victim;
+        }
         self.ready.push_back(v);
         if self.ready.len() > cap {
             self.ready.pop_front()
@@ -330,7 +359,7 @@ impl<'a> Client<'a> {
             return self.after_miss_pick(j, command);
         }
         if mode == Headset::Newest {
-            if self.ready.len() < 2 || self.distances.len() < 20 {
+            if self.model.fifo || self.ready.len() < 2 || self.distances.len() < 20 {
                 return Some(0);
             }
             let mut d: Vec<_> = self.distances.iter().copied().collect();
@@ -528,6 +557,16 @@ impl Sim<'_> {
             self.close_poll(j);
             return;
         }
+        // A consumed but unsubmitted picture is retried ahead of a single
+        // ready picture. Approximate a successful completion by the next tick.
+        if let Some(previous) = self.display.as_mut().unwrap().retry.take() {
+            let c = self.display.as_mut().unwrap();
+            if c.ready.len() < 2 {
+                c.ready.push_front(previous);
+            } else {
+                self.report_pick(previous, None);
+            }
+        }
         self.try_pick();
         if self.display.as_ref().unwrap().poll.is_some() {
             self.push(self.now + wait, Ev::PollEnd(j));
@@ -586,7 +625,11 @@ impl Sim<'_> {
                 picture: None,
                 pose_ticks: None,
             });
-            self.report_pick(v, None);
+            if c.model.fifo {
+                c.retry = Some(v);
+            } else {
+                self.report_pick(v, None);
+            }
             self.complete_tick(j, None, true);
             return;
         }
@@ -685,6 +728,24 @@ mod tests {
         let id = new_session.issue(1, Some(1), 10.);
         assert!(new_session.accept(first).is_none());
         assert!(new_session.accept(Receipt { id, ..first }).is_some());
+    }
+
+    #[test]
+    fn endpoint_eviction_distinguishes_resends() {
+        let trace = Trace::default();
+        for (first, one_bit, lost_pos) in [
+            (Kind::Real, false, 0.5),
+            (Kind::Again, false, 1.0),
+            (Kind::Again, true, 0.5),
+        ] {
+            let model = Model { fifo: true, picture_kind: !one_bit, one_bit, ..Model::default() };
+            let mut c = Client::new(model, 1, &trace, 10.);
+            c.admit(video(1, 1, first), Headset::Newest);
+            c.admit(video(2, 2, Kind::Synth(0.5)), Headset::Newest);
+            let lost = c.admit(video(2, 3, Kind::Real), Headset::Newest).unwrap();
+            assert_eq!(lost.id.1, lost_pos);
+            assert_eq!(c.ready.len(), 2);
+        }
     }
 
     #[test]

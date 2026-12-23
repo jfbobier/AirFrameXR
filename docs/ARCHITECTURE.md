@@ -19,6 +19,14 @@ Measure distinct displayed content, its real subset, repeated periods, hitches a
 
 The historical governor experiments in `tools/governor` are an offline comparison lab. They are not a shipping runtime dependency. Verify the client baseline, both streamer build flavours and the legacy negotiation path independently. The release decision needs headset and NVIDIA measurements, including the first new hitch and turns with a moving head.
 
+### 2.1.0 build decision
+
+Keep FIFO and the existing host timing as the defaults. The [paired policy study](POLICY_2_1.md) found that the faster host introduced a first hitch in 183 of 2,802 previously smooth ×2 runs. Preferring endpoints on every eligible overflow also introduced nine. Both headset repositories therefore provide an explicitly built endpoint experiment. Neither side changes policy autonomously.
+
+The native clients negotiate v1 independently of the frame generation switch. OFF and ambiguous encoder outputs are unlabelled. The default visionOS client rejects stale decoder callbacks and releases the last image on stop. The default Quest client protects the renderer's borrowed hardware buffer during producer overflow and acquisition errors. The optional preference uses decoded pictures only. Quest preserves its own buffering threshold and removes the experimental history from its default build.
+
+The lab observer is [harness/policy_observer.py](../harness/policy_observer.py). It joins telemetry files offline, leaves ambiguous matches unresolved and reports coverage. The shipping host retains operational ALVR reports and the phase feedback they drive. It compiles out the per-picture CSV probes. Direct physical scanout measurement, a common clock for all devices and a stable end-to-end content identifier remain future instrumentation work.
+
 ## 2.0 baseline and implementation history
 
 AirFrameXR replaces the SteamVR + ALVR chain (three processes: the game, `vrcompositor`, `vrserver` with ALVR's driver)

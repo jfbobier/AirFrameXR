@@ -316,16 +316,16 @@ fn policy(arm: &str, s: &Scenario) -> Box<dyn Policy> {
 fn timing_panel(panel: &str) -> bool {
     matches!(
         panel,
-        "host" | "close" | "guarded" | "factors" | "selector" | "intervene"
+        "host" | "close" | "guarded" | "factors" | "selector" | "intervene" | "policy"
     )
 }
 
-fn x2_panel(panel: &str) -> bool {
+fn recovery_panel(panel: &str) -> bool {
     matches!(panel, "recover" | "lanes") || timing_panel(panel)
 }
 
 fn loop_counters(panel: &str) -> bool {
-    matches!(panel, "loop" | "predict") || x2_panel(panel)
+    matches!(panel, "loop" | "predict") || recovery_panel(panel)
 }
 
 fn main() {
@@ -383,7 +383,7 @@ fn main() {
     let scale = f("--scale", "0.5");
     assert!(seeds > 0 && workers > 0 && scale.is_finite() && scale >= 0.);
     let mut trial = display::resume::Trial::default();
-    if x2_panel(&panel) {
+    if recovery_panel(&panel) {
         trial.schedule = match arg("--misses", "legacy").as_str() {
             "legacy" => display::resume::Schedule::Legacy,
             "scattered" => display::resume::Schedule::Scattered,
@@ -445,6 +445,11 @@ fn main() {
         );
     }
     let model = Model {
+        fifo: panel == "policy",
+        picture_kind: false,
+        standing_ms: 0.,
+        max_extra_queue_ms: f64::INFINITY,
+        one_bit: false,
         trial,
         lane,
         source_keyed: match arg("--service-order", "stream").as_str() {
@@ -460,7 +465,7 @@ fn main() {
             "all" => Condition::All,
             _ => panic!("unknown condition"),
         },
-        poll_ms: f("--poll", "4"),
+        poll_ms: f("--poll", if panel == "policy" { "8" } else { "4" }),
         protect_target: match arg("--target-overflow", "evict").as_str() {
             "evict" => false,
             "protect" => true,
@@ -510,7 +515,7 @@ fn main() {
     if panel == "predict" {
         cases.retain(|c| c.sc.ticks_per_frame <= 2);
     }
-    if x2_panel(&panel) {
+    if panel != "policy" && recovery_panel(&panel) {
         cases.retain(|c| c.sc.ticks_per_frame == 2);
     }
     assert!(!cases.is_empty());
@@ -567,7 +572,12 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
     let m = sc.ticks_per_frame;
     let period = sc.period_ms * (1. + model.skew_ppm * 1e-6);
     let mut arms = vec!["floor"];
-    if panel == "factors" {
+    if panel == "policy" {
+        arms = vec!["fifo", "fifokind"];
+        if m == 2 {
+            arms.extend(["fifoflag", "bridgefifokind", "standing", "burst1", "burst2"]);
+        }
+    } else if panel == "factors" {
         arms.extend([
             "fixed_close",
             "game_close",
@@ -723,7 +733,27 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
         } else {
             arm
         };
-        let mut r = display::run(sc, seed, policy(parent, sc), model, trace);
+        let selected = if panel == "policy" {
+            model.picture_kind = m > 1 && !matches!(arm, "fifo" | "fifoflag");
+            model.one_bit = arm == "fifoflag";
+            // Sensitivity to the extra queue wait the replacement reports.
+            model.max_extra_queue_ms = match arm {
+                "burst1" => 1.,
+                "burst2" => 2.,
+                _ => f64::INFINITY,
+            };
+            if arm == "standing" {
+                model.standing_ms = sc.period_ms * 1.1;
+            }
+            if arm == "bridgefifokind" {
+                Box::new(Governor::local_host(sc.period_ms)) as Box<dyn Policy>
+            } else {
+                Box::new(Floor::with_phase_settling(m))
+            }
+        } else {
+            policy(parent, sc)
+        };
+        let mut r = display::run(sc, seed, selected, model, trace);
         assert_eq!(
             r.stats.content_reversals, 0,
             "{} {arm} seed {seed}",

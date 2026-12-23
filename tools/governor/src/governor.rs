@@ -293,6 +293,15 @@ pub struct Governor {
 }
 
 impl Governor {
+    /// Offline challenger only. Leave the client on its native FIFO.
+    pub fn local_host(period: f64) -> Self {
+        let method = Method::Constant { game: true, head: true, trim: true };
+        let mut g = Self::predictive(2, period, method);
+        g.tune.headset = Headset::Newest;
+        g.lock.settle = true;
+        g
+    }
+
     /// Reject phase corrections for an earlier target mapping in the CPU lab.
     pub fn with_current_mapping(mut self) -> Self {
         assert_eq!(self.m, 2);
@@ -444,9 +453,11 @@ impl Policy for Governor {
     fn decision(&self, o: &Output) -> Option<Decision> { self.estimate(o) }
     fn alignment(&self) -> (u64, u64) { self.phase_stats() }
 
-    fn managed(&self) -> bool { self.budget.is_some() }
+    fn managed(&self) -> bool { self.budget.is_some() && self.tune.headset != Headset::Newest }
 
-    fn intent(&self, h: &Host) -> Option<crate::sim::display::Directive> { self.command(h) }
+    fn intent(&self, h: &Host) -> Option<crate::sim::display::Directive> {
+        if self.tune.headset == Headset::Newest { None } else { self.command(h) }
+    }
 
     fn pulse(&mut self, p: &crate::sim::display::Pulse, h: &Host) {
         if self.predict.as_ref().is_some_and(|x| x.ignore_pulse(p, h)) {

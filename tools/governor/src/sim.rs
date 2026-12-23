@@ -209,6 +209,9 @@ pub trait Policy {
 /// behind another, held at `margin` ms by sliding the grid in steps of at most 2 ms.
 pub struct PhaseLock {
     pub margin: f64,
+    /// Mirror phase.rs settling on the policy panel. Historical panels keep
+    /// their original clock response so earlier comparisons stay reproducible.
+    pub settle: bool,
     waits: Vec<f64>,
     ignore: u32,
     last: Option<f64>,
@@ -219,9 +222,12 @@ pub struct PhaseLock {
 
 impl PhaseLock {
     pub fn new(margin: f64) -> Self {
-        PhaseLock { margin, waits: vec![], ignore: 12, last: None, recent: vec![], corrections: 0, total_ms: 0.0 }
+        PhaseLock { margin, settle: false, waits: vec![], ignore: 12, last: None, recent: vec![], corrections: 0, total_ms: 0.0 }
     }
     pub fn observe(&mut self, wait_ms: f64, now: f64, period: f64) -> f64 {
+        if self.settle {
+            self.last.get_or_insert(now);
+        }
         if self.ignore > 0 {
             self.ignore -= 1;
             return 0.0;
@@ -251,6 +257,10 @@ impl PhaseLock {
             let step = (0.3 * err).clamp(-2.0, 2.0);
             self.total_ms += step;
             self.corrections += 1;
+            if self.settle {
+                self.ignore = 12;
+                self.recent.clear();
+            }
             return step;
         }
         0.0

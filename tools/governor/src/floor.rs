@@ -64,6 +64,12 @@ pub struct Floor {
 }
 
 impl Floor {
+    pub fn with_phase_settling(ticks_per_frame: u32) -> Self {
+        let mut policy = Self::new(ticks_per_frame);
+        policy.lock.settle = true;
+        policy
+    }
+
     pub fn new(ticks_per_frame: u32) -> Self {
         Floor {
             m: ticks_per_frame.max(1) as u64,
