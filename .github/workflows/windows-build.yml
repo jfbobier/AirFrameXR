@@ -24,6 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check engine snapshot paths with Windows PowerShell
+        shell: powershell
+        run: |
+          $root = $PWD.Path
+          . .\tools\remote\engine_snapshot.ps1
+          if ((Get-EngineTreeId) -ne (Get-EngineTreeId HEAD)) { throw 'Clean engine tree differs from HEAD' }
+
       - name: Rust as deps.lock.json records it (tools/remote/build_host.ps1 refuses another version)
         shell: pwsh
         run: |
