@@ -53,6 +53,7 @@ const MAX_UNREAD_PACKETS: usize = 10; // Applies per stream
 
 pub struct VideoPacket {
     pub header: VideoPacketHeader,
+    pub picture_kind: alvr_packets::picture::PictureKind,
     pub payload: Vec<u8>,
 }
 
@@ -718,6 +719,7 @@ fn connection_pipeline(
     let stream_config_packet = alvr_packets::encode_stream_config(
         session_manager_lock.session(),
         &NegotiatedStreamingConfig {
+            airframexr_picture_kind: streaming_caps.airframexr_picture_kind,
             view_resolution: stream_view_resolution,
             refresh_rate_hint: fps,
             game_audio_sample_rate,
@@ -814,6 +816,7 @@ fn connection_pipeline(
         client_hostname: client_hostname.as_str().into(),
     };
 
+    let picture_kind_v1 = streaming_caps.airframexr_picture_kind == Some(alvr_packets::picture::VERSION);
     let mut video_sender = stream_socket.request_stream(VIDEO);
     let game_audio_sender: alvr_sockets::StreamSender<()> = stream_socket.request_stream(AUDIO);
     let mut microphone_receiver: alvr_sockets::StreamReceiver<()> =
@@ -838,13 +841,14 @@ fn connection_pipeline(
             }
             let mut send_failures = 0u64; // AirFrameXR 2.0.4: a frame that did not leave whole is said (the result was dropped)
             while streaming.get() {
-                let VideoPacket { header, payload } =
+                let VideoPacket { header, picture_kind, payload } =
                     match video_channel_receiver.recv_timeout(STREAMING_RECV_TIMEOUT) {
                         Ok(packet) => packet,
                         Err(RecvTimeoutError::Timeout) => continue,
                         Err(RecvTimeoutError::Disconnected) => return,
                     };
 
+                let header = alvr_packets::picture::WireHeader::encode(header, picture_kind, picture_kind_v1);
                 let mut buffer = video_sender.get_buffer(&header).unwrap();
                 // todo: make encoder write to socket buffers directly to avoid copy
                 buffer

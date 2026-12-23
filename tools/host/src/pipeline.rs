@@ -28,6 +28,7 @@ use crate::{
 use crate::slots::{SlotLease, Slots};
 use alvr_common::parking_lot::{Condvar, Mutex};
 use alvr_server_core::ServerCoreContext;
+use alvr_packets::picture::PictureKind;
 use serde_json::json;
 use std::{
     collections::VecDeque,
@@ -58,7 +59,7 @@ pub struct Config {
 /// The columns of a sent frame's row (host_pipeline.csv, and host_frames.csv in a debug session): the telemetry build's per-frame files.
 #[cfg(feature = "telemetry")]
 // lab trace (perf-lab-201): the columns after idr say where an output's time went on the encoder thread (see `out_tr`)
-const SENT_HEADER: &str = "frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms,t_send,bytes,idr,bidx,kind,t_pos,t_pickup,arrival_wait_ms,ingest_ms,pose_wait_ms,render_ms,transmit_ms";
+const SENT_HEADER: &str = "frame,ts_ns,slot,t_boundary,t_arrival,t_encode_start,encode_ms,t_send,bytes,idr,bidx,kind,t_pos,t_pickup,arrival_wait_ms,ingest_ms,pose_wait_ms,render_ms,transmit_ms,output_ts_ns,picture_kind";
 
 /// The NVENC encoder and its packet-callback context. Owned by the pipeline, used by the encoder thread (which holds the lock for a whole
 /// encode). The main thread takes the lock too: once per statistics window to read the slice counters, to turn frame generation on or off, and
@@ -1125,7 +1126,15 @@ impl Pipeline {
         let ffr_gpu_ms = unsafe { nvh::nvh_last_ffr_gpu_ms(handle) } as f64;
         drop(enc);   // the encoder is free (the main thread takes its lock): the send below needs none of it
         self.record(ms, ffr_gpu_ms, &stamp, bytes, is_green);
-        self.send(pending, codec, bytes, boundary, sim_ring, trace);
+        // Apply the selected policy to the output actually submitted, even if the user
+        // changes mode during encode. A slot (OFF) or idle frame never triggers FG eviction.
+        let picture_kind = match &plan {
+            Plan::Fg { kind: FgKind::Real, .. } => PictureKind::Real,
+            Plan::Fg { kind: FgKind::Synth, .. } => PictureKind::Generated,
+            Plan::Fg { kind: FgKind::Repeat, .. } => PictureKind::Resend,
+            _ => PictureKind::Unknown,
+        };
+        self.send(pending, codec, bytes, boundary, sim_ring, trace, (stamp.ts, picture_kind));
         true
     }
 
@@ -1344,10 +1353,12 @@ impl Pipeline {
     /// (until 2.0.1 every frame handed over counted as sent, and its time was taken before the hand-over). `trace`: the telemetry build's
     /// sent row (its first and last columns; the send's own go in between); `sim_ring`: the sim rig's ring for the frame (-1 otherwise).
     #[allow(unused_variables)]
-    fn send(&self, pending: Vec<Packet>, codec: crate::codec::Codec, bytes: usize, boundary: Instant, sim_ring: i32, trace: Option<(String, String)>) {
+    fn send(&self, pending: Vec<Packet>, codec: crate::codec::Codec, bytes: usize, boundary: Instant, sim_ring: i32, trace: Option<(String, String)>, submitted: (Duration, PictureKind)) {
         let n = pending.len();
         let mut queued = true;
         for (k, (pts, frame, is_idr, config)) in pending.into_iter().enumerate() {
+            // A delayed output with a different PTS cannot inherit the current plan.
+            let kind = if pts == submitted.0 { submitted.1 } else { PictureKind::Unknown };
             let last = k + 1 == n;   // the last packet of the frame: the frame is counted, timed and logged once, with it
             if let Some(c) = config {
                 self.ctx.set_video_config_nals(c, codec.alvr());
@@ -1359,11 +1370,11 @@ impl Pipeline {
                     crate::simrig::delivered(sim_ring, pts.as_nanos() as u64);
                 }
             } else {
-                queued &= self.ctx.send_video_nal(pts, frame, is_idr);
+                queued &= self.ctx.send_video_nal_with_kind(pts, frame, is_idr, kind);
             }
             #[cfg(not(feature = "simrig"))]
             {
-                queued &= self.ctx.send_video_nal(pts, frame, is_idr);
+                queued &= self.ctx.send_video_nal_with_kind(pts, frame, is_idr, kind);
             }
             let now = Instant::now();
             if last && !queued {
@@ -1375,7 +1386,7 @@ impl Pipeline {
                 push_bounded(&SEND_PHASE_MS, now.saturating_duration_since(boundary).as_secs_f64() * 1000.0);
                 #[cfg(feature = "telemetry")]
                 if let Some((head, tail)) = &trace {
-                    let row = format!("{head},{:.6},{bytes},{},{tail}", logs::qpc_at(now), is_idr as u8);
+                    let row = format!("{head},{:.6},{bytes},{},{tail},{},{kind:?}", logs::qpc_at(now), is_idr as u8, pts.as_nanos());
                     mirror_sent(&row);
                     logs::csv("host_frames.csv", SENT_HEADER, &row);
                 }

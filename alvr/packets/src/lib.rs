@@ -1,3 +1,5 @@
+pub mod picture;
+
 use alvr_common::{
     anyhow::Result,
     glam::{UVec2, Vec2},
@@ -34,6 +36,8 @@ pub struct VideoStreamingCapabilitiesLegacy {
 // Note: not a network packet
 #[derive(Serialize, Deserialize, Clone)]
 pub struct VideoStreamingCapabilities {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub airframexr_picture_kind: Option<u8>,
     pub default_view_resolution: UVec2,
     pub supported_refresh_rates: Vec<f32>, // todo rename
     pub microphone_sample_rate: u32,
@@ -91,6 +95,7 @@ pub fn decode_video_streaming_capabilities(
         json::from_str::<json::Value>(&String::from_utf8(json_bytes)?).unwrap_or(json::Value::Null);
 
     Ok(VideoStreamingCapabilities {
+        airframexr_picture_kind: picture::version(&caps_json),
         default_view_resolution: legacy.default_view_resolution,
         supported_refresh_rates,
         microphone_sample_rate: legacy.microphone_sample_rate,
@@ -124,6 +129,8 @@ pub enum ClientConnectionResult {
 // Note: not a network packet
 #[derive(Serialize, Deserialize, Clone)]
 pub struct NegotiatedStreamingConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub airframexr_picture_kind: Option<u8>,
     pub view_resolution: UVec2,
     pub refresh_rate_hint: f32,
     pub game_audio_sample_rate: u32,
@@ -186,6 +193,7 @@ pub fn decode_stream_config(packet: &StreamConfigPacket) -> Result<StreamConfig>
         server_version: session_config.server_version,
         settings,
         negotiated_config: NegotiatedStreamingConfig {
+            airframexr_picture_kind: picture::version(&negotiated_json),
             view_resolution,
             refresh_rate_hint,
             game_audio_sample_rate,

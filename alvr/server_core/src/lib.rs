@@ -348,6 +348,18 @@ impl ServerCoreContext {
     /// Returns whether the packet went into the network queue: false with no connection, a full queue, or a frame dropped while the
     /// stream waits for a key frame (AirFrameXR: the host counts only the frames that went out, 2026-12-10)
     pub fn send_video_nal(&self, target_timestamp: Duration, nal_buffer: Vec<u8>, is_idr: bool) -> bool {
+        self.send_video_nal_with_kind(target_timestamp, nal_buffer, is_idr, alvr_packets::picture::PictureKind::Unknown)
+    }
+
+    /// Metadata travels in the same bounded channel as its access unit. Only the per-connection
+    /// socket thread knows whether the peer negotiated the extension.
+    pub fn send_video_nal_with_kind(
+        &self,
+        target_timestamp: Duration,
+        nal_buffer: Vec<u8>,
+        is_idr: bool,
+        picture_kind: alvr_packets::picture::PictureKind,
+    ) -> bool {
         dbg_server_core!("send_video_nal");
         let mut queued = false;
 
@@ -373,6 +385,7 @@ impl ServerCoreContext {
                         timestamp: target_timestamp,
                         is_idr,
                     },
+                    picture_kind,
                     payload: nal_buffer,
                 }) {
                     Ok(()) => queued = true,
