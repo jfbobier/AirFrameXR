@@ -34,7 +34,7 @@ jobs:
       - name: Build engine and portable app
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 engine app ${{ matrix.flavour }}
+          powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 vdxr host shim mirrordesktop probe gui package ${{ matrix.flavour }}
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ((Get-Content out/dist/AirFrameXR/bin/flavour.txt -Raw).Trim() -ne '${{ matrix.flavour }}') {
             throw 'Unexpected build flavour'
