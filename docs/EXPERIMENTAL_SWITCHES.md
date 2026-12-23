@@ -68,7 +68,8 @@ at half since 1.5.0: docs/FRAME_GENERATION.md "Rates", the removed modes archive
 | env only `AIRFRAMEXR_FG_CAM_TURN` | **unset** = on (since 1.4.1), `0` = off (the generation of 1.4.0 and earlier) | streamer restart | the camera turn (docs/FRAME_GENERATION.md "Stick turns"): a game's stick turn is measured from each pair's motion vectors and removed before the motion search, like the head's rotation, and the edge a turned view uncovers is filled from the older frame. Both syntheses (edge: measured from the optical flow; neural: from the network's fields since the refactor after 1.5.4, from the optical flow before: `AIRFRAMEXR_FG_TURN_SOURCE` below; the numbers that follow were measured with the flow). Lab, 5090: a 180 deg/s stick turn at 41 fps 20.2 -> 31.5 dB, double images 0.45 -> 0.14 (a head turn 0.12); head turns 27.7 -> 36.0 (the fill); scene motion unchanged; stream fps and latency unchanged on the streamer path. First headset run (Hellraiser, 2026-11-20): engaged, trailing reduced but visible; 17 % of the measurements doubtful (dark scene, flashlight, HUD). Lab knob; no json key |
 | env only `AIRFRAMEXR_FG_CAM_TURN_DUMP` | **unset** = off, `<dir>` = on | streamer restart | diagnostics of the camera turn: every 8th measurement (120 at most, ~1.1 MB each at the Vision Pro stream size) as `turn_<seq>.bin` plus `turn_log.csv` (one line per measurement) in `<dir>`; `harness/cam_turn_dump.py <dir>` re-runs the estimator on them offline (its port matches the C++ exactly on the lab's dumps). Writes on the encoder thread: a diagnostic run only |
 | env only `AIRFRAMEXR_FG_SAMPLE_WAIT_MS` | 0-20, **3** | streamer restart | how long a boundary waits for a tracking sample newer than the last sent frame. Lab knob; no json key |
-| env only `AIRFRAMEXR_FG_ARRIVAL_WAIT_MS` | **4** | streamer restart | how long a boundary with nothing due waits for the frame the game is about to publish |
+| env only `AIRFRAMEXR_FG_ARRIVAL_WAIT_MS` | 0-10 ms, **unset** = 60 % of the display period (2.1.0; a fixed 4 before) | streamer restart | how long a boundary with nothing due waits for the frame the game is about to publish. 2.1.0 default from the governor minilab's paired panels (harness/fixes_lab.py, docs/POLICY_DESIGN.md "What the audit changed"): on top of the warm start, 60 % takes x2 hitches from +0.01 to -0.42 per run (of 2.01), repeats -3.5, age -0.2 ms more; a fixed 6 ms at 120 Hz would be 72 % of the period, hence a share. `4` restores 2.0.7. Not measured on a headset yet |
+| env only `AIRFRAMEXR_FG_RESYNC_FRAMES` | **180**, 0 = off (2.1.0) | streamer restart | the resync of a standing queue (docs/FRAME_GENERATION.md "Resync"): when each of the last N rendered frames waited at least a period less the arrival wait plus `AIRFRAMEXR_FG_RESYNC_SAFETY_MS` (**1**) from its arrival to the boundary that took it, the next pair starts one slot late (its first generated output is left out: one double step) and the frames stop waiting a period. Statistics: `frame_gen.resyncs`. Minilab, with the warm start and the 60 % wait: x2 age -1.70 ms, x3 -2.88 ms; `0` keeps the standing queue as in 2.0.7. Not measured on a headset yet |
 | env only `AIRFRAMEXR_FG_DARK_MS` | **100**, 0 = never | streamer restart | after this long without a fresh sample, outputs are stamped with the last known one (cures the tracking-blackout deadlock, 2026-10-22) |
 
 ### The video queue (the refactor after 1.5.4)
@@ -146,6 +147,13 @@ nothing when no file can take them (no host debug session and no `OVRSHIM_LOG`);
 goes out as several lines, the continuations starting with `... `; and a head or hand pose read that fails (the host's writer preempted in
 mid-write) returns the last pose read successfully instead of the identity / "not tracked" (counted at the end of the `frames` line:
 `pose reads answered with the last good pose: head N, hands N`).
+
+2.1.0 adds one shim variable, `OVRSHIM_WARM_START` (**unset** = on, `0` = off): with frame generation the cost envelope (`m_appTimeS`) starts
+at one game period instead of 4 ms, so the first releases are early rather than late and the host does not take the second and third frames
+a boundary late (the 2.0.8 lab: every steady x2 run then stood a period in the host's intake to its end, 10 ms of age). The envelope decays to
+the measured cost at 0.1 ms a frame as before. Minilab: the steady games of the archived runs no longer stand (16 of 16 seeds,
+`the_2_1_0_rules_leave_no_standing_period_in_a_steady_game`); over the random panels x2 -0.70 ms, x3 -1.15 ms of age on its own. Off restores
+2.0.7 for an A/B. Not measured on a headset yet.
 
 ## 5. Removed on purpose: do not offer these
 

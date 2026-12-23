@@ -44,6 +44,10 @@ use std::{
 /// frames, Dead Space 0.7 %); at 3 none is, for +1.5 ms of queue hold in those games. Frame rate before latency. (It was a setting; no other value was
 /// ever better, see docs/PERFORMANCE_KNOBS.md, "Removed on purpose".)
 const INTAKE_DEPTH: usize = 3;
+/// 2.1.0: the generation's arrival wait as a share of the display period (6 ms at 100 Hz; a fixed 4 ms until 2.0.7). The governor
+/// minilab's paired panels (harness/fixes_lab.py): fewer repeats and hitches at x2 and x3 and slightly younger pictures, from frames
+/// that land just after their boundary being taken there instead of re-sending the last one (docs/POLICY_DESIGN.md)
+const FG_ARRIVAL_WAIT_SHARE: f64 = 0.6;
 
 pub struct Config {
     pub origin: Instant,
@@ -270,6 +274,10 @@ struct FgState {
     last_arrival: Option<Instant>,
     /// the shim slot of the newest rendered frame could not be used (no projection layer): the slot went out as is
     passthrough: u64,
+    /// the last rendered frames' waits from arrival to the boundary that took them, ms (`fg_resync_due`), and the display period they
+    /// were measured at (a refresh change starts the window again)
+    waits: VecDeque<f64>,
+    waits_period: Duration,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -316,6 +324,19 @@ fn synchronous_output(held: &mut usize, outputs: usize) -> bool {
     current
 }
 
+
+/// `fg_resync_due`'s window: records `waited_ms` and answers whether each of the last `n` rendered frames waited at least `least` ms
+/// (n = 0: never). The caller clears the window when it acts.
+fn standing_with_headroom(waits: &mut VecDeque<f64>, waited_ms: f64, n: usize, least: f64) -> bool {
+    if n == 0 {
+        return false;
+    }
+    while waits.len() >= n {
+        waits.pop_front();
+    }
+    waits.push_back(waited_ms);
+    waits.len() == n && waits.iter().all(|w| *w >= least)
+}
 
 /// The encoder thread's own counts from one output to the next.
 struct EncoderRun {
@@ -432,8 +453,14 @@ pub struct Pipeline {
     fg_real_due: AtomicBool,
     /// boundaries at which an arrived frame was left waiting because the previous rendered frame was still due
     pub fg_queued: AtomicU64,
-    /// how long a boundary with nothing due waits for the expected rendered frame (AIRFRAMEXR_FG_ARRIVAL_WAIT_MS, default 4)
-    fg_arrival_wait: Duration,
+    /// how long a boundary with nothing due waits for the expected rendered frame: AIRFRAMEXR_FG_ARRIVAL_WAIT_MS if set, else
+    /// `FG_ARRIVAL_WAIT_SHARE` of the display period (`fg_arrival_wait`)
+    fg_arrival_wait_ms: Option<f64>,
+    /// the resync (`fg_resync_due`): after this many rendered frames that all waited a period they did not need, one pattern starts a
+    /// slot late (AIRFRAMEXR_FG_RESYNC_FRAMES, default 180; 0 = off), with this much headroom kept (AIRFRAMEXR_FG_RESYNC_SAFETY_MS, 1)
+    fg_resync_frames: usize,
+    fg_resync_safety_ms: f64,
+    pub fg_resyncs: AtomicU64,
     pub fg_arrival_waits: AtomicU64,
     pub fg_arrival_hits: AtomicU64,
     pub fg_arrival_wait_us: AtomicU64,
@@ -503,7 +530,7 @@ impl Pipeline {
             green_active: AtomicBool::new(false),
             last_green_boundary: AtomicU64::new(0),
             gpu_sched: Mutex::new(None),
-            fg: Mutex::new(FgState { on: false, rate: FgRate::Half, due: VecDeque::new(), last_counter: 0, last_submit_s: 0.0, last_arrival: None, passthrough: 0 }),
+            fg: Mutex::new(FgState { on: false, rate: FgRate::Half, due: VecDeque::new(), last_counter: 0, last_submit_s: 0.0, last_arrival: None, passthrough: 0, waits: VecDeque::new(), waits_period: Duration::ZERO }),
             fg_on: AtomicBool::new(false),
             fg_have_frame: AtomicBool::new(false),
             fg_synths: AtomicU64::new(0),
@@ -517,8 +544,10 @@ impl Pipeline {
             fg_dropped: AtomicU64::new(0),
             fg_real_due: AtomicBool::new(false),
             fg_queued: AtomicU64::new(0),
-            fg_arrival_wait: Duration::from_secs_f64(
-                std::env::var("AIRFRAMEXR_FG_ARRIVAL_WAIT_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(4.0).clamp(0.0, 10.0) / 1000.0),
+            fg_arrival_wait_ms: std::env::var("AIRFRAMEXR_FG_ARRIVAL_WAIT_MS").ok().and_then(|v| v.parse::<f64>().ok()).map(|v| v.clamp(0.0, 10.0)),
+            fg_resync_frames: std::env::var("AIRFRAMEXR_FG_RESYNC_FRAMES").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(180).min(10_000),
+            fg_resync_safety_ms: std::env::var("AIRFRAMEXR_FG_RESYNC_SAFETY_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0).clamp(0.0, 20.0),
+            fg_resyncs: AtomicU64::new(0),
             fg_arrival_waits: AtomicU64::new(0),
             fg_arrival_hits: AtomicU64::new(0),
             fg_arrival_wait_us: AtomicU64::new(0),
@@ -551,6 +580,7 @@ impl Pipeline {
         st.on = on;
         self.fg_on.store(on, Ordering::Relaxed);
         st.due.clear();
+        st.waits.clear();
         if !on {
             self.fg_have_frame.store(false, Ordering::Relaxed);
         }
@@ -561,6 +591,7 @@ impl Pipeline {
         let mut st = self.fg.lock();
         st.rate = rate;
         st.due.clear();
+        st.waits.clear();
         self.fg_real_due.store(false, Ordering::Relaxed);
     }
 
@@ -647,7 +678,7 @@ impl Pipeline {
 
     /// A rendered frame arrived (frame generation on): what this boundary encodes. The frame's slot goes to the generator's read
     /// (`fg_ingest`), or stays with the plan when the frame goes out as it is.
-    fn fg_plan_app(&self, handle: *mut std::ffi::c_void, ipc: *mut std::ffi::c_void, h: Held) -> Plan {
+    fn fg_plan_app(&self, handle: *mut std::ffi::c_void, ipc: *mut std::ffi::c_void, h: Held, boundary: Instant) -> Plan {
         if !h.frame.has_projection {
             // no projection layer (a loading screen, or a menu made of quads: Zelda BotW's BetterVR inventory and scope): the slot goes out as
             // is, nothing to interpolate, and the held world frame is dropped: a boundary without a new arrival would otherwise re-send it
@@ -655,6 +686,7 @@ impl Pipeline {
             let mut st = self.fg.lock();
             st.passthrough += 1;
             st.due.clear();
+            st.waits.clear();
             self.fg_have_frame.store(false, Ordering::Relaxed);
             self.fg_real_due.store(false, Ordering::Relaxed);
             unsafe { nvh::nvh_fg_reset(handle) };   // the generator's pair history too: no interpolation across the menu
@@ -669,8 +701,40 @@ impl Pipeline {
             st.due.clear();
         }
         let a = h.frame;
+        // how long the frame waited in the intake for this boundary (negative: it came during the arrival wait)
+        let waited_ms = if boundary >= a.arrival {
+            boundary.duration_since(a.arrival).as_secs_f64() * 1000.0
+        } else {
+            -(a.arrival.duration_since(boundary).as_secs_f64() * 1000.0)
+        };
         let r = self.fg_ingest(handle, ipc, h);
-        self.fg_plan_ingested(&mut st, a, r)
+        self.fg_plan_ingested(&mut st, a, r, waited_ms)
+    }
+
+    /// 2.1.0: the arrival wait, AIRFRAMEXR_FG_ARRIVAL_WAIT_MS if set, else `FG_ARRIVAL_WAIT_SHARE` of the display period (4 ms until 2.0.7).
+    fn fg_arrival_wait(&self) -> Duration {
+        match self.fg_arrival_wait_ms {
+            Some(ms) => Duration::from_secs_f64(ms / 1000.0),
+            None => self.period().mul_f64(FG_ARRIVAL_WAIT_SHARE),
+        }
+    }
+
+    /// 2.1.0 resync. A rendered frame that a boundary passed over (the previous frame was still due) is shown a period later than its
+    /// release planned, and so is every frame after it: the queue stands for good, 10 ms of age at 100 Hz (the 2.0.8 lab: every steady
+    /// x2 run from its second frame, set by the shim's cold envelope; a late frame mid-run does the same). When each of the last
+    /// `fg_resync_frames` rendered frames waited at least a period less the arrival wait plus `fg_resync_safety_ms`, every one of them
+    /// would have been taken on time a period sooner: this frame's pattern starts one slot late (its first generated output is left
+    /// out, one double step) and the host is back on the shim's phase. A queue that stands because the game is irregular keeps it: one
+    /// frame of the window inside that headroom is enough (governor minilab, harness/fixes_lab.py, docs/POLICY_DESIGN.md).
+    fn fg_resync_due(&self, st: &mut FgState, waited_ms: f64) -> bool {
+        let period = self.period();
+        if st.waits_period != period {
+            st.waits.clear();
+            st.waits_period = period;
+        }
+        let period_ms = period.as_secs_f64() * 1000.0;
+        let least = period_ms - self.fg_arrival_wait().as_secs_f64() * 1000.0 + self.fg_resync_safety_ms;
+        standing_with_headroom(&mut st.waits, waited_ms, self.fg_resync_frames, least)
     }
 
     /// Hands a rendered frame to the generator (history copy; the pair's flow and, at x2, the network's early run). The frame ends here:
@@ -704,7 +768,7 @@ impl Pipeline {
     }
 
     /// The outputs of a frame the generator has taken (`fg_ingest` answered `r`): this boundary's output, the rest of the pattern owed.
-    fn fg_plan_ingested(&self, st: &mut FgState, a: Arrived, r: i32) -> Plan {
+    fn fg_plan_ingested(&self, st: &mut FgState, a: Arrived, r: i32, waited_ms: f64) -> Plan {
         if r < 0 {
             return Plan::Skip;
         }
@@ -716,12 +780,21 @@ impl Pipeline {
         let m = st.rate.period_mul().max(2) as usize;
         let mut pattern: VecDeque<f64> = (1..m).map(|k| k as f64 / m as f64).collect();
         pattern.push_back(1.0);
+        if self.fg_resync_due(st, waited_ms) && r == 1 {
+            pattern.pop_front();   // the resync: this pair starts one slot late (x2: the rendered frame now; x3: 2/3, then the frame)
+            st.waits.clear();
+            self.fg_resyncs.fetch_add(1, Ordering::Relaxed);
+        }
         match self.fg_pick_sample() {
             Some((sts, q)) => {
                 if r == 1 {
                     let t = pattern.pop_front().unwrap_or(1.0);
                     st.due = pattern;
-                    Plan::Fg { mode: 1, t, q, ts: sts, counter: a.counter, submit_s: a.submit_s, arrival: Some(a.arrival), kind: FgKind::Synth }
+                    if t >= 1.0 {
+                        Plan::Fg { mode: 0, t: 0.0, q, ts: sts, counter: a.counter, submit_s: a.submit_s, arrival: Some(a.arrival), kind: FgKind::Real }
+                    } else {
+                        Plan::Fg { mode: 1, t, q, ts: sts, counter: a.counter, submit_s: a.submit_s, arrival: Some(a.arrival), kind: FgKind::Synth }
+                    }
                 } else {
                     st.due.clear();
                     Plan::Fg { mode: 0, t: 0.0, q, ts: sts, counter: a.counter, submit_s: a.submit_s, arrival: Some(a.arrival), kind: FgKind::Real }
@@ -750,7 +823,7 @@ impl Pipeline {
                 return None;
             }
         }
-        let deadline = boundary + self.fg_arrival_wait;
+        let deadline = boundary + self.fg_arrival_wait();
         let t0 = Instant::now();
         // already here, or the wait is over: no wait is counted
         if let Some(a) = self.intake.lock().pop_front() {
@@ -1157,12 +1230,12 @@ impl Pipeline {
         let plan = match (job, fg_on) {
             (Job::Green, _) => Plan::Green,
             (Job::App(h), false) => Plan::Slot(h),
-            (Job::App(h), true) => self.fg_plan_app(handle, ipc, h),
+            (Job::App(h), true) => self.fg_plan_app(handle, ipc, h, boundary),
             (Job::FgHold, true) => match self.fg_wait_arrival(boundary) {
                 Some(a) => {
                     fate(a.frame.counter, "P", boundary, boundary_idx, 1);
                     self.slots_filled.fetch_add(1, Ordering::Relaxed);
-                    self.fg_plan_app(handle, ipc, a)
+                    self.fg_plan_app(handle, ipc, a, boundary)
                 }
                 None => self.fg_plan_hold(),
             },
@@ -1457,7 +1530,8 @@ impl Pipeline {
                 "regime_switches": self.fg_regime_switches.load(Ordering::Relaxed),
                 "queued": self.fg_queued.load(Ordering::Relaxed), "arrival_waits": self.fg_arrival_waits.load(Ordering::Relaxed),
                 "arrival_hits": self.fg_arrival_hits.load(Ordering::Relaxed), "arrival_wait_ms_sum": self.fg_arrival_wait_us.load(Ordering::Relaxed) as f64 / 1000.0,
-                "arrival_wait_ms": self.fg_arrival_wait.as_secs_f64() * 1000.0,
+                "arrival_wait_ms": self.fg_arrival_wait().as_secs_f64() * 1000.0,
+                "resyncs": self.fg_resyncs.load(Ordering::Relaxed),
                 "gen": serde_json::from_str::<serde_json::Value>(&self.fg_stats.lock()).unwrap_or(serde_json::Value::Null),
             },
             "shim": { "slot_busy_waits": waits, "app_frame_ms": app_ms, "releases": releases, "releases_late": late, "gate_holds": gate_holds, "gate_suppressed": gate_suppressed },
@@ -1467,6 +1541,26 @@ impl Pipeline {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn resync_needs_a_whole_window_of_standing_frames_with_headroom() {
+        let mut w = std::collections::VecDeque::new();
+        // 100 Hz, a 6 ms arrival wait, 1 ms of safety: a frame must have waited 5 ms or more
+        let least = 10.0 - 6.0 + 1.0;
+        for _ in 0..179 {
+            assert!(!super::standing_with_headroom(&mut w, 13.0, 180, least));
+        }
+        assert!(super::standing_with_headroom(&mut w, 13.0, 180, least));
+        // one frame inside the headroom (it came 1 ms before the boundary that passed it over) blocks the next 180
+        w.clear();
+        for i in 0..400 {
+            let waited = if i == 100 { 4.0 } else { 13.0 };
+            assert_eq!(super::standing_with_headroom(&mut w, waited, 180, least), i >= 280, "{i}");
+        }
+        // a frame taken during the arrival wait (negative) is not standing; off: never
+        assert!(!super::standing_with_headroom(&mut w, -2.0, 180, least));
+        assert!(!super::standing_with_headroom(&mut std::collections::VecDeque::new(), 13.0, 0, least));
+    }
+
     #[test]
     fn suppress_kinds_across_nvenc_buffering() {
         let mut held = 0;

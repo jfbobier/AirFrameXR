@@ -46,8 +46,8 @@ generation itself (3080 Ti at 2048x1024: flow 3.3 ms, synthesis 0.2 ms; the RTX 
 Rules of the per-boundary decision (`FgState`): the output schedule is a fixed pattern per game period, the m - 1 synthetic frames at
 t = 1/m ... (m-1)/m then the rendered frame (`due`); at 1/2 that is the strict alternation synthetic, rendered. A rendered frame
 that arrives while the previous one is still due waits in the intake for one boundary (`fg_queued`); a boundary with nothing due waits up to
-`AIRFRAMEXR_FG_ARRIVAL_WAIT_MS` (4) past the boundary for the frame the app is about to publish (`fg_arrival_waits` / `fg_arrival_hits`) and
-only then repeats the rendered frame. Both rules exist because an app released at a boundary publishes its frame near a boundary: without
+60 % of the display period past the boundary (2.1.0; a fixed 4 ms before; `AIRFRAMEXR_FG_ARRIVAL_WAIT_MS` sets it in ms) for the frame the
+app is about to publish (`fg_arrival_waits` / `fg_arrival_hits`) and only then repeats the rendered frame. Both rules exist because an app released at a boundary publishes its frame near a boundary: without
 them the schedule flipped between "just before" and "just after" (a frame dropped, then one frozen) at 6 % of the boundaries in the rig's
 ideal-timing case. Every output is stamped with a tracking sample newer than the last sent frame, and when two are waiting the older of
 the two is taken so that one stays in hand for the next boundary (`fg_in_hand`; the Vision Pro sends one sample per display period and
@@ -57,6 +57,15 @@ nothing and what it owed stays owed (`fg_no_sample`, the pattern slides one boun
 projection layer (quad-only loading screens) goes out as is; a frame still due when the encoder overran is dropped for the synthetic frame
 between the two newest (`fg_dropped`). With the generator on the newest waiting frame always wins a pick (older ones superseded): the shim's
 half-rate pacing runs open loop and the generator consumes one frame per two boundaries, so a standing queue would never drain otherwise.
+**Resync (2.1.0).** A frame that waited behind an owed output is shown a period later than the shim planned, and so is every frame after
+it: the queue stands for good (the 2.0.8 lab found it in every steady x2 run at 100 Hz from the second frame on, 10 ms of age, set by the
+shim's cold envelope; a late frame mid-run does the same). Two changes take it away. The shim starts its envelope at one game period
+(`OVRSHIM_WARM_START`), so the first frames are early, not late. And when each of the last 180 rendered frames waited at least a period less
+the arrival wait plus 1 ms, every one of them would have been on time a period sooner: the next pair starts one slot late (x2: the rendered
+frame at once; x3: 2/3, then the frame), one double step, and the host is back on the shim's phase (`frame_gen.resyncs`;
+`AIRFRAMEXR_FG_RESYNC_FRAMES`, 0 = off). A queue that stands because the game is irregular keeps its period: one frame of the window inside
+that headroom blocks the resync, which is what the standing period is good for. Measured in the governor minilab only
+(docs/POLICY_DESIGN.md "What the audit changed"): x2 age -1.70 ms with hitches -21 %, x3 -2.88 ms; not on a headset yet.
 When the GPU/driver has no flow engine the host logs a WARN, streams as without the feature and keeps the game at full rate. **The regime switch, and the hold that was tried (2026-10-23, removed in 1.0.1).** With one sample in hand every output's stamp
 advances by exactly one of the headset's samples per boundary, and a sample late by less than a period costs nothing (the one in hand covers
 its boundary, the late one is stamped at the next). A sample late by more than a period, or lost, left a boundary with a single unused

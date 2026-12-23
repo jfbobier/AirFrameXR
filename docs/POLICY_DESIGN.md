@@ -48,7 +48,7 @@ A laptop sensitivity test held the game and seed fixed and added 4 ms of forward
 
 ### OFF stays frozen
 
-In [the tracking experiment](GOVERNOR_PREDICT.md), Center aimed release toward the middle of a tracking period and allowed a bounded wait for a new sample. It raised mean fresh FPS from 99.09 to 101.85 across [92 held-out workloads](GOVERNOR_FINDINGS.md), with 88 gains and no guard failures. Two simpler variants also earned 88 gains. This made tracking alignment a promising research direction. The product decision was to freeze the existing OFF path. Center remains a simulator candidate.
+In [the tracking experiment](GOVERNOR_PREDICT.md), Center aimed release toward the middle of a tracking period and allowed a bounded wait for a new sample. It raised mean fresh FPS from 99.09 to 101.85 across [92 held-out workloads](GOVERNOR_FINDINGS.md), with 88 gains and no guard failures. Two simpler variants also earned 88 gains. This made tracking alignment a promising research direction. The product decision was to freeze the existing OFF path. Center remains a simulator candidate. **Re-measured on the policy panels (2026-12-24, below): with the production FIFO headset Center loses fresh FPS; its age gain belongs to the governor, not to the alignment.**
 
 Would a smoothing buffer help? A separate replay took four archived OFF publication timelines, assumed every publication was distinct and picked the oldest available picture at an ideal 100 Hz. Each 58-second window used one second of pre-roll and 20 grid phases. Allowing one extra slot recovered **2.03 fresh FPS** (93.12 to 95.15) on the 95.71 FPS trace at **2.38 ms** more age from publication to pick. On the 48.62 FPS trace it recovered nothing. The 93.16 and 57.81 FPS traces gained 1.84 and 0.04 FPS respectively. A buffer can spread a burst across deadlines. It cannot fill a sustained source deficit. These private trace summaries exclude encode, network, decode, pose and compositor costs.
 
@@ -80,13 +80,39 @@ The faster host changed release timing, render waits and the decision to omit a 
 
 OFF matched on fresh FPS, real FPS, mean and p95 age, hitches and repeats in 8,131 pairs. The same held for 2,476 ×3 pairs, where two interpolations normally separate the real endpoints. Those are controls for this particular eviction rule. They say little about other ×3 policies.
 
+## What the audit changed (2026-12-24)
+
+The audit of this study left four performance questions open: the standing period the 2.0.8 lab found at startup was not addressed, the faster host was judged only as a bundle, Center was never scored with first hitches, and ×3 had no candidate. Each is answered on the five policy panels above, with the same workloads, seeds, faults and FIFO headset ([the runner](../harness/fixes_lab.py), [results](POLICY_2_1_FIXES.csv)). Every arm is a change to today's rules in the minilab's model of them (`floor::Fixes`), paired against today's rules; `jumps` counts content steps (adjacent new pictures more than 1.5 periods apart).
+
+**1. The standing period.** Today's rules leave 30 % of the ×2 rendered frames (66 % at ×3) waiting a period behind an owed output. On the steady games of the archived runs the cause is the shim's 4 ms cold envelope ([2.0.8 plan](PLAN_2_0_8.md)); in the random workloads, also a late frame or a load step. Starting the envelope at one game period removes it from the steady games (16 of 16 seeds) and saves 0.70 ms at ×2 and 1.15 ms at ×3 over the panels, with hitches unchanged (30 first hitches against 27 cleared at ×2). Removing every standing period is not a win: a resync on each standing frame saved 3.2 ms at ×2 but added 1.2 to 1.6 hitches per run, because the standing period is also a cushion for irregular games. The resync that shipped waits for 180 rendered frames that all waited at least a period less the arrival wait plus 1 ms: every one of them would have been on time a period sooner. It then leaves out one generated output (one double step). Shorter windows buy more age with more repeats; the shim moving its next release a boundary instead gave the same age with more first hitches (133 against 42 of 2,802 at a 90-frame window).
+
+**2. The faster host, decomposed.** Its gain comes from three mechanisms the floor can partly copy: no standing period (its release loop and trim), a longer arrival wait (0.6 of a period against 4 ms), and its reserves. The arrival wait at 60 % of the period alone cuts ×2 hitches by 0.44 per run and repeats by 3.5. Together the three floor changes reach about two thirds of the faster host's age gain and two fifths of its hitch gain. The rest needs its release loop, which is the governor.
+
+**3. Center, scored with first hitches.** With generation off and the production FIFO headset, Center saves 5.7 ms of age but adds 8.1 repeats per run and loses 0.12 fresh FPS (287 first hitches against 304 cleared of 7,771). The governor's off path without Center saves 5.3 ms for 0.84 repeats: the gain is the governor's design, not the alignment. Neither the floor's cost envelope (faster decay, maximum or percentile of a window) nor its phase margin (4, 6, 10 ms against 8) recovers any of it. Nothing ships for OFF.
+
+**4. ×3.** Every candidate was scored at ×3 too. The resync matters more there (a standing period is a third of the game period).
+
+| Arm against today's rules | ×2 age | ×2 hitches (of 2.01) | ×2 repeats | ×2 first hitch / cleared | ×3 age | ×3 hitches (of 5.49) | ×3 first hitch / cleared |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Warm start | −0.70 ms | +0.01 | +0.08 | 30 / 27 | −1.15 ms | +0.04 | 23 / 9 |
+| Arrival wait 60 % alone | −0.35 ms | −0.42 | −3.34 | 188 / 317 | −0.31 ms | −0.24 | 52 / 90 |
+| Resync, 180 frames, alone | −1.44 ms | +0.01 | +0.11 | 25 / 22 | −2.29 ms | +0.07 | 34 / 4 |
+| Warm start + arrival wait 60 % | −0.90 ms | −0.42 | −3.44 | 182 / 313 | −1.46 ms | −0.21 | 71 / 91 |
+| **All three (2.1.0)** | **−1.70 ms** | **−0.42** | **−3.48** | **180 / 320** | **−2.88 ms** | **−0.16** | **87 / 81** |
+| Faster host (governor) | −2.71 ms | −0.99 | −6.60 | 189 / 821 | n/a | | |
+
+Smooth runs: 2,802 at ×2, 1,049 at ×3. By this study's strict rule (any first hitch in a smooth run counts against a change), the 2.1.0 combination would have been held back like the faster host. It was taken because it removes far more hitches than it adds and makes pictures younger in most runs (2,854 of 4,953 younger by more than 0.5 ms at ×2, 301 older). Each change has an off switch for the device A/B: `OVRSHIM_WARM_START=0`, `AIRFRAMEXR_FG_ARRIVAL_WAIT_MS=4`, `AIRFRAMEXR_FG_RESYNC_FRAMES=0`.
+
 ## What goes into 2.1.0
 
+- **Pacing with generation.** The warm start in the shim, the arrival wait at 60 % of the period and the resync in the host (section above, [FRAME_GENERATION.md](FRAME_GENERATION.md)). OFF is unchanged.
 - **Metadata.** [Native peers negotiate version 1][wire] in the existing ALVR v20 handshake. The 13-byte header keeps IDR in bit 0. Bits 1–2 distinguish unknown, real, generated and re-send. One generated flag cannot distinguish an original from a re-send. Neither encoding provides a unique content ID. Legacy peers keep the original bytes. The [host][host] leaves OFF and ambiguous encoder outputs unclassified. There is no new round trip or larger video header. Physical interoperability with stock peers still needs testing.
 - **Clients.** [Vision Pro][vision] discards callbacks from retired decoders and releases the last image on stop. [Quest][quest] protects the buffer borrowed by the renderer. These fixes address ownership. No performance gain is claimed. The Quest experiment obeys its existing buffering threshold and requires three ready images with unambiguous metadata. Vision Pro simulation cannot predict how often that happens on Android.
 - **Observation.** The [offline observer][observer] joins unique host and client timestamps from telemetry builds. It has no authority to release, delay or drop frames. Seven historical sessions yielded 196,263 matches and 5,576 ambiguous timestamp groups set aside. The older logs lack picture kind. Missing reports cannot identify lost pictures. A pick, a completed submission and physical display are different events. Per-picture CSV probes stay out of release builds.
 
 ## How to challenge the decision
+
+For the audit's arms: `python3 harness/fixes_lab.py build/fixes --arms fifo,warm,waitp60,h180,warm+waitp60,warm+waitp60+h180,bridge,center,elastic` and compare `build/fixes/comparison.csv` with [POLICY_2_1_FIXES.csv](POLICY_2_1_FIXES.csv) (the rows with panel `all` are pair-weighted over the five panels).
 
 The [published runner][runner] lives at streamer revision `9e7a68e` on the 2.1.0 line. From that checkout, run `python3 harness/policy_lab.py build/policy-full` and compare `build/policy-full/comparison.csv` with the [published panel rows][results]. For each ×2 alternative, weight each panel's delta by its pair count and sum the transition counts. Re-running the five panels at that revision reproduced all 40 published summary rows. Normal and stress reuse cases and seeds. These frequencies describe the panel and cannot predict the probability of a hitch for a user.
 

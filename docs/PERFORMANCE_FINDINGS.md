@@ -690,3 +690,27 @@ eye, 36 cases (scene, head, both, pans at 60 deg/s, pan stops and reversals), tw
   under 0.0001 dB for both syntheses; the pan-stop cases move by up to several dB between two runs of the same host, in both arms.
 - What it is not: a latency measurement. It is 0.1 to 0.2 ms of the encoder thread's CPU per rendered pair, on a laptop CPU, at the
   judge's size; nothing was measured on the 5090 or in a game.
+
+## 2026-12-24: today's rules against candidate changes in the governor minilab (2.1.0)
+
+CPU only: the five policy panels of harness/policy_lab.py (15,560 workload x seed pairs, FIFO headset), every arm paired against today's
+rules (harness/fixes_lab.py, `tools/governor` `--arms`, `floor::Fixes`). Results: docs/POLICY_2_1_FIXES.csv; why and what shipped:
+docs/POLICY_DESIGN.md "What the audit changed".
+
+- **Kept in 2.1.0.** The shim's warm start (x2 -0.70 ms, x3 -1.15 ms of age, hitches unchanged; the steady games no longer stand a period),
+  the arrival wait at 60 % of the period (x2 hitches -0.44 per run, repeats -3.5), the host resync after 180 standing frames with 1 ms of
+  headroom (x2 -0.8 ms, x3 -1.4 ms more). Together: x2 -1.70 ms, hitches 2.01 -> 1.59 per run; x3 -2.88 ms.
+- **Resync on every standing frame** (the governor's trim, or the shim moving its next release a boundary): x2 -3.2 ms but +1.2 to +1.6
+  hitches per run. The standing period is also a cushion for irregular games; only a whole window of frames with headroom earns a resync.
+  Shorter windows (20, 45, 90 frames) buy more age with more repeats; 180 adds no first hitches over the warm start and the wait.
+- **The shim moving its release a boundary** instead of the host leaving one output out: same age, more first hitches (s90 133 of 2,802
+  against 42 for the host's), and it needs the host to tell the shim. Not built.
+- **A fixed 6 ms arrival wait**: as good at 90 and 100 Hz, but 72 % of the period at 120 Hz; the share is used.
+- **The cost envelope** (faster decay, maximum or percentile of a window) and **the phase lock's margin** (4, 6, 10 ms against 8): no age
+  gain with generation off or on, some variants older. Not the source of the governor's lead.
+- **Center** (generation off; docs/GOVERNOR_PREDICT.md): with the production FIFO headset and 8 ms poll, -5.7 ms of age but +8.1 repeats per
+  run and -0.12 fresh fps, 287 first hitches against 304 cleared of 7,771. The governor's own off path without Center (`elastic`) gets -5.3
+  ms for +0.84 repeats: the gain is the governor's design (release loop, headset loop, re-stamp), not Center's alignment. The +2.76 fps of the
+  earlier study came from its distance picker and 4 ms poll.
+- **The faster host** (the governor with constant reserves, `bridge`): x2 -2.71 ms, hitches -0.99, cleared 821 against 189 first hitches. Still
+  the best x2 arm; the floor's changes recover about two thirds of its age and two fifths of its hitches. The rest is its release loop.

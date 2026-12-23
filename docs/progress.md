@@ -5,6 +5,22 @@ Add a line here for anything a user would notice; write what was tested and how,
 
 Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass** | **tested-fail** | **blocked**.
 
+## 2.1.0 (branch 2.1.0, not released)
+
+- **Frame pacing with generation: three changes from the audit of the 2.1 study (built; minilab tested-pass; no GPU, no headset).** The shim starts
+  its cost envelope at one game period (`OVRSHIM_WARM_START`), the host's arrival wait is 60 % of the display period (6 ms at 100 Hz, was 4 ms),
+  and the host resyncs a queue that has stood a period for 180 frames with headroom (`AIRFRAMEXR_FG_RESYNC_FRAMES`, `frame_gen.resyncs`).
+  Governor minilab, 15,560 paired workload x seed cases on the five policy panels (harness/fixes_lab.py, docs/POLICY_2_1_FIXES.csv): x2 age
+  -1.70 ms (p95 -1.79), hitches 2.01 -> 1.59 per run, repeats -3.5; x3 age -2.88 ms, hitches -0.16; first hitch in 180 of 2,802 smooth x2 runs,
+  cleared in 320 of 2,151 (x3: 87 of 1,049 against 81). The steady games of the archived runs no longer stand a period (16 of 16 seeds).
+  Checked: host `cargo check` both flavours and the host's 99 unit tests run on Windows from WSL (clang-cl / rust-lld, not the builder's
+  MSVC), the shim's clang-cl check, the minilab's 64 tests. Not built on the builder or in CI, not run on a GPU or a headset. Each change has
+  an off switch for the device A/B (docs/EXPERIMENTAL_SWITCHES.md). [Why](POLICY_DESIGN.md#what-the-audit-changed-2026-12-24).
+- **Picture metadata and client fixes (built; streamer packages built in CI at d839221; visionOS app built with Xcode 27.1 at 406e551).**
+  Native peers negotiate v1 picture kinds in the v20 handshake; the default visionOS and Quest builds keep FIFO. visionOS: stale decoder
+  callbacks dropped, last image released on stop (Linux protocol harness 37 of 37 scenarios and 64 of 64 picture triples, 2026-12-23).
+  Quest: the renderer's borrowed buffer is never recycled. No headset run yet; interop with a real old peer not tested.
+
 ## 2.0.7 (released 2026-12-18)
 
 - **Released 2.0.7** (owner: "yes push to main, release the bundle and build the personal zip"): GitHub release v2.0.7, Latest, zip built on the

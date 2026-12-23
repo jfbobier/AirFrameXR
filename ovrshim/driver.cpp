@@ -1118,9 +1118,24 @@ namespace {
                     // boundary, one release per boundary. An app slower than a display period is released at once and free-runs:
                     // the host picks whatever frame is complete at each boundary and the headset repeats on the empty ones.
                     const double period = m_vsyncInterval;
-                    const double lead = m_appTimeS.load() + marginMs * 0.001;
                     // frame generation (ipc appPeriodMul): one release every `step` boundaries, the host fills the boundaries in between
                     const long long step = AppPeriodMul();
+                    if (step > 1 && !m_envelopeWarm) {
+                        // 2.1.0 warm start: with generation, the first releases planned from the 4 ms default released the second and
+                        // third frames too late (they cost 10 ms or more), the host took them a boundary later than their target, and
+                        // every frame after them waited a period in the host's intake for the whole run (the 2.0.8 lab: every steady x2
+                        // run at 100 Hz, 10 ms of age). Starting the envelope at one game period releases them early instead: they wait
+                        // for their own boundary, and the envelope decays to the measured cost (0.1 ms a frame). OVRSHIM_WARM_START=0: off
+                        m_envelopeWarm = true;
+                        wchar_t buf[8];
+                        const DWORD n = GetEnvironmentVariableW(L"OVRSHIM_WARM_START", buf, 8);
+                        const bool off = n > 0 && n < 8 && buf[0] == L'0';
+                        const double warm = period * (double)step;
+                        if (!off && m_appTimeS.load() < warm) {
+                            m_appTimeS = std::min(warm, 0.1);
+                        }
+                    }
+                    const double lead = m_appTimeS.load() + marginMs * 0.001;
                     if (m_lastTargetBoundary == 0) {
                         m_lastTargetBoundary = m_lastSignaledVsync;
                     }
@@ -3318,6 +3333,7 @@ namespace {
         uint64_t m_idLastTs{0};                    // the timestamp the previous published frame left with
         bool m_idHaveLastTs{false};
         std::atomic<double> m_appTimeS{0.004};     // envelope of release -> frame GPU-complete (published), seconds
+        bool m_envelopeWarm{false};                // the envelope was started at one game period (2.1.0 warm start, under m_frameMutex)
         long long m_lastTargetBoundary{0};         // boundary (tick index) the last release aimed at: one release per boundary
         double m_latestTickS{0.0};                 // shim-clock time of the host's latest display tick (under m_frameMutex)
         std::atomic<uint64_t> m_releases{0}, m_releasesLate{0}, m_slotBusyWaits{0};

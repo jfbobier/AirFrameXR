@@ -21,7 +21,10 @@ The historical governor experiments in `tools/governor` are an offline compariso
 
 ### 2.1.0 build decision
 
-Keep FIFO and the existing host timing as the defaults. The [paired policy study](POLICY_2_1.md) found that the faster host introduced a first hitch in 183 of 2,802 previously smooth ×2 runs. Preferring endpoints on every eligible overflow also introduced nine. Both headset repositories therefore provide an explicitly built endpoint experiment. Neither side changes policy autonomously.
+Keep FIFO in the headsets. The host timing keeps its rules with three changes from the audit of the study ([POLICY_DESIGN.md](POLICY_DESIGN.md#what-the-audit-changed-2026-12-24)):
+with frame generation the shim starts its cost envelope at one game period, the arrival wait is 60 % of the display period, and the host
+resyncs a queue that has stood a period for 180 frames with headroom. Each has an off switch for the device A/B. What follows is the
+decision of 2026-12-23, before those changes: keep FIFO and the existing host timing as the defaults. The [paired policy study](POLICY_2_1.md) found that the faster host introduced a first hitch in 183 of 2,802 previously smooth ×2 runs. Preferring endpoints on every eligible overflow also introduced nine. Both headset repositories therefore provide an explicitly built endpoint experiment. Neither side changes policy autonomously.
 
 The native clients negotiate v1 independently of the frame generation switch. OFF and ambiguous encoder outputs are unlabelled. The default visionOS client rejects stale decoder callbacks and releases the last image on stop. The default Quest client protects the renderer's borrowed hardware buffer during producer overflow and acquisition errors. The optional preference uses decoded pictures only. Quest preserves its own buffering threshold and removes the experimental history from its default build.
 
