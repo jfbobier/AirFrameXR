@@ -1,0 +1,117 @@
+# Why AirFrameXR 2.1 uses local frame policies
+
+**Decision.** The user's frame generation setting selects the policy. Keep the existing host timing and first-in, first-out (FIFO) headset selection as the defaults. Keep the display clock and downstream phase correction. Let the shim, host and headset make time-critical decisions locally. Use end-to-end telemetry offline to judge the result.
+
+The [original governor proposal](PLAN_2_1_FRAME_GOVERNOR.md) asked whether one controller could consistently beat the ten existing rules. The experiments found faster alternatives, but even the best averages hid new hitches in smooth runs. That changed the design. The [2.1.0 architecture][architecture] records the implementation decision. The earlier governor documents describe experiments, including candidates that were subsequently rejected.
+
+## What counts as an improvement
+
+Count **distinct pictures reaching the viewer**. Fresh FPS includes new renders and new interpolations. Real FPS is the rendered subset. A re-send can be the first copy the headset sees. A new tracking timestamp alone proves neither new content nor a new presentation. Hold encoder quality constant.
+
+| User setting | Goal | Cost we watch |
+|---|---|---|
+| OFF | Increase fresh FPS and reduce clusters of repeats. All new game pictures are real. | Accept some additional age only for a demonstrated cadence benefit. Preserve the frozen OFF behavior in 2.1.0. |
+| ON | Preserve fresh FPS, prefer real pictures at equal throughput and reduce visible age. | Check for new hitches, uneven spacing and losses of real pictures, separately at ×2 and ×3. |
+
+At a fixed refresh rate, fresh FPS and repeat share describe the same throughput. The **sequence** of repeats adds information. Three isolated holds and three consecutive holds cost the same number of pictures. Only the consecutive holds count as a hitch in the lab. A longer streak still counts once, so inspect its length too.
+
+[The lab scorer](../tools/governor/src/outcomes.rs) measures age from game release to each modeled display tick, including holds. Interpolations use interpolated source times. This is a proxy for visible content age. Physical motion-to-photon latency requires device measurements. Earlier [workload comparisons](GOVERNOR_MODES.md) used tolerances, including 0.3 FPS for each rate and 0.2 hitches/min. A strict latency win also required no decline in either rate and more than 0.5 ms saved. The final study below instead reports paired changes and counts runs that gained or lost their first hitch.
+
+## Evidence behind the ten rules
+
+The [original inventory](PLAN_2_1_FRAME_GOVERNOR.md#1-today-ten-rules-nobody-owns-the-phase) gives the constants. The observations below come from earlier builds. They explain the failure each rule protects against. They do not establish that each constant is optimal on every device.
+
+| Rule and owner | Evidence that shaped the policy |
+|---|---|
+| 1. Shim running start | **GPU rig.** Letting VDXR wake the game ahead of the shim defeated release timing. With that early wake disabled, median frame start to GPU completion fell from 55.1 to 41.8 ms in the capped GPU-bound case, at 46.2 vs 46.5 game FPS. Keep a single release decision in the shim. [Frame-start A/B][release] |
+| 2. Shim GPU throttle | **GPU rig and code.** Limiting outstanding work bounds the queue when the GPU falls behind. Even with the release fix the measured 21 ms workload could have about 42 ms of work in flight. This supports checking actual completion. The experiment above did not isolate the throttle threshold. [Queue depth][release] |
+| 3. Game cap and generation multiplier | **Quest 3.** Auto inherited a Vision Pro choice of one-third rate in Valor Mortis and never tried a sustainable half rate. In Dead Space it chose OFF and the headset repeated 10% of periods. Keep the user's divisor and output pattern together. [Auto sessions][auto] |
+| 4. Intake gate | **GPU-bound lab scene.** When a frame stayed queued across boundaries, skipping one upstream release cut pose-to-display time from 43 to 32 ms at similar FPS and repeats. Spiky workloads could lose about 1 FPS. Require three consecutive boundaries with a frame left waiting before gating. [Intake A/B][gate] |
+| 5. Keep-up window | **Host investigation.** A game arriving in bursts triggered 258 release skips in 82 seconds without reducing its queue hold. After an empty boundary, suspend gate and drain for 30 boundaries. [Counterexample][keepup] |
+| 6. Drain fallback | **Host investigation.** Always taking the newest picture lost 15–30% of frames in heavy games. Draining after eight boundaries dropped 77 frames in 206 seconds in one jittery run. Preserve order and drop at most once a second if the queue still stands after 30 boundaries. [Drain history][drain] |
+| 7. OFF late pick | **Headset A/B.** Giving an empty boundary up to 3 ms to accept a late arrival cut host wait from 4.7 to 1.4 ms on Vision Pro in Galactic Racer and 5.8 to 2.5 ms on Quest 3 in Gears. One pair per case. At the display rate Quest showed little change in wait. [December tests][late] |
+| 8. ON output order and arrival wait | **Vision Pro.** Dropping an owed interpolation on a miss turned a hold into a hold followed by a double movement step. Preserve the pending sequence and bound the wait for the next render. The 4 ms arrival limit is inherited. [Missed outputs][sample] |
+| 9. Tracking sample reserve | **Vision Pro.** Consuming the newest sample immediately left 7–14% of boundaries without a fresh sample in the affected runs. Predicted stamps reduced skips but introduced jitter. Keep one real sample in reserve when possible, bound the sample wait and handle tracking loss separately. [Tracking investigation][sample] |
+| 10. Display clock and phase lock | **RTX 5090 and Vision Pro at 100 Hz.** A second decoded frame stood in the queue on 40–61% of generated-mode frames. Folding the wait modulo a period hid the extra 10 ms. Correcting the clock stopped drift. Changing the client pick reduced queue time but increased skips. Keep actual downstream wait in the feedback loop. [Timing campaign][phase] |
+
+## Which decisions need the other end?
+
+**Persistent phase error needs headset evidence.** A game and encoder finishing on time cannot distinguish an on-time decode from a decode just past the display opportunity. In the Vision Pro timing campaign, a target-based picker saved about 5 ms at the 8 ms phase setting, but skips rose from 8 to 15 per thousand. At 6 ms they rose to 23 per thousand. The measured queue and the cost of draining it both matter. The host targets an 8 ms 90th percentile of decoder queue wait. The client separately allows at most 8 ms to poll. Changing one does not set the other.
+
+A laptop sensitivity test held the game and seed fixed and added 4 ms of forward transit at 15 seconds on a jittery 100 Hz link. Over 36 paired ×2 seeds, from 25 seconds onward, active phase correction delivered 96.48 fresh FPS against 92.65 with correction frozen after warm-up. Without the step, the gap was 1.50 FPS. Only about 2.33 FPS of the 3.83 FPS difference was specific to the step. This supports retaining the existing queue-wait signal. It gives no reason to block a current pick on a host reply.
+
+**A current display decision needs local state.** The headset knows which pictures are decoded, which one is still in use and whether a submission is pending. [ALVR's logical streams](GOVERNOR_TRANSPORT.md) share Wi-Fi airtime. A separate TCP control connection provides no deadline guarantee. With 6 ms simulated miss detection and variable 1–5 ms delays in each direction, only [51.56% of replies](GOVERNOR_FINDINGS.md) arrived before the next poll. One millisecond each way was a favorable test input. The historical logs can estimate changes in report delay, but cannot establish absolute one-way latency. Never wait for a grant to present.
+
+**GPU utilization stays diagnostic.** The shim already observes completion and the host knows which render arrived and which output it owes. Utilization alone cannot identify a missed headset deadline or distinguish useful work from a queue. No paired test established an incremental benefit from a utilization threshold. Reconsider it if it predicts an actionable miss earlier than those existing signals in held-out transitions.
+
+## What changed our minds in the minilab
+
+### OFF stays frozen
+
+In [the tracking experiment](GOVERNOR_PREDICT.md), Center aimed release toward the middle of a tracking period and allowed a bounded wait for a new sample. It raised mean fresh FPS from 99.09 to 101.85 across [92 held-out workloads](GOVERNOR_FINDINGS.md), with 88 gains and no guard failures. Two simpler variants also earned 88 gains. This made tracking alignment a promising research direction. The product decision was to freeze the existing OFF path. Center remains a simulator candidate.
+
+Would a smoothing buffer help? A separate replay took four archived OFF publication timelines, assumed every publication was distinct and picked the oldest available picture at an ideal 100 Hz. Each 58-second window used one second of pre-roll and 20 grid phases. Allowing one extra slot recovered **2.03 fresh FPS** (93.12 to 95.15) on the 95.71 FPS trace at **2.38 ms** more age from publication to pick. On the 48.62 FPS trace it recovered nothing. The 93.16 and 57.81 FPS traces gained 1.84 and 0.04 FPS respectively. A buffer can spread a burst across deadlines. It cannot fill a sustained source deficit. These private trace summaries exclude encode, network, decode, pose and compositor costs.
+
+### ON favors simple timing and local recovery
+
+1. **Adaptive timing looked promising.** [Guarded plus Close](GOVERNOR_FINDINGS.md) adjusted reserves using fresh status, fell back to fixed margins on stale reports and could take a picture one tick early at an otherwise empty poll close. With 2 ms report delays it gained 0.77 fresh FPS and saved 3.25 ms mean age. Only 29 of 58 workloads achieved strict gains, and 13 failed a guard.
+2. **Holding the picker constant changed the ranking.** Under combined faults on [56 different workloads][selection], Fixed Reserve plus Close failed 24 cases, Guarded 32 and Fixed 33. At a 2 ms poll budget, Fixed had the fewest failures. On 99 combinations of recorded transit and simulated sources, Fixed Reserve saved 5.70 ms while losing real FPS in 98. Averages alone would have selected a risky change. All three still used frame receipts.
+3. **The simulated reference client was wrong for the App Store build.** Early trials used a distance-based picker and a 4 ms poll. The inspected Vision Pro app [normally takes the oldest picture and can retry an unconfirmed pick][pick], [evicts the oldest on overflow][overflow] and [polls for at most 8 ms][poll]. It already preserves the oldest real picture ahead of an interpolation on a normal pop. We withdrew the projected gain from adding that behavior. The final model also restores phase settling and distinguishes a consumed miss from a retained picture. The five panels vary misses, clock skew and feedback delay. Their 2–7 ms base delays are simulation inputs.
+4. **The information and the action have different risks.** In a separate screening run with the corrected FIFO, promoting a real picture over a waiting interpolation saved 5.33 ms and gained 0.47 real FPS, yet lost 1.57 fresh FPS and introduced hitches in 99 of 323 previously smooth runs. This exploratory result used 81 workloads and six seeds under combined faults. It motivated a narrower experiment at compulsory eviction only.
+
+The transit step, smoothing replay and 81-workload screen are earlier laptop studies summarized here. Their inputs are outside the reproducible five-panel study below. Counts from different studies must stay separate.
+
+### Final decision at ×2
+
+The [paired study][study] tested what to do when three decoded pictures compete for two slots. In the sequence **real A, generated A–B, real B**, FIFO discards A. The experimental client discards A–B and keeps both real endpoints. It acts only after decode, without an additional wait. The one-bit variant can mistake a re-send for an original endpoint. Picking an older picture can change reported queue wait, which can alter later phase corrections and arrivals. This is one way cadence can change even when the pick deadline stays fixed. The experiment did not isolate the cause of each regression.
+
+[Five CPU panels][results] produced 55,885 simulation rows and 40,325 paired comparisons over 15,560 baseline runs. Each ×2 row below shares the same 4,953 case, seed and panel combinations. Of those, 2,802 had zero FIFO hitches and 2,151 had at least one. Deltas are candidate minus FIFO. Negative age means newer content. **First hitch** counts runs going from zero to one or more hitches. **Cleared** counts the reverse. **More** counts any increase, including first hitches.
+
+| Change from existing timing and FIFO | Fresh FPS | Real FPS | Mean age | First hitch / 2,802 | Cleared / 2,151 | More / 4,953 |
+|---|---:|---:|---:|---:|---:|---:|
+| Faster host plus typed eviction | +0.0935 | +0.4861 | −2.682 ms | 183 | 832 | 368 |
+| One generated bit | −0.0029 | +0.3201 | +0.040 ms | 29 | 10 | 167 |
+| Two-bit kind | −0.0001 | +0.3200 | +0.039 ms | 9 | 11 | 45 |
+| Two-bit kind, first two decodes within 2 ms | ≈0 | +0.0094 | +0.002 ms | 1 | 2 | 1 |
+| Two-bit kind, first two decodes within 1 ms | ≈0 | +0.0069 | +0.001 ms | 0 | 0 | 0 |
+| Two-bit kind, interpolation waiting ≥1.1 periods | 0 | +0.0027 | +0.0003 ms | 0 | 0 | 0 |
+
+The faster host changed release timing, render waits and the decision to omit a late interpolation together. It cleared many troubled runs but introduced a first hitch in 183 previously smooth ones. The unrestricted two-bit rule looked safe in the normal and stress panels. The mixed holdout exposed **four** new cases, validation **one** and the reverse clock skew panel **four**. Tightening the guard to 1 ms left less than 0.01 real FPS of gain. These results justify keeping the faster host in the lab and the two-bit preference in separate client builds.
+
+OFF matched on fresh FPS, real FPS, mean and p95 age, hitches and repeats in 8,131 pairs. The same held for 2,476 ×3 pairs, where two interpolations normally separate the real endpoints. Those are controls for this particular eviction rule. They say little about other ×3 policies.
+
+## What goes into 2.1.0
+
+- **Metadata.** [Native peers negotiate version 1][wire] in the existing ALVR v20 handshake. The 13-byte header keeps IDR in bit 0. Bits 1–2 distinguish unknown, real, generated and re-send. One generated flag cannot distinguish an original from a re-send. Neither encoding provides a unique content ID. Legacy peers keep the original bytes. The [host][host] leaves OFF and ambiguous encoder outputs unclassified. There is no new round trip or larger video header. Physical interoperability with stock peers still needs testing.
+- **Clients.** [Vision Pro][vision] discards callbacks from retired decoders and releases the last image on stop. [Quest][quest] protects the buffer borrowed by the renderer. These fixes address ownership. No performance gain is claimed. The Quest experiment obeys its existing buffering threshold and requires three ready images with unambiguous metadata. Vision Pro simulation cannot predict how often that happens on Android.
+- **Observation.** The [offline observer][observer] joins unique host and client timestamps from telemetry builds. It has no authority to release, delay or drop frames. Seven historical sessions yielded 196,263 matches and 5,576 ambiguous timestamp groups set aside. The older logs lack picture kind. Missing reports cannot identify lost pictures. A pick, a completed submission and physical display are different events. Per-picture CSV probes stay out of release builds.
+
+## How to challenge the decision
+
+The [published runner][runner] lives at streamer revision `9e7a68e` on the 2.1.0 line. From that checkout, run `python3 harness/policy_lab.py build/policy-full` and compare `build/policy-full/comparison.csv` with the [published panel rows][results]. For each ×2 alternative, weight each panel's delta by its pair count and sum the transition counts. Re-running the five panels at that revision reproduced all 40 published summary rows. Normal and stress reuse cases and seeds. These frequencies describe the panel and cannot predict the probability of a hitch for a user.
+
+The [reference model](../tools/governor/src/floor.rs) omits the optional FPS lock, compatibility free waits, non-projection frames and dark-tracking fallback. The final panel assumes successful submission is known by the next poll and approximates decode timing. It cannot validate a 1 ms cutoff on a live decoder, GPU contention, wireless airtime or compositor behavior.
+
+On NVIDIA hardware, first compare the previous release with 2.1.0 FIFO. Then alternate FIFO and endpoint builds on each headset separately, with identical host timing and telemetry. Include clean and stressed ×2, OFF and ×3 controls, turns, missed submissions, rate changes, tracking interruptions and reconnects. Measure first hitches, repeat streaks, fresh and real FPS, age and completion. Repeat with release to measure observer cost. Test host timing independently. Promote a change only when the device evidence explains both its gains and its regressions.
+
+[architecture]: https://github.com/jfbobier/AirFrameXR/blob/9e7a68e19b55d2391341c63e07246262f8a6046a/docs/ARCHITECTURE.md
+[release]: https://github.com/jfbobier/AirFrameXR/blob/1a4b7720827fce1d3094c735e9f68ecb7bf88c26/docs/PERFORMANCE_FINDINGS.md?plain=1#L502-L535
+[auto]: https://github.com/jfbobier/AirFrameXR/blob/1a4b7720827fce1d3094c735e9f68ecb7bf88c26/docs/PERFORMANCE_FINDINGS.md?plain=1#L438-L446
+[gate]: https://github.com/jfbobier/AirFrameXR/blob/1a4b7720827fce1d3094c735e9f68ecb7bf88c26/docs/PERFORMANCE_FINDINGS.md?plain=1#L22-L27
+[keepup]: https://github.com/jfbobier/AirFrameXR/blob/1a4b7720827fce1d3094c735e9f68ecb7bf88c26/tools/host/src/pipeline.rs#L346-L350
+[drain]: https://github.com/jfbobier/AirFrameXR/blob/1a4b7720827fce1d3094c735e9f68ecb7bf88c26/tools/host/src/pipeline.rs#L940-L954
+[late]: https://github.com/jfbobier/AirFrameXR/blob/1a4b7720827fce1d3094c735e9f68ecb7bf88c26/docs/progress.md?plain=1#L417-L430
+[sample]: https://github.com/jfbobier/AirFrameXR/blob/1a4b7720827fce1d3094c735e9f68ecb7bf88c26/docs/PERFORMANCE_FINDINGS.md?plain=1#L275-L301
+[phase]: https://github.com/jfbobier/AirFrameXR/blob/1a4b7720827fce1d3094c735e9f68ecb7bf88c26/docs/PERFORMANCE_FINDINGS.md?plain=1#L620-L640
+[selection]: https://github.com/jfbobier/AirFrameXR/blob/9e7a68e19b55d2391341c63e07246262f8a6046a/docs/GOVERNOR_SELECTION.md
+[pick]: https://github.com/jfbobier/airframexr-visionos/blob/ba7ef26339e6847f7b1a14dc9c30cd26918e6afc/ALVRClient/EventHandler.swift#L518-L541
+[overflow]: https://github.com/jfbobier/airframexr-visionos/blob/ba7ef26339e6847f7b1a14dc9c30cd26918e6afc/ALVRClient/EventHandler.swift#L787-L797
+[poll]: https://github.com/jfbobier/airframexr-visionos/blob/ba7ef26339e6847f7b1a14dc9c30cd26918e6afc/ALVRClient/Renderer.swift#L712-L718
+[study]: https://github.com/jfbobier/AirFrameXR/blob/9e7a68e19b55d2391341c63e07246262f8a6046a/docs/POLICY_2_1.md
+[results]: https://github.com/jfbobier/AirFrameXR/blob/9e7a68e19b55d2391341c63e07246262f8a6046a/docs/POLICY_2_1_RESULTS.csv
+[wire]: https://github.com/jfbobier/AirFrameXR/blob/9e7a68e19b55d2391341c63e07246262f8a6046a/alvr/packets/src/picture.rs
+[host]: https://github.com/jfbobier/AirFrameXR/blob/9e7a68e19b55d2391341c63e07246262f8a6046a/tools/host/src/pipeline.rs#L1136-L1150
+[vision]: https://github.com/jfbobier/airframexr-visionos/blob/feb0d95ef2ffeef24bdb4ab2dc0e8732cf5c967c/docs/PICTURE_POLICY.md
+[quest]: https://github.com/jfbobier/airframexr-metaquest/blob/d827df8be85921bc2d3489dfe3acf90e05b9e8b0/AIRFRAMEXR_2_1.md
+[observer]: https://github.com/jfbobier/AirFrameXR/blob/9e7a68e19b55d2391341c63e07246262f8a6046a/harness/policy_observer.py
+[runner]: https://github.com/jfbobier/AirFrameXR/blob/9e7a68e19b55d2391341c63e07246262f8a6046a/harness/policy_lab.py
