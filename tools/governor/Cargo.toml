@@ -4,6 +4,7 @@
 name = "airframexr_governor"
 version = "0.1.0"
 edition = "2021"
+default-run = "minilab"
 license = "MIT"
 
 [workspace]

@@ -24,6 +24,12 @@ use crate::{
     sim::{Frame, Headset, Host, Job, Kind, Output, PhaseLock, Plan, Policy, Release, Report},
 };
 use std::collections::VecDeque;
+mod budget;
+mod predict;
+use predict::Predict;
+pub use predict::{Decision, Method};
+use budget::Budget;
+pub use budget::Strategy;
 
 /// The knobs of the design: what the minilab varies to find the best governor.
 #[derive(Clone, Copy, Debug)]
@@ -226,7 +232,22 @@ impl Loop {
     }
 }
 
+/// Alternative recovery actions for the CPU lab. The production proposal uses Keep.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Recovery {
+    #[default]
+    Keep,
+    ShedOldRender,
+    SkipFirstSynth,
+    TrimLatePair,
+}
+
 pub struct Governor {
+    predict: Option<Predict>,
+    budget: Option<Budget>,
+    recovery: Recovery,
+    recover_until: u64,
+    shortened: u64,
     tune: Tuning,
     m: u64,
     // the release
@@ -271,12 +292,22 @@ pub struct Governor {
 }
 
 impl Governor {
+    pub fn with_recovery(mut self, recovery: Recovery) -> Self {
+        self.recovery = recovery;
+        self
+    }
+
     pub fn new(ticks_per_frame: u32) -> Self {
         Self::with(ticks_per_frame, Tuning::default())
     }
 
     pub fn with(ticks_per_frame: u32, tune: Tuning) -> Self {
         Governor {
+            predict: None,
+            budget: None,
+            recovery: Recovery::Keep,
+            recover_until: 0,
+            shortened: 0,
             tune,
             m: ticks_per_frame.max(1) as u64,
             k_next: None,
@@ -327,6 +358,9 @@ impl Governor {
                 self.emits.pop_front();
             }
         }
+        if self.last_tick_out > 0 && tick > self.last_tick_out + 1 {
+            self.recover_until = tick + 2 * self.m;
+        }
         self.last_tick_out = self.last_tick_out.max(tick);
         Plan::Out(Output { kind, b, a, stamp, tick, target })
     }
@@ -338,6 +372,10 @@ impl Governor {
             return None;
         }
         Some(if i + 1 < self.pattern_len { Kind::Synth((i + 1) as f64 / self.m as f64) } else { Kind::Real })
+    }
+
+    fn recovering(&self, tick: u64) -> bool {
+        tick <= self.recover_until || (self.last_tick_out > 0 && tick > self.last_tick_out + 1)
     }
 
     /// Paced: a frame's first output, the rest of its pattern owed.
@@ -353,6 +391,26 @@ impl Governor {
         h.last_sent_stamp = h.last_sent_stamp.max(stamp);
         self.pattern_at = tick;
         self.pattern_len = if self.m > 1 && pair { self.m } else { 1 };
+        // Omit the first interpolation slot of this pair, preserving the real endpoint
+        // and the original fraction of each remaining slot.
+        let shorten = match self.recovery {
+            Recovery::SkipFirstSynth => !h.intake.is_empty() && self.recovering(tick),
+            // Try to pay back a display period even when only one render is ready.
+            Recovery::TrimLatePair => match &self.budget {
+                _ if self.fixed_pacing(h) => h.now - f.arrival >= 1.40 * h.period,
+                Some(b) if b.active(h.now) => b.shorten(h.now - f.arrival, h.period, !h.intake.is_empty()),
+                _ => tick_time - f.arrival >= 1.5 * h.period,
+            },
+            _ => false,
+        };
+        let shorten = match &mut self.predict {
+            Some(p) if self.pattern_len == 2 => p.choose(h, tick, self.d, f, shorten),
+            _ => shorten,
+        };
+        if self.pattern_len > 1 && tick > 0 && shorten {
+            self.pattern_at = tick.saturating_sub(1);
+            self.shortened += 1;
+        }
         let kind = self.owed(tick).unwrap_or(Kind::Real);
         let a = if kind == Kind::Real { None } else { self.prev };
         self.out(kind, f, a, stamp, tick, h.period)
@@ -371,6 +429,25 @@ impl Policy for Governor {
     fn name(&self) -> &'static str {
         "governor"
     }
+
+    fn sample(&mut self, h: &Host) { self.got_sample(h); }
+    fn encoded(&mut self, o: &Output, now: f64, cost: f64) { self.got_encoded(o, now, cost); }
+    fn decision(&self, o: &Output) -> Option<Decision> { self.estimate(o) }
+    fn alignment(&self) -> (u64, u64) { self.phase_stats() }
+
+    fn managed(&self) -> bool { self.budget.is_some() }
+
+    fn intent(&self, h: &Host) -> Option<crate::sim::display::Directive> { self.command(h) }
+
+    fn pulse(&mut self, p: &crate::sim::display::Pulse, h: &Host) {
+        if self.predict.as_ref().is_some_and(|x| x.ignore_pulse(p, h)) {
+            return;
+        }
+        self.client_feedback(p, h);
+        self.got_pulse(p);
+    }
+
+    fn decisions(&self) -> [u64; 3] { self.decision_counts() }
 
     fn headset(&self) -> Headset {
         self.tune.headset
@@ -394,12 +471,16 @@ impl Policy for Governor {
         }
         if planned > h.now + 1e-9 {
             Release::At(planned)
+        } else if let Some(end) = self.predict.as_mut().and_then(|p| p.wait(h, planned, self.late_asks)) {
+            Release::SampleUntil(end)
         } else {
             Release::Now
         }
     }
 
     fn released(&mut self, _n: u64, h: &Host) -> (f64, u64) {
+        if let Some(p) = &mut self.predict { p.render(h); }
+        let game_limit = self.update_budget(h);
         self.asking = false;
         self.start.get_or_insert(h.now);
         // the ticket: the host tick the frame is released for; the display time the game is told is that tick's, with the same
@@ -449,10 +530,14 @@ impl Policy for Governor {
         }
         // the ratchet on the release: more slack = earlier
         let mv = if self.direct() {
-            self.head.step_with(dt, 2.0 * t.dead_band_ms, self.stamp_bias, &t)
+            let normal = self.head.step_with(dt, 2.0 * t.dead_band_ms, self.stamp_bias, &t);
+            match &mut self.predict {
+                Some(p) => p.adjust(h, self.head.err(), normal, dt),
+                None => normal,
+            }
         } else {
             let period = self.m as f64 * h.period;
-            self.game.retarget(h.now, &t, 1000.0 / period, t.late_start_cost, t.latest_start_ms, slip_cost(h.period, t.rate_ms_s), period, 2.5);
+            self.game.retarget(h.now, &t, 1000.0 / period, t.late_start_cost, t.latest_start_ms, slip_cost(h.period, t.rate_ms_s), game_limit, 2.5);
             self.game.step_with(dt, t.dead_band_ms, self.stamp_bias, &t)
         };
         self.phase -= mv;
@@ -527,11 +612,20 @@ impl Policy for Governor {
             } else {
                 f.stamp
             };
+            let mut f = f;
+            if self.recovery == Recovery::ShedOldRender && self.recovering(tick) {
+                while h.intake.len() > 1 && h.now - f.arrival >= self.m.max(2) as f64 * h.period {
+                    h.intake.pop_front();
+                    self.shed += 1;
+                    f = h.intake[0];
+                }
+            }
             h.intake.pop_front();
             return self.take(f, s, tick, tick_time, h);
         }
-        if h.now < tick_time + self.tune.latest_start_ms {
-            return Plan::Wait(tick_time + self.tune.latest_start_ms);
+        let until = self.time_for_pair(h, tick, tick_time);
+        if h.now < until {
+            return Plan::Wait(until);
         }
         // the frame is not there: the fill
         let (counts, t) = (self.counts(h.now), self.tune);
@@ -556,6 +650,7 @@ impl Policy for Governor {
         if self.tune.headset == Headset::Newest {
             return if r.shown_at.is_some() { self.lock.observe(r.slack_ms, h.now, h.period) } else { 0.0 };
         }
+        if self.corrected(r, h) { return 0.0; }
         if r.target.is_none() {
             if let (None, Some(j)) = (self.d, r.shown_at) {
                 self.d = Some(j - r.tick as i64); // the tick this frame made is the one the frames after it are meant for
@@ -593,12 +688,49 @@ impl Policy for Governor {
     }
 
     fn counters(&self) -> String {
+        let extra = if self.recovery == Recovery::Keep { String::new() } else { format!(", shortened {}", self.shortened) };
         format!(
-            "{}; game: target slack {:.1} ms (raise {:.1}), late {}, raises {}; headset: target slack {:.1} ms (raise {:.1}), late {}, raises {}; phase {:+.1} ms, late asks {}, no sample {}, shed {}, sample guard +{:.1} ms",
+            "{}; game: target slack {:.1} ms (raise {:.1}), late {}, raises {}; headset: target slack {:.1} ms (raise {:.1}), late {}, raises {}; phase {:+.1} ms, late asks {}, no sample {}, shed {}, sample guard +{:.1} ms{extra}",
             if self.direct() { "direct" } else { "paced" },
             self.game.target_ms, self.game.boost_ms, self.game.late, self.game.raises,
             self.head.target_ms, self.head.boost_ms, self.head.late, self.head.raises,
             self.phase, self.late_asks, self.no_sample, self.shed, self.stamp_bias
         )
+    }
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+
+    #[test]
+    fn shortened_pair_retains_the_real_endpoint() {
+        for (m, recovery) in [(2, Recovery::SkipFirstSynth), (3, Recovery::SkipFirstSynth),
+                              (2, Recovery::TrimLatePair), (3, Recovery::TrimLatePair)] {
+            let mut g = Governor::new(m).with_recovery(recovery);
+            let frame = |n| Frame { n, release: 0., arrival: 10., stamp: 1, told: 10., ticket: n };
+            let mut h = Host {
+                period: 10., ticks_per_frame: m as u64, now: 50., tick: 5, tick_time: 50.,
+                intake: VecDeque::from([frame(3)]), intake_waiting: 0,
+                samples: VecDeque::new(), sample_at: 0., last_sent_stamp: -1,
+            };
+            g.last = Some(frame(1));
+            g.last_tick_out = 3;
+            let Plan::Out(o) = g.take(frame(2), 2, 5, 50., &mut h) else { panic!() };
+            assert_eq!(o.kind, if m == 2 { Kind::Real } else { Kind::Synth(2. / 3.) });
+            assert_eq!(g.owed(5 + m as u64 - 2), Some(Kind::Real));
+            assert_eq!(g.owed(5 + m as u64 - 1), None);
+            assert_eq!(h.intake[0].n, 3);
+            if recovery == Recovery::TrimLatePair {
+                h.intake.clear();
+                h.now = 90.;
+                h.tick_time = 90.;
+                h.tick = 9;
+                let f = Frame { arrival: 75.01, ..frame(3) };
+                let Plan::Out(o) = g.take(f, 3, 9, 90., &mut h) else { panic!() };
+                assert_eq!(o.kind, Kind::Synth(1. / m as f64));
+                assert_eq!(g.shortened, 1);
+            }
+        }
     }
 }

@@ -11,6 +11,7 @@
 pub mod floor;
 pub mod governor;
 pub mod metrics;
+pub mod outcomes;
 pub mod rng;
 pub mod scenario;
 pub mod sim;

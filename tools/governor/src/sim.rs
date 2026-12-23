@@ -17,6 +17,9 @@ use std::{
     collections::{BinaryHeap, VecDeque},
 };
 
+// An opt-in second client model for paired experiments. The original CLI keeps its event order and draws.
+pub mod display;
+
 /// `pipeline.rs` `INTAKE_DEPTH`
 pub const INTAKE_DEPTH: usize = 3;
 
@@ -115,6 +118,8 @@ pub enum Plan {
 }
 
 pub enum Release {
+    /// Wake on a tracking arrival or this deadline, whichever comes first.
+    SampleUntil(f64),
     Now,
     /// ask again at this time
     At(f64),
@@ -185,6 +190,15 @@ pub trait Policy {
     fn report(&mut self, _r: &Report, _h: &Host) -> f64 {
         0.0
     }
+    /// Optional governed client. The directive travels with the video, the pulse returns asynchronously.
+    fn sample(&mut self, _h: &Host) {}
+    fn encoded(&mut self, _o: &Output, _now: f64, _cost: f64) {}
+    fn decision(&self, _o: &Output) -> Option<crate::governor::Decision> { None }
+    fn alignment(&self) -> (u64, u64) { (0, 0) }
+    fn managed(&self) -> bool { false }
+    fn intent(&self, _h: &Host) -> Option<display::Directive> { None }
+    fn pulse(&mut self, _p: &display::Pulse, _h: &Host) {}
+    fn decisions(&self) -> [u64; 3] { [0; 3] }
     /// A line of the policy's own counters for the report.
     fn counters(&self) -> String {
         String::new()
@@ -245,6 +259,13 @@ impl PhaseLock {
 
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
+    pub flow: display::Flow,
+    pub decisions: [u64; 3],
+    pub alignment: (u64, f64, u64),
+    pub overflow: u64,
+    pub content_reversals: u64,
+    pub duplicate_stamps: u64,
+    pub unmatched_reports: u64,
     pub releases: u64,
     pub arrivals: u64,
     /// frames pushed out of a full intake
@@ -279,12 +300,18 @@ pub struct Run {
 
 #[derive(Clone, Copy, Debug)]
 enum Ev {
+    SampleDeadline(f64),
     Tick,
     GameWait,
     ReleaseCheck,
     Submit(u64),
     Publish(u64),
     HeadTick(i64),
+    Decoded,
+    PollEnd(i64),
+    Feedback(display::Receipt),
+    Pulse(display::Pulse),
+    RecoverySignal(i64),
     SampleArrive(i64),
     EncDone,
     EncWake(u64),
@@ -338,6 +365,7 @@ struct Sent {
 pub struct Sim<'a> {
     sc: &'a Scenario,
     rng: Rng,
+    display: Option<display::Client<'a>>,
     policy: Box<dyn Policy>,
     host: Host,
     heap: BinaryHeap<Timed>,
@@ -347,6 +375,7 @@ pub struct Sim<'a> {
     work: Vec<Work>,
     gpu_free: f64,
     gpu_queue: u32,
+    sample_wait: Option<(f64, f64)>,
     release_blocked: bool,
     // the encoder
     mailbox: Option<(Job, u64, f64)>,
@@ -387,6 +416,7 @@ impl<'a> Sim<'a> {
         Sim {
             sc,
             rng: Rng::new(seed),
+            display: None,
             policy,
             host,
             heap: BinaryHeap::new(),
@@ -395,6 +425,7 @@ impl<'a> Sim<'a> {
             work: vec![],
             gpu_free: 0.0,
             gpu_queue: 0,
+            sample_wait: None,
             release_blocked: false,
             mailbox: None,
             enc: Enc::Idle,
@@ -428,6 +459,7 @@ impl<'a> Sim<'a> {
         self.p0 = self.rng.unit() * t;
         self.push(g0, Ev::Tick);
         self.push(self.p0, Ev::HeadTick(0));
+        self.start_trace();
         self.push(100.0, Ev::GameWait);
         while let Some(e) = self.heap.pop() {
             if e.t > end {
@@ -440,12 +472,29 @@ impl<'a> Sim<'a> {
                 Ev::GameWait | Ev::ReleaseCheck => self.ask_release(),
                 Ev::Submit(n) => self.on_submit(n),
                 Ev::Publish(n) => self.on_publish(n),
+                Ev::HeadTick(j) if self.display.is_some() => self.open_poll(j),
                 Ev::HeadTick(j) => self.on_head_tick(j),
+                Ev::Decoded => self.decoded(),
+                Ev::PollEnd(j) => self.close_poll(j),
+                Ev::Feedback(r) => self.feedback(r),
+                Ev::Pulse(p) => self.pulse_arrived(p),
+                Ev::RecoverySignal(j) => self.recovery_signal(j),
+                Ev::SampleDeadline(at) => {
+                    if self.sample_wait.is_some_and(|(_, end)| end == at) {
+                        self.stats.alignment.1 += self.now - self.sample_wait.take().unwrap().0;
+                        self.try_release();
+                    }
+                }
                 Ev::SampleArrive(j) => {
                     self.host.sample_at = self.now;
                     self.host.samples.push_back(j);
                     while self.host.samples.len() > 8 {
                         self.host.samples.pop_front();
+                    }
+                    self.policy.sample(&self.host);
+                    if let Some((start, _)) = self.sample_wait.take() {
+                        self.stats.alignment.1 += self.now - start;
+                        self.try_release();
                     }
                     self.replan();
                 }
@@ -457,6 +506,8 @@ impl<'a> Sim<'a> {
                 }
             }
         }
+        self.stats.decisions = self.policy.decisions();
+        (self.stats.alignment.0, self.stats.alignment.2) = self.policy.alignment();
         Run { shown: self.shown, stats: self.stats, counters: self.policy.counters() }
     }
 
@@ -464,6 +515,10 @@ impl<'a> Sim<'a> {
 
     fn ask_release(&mut self) {
         match self.policy.release(&self.host) {
+            Release::SampleUntil(t) if t > self.now => {
+                assert!(self.sample_wait.replace((self.now, t)).is_none());
+                self.push(t, Ev::SampleDeadline(t));
+            }
             Release::At(t) if t > self.now + 1e-9 => self.push(t, Ev::ReleaseCheck),
             _ => self.try_release(),
         }
@@ -481,10 +536,16 @@ impl<'a> Sim<'a> {
     fn do_release(&mut self) {
         let n = self.work.len() as u64 + 1;
         let ph = *self.sc.phase_at(self.now);
-        let cpu = ph.cpu.draw(&mut self.rng);
-        let mut gpu = ph.gpu.draw(&mut self.rng);
-        if self.rng.chance(ph.spike_p) {
+        let game = self.display.as_mut().map_or(&mut self.rng, |c| &mut c.game);
+        let mut cpu = ph.cpu.draw(game);
+        let mut gpu = ph.gpu.draw(game);
+        if game.chance(ph.spike_p) {
             gpu += ph.spike_ms;
+        }
+        if let Some(c) = &self.display {
+            if let Some(cost) = c.work(n) {
+                (cpu, gpu) = cost;
+            }
         }
         let stamp = self.host.samples.back().copied().unwrap_or(-1);
         let (told, ticket) = self.policy.released(n, &self.host);
@@ -498,7 +559,8 @@ impl<'a> Sim<'a> {
         self.gpu_free = start + self.work[n as usize - 1].gpu;
         self.gpu_queue += 1;
         self.push(self.gpu_free, Ev::Publish(n));
-        self.push(self.now, Ev::GameWait);
+        let gap = self.display.as_ref().map_or(0.0, |c| c.model.post_submit_ms);
+        self.push(self.now + gap, Ev::GameWait);
     }
 
     fn on_publish(&mut self, n: u64) {
@@ -569,6 +631,9 @@ impl<'a> Sim<'a> {
     fn try_plan(&mut self, mut job: Job, tick: u64, tick_time: f64) -> bool {
         match self.policy.plan(&mut job, tick, tick_time, &mut self.host) {
             Plan::Out(o) => {
+                if self.now >= 5000. {
+                    self.stats.flow.timing.output(self.now);
+                }
                 match o.kind {
                     Kind::Real => self.stats.real += 1,
                     Kind::Synth(_) => self.stats.synth += 1,
@@ -583,10 +648,15 @@ impl<'a> Sim<'a> {
                 }
                 let d = if matches!(o.kind, Kind::Synth(_)) { self.sc.enc_synth } else { self.sc.enc_real };
                 self.outputs += 1;
-                let dur = match &self.sc.replay {
-                    Some(r) => r.encode[(self.replay_at + self.outputs) % r.encode.len()].max(0.3),
-                    None => d.draw(&mut self.rng),
+                let dur = match (&mut self.display, &self.sc.replay) {
+                    (Some(c), Some(r)) if c.model.profile_encode => r.encode[c.index(self.outputs, r.encode.len())].max(0.3),
+                    (Some(c), _) => c.service(o.kind).unwrap_or_else(|| {
+                        if c.model.source_keyed { d.draw(&mut c.encoder_for(&o)) } else { d.draw(&mut c.encoder) }
+                    }),
+                    (None, Some(r)) => r.encode[(self.replay_at + self.outputs) % r.encode.len()].max(0.3),
+                    (None, None) => d.draw(&mut self.rng),
                 };
+                if let Some(c) = &mut self.display { c.encoder_start = self.now; }
                 self.enc = Enc::Busy(o);
                 self.push(self.now + dur, Ev::EncDone);
                 true
@@ -617,6 +687,11 @@ impl<'a> Sim<'a> {
 
     fn on_enc_done(&mut self) {
         let Enc::Busy(o) = std::mem::replace(&mut self.enc, Enc::Idle) else { return };
+        if self.display.is_some() {
+            self.send_to_display(o);
+            self.start_enc();
+            return;
+        }
         let transit = match &self.sc.replay {
             Some(r) => r.transit[(self.replay_at + self.outputs) % r.transit.len()].max(0.5),
             None => {

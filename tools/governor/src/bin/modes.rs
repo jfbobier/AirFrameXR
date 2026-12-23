@@ -1,0 +1,779 @@
+//! CPU-only comparison of scheduling policies. See docs/GOVERNOR_MODES.md and docs/GOVERNOR_PREDICT.md.
+use airframexr_governor::{
+    floor::Floor,
+    governor::{Governor, Method, Recovery, Strategy, Tuning},
+    metrics, outcomes,
+    scenario::{self, Dist, Scenario},
+    sim::{
+        display::{self, Condition, Model, Trace},
+        Headset, Policy,
+    },
+};
+use std::{
+    env, fs,
+    path::Path,
+    sync::atomic::{AtomicUsize, Ordering},
+    thread,
+};
+
+struct Case {
+    sc: Scenario,
+    trace: Trace,
+}
+
+fn stress() -> Vec<Scenario> {
+    let b = scenario::builtin();
+    let mut v = vec![];
+    for idx in [2, 0, 1] {
+        for name in [
+            "cpu", "gpu", "encoder", "edge", "burst", "uplink", "stall", "ramp",
+        ] {
+            let mut s = b[idx].clone();
+            s.name = format!("{name}-x{}", s.ticks_per_frame);
+            let p = s.period_ms * s.ticks_per_frame as f64;
+            match name {
+                "cpu" => s.phases[0].cpu = Dist::new(p * 1.25, p * 0.03),
+                "gpu" => {
+                    s.phases[0].cpu = Dist::new(p * 0.15, 0.3);
+                    s.phases[0].gpu = Dist::new(p * 1.25, p * 0.03);
+                }
+                "encoder" | "edge" => {
+                    s.enc_real = if name == "encoder" {
+                        Dist::new(11., 1.)
+                    } else {
+                        Dist::new(9.6, 1.8)
+                    };
+                    s.enc_synth = s.enc_real;
+                }
+                "burst" => {
+                    s.transit_burst_p = 0.01;
+                    s.transit_burst_ms = 35.;
+                }
+                "uplink" => {
+                    s.uplink_burst_p = 0.01;
+                    s.uplink_burst_ms = 70.;
+                }
+                "stall" => {
+                    s.phases[0].spike_p = 0.005;
+                    s.phases[0].spike_ms = 150.;
+                }
+                _ => {
+                    let light = s.phases[0];
+                    s.phases = [0.6, 0.85, 1.05, 1.25, 1.05, 0.85, 0.6]
+                        .iter()
+                        .map(|f| {
+                            let mut ph = light;
+                            ph.seconds = 10.;
+                            ph.cpu = Dist::new(p * 0.15, 0.3);
+                            ph.gpu = Dist::new(p * f, 0.04 * p);
+                            ph
+                        })
+                        .collect();
+                }
+            }
+            v.push(s);
+        }
+    }
+    v
+}
+
+fn trace(path: &Path) -> Trace {
+    let mut t = Trace::default();
+    for line in fs::read_to_string(path.with_extension("game"))
+        .unwrap()
+        .lines()
+    {
+        let (a, b) = line.split_once(' ').unwrap();
+        let (a, b) = (a.parse::<f64>().unwrap(), b.parse::<f64>().unwrap());
+        assert!(a.is_finite() && b.is_finite() && a >= 0. && b > 0.);
+        t.game.push((a.max(0.01), b));
+    }
+    assert!(!t.game.is_empty());
+    let service = path.with_extension("service");
+    if service.exists() {
+        for line in fs::read_to_string(service).unwrap().lines() {
+            let (pos, d) = line.split_once(' ').unwrap();
+            let ms = d.parse::<f64>().unwrap();
+            assert!(ms.is_finite() && ms > 0.);
+            t.service[pos.parse::<usize>().unwrap()].push(ms);
+        }
+        let kinds = if path.file_stem().unwrap().to_str().unwrap().ends_with("-x3") {
+            3
+        } else {
+            2
+        };
+        assert!(t.service[..kinds].iter().all(|a| !a.is_empty()));
+    }
+    let samples = path.with_extension("samples");
+    if samples.exists() {
+        for line in fs::read_to_string(samples).unwrap().lines() {
+            let (a, b) = line.split_once(' ').unwrap();
+            let (a, b) = (a.parse::<f64>().unwrap(), b.parse::<i64>().unwrap());
+            assert!(
+                a.is_finite() && a >= 0. && t.tracking.last().is_none_or(|&(prev, _)| a >= prev)
+            );
+            t.tracking.push((a, b));
+        }
+    }
+    t
+}
+
+fn cases(suite: &str, folder: &str, scale: f64, count: u64, offset: u64) -> Vec<Case> {
+    let b = scenario::builtin();
+    let games = match suite {
+        "built" => b,
+        "stress" => stress(),
+        "random" => (offset..offset + count).map(scenario::random).collect(),
+        "probe" => {
+            let mut files: Vec<_> = fs::read_dir(folder)
+                .unwrap()
+                .map(|f| f.unwrap().path())
+                .filter(|p| p.extension().is_some_and(|x| x == "service"))
+                .collect();
+            files.sort();
+            return files
+                .into_iter()
+                .map(|f| {
+                    let name = f.file_stem().unwrap().to_str().unwrap();
+                    let mut sc = if name.ends_with("-x3") {
+                        b[1].clone()
+                    } else {
+                        assert!(name.ends_with("-x2"));
+                        b[0].clone()
+                    };
+                    sc.name = name.to_owned();
+                    sc.phases[0].seconds = 30.;
+                    Case {
+                        sc,
+                        trace: trace(&f),
+                    }
+                })
+                .collect();
+        }
+        "profiles" | "trace" | "matched" => {
+            let mut files: Vec<_> = fs::read_dir(folder)
+                .expect("provide --dir for replays")
+                .map(|f| f.unwrap().path())
+                .filter(|p| p.extension().is_some_and(|x| x == "profile"))
+                .collect();
+            files.sort();
+            let mut v = vec![];
+            for f in files {
+                let (p, mut r) = scenario::read_profile(&fs::read_to_string(&f).unwrap())
+                    .expect("invalid profile");
+                assert!(
+                    p.is_finite()
+                        && (4.0..=30.).contains(&p)
+                        && r.transit
+                            .iter()
+                            .chain(&r.encode)
+                            .all(|x| x.is_finite() && *x >= 0.)
+                );
+                let med = metrics::median(&r.transit);
+                for x in &mut r.transit {
+                    *x = med + scale * (*x - med);
+                }
+                let name = f.file_stem().unwrap().to_str().unwrap();
+                if suite == "matched" {
+                    // Reuse the same measured work per release and same link across modes.
+                    // Synthetic per-kind encoder service, since a historical OFF recording
+                    // cannot tell us how much a generated output would have cost.
+                    for m in 1..=3 {
+                        let mut sc = scenario::on_recorded(&b[2], name, p, &r);
+                        sc.ticks_per_frame = m;
+                        sc.name = format!("{name}-as-{m}");
+                        sc.phases[0].seconds = 45.;
+                        v.push(Case {
+                            sc,
+                            trace: trace(&f),
+                        });
+                    }
+                } else if suite == "trace" {
+                    let g = if name.ends_with("-x2") {
+                        &b[0]
+                    } else if name.ends_with("-x3") {
+                        &b[1]
+                    } else {
+                        assert!(name.ends_with("-off"));
+                        &b[2]
+                    };
+                    let mut sc = scenario::on_recorded(g, name, p, &r);
+                    sc.name = name.to_owned();
+                    sc.phases[0].seconds = 45.;
+                    v.push(Case {
+                        sc,
+                        trace: trace(&f),
+                    });
+                } else {
+                    for g in b.iter().filter(|g| !g.name.contains("jittery link")) {
+                        v.push(Case {
+                            sc: scenario::on_recorded(g, name, p, &r),
+                            trace: Trace::default(),
+                        });
+                    }
+                }
+            }
+            return v;
+        }
+        _ => panic!("choose built, random, profiles, trace, matched, probe or stress"),
+    };
+    games
+        .into_iter()
+        .map(|sc| Case {
+            sc,
+            trace: Trace::default(),
+        })
+        .collect()
+}
+
+fn policy(arm: &str, s: &Scenario) -> Box<dyn Policy> {
+    let m = s.ticks_per_frame;
+    let mut t = Tuning {
+        headset_cap_ms: s.period_ms,
+        ..Default::default()
+    };
+    let mut recovery = Recovery::Keep;
+    match arm {
+        "clamp" => return Box::new(Governor::predictive(2, s.period_ms, Method::Clamp)),
+        "guarded" => return Box::new(Governor::predictive(2, s.period_ms, Method::Guarded)),
+        "bounded" => return Box::new(Governor::predictive(2, s.period_ms, Method::Bounded)),
+        "fixed" => return Box::new(Governor::predictive(2, s.period_ms, Method::Fixed)),
+        "shortwait" => return Box::new(Governor::predictive(2, s.period_ms, Method::Short)),
+        "floor" => return Box::new(Floor::new(m)),
+        "phase" | "latch" | "sync" | "center" | "shadow" | "admit" | "forecast" | "reserve"
+        | "margin" | "overlay" | "window" => {
+            let action = match arm {
+                "phase" => Method::Phase,
+                "latch" => Method::Latch,
+                "sync" => Method::Sync,
+                "center" => Method::Center,
+                "shadow" => Method::Shadow,
+                "admit" => Method::Admit,
+                "forecast" => Method::Forecast,
+                "margin" => Method::Margin,
+                "overlay" => Method::Overlay,
+                "window" => Method::Window,
+                _ => Method::Reserve,
+            };
+            return Box::new(Governor::predictive(m, s.period_ms, action));
+        }
+        "client" => return Box::new(Governor::coordinated(m, s.period_ms, Strategy::Client)),
+        "joint" => return Box::new(Governor::coordinated(m, s.period_ms, Strategy::Joint)),
+        "guard" => return Box::new(Governor::coordinated(m, s.period_ms, Strategy::Guard)),
+        "host" => return Box::new(Governor::coordinated(m, s.period_ms, Strategy::Host)),
+        "elastic" => return Box::new(Governor::coordinated(m, s.period_ms, Strategy::Elastic)),
+        "claude" => t = Tuning::default(),
+        "cap" => {}
+        "short" => t.headset_cap_ms = s.period_ms * 0.6,
+        "shed" => recovery = Recovery::ShedOldRender,
+        "real" => recovery = Recovery::SkipFirstSynth,
+        "trim" => recovery = Recovery::TrimLatePair,
+        "due" => {
+            t.headset = Headset::Target;
+            t.restamp = m > 1;
+        }
+        "both" => {
+            t.headset = Headset::Target;
+            recovery = Recovery::TrimLatePair;
+        }
+        "free" => {
+            t.restamp = false;
+            t.stamp_guard_ms = 0.;
+        }
+        "deep" => {
+            t.restamp = false;
+            t.headset_cap_ms = s.period_ms * 2.;
+        }
+        "native" => {
+            t.restamp = false;
+            t.direct = false;
+        }
+        "direct" => t.restamp = false,
+        "buffer" => {
+            t.restamp = false;
+            t.headset_cap_ms = s.period_ms * 1.5;
+        }
+        _ => unreachable!(),
+    }
+    Box::new(Governor::with(m, t).with_recovery(recovery))
+}
+fn main() {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let opts = args.chunks_exact(2);
+    assert!(opts.remainder().is_empty(), "expected --key value pairs");
+    for pair in opts {
+        assert!(
+            matches!(
+                pair[0].as_str(),
+                "--suite"
+                    | "--dir"
+                    | "--seeds"
+                    | "--first"
+                    | "--count"
+                    | "--offset"
+                    | "--scale"
+                    | "--poll"
+                    | "--delay"
+                    | "--skew"
+                    | "--slots"
+                    | "--encode"
+                    | "--panel"
+                    | "--condition"
+                    | "--post-submit"
+                    | "--target-overflow"
+                    | "--service-order"
+                    | "--stamps"
+                    | "--workers"
+                    | "--misses"
+                    | "--failure"
+                    | "--reaction"
+                    | "--pulse-ms"
+                    | "--reply"
+                    | "--notice"
+                    | "--spread"
+            ),
+            "unknown option {}",
+            pair[0]
+        );
+    }
+    let arg = |k: &str, default: &str| {
+        args.chunks_exact(2)
+            .find(|a| a[0] == k)
+            .map_or_else(|| default.to_owned(), |a| a[1].clone())
+    };
+    let n = |k: &str, d: &str| arg(k, d).parse::<u64>().unwrap();
+    let f = |k: &str, d: &str| arg(k, d).parse::<f64>().unwrap();
+    let suite = arg("--suite", "built");
+    let panel = arg("--panel", "main");
+    assert!(matches!(
+        panel.as_str(),
+        "main"
+            | "follow"
+            | "all"
+            | "loop"
+            | "predict"
+            | "recover"
+            | "lanes"
+            | "host"
+            | "close"
+            | "guarded"
+    ));
+    let seeds = n("--seeds", "8");
+    let workers = n("--workers", "6");
+    let first = n("--first", "1");
+    let scale = f("--scale", "0.5");
+    assert!(seeds > 0 && workers > 0 && scale.is_finite() && scale >= 0.);
+    let mut trial = display::resume::Trial::default();
+    if matches!(
+        panel.as_str(),
+        "recover" | "lanes" | "host" | "close" | "guarded"
+    ) {
+        trial.schedule = match arg("--misses", "legacy").as_str() {
+            "legacy" => display::resume::Schedule::Legacy,
+            "scattered" => display::resume::Schedule::Scattered,
+            "once" => display::resume::Schedule::Isolated,
+            _ => panic!("expected legacy, scattered or once"),
+        };
+        match arg("--failure", "retained").as_str() {
+            "retained" => {}
+            "consumed" => trial.consume = true,
+            "mixed" => {
+                assert_eq!(trial.schedule, display::resume::Schedule::Scattered);
+                trial.mixed = true;
+            }
+            "placebo" => trial.placebo = true,
+            _ => panic!("expected retained, consumed, mixed or placebo"),
+        }
+        trial.reaction = match arg("--reaction", "every").as_str() {
+            "every" => display::resume::Reaction::Every,
+            "retained" => display::resume::Reaction::Retained,
+            "delayed" => display::resume::Reaction::Delayed,
+            _ => panic!("expected every, retained or delayed"),
+        };
+    } else {
+        assert!(!args
+            .iter()
+            .any(|x| matches!(x.as_str(), "--misses" | "--failure" | "--reaction")));
+    }
+    let lane = if matches!(panel.as_str(), "host" | "close" | "guarded") {
+        assert!(!args.iter().any(|x| x == "--reply"));
+        Some(display::lanes::Lane::new(
+            0.,
+            f("--notice", "0"),
+            f("--spread", "0"),
+        ))
+    } else if panel == "lanes" {
+        assert!(
+            !trial.consume && !trial.mixed && trial.reaction == display::resume::Reaction::Every
+        );
+        assert!(matches!(
+            arg("--condition", "clean").as_str(),
+            "compositor" | "all"
+        ));
+        Some(display::lanes::Lane::new(
+            f("--reply", "1"),
+            f("--notice", "0"),
+            f("--spread", "0"),
+        ))
+    } else {
+        assert!(!args
+            .iter()
+            .any(|x| matches!(x.as_str(), "--reply" | "--notice" | "--spread")));
+        None
+    };
+    let model = Model {
+        trial,
+        lane,
+        source_keyed: match arg("--service-order", "stream").as_str() {
+            "source" => true,
+            "stream" => false,
+            _ => panic!("expected stream or source"),
+        },
+        condition: match arg("--condition", "clean").as_str() {
+            "clean" => Condition::Clean,
+            "feedback" => Condition::Feedback,
+            "compositor" => Condition::Compositor,
+            "offset" => Condition::Offset,
+            "all" => Condition::All,
+            _ => panic!("unknown condition"),
+        },
+        poll_ms: f("--poll", "4"),
+        protect_target: match arg("--target-overflow", "evict").as_str() {
+            "evict" => false,
+            "protect" => true,
+            _ => panic!("expected evict or protect for --target-overflow"),
+        },
+        post_submit_ms: f("--post-submit", "0"),
+        unique_stamps: match arg("--stamps", "all").as_str() {
+            "all" => false,
+            "unique" => true,
+            _ => panic!("--stamps expects all or unique"),
+        },
+        early_at_close: false,
+        pulse_ms: if args.iter().any(|x| x == "--pulse-ms") {
+            assert!(matches!(panel.as_str(), "host" | "close" | "guarded"));
+            let d = f("--pulse-ms", "20");
+            assert!(d.is_finite() && d >= 0.);
+            Some(d)
+        } else {
+            None
+        },
+        feedback_ms: f("--delay", "20"),
+        skew_ppm: f("--skew", "0"),
+        target_slots: n("--slots", "4") as usize,
+        profile_encode: match arg(
+            "--encode",
+            if suite == "trace" { "profile" } else { "kind" },
+        )
+        .as_str()
+        {
+            "kind" => false,
+            "profile" => true,
+            _ => panic!("--encode expects kind or profile"),
+        },
+    };
+    assert!(
+        suite != "matched" || !model.profile_encode,
+        "matched requires per-kind service"
+    );
+    let mut cases = cases(
+        &suite,
+        &arg("--dir", ""),
+        scale,
+        n("--count", "100"),
+        n("--offset", "30001"),
+    );
+    if panel == "predict" {
+        cases.retain(|c| c.sc.ticks_per_frame <= 2);
+    }
+    if matches!(
+        panel.as_str(),
+        "recover" | "lanes" | "host" | "close" | "guarded"
+    ) {
+        cases.retain(|c| c.sc.ticks_per_frame == 2);
+    }
+    assert!(!cases.is_empty());
+    eprintln!(
+        "{suite} {} cases x {seeds} seeds from {first}, {panel} panel, scale {scale}, {model:?}",
+        cases.len()
+    );
+    let extra = if matches!(
+        panel.as_str(),
+        "loop" | "predict" | "recover" | "lanes" | "host" | "close" | "guarded"
+    ) {
+        ",interp,render,host,encoder,transit,queue,display,held,trimmed,forced,catchups,missed,lost,reordered,expired,obsolete,pending_peak,fallbacks,forced_acks,onset_judder_min,pose_judder_min"
+    } else {
+        ""
+    };
+    let audit = if matches!(
+        panel.as_str(),
+        "recover" | "lanes" | "host" | "close" | "guarded"
+    ) {
+        display::resume::EXTRA
+    } else if panel == "predict" {
+        ",waits,waited_ms,projected,render_lag,stamp_gap,render_judder,forecasts,conflicts,full_queue,in_flight,omits,suppressed,flag_sent,flag_shown,flag_ontime,g_shown,g_exact,g_abs_error,g_dropped,r_shown,r_exact,r_abs_error,flag_adjacent"
+    } else {
+        ""
+    };
+    let signals = if matches!(panel.as_str(), "host" | "close" | "guarded") {
+        display::timing::HEADER
+    } else if panel == "lanes" {
+        ",signals,timely,signal_sum_ms"
+    } else {
+        ""
+    };
+    println!("suite,case,seed,arm,m,period,ticks,real,generated,repeats,tail,hitches,longest,judder_min,uneven,age,p95,p99,onset,overflow,overruns,empty,picks,wait50,wait90,host_lead,submitted,duplicate_stamps,reports,report50,report90{extra}{audit}{signals}");
+    let next = AtomicUsize::new(0);
+    thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= cases.len() * seeds as usize {
+                    break;
+                }
+                let case = &cases[i / seeds as usize];
+                let seed = first + i as u64 % seeds;
+                run_case(case, seed, &suite, &panel, model);
+            });
+        }
+    });
+}
+
+fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
+    let Case { sc, trace } = case;
+    let m = sc.ticks_per_frame;
+    let period = sc.period_ms * (1. + model.skew_ppm * 1e-6);
+    let mut arms = vec!["floor"];
+    if panel == "guarded" {
+        arms.extend([
+            "reserve_close",
+            "bounded_close",
+            "fixed_close",
+            "guarded_close",
+        ]);
+    } else if panel == "close" {
+        arms.extend([
+            "forecast",
+            "reserve",
+            "bounded",
+            "fixed",
+            "forecast_close",
+            "reserve_close",
+            "bounded_close",
+            "fixed_close",
+        ]);
+    } else if panel == "host" {
+        arms.extend([
+            "forecast",
+            "reserve",
+            "clamp",
+            "bounded",
+            "fixed",
+            "shortwait",
+        ]);
+    } else if panel == "lanes" {
+        arms.extend([
+            "forecast",
+            "reserve",
+            "forecast_select",
+            "reserve_select",
+            "forecast_remote",
+            "reserve_remote",
+        ]);
+    } else if panel == "recover" {
+        arms.extend([
+            "reserve",
+            "forecast",
+            "reserve_keep",
+            "reserve_bypass",
+            "reserve_remap",
+            "reserve_shield",
+            "reserve_drain",
+            "reserve_repair",
+            "reserve_swap",
+            "reserve_local",
+            "reserve_select",
+            "reserve_short",
+            "forecast_select",
+            "forecast_short",
+            "forecast_swap",
+        ]);
+    } else if panel == "predict" {
+        if m == 1 {
+            arms.extend([
+                "elastic", "direct", "cap", "phase", "latch", "sync", "center",
+            ]);
+        } else {
+            arms.extend([
+                "elastic", "trim", "guard", "shadow", "admit", "forecast", "reserve", "margin",
+                "window", "overlay",
+            ]);
+        }
+    } else if panel == "loop" {
+        arms.extend([
+            "cap",
+            if m == 1 { "direct" } else { "trim" },
+            "client",
+            "joint",
+            if m == 1 { "buffer" } else { "guard" },
+            "elastic",
+            "host",
+        ]);
+    } else if panel != "follow" {
+        arms.extend(if m == 1 {
+            ["claude", "cap", "native", "direct", "buffer"]
+        } else {
+            ["claude", "cap", "short", "shed", "real"]
+        });
+    }
+    if panel == "follow" || panel == "all" {
+        arms.extend(if m == 1 {
+            ["free", "due", "deep"]
+        } else {
+            ["trim", "due", "both"]
+        });
+    }
+    for arm in arms {
+        let mut model = model;
+        let parent = if matches!(panel, "host" | "close" | "guarded") {
+            if arm != "floor" {
+                model.trial.action = display::resume::Action::Select;
+            }
+            model.early_at_close = arm.ends_with("_close");
+            arm.trim_end_matches("_close")
+        } else if matches!(panel, "recover" | "lanes") {
+            if let Some(ref mut lane) = model.lane {
+                lane.remote = arm.ends_with("_remote");
+            }
+            model.trial = model.trial.with_arm(arm);
+            arm.split('_').next().unwrap()
+        } else {
+            arm
+        };
+        let mut r = display::run(sc, seed, policy(parent, sc), model, trace);
+        assert_eq!(
+            r.stats.content_reversals, 0,
+            "{} {arm} seed {seed}",
+            sc.name
+        );
+        assert_eq!(
+            r.stats.unmatched_reports, 0,
+            "{} {arm} seed {seed}",
+            sc.name
+        );
+        let a = outcomes::measure(&r.shown, period, 5000.)
+            .unwrap_or_else(|e| panic!("{} {arm} seed {seed} {e}", sc.name));
+        assert!(m != 1 || a.generated == 0);
+        let picks = r
+            .shown
+            .iter()
+            .filter(|x| x.t >= 5000. && x.pose_ticks.is_some())
+            .count();
+        let (reports, q50, q90) = reported(&r.shown, &r.stats.waits, 5000.);
+        r.stats.waits.sort_by(f64::total_cmp);
+        let w50 = metrics::percentile(&r.stats.waits, 0.5);
+        let w90 = metrics::percentile(&r.stats.waits, 0.9);
+        let lead = r.stats.slack.iter().map(|v| v.1).sum::<f64>() / r.stats.slack.len() as f64;
+        let flow = &r.stats.flow;
+        assert_eq!(flow.ticks, r.stats.head_ticks);
+        assert_eq!(flow.measured, a.ticks as u64);
+        let stages = flow.stages.map(|v| v / a.ticks as f64);
+        assert!((stages.iter().sum::<f64>() - a.age_ms).abs() < 1e-6);
+        let mut extra = if matches!(
+            panel,
+            "loop" | "predict" | "recover" | "lanes" | "host" | "close" | "guarded"
+        ) {
+            let clocks = stages
+                .iter()
+                .map(|x| x.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            format!(
+                ",{clocks},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+                r.stats.decisions[0],
+                flow.forced,
+                flow.recovered,
+                flow.missed,
+                flow.lost,
+                flow.old,
+                flow.expired,
+                flow.obsolete,
+                flow.max_pending,
+                r.stats.decisions[1],
+                r.stats.decisions[2],
+                a.onset_judder_min,
+                a.pose_judder_min
+            )
+        } else {
+            String::new()
+        };
+        if panel == "predict" {
+            extra += &flow.audit.csv(r.stats.alignment, period, a.ticks);
+        }
+        if matches!(panel, "recover" | "lanes" | "host" | "close" | "guarded") {
+            extra += &display::resume::windows(&r.shown, seed, model.trial, &flow.after);
+        }
+        if panel == "lanes" {
+            let x = &flow.signals;
+            extra += &format!(",{},{},{}", x.count, x.timely, x.sum_ms);
+        }
+        if matches!(panel, "host" | "close" | "guarded") {
+            extra += &flow
+                .timing
+                .csv(a.repeats, a.hitches, r.stats.again, r.stats.skips);
+        }
+        let name = sc.name.replace('"', "\"\"");
+        println!(
+            "{suite},\"{name}\",{seed},{arm},{m},{period},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{picks},{w50},{w90},{lead},{},{},{reports},{q50},{q90}{extra}",
+            a.ticks, a.real, a.generated, a.repeats, a.repeat_tail, a.hitches, a.longest,
+            a.judder_min, a.uneven, a.age_ms, a.age_p95_ms, a.age_p99_ms, a.onset_ms,
+            r.stats.overflow, r.stats.overruns, r.stats.client_empty,
+            r.stats.real + r.stats.synth + r.stats.again, r.stats.duplicate_stamps
+        );
+    }
+}
+
+// Approximate the visionOS completion callback. A decoded frame may be picked
+// even if markSubmitted suppresses a second report with the same tracking stamp.
+// This observation filter does not affect selection, feedback or the score.
+fn reported(shown: &[metrics::Shown], waits: &[f64], start: f64) -> (usize, f64, f64) {
+    let mut last = None;
+    let mut it = waits.iter();
+    let mut visible = Vec::new();
+    for (j, s) in shown.iter().enumerate() {
+        if let Some(lag) = s.pose_ticks {
+            let wait = it.next().expect("one wait per pick");
+            let stamp = j as i64 - lag;
+            if last.replace(stamp) != Some(stamp) && s.t >= start {
+                visible.push(*wait);
+            }
+        }
+    }
+    assert!(it.next().is_none());
+    visible.sort_by(f64::total_cmp);
+    (
+        visible.len(),
+        metrics::percentile(&visible, 0.5),
+        metrics::percentile(&visible, 0.9),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn submission_reporting_spans_empty_ticks_and_warmup() {
+        let tick = |t, pose_ticks| metrics::Shown {
+            t,
+            pose_ticks,
+            picture: None,
+        };
+        let v = [
+            tick(0., Some(3)),
+            tick(10., None),
+            tick(20., Some(5)),
+            tick(30., Some(4)),
+        ];
+        assert_eq!(reported(&v, &[2., 3., 7.], 10.), (1, 7., 7.));
+    }
+}
