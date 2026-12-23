@@ -243,6 +243,7 @@ pub enum Recovery {
 }
 
 pub struct Governor {
+    current_mapping_only: bool,
     predict: Option<Predict>,
     budget: Option<Budget>,
     recovery: Recovery,
@@ -292,6 +293,13 @@ pub struct Governor {
 }
 
 impl Governor {
+    /// Reject phase corrections for an earlier target mapping in the CPU lab.
+    pub fn with_current_mapping(mut self) -> Self {
+        assert_eq!(self.m, 2);
+        self.current_mapping_only = true;
+        self
+    }
+
     pub fn with_recovery(mut self, recovery: Recovery) -> Self {
         self.recovery = recovery;
         self
@@ -303,6 +311,7 @@ impl Governor {
 
     pub fn with(ticks_per_frame: u32, tune: Tuning) -> Self {
         Governor {
+            current_mapping_only: false,
             predict: None,
             budget: None,
             recovery: Recovery::Keep,
@@ -397,7 +406,7 @@ impl Governor {
             Recovery::SkipFirstSynth => !h.intake.is_empty() && self.recovering(tick),
             // Try to pay back a display period even when only one render is ready.
             Recovery::TrimLatePair => match &self.budget {
-                _ if self.fixed_pacing(h) => h.now - f.arrival >= 1.40 * h.period,
+                _ if self.fixed_pacing(h) => h.now - f.arrival >= self.fixed_limits().2 * h.period,
                 Some(b) if b.active(h.now) => b.shorten(h.now - f.arrival, h.period, !h.intake.is_empty()),
                 _ => tick_time - f.arrival >= 1.5 * h.period,
             },
@@ -649,6 +658,10 @@ impl Policy for Governor {
     fn report(&mut self, r: &Report, h: &Host) -> f64 {
         if self.tune.headset == Headset::Newest {
             return if r.shown_at.is_some() { self.lock.observe(r.slack_ms, h.now, h.period) } else { 0.0 };
+        }
+        // The transport has already acknowledged this output's unique ticket.
+        if self.current_mapping_only && r.target.is_some() && r.tick < self.d_since {
+            return 0.0;
         }
         if self.corrected(r, h) { return 0.0; }
         if r.target.is_none() {

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 pub mod lanes;
 mod managed;
 pub mod resume;
+pub mod selection;
 pub mod timing;
 pub use managed::{Condition, Directive, Flow, Pulse};
 
@@ -87,6 +88,7 @@ pub struct Model {
     pub condition: Condition,
     /// At poll close, allow the next unseen picture one tick early.
     pub early_at_close: bool,
+    pub selection: selection::Rule,
     /// Optional independent base delay for poll summaries. Same disturbances as receipts.
     pub pulse_ms: Option<f64>,
     pub feedback_ms: f64,
@@ -112,6 +114,7 @@ impl Default for Model {
             poll_ms: 4.,
             condition: Condition::Clean,
             early_at_close: false,
+            selection: selection::Rule::Original,
             pulse_ms: None,
             feedback_ms: 20.,
             skew_ppm: 0.,
@@ -538,6 +541,10 @@ impl Sim<'_> {
             && c.model.trial.action != resume::Action::Normal
         {
             c.at_close = true;
+            if c.model.selection != selection::Rule::Original {
+                c.model.early_at_close =
+                    c.at_deadline(j, self.now, &self.shown, &mut self.stats.flow.selection);
+            }
             self.try_pick();
         }
         let c = self.display.as_mut().unwrap();

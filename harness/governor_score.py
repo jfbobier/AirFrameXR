@@ -23,6 +23,11 @@ MAIN = {True: {"claude", "cap", "native", "direct", "buffer"},
 FOLLOW = {True: {"free", "due", "deep"}, False: {"trim", "due", "both"}}
 
 
+FACTOR_NAMES = ("fixed", "game", "head", "gamehead", "trimcap", "gametrim", "headtrim", "static")
+FACTORS = {p + "_close" for p in (*FACTOR_NAMES, "guarded")}
+SELECTOR = {"reserve", "static_pair", "static_close",
+            *(p + suffix for p in ("fixed", "guarded")
+              for suffix in ("", "_close", "_ready", "_pair", "_current"))}
 GUARDED = {"reserve_close", "bounded_close", "fixed_close", "guarded_close"}
 CLOSE = {arm + suffix for arm in ("forecast", "reserve", "bounded", "fixed")
          for suffix in ("", "_close")}
@@ -133,7 +138,7 @@ def load(path):
                    {"elastic", "trim", "guard", "shadow", "admit", "forecast", "reserve", "margin", "window", "overlay"})
         panels = (MAIN[off], FOLLOW[off], MAIN[off] | FOLLOW[off], loop, predict)
         if m == 2:
-            panels += (RECOVER, LANES, HOST, CLOSE, GUARDED)
+            panels += (RECOVER, LANES, HOST, CLOSE, GUARDED, SELECTOR, FACTORS)
         if "floor" not in arms or extra not in panels:
             raise ValueError(f"incomplete panel for {case}")
         signature = panels.index(extra), set(arms["floor"])

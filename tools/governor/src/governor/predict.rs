@@ -34,6 +34,8 @@ pub enum Method {
     Guarded,
     /// Fixed pacing without pulses. Receipt phase correction still runs.
     Fixed,
+    /// Independently test the three nominal Guard values without status updates.
+    Constant { game: bool, head: bool, trim: bool },
     /// Fixed pacing without extending the normal render wait.
     Short,
 }
@@ -99,9 +101,11 @@ pub(super) struct Predict {
 
 impl Predict {
     pub(super) fn ignore_pulse(&self, p: &Pulse, h: &Host) -> bool {
-        matches!(self.method, Method::Fixed | Method::Short)
-            || (matches!(self.method, Method::Bounded | Method::Guarded)
-                && h.now - p.deadline_ms > 100.)
+        matches!(
+            self.method,
+            Method::Fixed | Method::Constant { .. } | Method::Short
+        ) || (matches!(self.method, Method::Bounded | Method::Guarded)
+            && h.now - p.deadline_ms > 100.)
     }
     fn new(method: Method) -> Self {
         Self {
@@ -324,11 +328,21 @@ impl Governor {
         };
         (game.min(a * h.period), head.min(b * h.period))
     }
+    pub(super) fn fixed_limits(&self) -> (f64, f64, f64) {
+        match self.predict.as_ref().map(|p| p.method) {
+            Some(Method::Constant { game, head, trim }) => (
+                if game { 0.28 } else { 0.22 },
+                if head { 1.03 } else { 0.88 },
+                if trim { 1.53 } else { 1.40 },
+            ),
+            _ => (0.22, 0.88, 1.40),
+        }
+    }
     // No scenario knowledge. Age is measured against the last accepted
     // headset deadline converted to the simulated host clock.
     pub(super) fn fixed_pacing(&self, h: &Host) -> bool {
         self.predict.as_ref().is_some_and(|p| match p.method {
-            Method::Fixed | Method::Short => true,
+            Method::Fixed | Method::Constant { .. } | Method::Short => true,
             Method::Bounded | Method::Guarded => {
                 p.pulse.is_none_or(|a| h.now - a.deadline_ms > 100.)
             }
@@ -606,5 +620,52 @@ mod tests {
         }
         assert_eq!(s.quantile(0.), Some(16.));
         assert_eq!(s.quantile(1.), Some(79.));
+    }
+
+    #[test]
+    fn static_reserves_fixed_headroom_without_status() {
+        let h = host();
+        let mut g = Governor::predictive(
+            2,
+            10.,
+            Method::Constant {
+                game: true,
+                head: true,
+                trim: true,
+            },
+        );
+        g.pulse(&pulse(), &h);
+        assert!(g.predict.as_ref().unwrap().pulse.is_none());
+        assert_eq!(g.fixed_limits(), (0.28, 1.03, 1.53));
+        assert_eq!(g.update_budget(&h), 0.28 * 10.);
+        assert_eq!(g.tune.headset_cap_ms, 1.03 * 10.);
+        assert_eq!(g.time_for_pair(&h, 100, 1000.), 1006.);
+    }
+
+    #[test]
+    fn reject_retired_phase_data_even_if_presented_in_order() {
+        let h = host();
+        let mut g = Governor::predictive(2, 10., Method::Fixed).with_current_mapping();
+        g.d = Some(2);
+        g.d_since = 99;
+        let r = Report {
+            tick: 98,
+            target: Some(101),
+            shown_at: Some(101),
+            slack_ms: 2.,
+            early_ms: -1.,
+        };
+        assert_eq!(g.report(&r, &h), 0.);
+        assert_eq!(g.head_last, 0.);
+        g.report(
+            &Report {
+                tick: 99,
+                target: Some(101),
+                shown_at: Some(101),
+                ..r
+            },
+            &h,
+        );
+        assert_eq!(g.head_last, h.now);
     }
 }

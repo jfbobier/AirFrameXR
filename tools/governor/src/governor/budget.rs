@@ -187,8 +187,9 @@ impl Governor {
     pub(super) fn update_budget(&mut self, h: &Host) -> f64 {
         let paced = !self.direct();
         if self.fixed_pacing(h) {
-            let head = 0.88 * h.period;
-            let game = 0.22 * h.period;
+            let (up, down, _) = self.fixed_limits();
+            let head = down * h.period;
+            let game = up * h.period;
             self.tune.headset_cap_ms = head;
             self.head.target_ms = self.head.target_ms.min(head);
             self.game.target_ms = self.game.target_ms.min(game);

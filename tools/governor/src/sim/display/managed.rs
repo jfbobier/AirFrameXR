@@ -45,6 +45,7 @@ pub struct Flow {
     pub signals: lanes::Signals,
     pub audit: Audit,
     pub timing: timing::Timing,
+    pub selection: selection::Decisions,
     pub ticks: u64,
     pub fresh: u64,
     pub forced: u64,

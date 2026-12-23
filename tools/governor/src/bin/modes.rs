@@ -235,6 +235,22 @@ fn policy(arm: &str, s: &Scenario) -> Box<dyn Policy> {
     let mut recovery = Recovery::Keep;
     match arm {
         "clamp" => return Box::new(Governor::predictive(2, s.period_ms, Method::Clamp)),
+        "static" | "game" | "head" | "trimcap" | "gamehead" | "gametrim" | "headtrim" => {
+            let method = Method::Constant {
+                game: matches!(arm, "static" | "game" | "gamehead" | "gametrim"),
+                head: matches!(arm, "static" | "head" | "gamehead" | "headtrim"),
+                trim: matches!(arm, "static" | "trimcap" | "gametrim" | "headtrim"),
+            };
+            return Box::new(Governor::predictive(2, s.period_ms, method));
+        }
+        "fixed_current" | "guarded_current" => {
+            let method = if arm == "fixed_current" {
+                Method::Fixed
+            } else {
+                Method::Guarded
+            };
+            return Box::new(Governor::predictive(2, s.period_ms, method).with_current_mapping());
+        }
         "guarded" => return Box::new(Governor::predictive(2, s.period_ms, Method::Guarded)),
         "bounded" => return Box::new(Governor::predictive(2, s.period_ms, Method::Bounded)),
         "fixed" => return Box::new(Governor::predictive(2, s.period_ms, Method::Fixed)),
@@ -297,6 +313,21 @@ fn policy(arm: &str, s: &Scenario) -> Box<dyn Policy> {
     }
     Box::new(Governor::with(m, t).with_recovery(recovery))
 }
+fn timing_panel(panel: &str) -> bool {
+    matches!(
+        panel,
+        "host" | "close" | "guarded" | "factors" | "selector" | "intervene"
+    )
+}
+
+fn x2_panel(panel: &str) -> bool {
+    matches!(panel, "recover" | "lanes") || timing_panel(panel)
+}
+
+fn loop_counters(panel: &str) -> bool {
+    matches!(panel, "loop" | "predict") || x2_panel(panel)
+}
+
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     let opts = args.chunks_exact(2);
@@ -345,29 +376,14 @@ fn main() {
     let f = |k: &str, d: &str| arg(k, d).parse::<f64>().unwrap();
     let suite = arg("--suite", "built");
     let panel = arg("--panel", "main");
-    assert!(matches!(
-        panel.as_str(),
-        "main"
-            | "follow"
-            | "all"
-            | "loop"
-            | "predict"
-            | "recover"
-            | "lanes"
-            | "host"
-            | "close"
-            | "guarded"
-    ));
+    assert!(matches!(panel.as_str(), "main" | "follow" | "all") || loop_counters(&panel));
     let seeds = n("--seeds", "8");
     let workers = n("--workers", "6");
     let first = n("--first", "1");
     let scale = f("--scale", "0.5");
     assert!(seeds > 0 && workers > 0 && scale.is_finite() && scale >= 0.);
     let mut trial = display::resume::Trial::default();
-    if matches!(
-        panel.as_str(),
-        "recover" | "lanes" | "host" | "close" | "guarded"
-    ) {
+    if x2_panel(&panel) {
         trial.schedule = match arg("--misses", "legacy").as_str() {
             "legacy" => display::resume::Schedule::Legacy,
             "scattered" => display::resume::Schedule::Scattered,
@@ -395,7 +411,7 @@ fn main() {
             .iter()
             .any(|x| matches!(x.as_str(), "--misses" | "--failure" | "--reaction")));
     }
-    let lane = if matches!(panel.as_str(), "host" | "close" | "guarded") {
+    let lane = if timing_panel(&panel) {
         assert!(!args.iter().any(|x| x == "--reply"));
         Some(display::lanes::Lane::new(
             0.,
@@ -421,6 +437,13 @@ fn main() {
             .any(|x| matches!(x.as_str(), "--reply" | "--notice" | "--spread")));
         None
     };
+    if panel == "intervene" {
+        // The probe changes a real submission opportunity on just one tick.
+        assert!(
+            !trial.consume && !trial.mixed,
+            "paired probes require retained failures"
+        );
+    }
     let model = Model {
         trial,
         lane,
@@ -450,8 +473,9 @@ fn main() {
             _ => panic!("--stamps expects all or unique"),
         },
         early_at_close: false,
+        selection: display::selection::Rule::Original,
         pulse_ms: if args.iter().any(|x| x == "--pulse-ms") {
-            assert!(matches!(panel.as_str(), "host" | "close" | "guarded"));
+            assert!(timing_panel(&panel));
             let d = f("--pulse-ms", "20");
             assert!(d.is_finite() && d >= 0.);
             Some(d)
@@ -486,10 +510,7 @@ fn main() {
     if panel == "predict" {
         cases.retain(|c| c.sc.ticks_per_frame <= 2);
     }
-    if matches!(
-        panel.as_str(),
-        "recover" | "lanes" | "host" | "close" | "guarded"
-    ) {
+    if x2_panel(&panel) {
         cases.retain(|c| c.sc.ticks_per_frame == 2);
     }
     assert!(!cases.is_empty());
@@ -497,10 +518,7 @@ fn main() {
         "{suite} {} cases x {seeds} seeds from {first}, {panel} panel, scale {scale}, {model:?}",
         cases.len()
     );
-    let extra = if matches!(
-        panel.as_str(),
-        "loop" | "predict" | "recover" | "lanes" | "host" | "close" | "guarded"
-    ) {
+    let extra = if loop_counters(&panel) {
         ",interp,render,host,encoder,transit,queue,display,held,trimmed,forced,catchups,missed,lost,reordered,expired,obsolete,pending_peak,fallbacks,forced_acks,onset_judder_min,pose_judder_min"
     } else {
         ""
@@ -515,14 +533,19 @@ fn main() {
     } else {
         ""
     };
-    let signals = if matches!(panel.as_str(), "host" | "close" | "guarded") {
+    let signals = if timing_panel(&panel) {
         display::timing::HEADER
     } else if panel == "lanes" {
         ",signals,timely,signal_sum_ms"
     } else {
         ""
     };
-    println!("suite,case,seed,arm,m,period,ticks,real,generated,repeats,tail,hitches,longest,judder_min,uneven,age,p95,p99,onset,overflow,overruns,empty,picks,wait50,wait90,host_lead,submitted,duplicate_stamps,reports,report50,report90{extra}{audit}{signals}");
+    let details = match panel.as_str() {
+        "selector" | "factors" => display::selection::HEADER,
+        "intervene" => display::selection::PROBE,
+        _ => "",
+    };
+    println!("suite,case,seed,arm,m,period,ticks,real,generated,repeats,tail,hitches,longest,judder_min,uneven,age,p95,p99,onset,overflow,overruns,empty,picks,wait50,wait90,host_lead,submitted,duplicate_stamps,reports,report50,report90{extra}{audit}{signals}{details}");
     let next = AtomicUsize::new(0);
     thread::scope(|scope| {
         for _ in 0..workers {
@@ -544,7 +567,37 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
     let m = sc.ticks_per_frame;
     let period = sc.period_ms * (1. + model.skew_ppm * 1e-6);
     let mut arms = vec!["floor"];
-    if panel == "guarded" {
+    if panel == "factors" {
+        arms.extend([
+            "fixed_close",
+            "game_close",
+            "head_close",
+            "trimcap_close",
+            "gamehead_close",
+            "gametrim_close",
+            "headtrim_close",
+            "static_close",
+            "guarded_close",
+        ]);
+    } else if panel == "selector" {
+        arms.extend([
+            "reserve",
+            "guarded",
+            "fixed",
+            "guarded_close",
+            "fixed_close",
+            "guarded_ready",
+            "fixed_ready",
+            "guarded_pair",
+            "fixed_pair",
+            "guarded_current",
+            "fixed_current",
+            "static_close",
+            "static_pair",
+        ]);
+    } else if panel == "intervene" {
+        arms = vec!["guarded_take", "guarded_wait", "fixed_take", "fixed_wait"];
+    } else if panel == "guarded" {
         arms.extend([
             "reserve_close",
             "bounded_close",
@@ -635,7 +688,27 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
     }
     for arm in arms {
         let mut model = model;
-        let parent = if matches!(panel, "host" | "close" | "guarded") {
+        let parent = if matches!(panel, "factors" | "selector" | "intervene") {
+            use display::selection::Rule;
+            if arm != "floor" {
+                model.trial.action = display::resume::Action::Select;
+            }
+            let (base, suffix) = arm.split_once('_').unwrap_or((arm, ""));
+            model.selection = match suffix {
+                "" => Rule::Original,
+                "close" => Rule::Close,
+                "pair" | "current" => Rule::Pair,
+                "ready" => Rule::Ready,
+                "take" => Rule::OnceTake,
+                "wait" => Rule::OnceWait,
+                _ => unreachable!(),
+            };
+            if suffix == "current" {
+                arm
+            } else {
+                base
+            }
+        } else if matches!(panel, "host" | "close" | "guarded") {
             if arm != "floor" {
                 model.trial.action = display::resume::Action::Select;
             }
@@ -679,10 +752,7 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
         assert_eq!(flow.measured, a.ticks as u64);
         let stages = flow.stages.map(|v| v / a.ticks as f64);
         assert!((stages.iter().sum::<f64>() - a.age_ms).abs() < 1e-6);
-        let mut extra = if matches!(
-            panel,
-            "loop" | "predict" | "recover" | "lanes" | "host" | "close" | "guarded"
-        ) {
+        let mut extra = if loop_counters(panel) {
             let clocks = stages
                 .iter()
                 .map(|x| x.to_string())
@@ -717,10 +787,16 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
             let x = &flow.signals;
             extra += &format!(",{},{},{}", x.count, x.timely, x.sum_ms);
         }
-        if matches!(panel, "host" | "close" | "guarded") {
+        if timing_panel(panel) {
             extra += &flow
                 .timing
                 .csv(a.repeats, a.hitches, r.stats.again, r.stats.skips);
+        }
+        if matches!(panel, "selector" | "factors") {
+            extra += &flow.selection.csv();
+        }
+        if panel == "intervene" {
+            extra += &flow.selection.intervention(&r.shown, period);
         }
         let name = sc.name.replace('"', "\"\"");
         println!(
