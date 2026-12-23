@@ -1,4 +1,25 @@
-# Architecture: the frame pipeline and its threads (v0.2)
+# AirFrameXR frame pipeline and scheduling policies
+
+## Target architecture for 2.1.0
+
+**The user chooses frame generation. That setting selects one of two jointly designed policies.** Each thread owns its immediate decisions. There is no central controller in the shipping frame path. The display clock, completion throttle, pose association, bounded queues and existing phase feedback remain part of normal operation. The rules respond to their local measurements without automatically switching modes. A multiplier change is an explicit user action. Apply it at a scheduling boundary and retire incompatible pair and decoder history.
+
+| Owner | Generation OFF | Generation ON |
+|---|---|---|
+| Game and shim | Preserve the frozen OFF design, useful render throughput and stable pose cadence. | Release at the selected divisor with bounded lead. Limit outstanding GPU work. |
+| Host | Keep the intake gate, late pick, ordered delivery and drain safeguards. | Own the interpolation pattern, real endpoint, re-send and bounded waits. The multiplier sets pattern length. |
+| Headset | Preserve current selection, pose and resubmission semantics. | Decide from decoded pictures on the device. Avoid an extra wait or a network request. Prefer real pictures at a compulsory eviction only when measured safe. |
+| Clock | Use actual downstream queue wait to correct persistent phase error. | Keep the same loop. No per-poll permission from the host. |
+
+Measure distinct displayed content, its real subset, repeated periods, hitches and source-to-visible age. With generation OFF, prioritize fresh throughput and smoothness within the latency allowance. With generation ON, reduce latency while preserving throughput, real content and cadence. Inspect newly introduced hitches separately from those removed. Averages can hide the first hitch in a previously smooth session. A successful pick, GPU completion and physical presentation are different events.
+
+**Optional picture metadata.** Native peers negotiate a version in the existing ALVR v20 capability and configuration JSON before video starts. The legacy path keeps the original header and payload boundary. A negotiated native header keeps the timestamp intact and uses an unsigned byte for IDR and picture kind (unknown, real, interpolation or re-send). Associate metadata with the actual encoded output and carry it through decode. Keep keyframe recovery independent of kind. A re-send can be a picture the headset has never shown. Do not infer a repeat from tracking time or infer kind from position in the stream. Reset negotiated state on reconnect. An unmodified client stays on the legacy path.
+
+**Telemetry-only observer.** The lab correlates release, arrival, encode, send, decode, queue, choice and completion records off the frame path. Count missing records and preserve uncertainty. Never wait for the observer or let it approve a frame. Compile its probes and state out of release builds. Retain the normal feedback used by the running policy. Keep GPU utilization and windowed GPU timing as optional diagnostic evidence, with no new GPU query or saturation threshold on a scheduling thread.
+
+The historical governor experiments in `tools/governor` are an offline comparison lab. They are not a shipping runtime dependency. Verify the client baseline, both streamer build flavours and the legacy negotiation path independently. The release decision needs headset and NVIDIA measurements, including the first new hitch and turns with a moving head.
+
+## 2.0 baseline and implementation history
 
 AirFrameXR replaces the SteamVR + ALVR chain (three processes: the game, `vrcompositor`, `vrserver` with ALVR's driver)
 with one runtime and one streamer process. What the multi-process chain gets for free, a thread and a one-deep buffer at
@@ -11,7 +32,7 @@ VR stack does (SteamVR's running start, Meta's Phase Sync, the OpenXR `xrWaitFra
    last frame (what the SteamVR compositor does with a late app frame).
 3. **Poses are predicted for the real display time, late, and never over-predicted** (prediction amplifies tracking noise).
 
-**This document describes 2.0** (the `refactor` branch, then `1.6`, now `2.0`; from `release-1.5.4`, 2026-12-02 to 12-04): the same pipeline as 1.5.4 with its foundations
+**The following baseline describes 2.0** (the `refactor` branch, then `1.6`, now `2.0`; from `release-1.5.4`, 2026-12-02 to 12-04): the same pipeline as 1.5.4 with its foundations
 reworked. ALVR's code is in this repository and cut down to what the streamer uses (`alvr/`, the encoder in `nvenc/encoder`), the large
 files are split by responsibility ("Source layout" below), the send path has one queue instead of two, the bitrate is constant by
 construction, the settings have one order of precedence and atomic writes, and the headset's statistics travel as typed records instead of
