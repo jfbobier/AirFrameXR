@@ -328,12 +328,14 @@ pub fn clock_line(origin: std::time::Instant, why: &str) {
 }
 
 /// Whether `csv` writes anything (a debug session is open): per-frame callers check it before formatting a row.
+#[cfg(feature = "telemetry")]
 pub fn csv_on() -> bool {
     session_dir().is_some()
 }
 
 /// Per-frame CSV files in the debug session folder (debug mode only): `name` is created at its first row with `header`. The row is queued
 /// for the trace writer (`trace.rs`): the caller, a thread of the frame path, writes nothing and waits for nothing.
+#[cfg(feature = "telemetry")]
 pub fn csv(name: &str, header: &'static str, row: &str) {
     if let Some(dir) = session_dir() {
         crate::trace::row(Arc::new(dir.join(name)), header, row.to_string());
@@ -419,6 +421,7 @@ fn alvr_record(record: Record) {
         Record::ClientFrameStatistics(c) => {
             let ms = |d: std::time::Duration| d.as_micros() as f64 / 1000.0;
             crate::phase::observe(ms(c.video_decoder_queue));   // the phase lock's only input: how long the decoded frame waited for the headset's render tick
+            #[cfg(feature = "telemetry")]
             if csv_on() {
                 csv("client_frames.csv",
                     "t_recv,ts_ns,frame_interval_ms,decode_ms,decoder_queue_ms,client_comp_ms,vsync_queue_ms,total_ms",
@@ -429,6 +432,7 @@ fn alvr_record(record: Record) {
         Record::Event(EventType::GraphStatistics(g)) => {
             client_stats::graph(g); // per frame: aggregated for the windows
             // and one CSV row per frame the headset reported (debug mode): the client side of the timeline
+            #[cfg(feature = "telemetry")]
             if csv_on() {
                 csv("client_graph.csv",
                     "t_recv,total_ms,game_ms,server_comp_ms,encode_ms,network_ms,decode_ms,decoder_queue_ms,client_comp_ms,vsync_queue_ms,client_fps,server_fps,bitrate_mbps",

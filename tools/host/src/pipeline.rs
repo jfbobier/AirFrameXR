@@ -307,6 +307,16 @@ struct OutputStamp {
 /// NALs to set before it.
 type Packet = (Duration, Vec<u8>, bool, Option<Vec<u8>>);
 
+/// The normal low-delay NVENC path returns one access unit for one submission.
+/// Suppress labels across a hold and the whole catch-up batch. In particular,
+/// matching callback PTS alone cannot establish identity in that batch.
+fn synchronous_output(held: &mut usize, outputs: usize) -> bool {
+    let current = *held == 0 && outputs == 1;
+    *held = held.saturating_add(1).saturating_sub(outputs);
+    current
+}
+
+
 /// The encoder thread's own counts from one output to the next.
 struct EncoderRun {
     consecutive_errors: usize,
@@ -1123,12 +1133,14 @@ impl Pipeline {
         };
         #[cfg(not(feature = "simrig"))]
         let sim_ring = -1;
+        let synchronous = synchronous_output(&mut l.delayed_outputs, pending.len());
         let ffr_gpu_ms = unsafe { nvh::nvh_last_ffr_gpu_ms(handle) } as f64;
         drop(enc);   // the encoder is free (the main thread takes its lock): the send below needs none of it
         self.record(ms, ffr_gpu_ms, &stamp, bytes, is_green);
         // Apply the selected policy to the output actually submitted, even if the user
         // changes mode during encode. A slot (OFF) or idle frame never triggers FG eviction.
         let picture_kind = match &plan {
+            _ if !synchronous => PictureKind::Unknown,
             Plan::Fg { kind: FgKind::Real, .. } => PictureKind::Real,
             Plan::Fg { kind: FgKind::Synth, .. } => PictureKind::Generated,
             Plan::Fg { kind: FgKind::Repeat, .. } => PictureKind::Resend,
@@ -1455,6 +1467,14 @@ impl Pipeline {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn suppress_kinds_across_nvenc_buffering() {
+        let mut held = 0;
+        for (count, ok) in [(1, true), (0, false), (1, false), (2, false), (1, true)] {
+            assert_eq!(super::synchronous_output(&mut held, count), ok);
+        }
+    }
+
     use super::*;
 
     const Q: [f32; 4] = [0.0, 0.0, 0.0, 1.0];

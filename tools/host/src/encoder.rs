@@ -123,6 +123,9 @@ pub(crate) struct LiveCtx {
     /// shim mode: on_packet keeps the encoded frame's packets in `pending` while this is set; the pipeline's encoder thread sends them once
     /// the encode has returned (a failed encode sends nothing)
     pub(crate) hold_now: bool,
+    /// The native wrapper forwards the submitted tracking stamp even after
+    /// NV_ENC_ERR_NEED_MORE_INPUT. Never label delayed output by that stamp.
+    pub(crate) delayed_outputs: usize,
     pub(crate) pending: Vec<(Duration, Vec<u8>, bool, Option<Vec<u8>>)>,
     /// the encoder's codec (one per streamer session): how a packet's decoder config is split off and its parts counted, and the codec named to the
     /// headset with the config
@@ -133,7 +136,7 @@ pub(crate) struct LiveCtx {
 impl LiveCtx {
     /// A fresh context: `report_in_callback` as the field, `fill` the rate fill loop (if any), `fps` the rate sent with a benchmark's bitrate.
     pub(crate) fn new(ctx: Arc<ServerCoreContext>, shared: Arc<Shared>, report_in_callback: bool, fill: Option<RateFill>, fps: f32, codec: Codec) -> Self {
-        Self { ctx, shared, packet_bytes: 0, packet_idr: false, packets: 0, slices: 0, slice_samples: 0, report_in_callback, cb_ns: 0, params_ns: 0, bitrate_override: 0, fill, base_bps: 0, base_fps: 0.0, bytes_total: 0, bitrate_sent: 0, fps, hold_now: false, pending: vec![], codec, parts: Default::default() }
+        Self { ctx, shared, packet_bytes: 0, packet_idr: false, packets: 0, slices: 0, slice_samples: 0, report_in_callback, cb_ns: 0, params_ns: 0, bitrate_override: 0, fill, base_bps: 0, base_fps: 0.0, bytes_total: 0, bitrate_sent: 0, fps, hold_now: false, delayed_outputs: 0, pending: vec![], codec, parts: Default::default() }
     }
 }
 
