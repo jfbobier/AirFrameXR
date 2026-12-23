@@ -21,10 +21,15 @@ function Get-EngineTreeId([string]$Ref = '') {
             foreach ($l in $out) { $m = "$l" -split "`t", 2; $lines += ($m[1] + ' ' + (($m[0] -split ' ')[2])) }
         } else {
             $files = @(& git -c core.quotepath=false ls-files --cached --others --exclude-standard -- @EnginePaths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
-            # Windows PowerShell can emit a UTF-8 BOM on native stdin. Git would treat it as part of the first path.
-            $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-            $ids = @($files | & git hash-object --stdin-paths)
-            if ($LASTEXITCODE -ne 0) { throw "git hash-object failed for engine sources" }
+            # Windows PowerShell can prefix native stdin with a BOM, corrupting
+            # the first filename. Keep paths as arguments in bounded batches.
+            $ids = @()
+            for ($first = 0; $first -lt $files.Count; $first += 32) {
+                $last = [Math]::Min($first + 31, $files.Count - 1)
+                $batch = @($files[$first..$last])
+                $ids += @(& git hash-object -- @batch)
+                if ($LASTEXITCODE -ne 0) { throw "git hash-object failed for engine sources" }
+            }
             if ($ids.Count -ne $files.Count) { throw "git hash-object returned $($ids.Count) ids for $($files.Count) engine files" }
             for ($i = 0; $i -lt $files.Count; $i++) { $lines += ($files[$i] + ' ' + $ids[$i]) }
         }
