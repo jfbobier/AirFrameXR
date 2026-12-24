@@ -4,6 +4,8 @@ The explicit frame generation setting selects a policy. Preserve OFF. Keep the t
 
 This is a candidate for hardware testing. The CPU simulation found a real trade-off. No arm dominated the existing local rules.
 
+**Superseded for generation ON (2026-12-24).** The audit after this study changed the host pacing with generation: five local rules taken from the faster host, each with an off switch. OFF and the FIFO default are unchanged. See [What the audit changed](POLICY_DESIGN.md#what-the-audit-changed-2026-12-24). The tables below are the study as published.
+
 ## Why
 
 On the visionOS model a third completion forces an eviction. When the three pictures are real, generated and real, the experiment evicts the middle picture. All other triples preserve FIFO. Unknown and resend are distinct because the first copy of a resend may never have been shown. There is no new poll, buffering slot, request, deadline or round trip. The Android experiment instead uses the existing buffering threshold and requires three ready images after release of the previously borrowed buffer. It matches by timestamp with a bounded, decoder-local history and falls back to FIFO on a miss, duplicate, reordering or contention.
