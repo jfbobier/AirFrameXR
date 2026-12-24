@@ -66,7 +66,7 @@ pub struct Fixes {
 impl Fixes {
     /// What 2.1.0 ships (tools/host/src/pipeline.rs `FG_ARRIVAL_WAIT_SHARE`, `fg_resync_due`, `fg_in_order`, `FG_TRIM_MARGIN`;
     /// ovrshim/driver.cpp warm start): the warm start, the arrival wait at 60 % of the period, the host resync after 180 standing frames
-    /// with 1 ms of headroom, the oldest waiting frame first and a pair shortened when its frame waited the multiplier less 0.3 periods
+    /// with 1 ms of headroom, the oldest waiting frame first and a pair shortened when its frame waited the multiplier less 0.1 periods
     /// (the default of AIRFRAMEXR_FG_TRIM_MARGIN)
     pub fn v2_1_0(period_ms: f64, ticks_per_frame: u32) -> Self {
         Fixes {
@@ -76,7 +76,7 @@ impl Fixes {
             resync_safety_ms: 1.0,
             arrival_wait_ms: Some(0.6 * period_ms),
             in_order: true,
-            trim_periods: Some(ticks_per_frame as f64 - 0.3),
+            trim_periods: Some(ticks_per_frame as f64 - 0.1),
             ..Default::default()
         }
     }

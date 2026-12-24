@@ -10,11 +10,11 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 - **Frame pacing with generation: five changes from the audit of the 2.1 study (built; minilab tested-pass; no GPU, no headset).** The shim starts
   its cost envelope at one game period (`OVRSHIM_WARM_START`); the host's arrival wait is 60 % of the display period (6 ms at 100 Hz, was 4 ms),
   it resyncs a queue that has stood a period for 180 frames with headroom (`AIRFRAMEXR_FG_RESYNC_FRAMES`, `frame_gen.resyncs`), and it takes the
-  waiting frames in order, a frame that waited behind another shortening its pair (`AIRFRAMEXR_FG_IN_ORDER`, `frame_gen.trims`; margin 0.3
-  periods, the owner's compromise, test switch `AIRFRAMEXR_FG_TRIM_MARGIN`).
+  waiting frames in order, a frame that waited behind another shortening its pair (`AIRFRAMEXR_FG_IN_ORDER`, `frame_gen.trims`; margin 0.1
+  periods, smoothness first until the headset A/B, test switch `AIRFRAMEXR_FG_TRIM_MARGIN`, 0.3 = balanced).
   Governor minilab, 15,560 paired workload x seed cases on the five policy panels (harness/fixes_lab.py, docs/POLICY_2_1_FIXES.csv): x2 age
-  -1.40 ms (p95 -2.14), hitches 2.01 -> 1.13 per run, repeats -7.9, real fps +0.30; x3 age -1.04 ms, hitches 5.49 -> 1.99; first hitch in 110
-  of 2,802 smooth x2 runs, cleared in 531 of 2,151 (x3: 59 of 1,049 against 284). Holdout of 3,024 unseen pairs agrees. The steady games of
+  -0.68 ms (p95 -0.98), hitches 2.01 -> 0.86 per run, repeats -12.6, real fps +0.30; x3 age -0.31 ms, hitches 5.49 -> 1.61; first hitch in 74
+  of 2,802 smooth x2 runs, cleared in 698 of 2,151 (x3: 49 of 1,049 against 323). Margin 0.3: x2 -1.40 ms, hitches 2.01 -> 1.13. Holdout of 3,024 unseen pairs agrees. The steady games of
   the archived runs no longer stand a period (16 of 16 seeds).
   Checked: host `cargo check` both flavours and the host's 99 unit tests run on Windows from WSL (clang-cl / rust-lld, not the builder's
   MSVC), the shim's clang-cl check, the minilab's 64 tests (the margin's change to 0.3 and the review fixes of 67c091d: host check in three flavours,

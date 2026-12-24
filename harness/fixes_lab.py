@@ -4,7 +4,9 @@ Same workloads, seeds, faults and FIFO headset as harness/policy_lab.py; only th
 Every arm is scored per frame generation mode against `fifo` (today's rules): fresh and real FPS, mean and p95 age, hitches,
 repeats, first hitches on smooth runs, cleared runs, and the content steps (`jumps`), resyncs and trims the change costs.
 
-    python3 harness/fixes_lab.py OUT --arms fifo,warm,hostsync,shimsync [--quick] [--score-only] [--holdout]
+    python3 harness/fixes_lab.py OUT --arms fifo,warm,hostsync,shimsync [--quick] [--score-only] [--holdout] [--base ARM]
+
+--base scores every arm against another arm of the run instead of `fifo` (the pacing presets against Balanced, docs/POLICY_DESIGN.md).
 
 `--holdout`: three panels of workloads and seeds no parameter was chosen on (same fault settings as normal, stress and held).
 """
@@ -43,7 +45,7 @@ def sample(row):
             value("resyncs"), value("trims"), float(row["standing"]) if row["standing"] not in ("", "NaN", "nan") else 0.0)
 
 
-def compare(path, arms, expected):
+def compare(path, arms, expected, base_arm="fifo"):
     groups = defaultdict(lambda: defaultdict(dict))
     with path.open(newline="") as f:
         for row in csv.DictReader(f):
@@ -55,8 +57,12 @@ def compare(path, arms, expected):
     if sum(len(x["fifo"]) for x in groups.values()) != expected:
         raise ValueError(f"missing trials in {path}")
     for mode, by_arm in sorted(groups.items()):
-        base = by_arm["fifo"]
-        for arm in arms[1:]:
+        base = by_arm.get(base_arm)
+        if base is None:
+            continue  # the base arm is not defined for this mode
+        for arm in arms:
+            if arm == base_arm:
+                continue
             records = by_arm.get(arm)
             if records is None:
                 continue  # not defined for this mode
@@ -100,6 +106,8 @@ def run(args):
     arms = args.arms.split(",")
     if arms[0] != "fifo":
         raise SystemExit("--arms starts with fifo")
+    if args.base not in arms:
+        raise SystemExit("--base names one of --arms")
     binary = LAB / "target" / "release" / ("modes.exe" if os.name == "nt" else "modes")
     if not args.score_only:
         subprocess.run(["cargo", "build", "--release", "--bin", "modes"], cwd=LAB, check=True)
@@ -119,7 +127,7 @@ def run(args):
         if not args.score_only:
             with path.open("w", newline="") as f:
                 subprocess.run(list(map(str, cmd)), check=True, stdout=f, stderr=subprocess.DEVNULL)
-        results.extend(compare(path, arms, count * seeds))
+        results.extend(compare(path, arms, count * seeds, args.base))
     results += pooled(results)
     with (root / "comparison.csv").open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=results[0].keys())
@@ -143,4 +151,5 @@ if __name__ == "__main__":
     parser.add_argument("--quick", action="store_true", help="smoke test only")
     parser.add_argument("--score-only", action="store_true")
     parser.add_argument("--holdout", action="store_true", help="the three panels no parameter was chosen on")
+    parser.add_argument("--base", default="fifo", help="the arm the others are scored against (default: today's rules)")
     run(parser.parse_args())

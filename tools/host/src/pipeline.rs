@@ -48,11 +48,12 @@ const INTAKE_DEPTH: usize = 3;
 /// minilab's paired panels (harness/fixes_lab.py): fewer repeats and hitches at x2 and x3 and slightly younger pictures, from frames
 /// that land just after their boundary being taken there instead of re-sending the last one (docs/POLICY_DESIGN.md)
 const FG_ARRIVAL_WAIT_SHARE: f64 = 0.6;
-/// 2.1.0: with frame generation a pair whose rendered frame waited the multiplier less this many periods (x2 1.7, x3 2.7) since its
+/// 2.1.0: with frame generation a pair whose rendered frame waited the multiplier less this many periods (x2 1.9, x3 2.9) since its
 /// arrival starts one slot late (`fg_plan_ingested`). Between "stood one period" (about 1.3) and "waited behind another frame" (m and
 /// more). The default of AIRFRAMEXR_FG_TRIM_MARGIN (`fg_trim_margin`). Minilab, 0.1 to 0.4 in a straight line: a smaller margin trims
-/// less often, fewer hitches and older pictures; 0.3 is the owner's compromise (docs/POLICY_DESIGN.md, "the trim margin")
-const FG_TRIM_MARGIN: f64 = 0.3;
+/// less often, fewer hitches and older pictures. 0.1, the smoothest measured, until the headset A/B (the owner, 2026-12-24; 0.3 was the
+/// balanced choice: docs/POLICY_DESIGN.md, "the trim margin")
+const FG_TRIM_MARGIN: f64 = 0.1;
 
 pub struct Config {
     pub origin: Instant,

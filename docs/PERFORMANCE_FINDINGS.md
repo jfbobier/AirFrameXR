@@ -735,3 +735,10 @@ docs/POLICY_DESIGN.md "What the audit changed".
   every display clock correction (a new period whenever the estimate moves 50 ns): on the archived Resonance session of 2026-12-04, 88
   corrections, the first resync came 11.6 s after the clock's first correction at x2 (13.4 s at x3) instead of 3.6 s (5.4 s). It now
   starts again only for a period change of more than 0.5 % (a new refresh rate).
+- **A user pacing setting (Codex's proposal, same day; not built, waits for the headset A/B).** Faster (running start 1 ms) / Balanced
+  (margin 0.3) / Smoother (margin 0.1), generation only. Minilab against Balanced: Smoother x2 +0.72 ms, hitches -0.27 of 1.13, 19 first
+  hitches against 222 cleared (x3 +0.73 ms, -0.38 of 1.99): the strong case, now the default. Faster x2 -0.54 ms, p95 -0.24, hitches +0.07,
+  183 first against 170 cleared, and +1.85 repeats per run with generation off unless limited to generation: weak. Arrival wait 80 %:
+  -0.14 ms, hitches -0.19 alone, -0.66 / -0.17 with the 1 ms running start; but the means keep improving to 90 % while smooth runs gain
+  first hitches faster (90 % alone: 296 first against 267 cleared), no optimum in the model and the downstream timing it knows least:
+  the 60 % default stays until the headset has tried 8 ms. Lab presets: docs/POLICY_DESIGN.md "A pacing setting for users".
