@@ -270,6 +270,16 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   Wizard_FovIntro / Wizard_AddToFovProfiles / Streamer_FovNotTaken (Advanced, Field of view; not the launcher / FOV card),
   Wizard_YourCurrentSettings (session.base.json), Wizard_ChromaExplain2, Profiles_NotAProfile; the six translations of each updated.
 
+- **VDXR fork on OpenXR SDK 1.1.65 (2026-12-24, 2.1.0, commit `51fbdbf`; Codex's update):** fork merge `449a118` = our `6364782` + upstream `3678df0`
+  (the OpenXR SDK headers 1.1.62 -> 1.1.65, upstream's hand-tracking fixes: Steam Frame finger sensing, hand data source). Pinned in `deps.lock.json`
+  with the four updated submodules (OpenXR-SDK, OpenXR-SDK-Source, OpenXR-CTS, OpenXR-MixedReality). The loader built for our probe and desktop
+  mirror also continues past an invalid API-layer registry entry; the builder scripts key its cache to the SDK-Source commit
+  (`build/oxr-sdk/loader-source.txt`), so on an existing builder build `vdxr` before `probe` and `mirrordesktop`. Frame submission, swapchains, the
+  ZenOverlay exclusions and the GPU-time hook (kind 10) are unchanged. Finger sensing also needs `VirtualDesktop.BodyState`, which we do not produce.
+  **tested-pass** (Windows x64, MSVC): runtime, release shim, loader, probe, mod simulator and mirror build; probe headers and loader report 1.1.65;
+  a test app with `XR_RUNTIME_JSON` scoped to it loaded the pinned DLL for OpenXR 1.0 and 1.1.65 requests, enumerated 36 extensions, created and
+  destroyed a D3D11 instance. **Not run:** any graphics session, the NVIDIA A/B of step 3 in docs/UPSTREAM.md (the owner waived it for this update
+  only), headset, frame pacing. Details: docs/UPSTREAM.md. Included in v2.1.0-pre.1 (the tag contains `51fbdbf`).
 - **VDXR fork updated to upstream (2026-12-10, owner's go):** upstream `5305c43` merged into the fork (`69e7f8e`) and ZenOverlay's hooks
   taken out (`da4a414`, the owner's new rule in docs/UPSTREAM.md); pinned with LibOVR `306729e` and OpenXR-MixedReality `4c67fe0`. Came in:
   the LibOVR header with Virtual Desktop's definitions (same values), Steam Frame controllers (chosen from `HmdModel`, which the shim answers
