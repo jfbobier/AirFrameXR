@@ -42,16 +42,16 @@ AirFrameXR combines an OpenXR runtime, frame pacing, optional frame generation, 
 <table align="center">
   <tr>
     <td align="center"><img src="docs/images/airframexr-app-visionos.png" alt="The AirFrameXR app on Apple Vision Pro: auto-connect, height offset, proximity chaperone, hand tracking for gamepad, audio when the headset is removed, auto-recenter, Flat2VR mode for PSVR2 buttons" height="430"></td>
-    <td align="center"><img src="docs/images/airframexr-app-quest.png" alt="The AirFrameXR Quest client (Vulkan): status, last session 2912 x 2560 at 90 Hz, floor height offset" height="430"></td>
+    <td align="center"><a href="docs/images/airframexr-app-quest.png"><img src="docs/images/airframexr-app-quest.png" alt="AirFrameXR Quest lobby with Wi-Fi signal, Seated and Standing height presets, and per-eye resolution for the last stream" height="430"></a></td>
   </tr>
   <tr>
     <td align="center"><b>Apple Vision Pro</b><br><a href="https://apps.apple.com/app/airframexr/id6827774795">on the App Store</a> · <a href="https://github.com/jfbobier/airframexr-visionos">source</a></td>
-    <td align="center"><b>Meta Quest</b><br>waiting for Meta's approval · <a href="https://github.com/jfbobier/airframexr-metaquest/releases">APK to sideload</a> · <a href="https://github.com/jfbobier/airframexr-metaquest">source</a></td>
+    <td align="center"><b>Meta Quest</b><br><a href="https://github.com/jfbobier/airframexr-metaquest/releases/download/quest-v2.1.0/airframexr-quest-2.1.0.apk">Signed APK 2.1.0</a> · <a href="https://github.com/jfbobier/airframexr-metaquest/releases/tag/quest-v2.1.0">Install and upgrade</a> · <a href="https://github.com/jfbobier/airframexr-metaquest">source</a></td>
   </tr>
 </table>
 
 - **Apple Vision Pro**: the AirFrameXR app is on the **[App Store](https://apps.apple.com/app/airframexr/id6827774795)**. **Keep alive:** take the headset off and the app stays connected in the background for up to 30 minutes, the game audio still playing; put it back on and the picture returns, with no reconnect and no restart of the game. Confirmed on a Vision Pro by the maintainer and by users.
-- **Meta Quest**: the AirFrameXR Quest client (a Vulkan rewrite of the ALVR client's renderer, with a welcome panel and a floor-height offset; controllers only, no hand pinch input) is **waiting for Meta's approval**. Until then, sideload the APK from its [releases](https://github.com/jfbobier/airframexr-metaquest/releases). Tested on a Quest 3 only.
+- **Meta Quest** connects automatically. Use either controller to save separate **Seated** and **Standing** height offsets. Select **Wi-Fi** for signal strength and link speed, or **Last stream** for resolution per eye, refresh rate, codec, bitrate and decoder timings. The preview shows the native lobby with sample data. If you sideloaded 1.5.0, [read the upgrade instructions](https://github.com/jfbobier/airframexr-metaquest/releases/tag/quest-v2.1.0) before installing 2.1.0.
 - **The stock ALVR apps** (20.14.x: the ALVR app on the Vision Pro, the Meta-store ALVR app on the Quest) work too, frame generation included, with fewer end-to-end optimizations (the field of view limit, the chroma-key passthrough, the timing reports).
 - **Steam Frame (experimental).** [Download the alpha](https://github.com/jfbobier/airframexr-steamframe/releases) and follow the [testing guide](https://github.com/jfbobier/airframexr-steamframe/blob/main/steam_frame/TESTING.md). Please include the log file when [reporting results](https://github.com/jfbobier/airframexr-steamframe/issues).
 - Other headsets with an ALVR client (Pico, ...) are not targeted for now.
