@@ -51,18 +51,31 @@ pub struct Fixes {
     pub env_quantile: f64,
     /// host, both modes: the phase lock's decoder queue target (ms) in place of `PHASE_MARGIN_MS`
     pub phase_margin_ms: Option<f64>,
+    /// host, generation on: the boundary takes the oldest waiting frame (in order) instead of the newest; none is superseded
+    pub in_order: bool,
+    /// host, generation on: a rendered frame that waited this many periods from its arrival starts its pattern one slot late (the
+    /// faster host's trim, 1.53 there)
+    pub trim_periods: Option<f64>,
+    /// host, generation on: an owed output without a fresh tracking sample is left out (the pattern keeps its boundaries) instead of
+    /// staying owed (the pattern slides one boundary)
+    pub no_slide: bool,
+    /// shim: the running start's margin (ms) in place of `RUNNING_START_MS` (`video.running_start_ms`)
+    pub running_start_ms: Option<f64>,
 }
 
 impl Fixes {
-    /// What 2.1.0 ships (tools/host/src/pipeline.rs `FG_ARRIVAL_WAIT_SHARE`, `fg_resync_due`; ovrshim/driver.cpp warm start): the warm
-    /// start, the arrival wait at 60 % of the period, the host resync after 180 standing frames with 1 ms of headroom
-    pub fn v2_1_0(period_ms: f64) -> Self {
+    /// What 2.1.0 ships (tools/host/src/pipeline.rs `FG_ARRIVAL_WAIT_SHARE`, `fg_resync_due`, `fg_in_order`, `FG_TRIM_MARGIN`;
+    /// ovrshim/driver.cpp warm start): the warm start, the arrival wait at 60 % of the period, the host resync after 180 standing frames
+    /// with 1 ms of headroom, the oldest waiting frame first and a pair shortened when its frame waited the multiplier less 0.4 periods
+    pub fn v2_1_0(period_ms: f64, ticks_per_frame: u32) -> Self {
         Fixes {
             warm: true,
             host_resync: true,
             resync_frames: 180,
             resync_safety_ms: 1.0,
             arrival_wait_ms: Some(0.6 * period_ms),
+            in_order: true,
+            trim_periods: Some(ticks_per_frame as f64 - 0.4),
             ..Default::default()
         }
     }
@@ -229,12 +242,17 @@ impl Floor {
             }
             self.waits.push_back(tick_time - f.arrival);
         }
+        let trim = pair && self.fixes.trim_periods.is_some_and(|k| h.now - f.arrival >= k * h.period);
         let due = if self.fixes.resync_frames > 0 {
             self.standing_with_headroom(h)
         } else {
             self.passed_over == Some(f.ticket) && self.resync_allowed(h.now)
         };
-        if pair && self.fixes.host_resync && due {
+        if trim {
+            pattern.pop_front();
+            self.resyncs += 1;
+            self.waits.clear();
+        } else if pair && self.fixes.host_resync && due {
             // a boundary passed this frame over: start its pattern one slot late, back on the shim's phase
             pattern.pop_front();
             self.last_resync = Some(h.now);
@@ -251,7 +269,12 @@ impl Floor {
                 if pair {
                     let t = pattern.pop_front().unwrap_or(1.0);
                     self.due = pattern;
-                    Plan::Out(Output { kind: Kind::Synth(t), b: f, a: self.prev, stamp: s, tick, target: None })
+                    if t >= 1.0 {
+                        // a shortened pair at x2: the rendered frame itself (the host sends it as the real frame)
+                        Plan::Out(Output { kind: Kind::Real, b: f, a: None, stamp: s, tick, target: None })
+                    } else {
+                        Plan::Out(Output { kind: Kind::Synth(t), b: f, a: self.prev, stamp: s, tick, target: None })
+                    }
                 } else {
                     self.due.clear();
                     Plan::Out(Output { kind: Kind::Real, b: f, a: None, stamp: s, tick, target: None })
@@ -260,6 +283,9 @@ impl Floor {
             None => {
                 // no fresh sample: the whole pattern stays owed and starts at the next boundary
                 self.due = if pair { pattern } else { VecDeque::from(vec![1.0]) };
+                if self.fixes.no_slide && self.due.len() > 1 {
+                    self.due.pop_front(); // this boundary's output is lost, the rest keep their boundaries
+                }
                 self.fg_no_sample += 1;
                 Plan::Skip
             }
@@ -276,6 +302,9 @@ impl Floor {
             Err(Some(until)) => return Plan::Wait(until),
             Err(None) => {
                 self.fg_no_sample += 1;
+                if self.fixes.no_slide && self.due.len() > 1 {
+                    self.due.pop_front(); // this boundary's output is lost, the rest keep their boundaries
+                }
                 return Plan::Skip;
             }
         };
@@ -323,7 +352,7 @@ impl Policy for Floor {
             let warm = if self.fixes.warm_capped { t * step as f64 - RUNNING_START_MS - 1.0 } else { t * step as f64 };
             self.est = self.est.max(warm);
         }
-        let lead = self.est + RUNNING_START_MS;
+        let lead = self.est + self.fixes.running_start_ms.unwrap_or(RUNNING_START_MS);
         if h.tick == 0 {
             return Release::At(h.now + t); // no tick yet
         }
@@ -443,8 +472,8 @@ impl Policy for Floor {
             }
             None
         } else {
-            let mut take_older = !self.fg && h.intake.len() >= 2;
-            if take_older {
+            let mut take_older = (!self.fg || self.fixes.in_order) && h.intake.len() >= 2;
+            if take_older && !self.fg {
                 let due = keeps_up && self.standing >= DRAIN_AFTER && self.drain_last.map_or(true, |t| h.now - t >= DRAIN_EVERY_MS);
                 if due {
                     self.drain_last = Some(h.now);

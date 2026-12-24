@@ -65,7 +65,7 @@ fn the_2_1_0_rules_leave_no_standing_period_in_a_steady_game() {
     for name in ["steady x2 (owner runs)", "steady x3"] {
         let sc = game(name);
         for seed in 1..=16 {
-            let r = sim::run(&sc, seed, Box::new(Floor::with_fixes(sc.ticks_per_frame, Fixes::v2_1_0(sc.period_ms))));
+            let r = sim::run(&sc, seed, Box::new(Floor::with_fixes(sc.ticks_per_frame, Fixes::v2_1_0(sc.period_ms, sc.ticks_per_frame))));
             let slack = slack_after(&r, 10_000.0);
             assert!(slack < 4.0, "{name}, seed {seed}: {slack:.1} ms, {}", r.counters);
         }

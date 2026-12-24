@@ -48,6 +48,10 @@ const INTAKE_DEPTH: usize = 3;
 /// minilab's paired panels (harness/fixes_lab.py): fewer repeats and hitches at x2 and x3 and slightly younger pictures, from frames
 /// that land just after their boundary being taken there instead of re-sending the last one (docs/POLICY_DESIGN.md)
 const FG_ARRIVAL_WAIT_SHARE: f64 = 0.6;
+/// 2.1.0: with frame generation a pair whose rendered frame waited the multiplier less this many periods (x2 1.6, x3 2.6) since its
+/// arrival starts one slot late (`fg_plan_ingested`). Between "stood one period" (about 1.3) and "waited behind another frame" (m and
+/// more). Minilab: 0.4 keeps the age gain of the resync alone at x2 and cuts hitches (docs/POLICY_DESIGN.md)
+const FG_TRIM_MARGIN: f64 = 0.4;
 
 pub struct Config {
     pub origin: Instant,
@@ -461,6 +465,10 @@ pub struct Pipeline {
     fg_resync_frames: usize,
     fg_resync_safety_ms: f64,
     pub fg_resyncs: AtomicU64,
+    /// 2.1.0 in order: the boundary takes the oldest waiting frame and a frame that waited behind another shortens its pair
+    /// (`FG_TRIM_MARGIN`; AIRFRAMEXR_FG_IN_ORDER=0: the newest wins and the older ones are superseded, as until 2.0.7)
+    fg_in_order: bool,
+    pub fg_trims: AtomicU64,
     pub fg_arrival_waits: AtomicU64,
     pub fg_arrival_hits: AtomicU64,
     pub fg_arrival_wait_us: AtomicU64,
@@ -548,6 +556,8 @@ impl Pipeline {
             fg_resync_frames: std::env::var("AIRFRAMEXR_FG_RESYNC_FRAMES").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(180).min(10_000),
             fg_resync_safety_ms: std::env::var("AIRFRAMEXR_FG_RESYNC_SAFETY_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0).clamp(0.0, 20.0),
             fg_resyncs: AtomicU64::new(0),
+            fg_in_order: std::env::var("AIRFRAMEXR_FG_IN_ORDER").map_or(true, |v| v.trim() != "0"),
+            fg_trims: AtomicU64::new(0),
             fg_arrival_waits: AtomicU64::new(0),
             fg_arrival_hits: AtomicU64::new(0),
             fg_arrival_wait_us: AtomicU64::new(0),
@@ -707,8 +717,9 @@ impl Pipeline {
         } else {
             -(a.arrival.duration_since(boundary).as_secs_f64() * 1000.0)
         };
+        let since_arrival_ms = Instant::now().saturating_duration_since(a.arrival).as_secs_f64() * 1000.0;   // (before the ingest's own time)
         let r = self.fg_ingest(handle, ipc, h);
-        self.fg_plan_ingested(&mut st, a, r, waited_ms)
+        self.fg_plan_ingested(&mut st, a, r, waited_ms, since_arrival_ms)
     }
 
     /// 2.1.0: the arrival wait, AIRFRAMEXR_FG_ARRIVAL_WAIT_MS if set, else `FG_ARRIVAL_WAIT_SHARE` of the display period (4 ms until 2.0.7).
@@ -768,7 +779,7 @@ impl Pipeline {
     }
 
     /// The outputs of a frame the generator has taken (`fg_ingest` answered `r`): this boundary's output, the rest of the pattern owed.
-    fn fg_plan_ingested(&self, st: &mut FgState, a: Arrived, r: i32, waited_ms: f64) -> Plan {
+    fn fg_plan_ingested(&self, st: &mut FgState, a: Arrived, r: i32, waited_ms: f64, since_arrival_ms: f64) -> Plan {
         if r < 0 {
             return Plan::Skip;
         }
@@ -780,10 +791,18 @@ impl Pipeline {
         let m = st.rate.period_mul().max(2) as usize;
         let mut pattern: VecDeque<f64> = (1..m).map(|k| k as f64 / m as f64).collect();
         pattern.push_back(1.0);
-        if self.fg_resync_due(st, waited_ms) && r == 1 {
-            pattern.pop_front();   // the resync: this pair starts one slot late (x2: the rendered frame now; x3: 2/3, then the frame)
+        let resync = self.fg_resync_due(st, waited_ms);
+        // the trim (in order): this frame waited behind another one; leaving out a generated output catches the period up, where the
+        // newest-wins pick of 2.0.7 dropped the older rendered frame instead
+        let trim = self.fg_in_order && since_arrival_ms >= (m as f64 - FG_TRIM_MARGIN) * self.period().as_secs_f64() * 1000.0;
+        if r == 1 && (trim || resync) {
+            pattern.pop_front();   // this pair starts one slot late (x2: the rendered frame now; x3: 2/3, then the frame)
             st.waits.clear();
-            self.fg_resyncs.fetch_add(1, Ordering::Relaxed);
+            if trim {
+                self.fg_trims.fetch_add(1, Ordering::Relaxed);
+            } else {
+                self.fg_resyncs.fetch_add(1, Ordering::Relaxed);
+            }
         }
         match self.fg_pick_sample() {
             Some((sts, q)) => {
@@ -1020,12 +1039,17 @@ impl Pipeline {
             // two waiting: send the older now and the newer at the next boundary (the stream runs one period late until an empty
             // boundary drains the queue; a third frame arriving first drops the oldest, see intake_loop)
             // frame generation: the shim's half-rate pacing runs open loop (the intake gate does not apply) and the generator consumes exactly one
-            // frame per two boundaries, so a queue that once formed never drains by itself: the newest frame wins, the older ones are superseded
-            // (2026-10-14: the in-order pick kept 2-3 frames standing, 40 ms of latency; the synthetic frame then spans two app frames once)
+            // frame per two boundaries, so a queue that once formed never drains by itself. Until 2.0.7 the newest frame won and the older ones
+            // were superseded (2026-10-14: the in-order pick of the time kept 2-3 frames standing, 40 ms of latency). Since 2.1.0 the frames go
+            // in order (`fg_in_order`) and the queue drains through the trim: a frame that waited behind another starts its pair one slot late,
+            // a generated output left out instead of a rendered frame (`fg_plan_ingested`)
             // frames go in order, plus one dropped frame to resynchronise a queue that has stood AIRFRAMEXR_DRAIN_AFTER boundaries (the only pick policy
             // left: `oldest` left a standing queue a period late, `newest` lost 15-30 % of the frames of heavy games; the intake gate normally drains the
             // queue first, this fires only when it could not: a shim without the gate, or the app ignoring its release)
-            let take_older = !self.fg_on.load(Ordering::Relaxed) && q.len() >= 2
+            // 2.1.0 in order (`fg_in_order`): with frame generation the oldest waiting frame goes first and none is superseded; a frame that
+            // waited behind another shortens its pair instead (`fg_plan_ingested`, the trim)
+            let fg_on = self.fg_on.load(Ordering::Relaxed);
+            let take_older = if fg_on { self.fg_in_order && q.len() >= 2 } else { q.len() >= 2
                 && {
                 // 30 boundaries (0.3 s): the gate normally clears a standing queue within a few boundaries; the drain is the last resort and must
                 // not fire on the arrival jitter the duplicate-timestamp re-stamp adds (77 frames dropped in 206 s of End of Abyss at 8)
@@ -1038,7 +1062,7 @@ impl Pipeline {
                     self.intake_drains.fetch_add(1, Ordering::Relaxed);
                 }
                 !due
-                };
+                } };
             let a = if take_older { q.pop_front() } else { q.pop_back() };
             if take_older {
                 self.queue_picks.fetch_add(1, Ordering::Relaxed);
@@ -1060,7 +1084,8 @@ impl Pipeline {
                 // probe showed depth 2 at every third boundary and never twice in a row); in order, both are shown and nothing is lost. A queue
                 // that stands AIRFRAMEXR_GATE_AFTER (3) boundaries in a row is the app running a frame ahead of the stream (Cyberpunk: 95 % of
                 // boundaries): only then does the shim skip one release (see `intake_gate`). Gating on a single boundary skipped 16 % of releases.
-                let waiting = if keeps_up && standing >= self.gate_after { q.len() as u32 } else { 0 };
+                // (never with frame generation: the shim's pacing there runs open loop, and in order a frame may wait by design)
+                let waiting = if !fg_on && keeps_up && standing >= self.gate_after { q.len() as u32 } else { 0 };
                 unsafe { nvh::nvh_ipc_set_intake(ipc, waiting) };
             }
             a
@@ -1531,7 +1556,7 @@ impl Pipeline {
                 "queued": self.fg_queued.load(Ordering::Relaxed), "arrival_waits": self.fg_arrival_waits.load(Ordering::Relaxed),
                 "arrival_hits": self.fg_arrival_hits.load(Ordering::Relaxed), "arrival_wait_ms_sum": self.fg_arrival_wait_us.load(Ordering::Relaxed) as f64 / 1000.0,
                 "arrival_wait_ms": self.fg_arrival_wait().as_secs_f64() * 1000.0,
-                "resyncs": self.fg_resyncs.load(Ordering::Relaxed),
+                "resyncs": self.fg_resyncs.load(Ordering::Relaxed), "trims": self.fg_trims.load(Ordering::Relaxed), "in_order": self.fg_in_order,
                 "gen": serde_json::from_str::<serde_json::Value>(&self.fg_stats.lock()).unwrap_or(serde_json::Value::Null),
             },
             "shim": { "slot_busy_waits": waits, "app_frame_ms": app_ms, "releases": releases, "releases_late": late, "gate_holds": gate_holds, "gate_suppressed": gate_suppressed },

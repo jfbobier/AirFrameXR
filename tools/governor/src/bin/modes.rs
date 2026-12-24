@@ -26,6 +26,7 @@ fn fixes_arm(arm: &str, sc: &Scenario) -> Option<Box<dyn Policy>> {
     let m = sc.ticks_per_frame;
     match arm {
         "fifo" => return Some(Box::new(Floor::with_phase_settling(m))),
+        "v210" => return (m > 1).then(|| Box::new(Floor::with_fixes(m, Fixes::v2_1_0(sc.period_ms, m))) as Box<dyn Policy>),
         "center" => return (m == 1).then(|| Box::new(Governor::predictive(1, sc.period_ms, Method::Center)) as Box<dyn Policy>),
         "bridge" => return (m == 2).then(|| Box::new(Governor::local_host(sc.period_ms)) as Box<dyn Policy>),
         // the other generation-off controllers of docs/GOVERNOR_PREDICT.md, for comparison with Center
@@ -33,7 +34,7 @@ fn fixes_arm(arm: &str, sc: &Scenario) -> Option<Box<dyn Policy>> {
         _ => {}
     }
     // only the envelope applies to generation off
-    if m == 1 && !arm.split('+').any(|p| p.starts_with("dec") || p.starts_with("env") || p.starts_with("pm")) {
+    if m == 1 && !arm.split('+').any(|p| p.starts_with("dec") || p.starts_with("env") || p.starts_with("pm") || p.starts_with("rs")) {
         return None;
     }
     let mut x = Fixes::default();
@@ -41,6 +42,12 @@ fn fixes_arm(arm: &str, sc: &Scenario) -> Option<Box<dyn Policy>> {
         match part {
             "warm" => x.warm = true,
             "warmc" => (x.warm, x.warm_capped) = (true, true),
+            "inorder" => x.in_order = true,
+            w if w.starts_with("rs") => x.running_start_ms = Some(w[2..].parse::<f64>().expect("rsN: N/10 ms") / 10.),
+            "noslide" => x.no_slide = true,
+            // trimmN: the multiplier less N/100 periods (x2 1.53, x3 2.53 for trimm47)
+            w if w.starts_with("trimm") => x.trim_periods = Some(m as f64 - w[5..].parse::<f64>().expect("trimmN") / 100.),
+            w if w.starts_with("trim") && w.len() > 4 => x.trim_periods = Some(w[4..].parse::<f64>().expect("trimN: N/100 periods") / 100.),
             "hostsync" => (x.host_resync, x.resync_gap_ms) = (true, 10_000.),
             "trim" => (x.host_resync, x.resync_gap_ms) = (true, 0.),
             "shimsync" => (x.shim_resync, x.resync_gap_ms) = (true, 10_000.),
@@ -629,7 +636,7 @@ fn main() {
         "intervene" => display::selection::PROBE,
         _ => "",
     };
-    let fixes = if ARMS.get().is_some() { ",jumps,resyncs,standing" } else { "" };
+    let fixes = if ARMS.get().is_some() { ",jumps,resyncs,standing,releases,arrivals,intake_full,host_superseded,fg_dropped,shortened,host_real,host_synth" } else { "" };
     println!("suite,case,seed,arm,m,period,ticks,real,generated,repeats,tail,hitches,longest,judder_min,uneven,age,p95,p99,onset,overflow,overruns,empty,picks,wait50,wait90,host_lead,submitted,duplicate_stamps,reports,report50,report90{extra}{audit}{signals}{details}{fixes}");
     let next = AtomicUsize::new(0);
     thread::scope(|scope| {
@@ -920,7 +927,10 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
         if ARMS.get().is_some() {
             let resyncs = r.counters.rsplit("resyncs ").next().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
             let standing = r.counters.split("fg queued/reals ").nth(1).and_then(|v| v.split(',').next()).and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(f64::NAN);
-            extra += &format!(",{},{resyncs},{standing}", content_jumps(&r.shown, period, 5000.));
+            let count = |key: &str| r.counters.split(key).nth(1).and_then(|v| v.trim_start().split(|c: char| !c.is_ascii_digit()).next()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+            let s = &r.stats;
+            extra += &format!(",{},{resyncs},{standing},{},{},{},{},{},{},{},{}", content_jumps(&r.shown, period, 5000.),
+                s.releases, s.arrivals, s.superseded, count("superseded ") + count("shed "), count("fg dropped "), count("shortened "), s.real, s.synth);
         }
         let name = sc.name.replace('"', "\"\"");
         println!(

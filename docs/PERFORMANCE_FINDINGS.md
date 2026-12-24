@@ -712,5 +712,16 @@ docs/POLICY_DESIGN.md "What the audit changed".
   run and -0.12 fresh fps, 287 first hitches against 304 cleared of 7,771. The governor's own off path without Center (`elastic`) gets -5.3
   ms for +0.84 repeats: the gain is the governor's design (release loop, headset loop, re-stamp), not Center's alignment. The +2.76 fps of the
   earlier study came from its distance picker and 4 ms poll.
-- **The faster host** (the governor with constant reserves, `bridge`): x2 -2.71 ms, hitches -0.99, cleared 821 against 189 first hitches. Still
-  the best x2 arm; the floor's changes recover about two thirds of its age and two fifths of its hitches. The rest is its release loop.
+- **The faster host** (the governor with constant reserves, `bridge`): x2 -2.71 ms, hitches -0.99, cleared 821 against 189 first hitches. The
+  first three changes recover about two thirds of its age and two fifths of its hitches.
+- **Second round, same day: the frames in order and the trim (kept).** Attribution: nearly all hitches are host re-sends (x2 1.90 of 2.01 per
+  run). The faster host's edge was the intake order: today's pick drops the older of two waiting frames (20 a minute at x2), the faster host
+  shows both and leaves out a generated output. Ported: oldest first, a pair shortened when its frame waited the multiplier less 0.4 periods.
+  All five changes: x2 -1.78 ms, hitches 2.01 -> 1.26, +0.30 real fps, 126 first hitches against 446 cleared; x3 -1.45 ms, hitches 5.49 ->
+  2.27, 57 against 271. Holdout agrees. Without the trim, in order alone holds frames: x2 +6.7 ms, x3 +10.5 ms (the 2026-10-14 in-order
+  pick's 40 ms). A trim at 1.53 periods for x3 too: hitches +0.30 (a frame that only stood a period waits that long there). Dial: 0.2 to
+  0.47 periods trades hitches for age (x2 -1.00 / -1.05 ms at 0.2, -0.64 / -2.03 ms at 0.47).
+- **Left out of the second round.** No slide for a missing sample (x2 and x3 hitches worse; the 2026-10-16 headset rule stands). A 1 ms
+  running start (x2 -0.55 ms more, 0.1 hitches per run less gained, generation off +1.8 repeats per run): headset A/B only, through
+  `video.running_start_ms`. A model error found on the way: a shortened x2 pair's output was scored as a generated picture at t = 1 (now
+  the rendered frame, as the host sends it); age and hitches were right, real fps and encode cost were not.

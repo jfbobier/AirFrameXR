@@ -55,8 +55,17 @@ Wi-Fi delivers them bunched, a quarter of the gaps over 15 ms, so a boundary tha
 boundary waiting for a late one: 7-14 % skipped boundaries on 2026-10-16, each a frozen frame). A boundary that still finds none sends
 nothing and what it owed stays owed (`fg_no_sample`, the pattern slides one boundary); a frame without a
 projection layer (quad-only loading screens) goes out as is; a frame still due when the encoder overran is dropped for the synthetic frame
-between the two newest (`fg_dropped`). With the generator on the newest waiting frame always wins a pick (older ones superseded): the shim's
-half-rate pacing runs open loop and the generator consumes one frame per two boundaries, so a standing queue would never drain otherwise.
+between the two newest (`fg_dropped`). With the generator on, the shim's half-rate pacing runs open loop and the generator consumes one
+frame per two boundaries, so a standing queue never drains by itself. Until 2.0.7 the newest waiting frame won the pick and the older ones were
+superseded (rendered frames lost: 20 a minute at x2 in the minilab's panels). Since 2.1.0 the frames go in order and the queue drains through
+the trim (below, "Resync").
+**In order and the trim (2.1.0).** The boundary takes the oldest waiting frame. A frame that waited the multiplier less 0.4 periods
+since its arrival (x2 1.6, x3 2.6 periods: it waited behind another frame, not just behind an owed output) starts its pair one slot late:
+one generated output is left out and the queue catches up a period, where the newest-wins pick dropped a rendered frame (`frame_gen.trims`;
+`AIRFRAMEXR_FG_IN_ORDER=0` restores 2.0.7's pick). Minilab: x2 hitches 2.01 -> 1.26 per run and +0.3 real fps at the same age gain as the
+resync alone; x3 hitches 5.49 -> 2.27. The intake gate stays quiet with generation on (it never fired there: the newest-wins pick left
+the intake empty).
+
 **Resync (2.1.0).** A frame that waited behind an owed output is shown a period later than the shim planned, and so is every frame after
 it: the queue stands for good (the 2.0.8 lab found it in every steady x2 run at 100 Hz from the second frame on, 10 ms of age, set by the
 shim's cold envelope; a late frame mid-run does the same). Two changes take it away. The shim starts its envelope at one game period
@@ -65,7 +74,9 @@ the arrival wait plus 1 ms, every one of them would have been on time a period s
 frame at once; x3: 2/3, then the frame), one double step, and the host is back on the shim's phase (`frame_gen.resyncs`;
 `AIRFRAMEXR_FG_RESYNC_FRAMES`, 0 = off). A queue that stands because the game is irregular keeps its period: one frame of the window inside
 that headroom blocks the resync, which is what the standing period is good for. Measured in the governor minilab only
-(docs/POLICY_DESIGN.md "What the audit changed"): x2 age -1.70 ms with hitches -21 %, x3 -2.88 ms; not on a headset yet.
+(docs/POLICY_DESIGN.md "What the audit changed"): with the warm start and the 60 % wait, before the in-order rule, x2 age -1.70 ms
+with hitches -21 %, x3 -2.88 ms; all five 2.1.0 changes together x2 -1.78 ms with hitches -37 %, x3 -1.45 ms with hitches -59 %. Not on a
+headset yet.
 When the GPU/driver has no flow engine the host logs a WARN, streams as without the feature and keeps the game at full rate. **The regime switch, and the hold that was tried (2026-10-23, removed in 1.0.1).** With one sample in hand every output's stamp
 advances by exactly one of the headset's samples per boundary, and a sample late by less than a period costs nothing (the one in hand covers
 its boundary, the late one is stamped at the next). A sample late by more than a period, or lost, left a boundary with a single unused
