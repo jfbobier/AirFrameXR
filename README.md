@@ -184,11 +184,21 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 The first run fetches VirtualDesktop-OpenXR at its pinned commit and builds everything; the result is the release's portable folder and zip, in `out\dist\`.
 
-The host is Rust (`tools/host/`) on a C++ library (`nvenc/`); the OpenXR side is `ovrshim/`; ALVR's streaming code (v20.14.1, MIT) is part of this repository (`alvr/`) and keeps v20's wire protocol; the windows are C# (`tools/gui/`); the lab is Python (`harness/`). How it fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); what comes from where: [docs/UPSTREAM.md](docs/UPSTREAM.md).
+The host is Rust (`tools/host/`) on a C++ library (`nvenc/`); the OpenXR side is `ovrshim/`; ALVR's streaming code (v20.14.1, MIT) is part of this repository (`alvr/`) and keeps v20's wire protocol; the windows are C# (`tools/gui/`); the lab is Python (`harness/`). How it fits together: [the picture below](#how-it-fits-together) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); what comes from where: [docs/UPSTREAM.md](docs/UPSTREAM.md).
 
 ## For developers
 
 **Performance first. Complexity last.** AirFrameXR is deliberately narrow: no feature bloat, one tool one job, measured improvements only. AI-assisted contributions are welcome with accountability. Read [the development philosophy](docs/DEVELOPMENT_PHILOSOPHY.md) and [CONTRIBUTING.md](CONTRIBUTING.md) before proposing changes.
+
+### How it fits together
+
+<p align="center">
+  <img src="docs/images/airframexr-architecture.png" alt="AirFrameXR architecture for developers. In the game process, an OpenXR game calls the VDXR runtime (our fork), whose driver OVRShim composes the layers into shared GPU textures and releases the game on the display clock. Through a versioned shared-memory contract (ipc.h), the streamer alvr_host.exe (Rust calling C++ through nvh.h) takes each frame: intake, a clock that sends one frame per display period, then on the encoder thread optional x2 or x3 frame generation, foveation (a warp or a QP map) and NVENC (HEVC or AV1, 10-bit, split); the frame stays on the GPU until NVENC. ALVR's server code sends it over Wi-Fi with the frozen v20 protocol to the headset app, and tracking and timing come back the same way. The C# window compiles the settings, starts the streamer and reads its events, never on the frame path; the Python lab runs the real shim, streamer and encoder against a fake game, headset and network. Key concepts: one encoder per session, the display is the clock, one GPU and no copies, frame generation inside the encoder thread, constant bitrate by construction, an engine that never knows the headset, a golden master and a compiled session, a contract at every seam, two builds of one code." width="100%">
+</p>
+
+Each part of the picture is a section of [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the [processes](docs/ARCHITECTURE.md#processes) and the [modules, file by file](docs/ARCHITECTURE.md#source-layout); the [threads](docs/ARCHITECTURE.md#threads-v02) and [buffers](docs/ARCHITECTURE.md#buffers) behind "the display is the clock"; the [encoder built once per session](docs/ARCHITECTURE.md#settings-golden-master-and-compiled-session) and its [constant bitrate](docs/ARCHITECTURE.md#encoding-and-rate-control); [frame generation](docs/ARCHITECTURE.md#frame-generation-150-x2--x3-neural-or-edge); [how the field of view reaches the engine](docs/ARCHITECTURE.md#field-of-view-in-14) without the engine knowing the headset; and the [two builds](docs/ARCHITECTURE.md#telemetry). The picture's source is [an SVG](docs/images/airframexr-architecture.svg) beside it.
+
+### The lab and pull requests
 
 **The lab.** Everything here was tuned in one loop: change, build, run the lab, read the verdicts, then one headset session with the logs on. Nothing in the lab is a mock of the pipeline: the real host, shim, generator and encoder run; what is replaced is the game, the headset and the network, each by something whose behaviour is known exactly (a fake game with controllable cost and exact motion, a fake headset replaying recorded tracking imperfections, a judge that scores the picture, not the counters). [harness/README.md](harness/README.md).
 

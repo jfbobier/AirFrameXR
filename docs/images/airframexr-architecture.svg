@@ -1,0 +1,254 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1210" viewBox="0 0 1600 1210" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <!-- AirFrameXR: how it fits together, for developers (source of airframexr-architecture.png; render: rsvg-convert -z 1.25). Facts: docs/ARCHITECTURE.md (Processes, Source layout, Threads, Buffers, Frame generation, Field of view, Settings, Encoding and rate control, Telemetry) -->
+  <defs>
+    <radialGradient id="bg" cx="70%" cy="20%" r="90%">
+      <stop offset="0" stop-color="#0d1a33"/>
+      <stop offset="0.55" stop-color="#080e1d"/>
+      <stop offset="1" stop-color="#05080f"/>
+    </radialGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#121a2b"/>
+      <stop offset="1" stop-color="#0c1320"/>
+    </linearGradient>
+    <linearGradient id="net" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1f6fff"/>
+      <stop offset="1" stop-color="#18b6ff"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3aa0ff"/>
+    </marker>
+    <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2fbf71"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ffb13b"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="1210" fill="url(#bg)"/>
+
+  <!-- header -->
+  <text x="40" y="62" font-size="40" font-weight="700" fill="#ffffff">Inside AirFrameXR: <tspan fill="#3aa0ff">how it fits together</tspan></text>
+  <text x="40" y="98" font-size="21" fill="#9fb3d1">Three processes, a contract at every seam, and the frame on one GPU from the game to the encoder</text>
+
+  <!-- ===== 1: the frame's path ===== -->
+  <rect x="40" y="124" width="1520" height="520" rx="16" fill="url(#card)" stroke="#26324a" stroke-width="2"/>
+  <text x="64" y="160" font-size="24" font-weight="700" fill="#ffffff"><tspan fill="#3aa0ff">1</tspan>   One frame's path</text>
+
+  <!-- the frame stays on the GPU (drawn first, behind) -->
+  <rect x="72" y="364" width="1158" height="104" rx="12" fill="#2fbf71" fill-opacity="0.07" stroke="#2fbf71" stroke-width="1.5" stroke-dasharray="6 5"/>
+
+  <!-- game process -->
+  <rect x="64" y="176" width="380" height="316" rx="12" fill="none" stroke="#2e3d5c" stroke-width="2"/>
+  <text x="84" y="204" font-size="18" font-weight="700" fill="#ffffff">Game process</text>
+  <text x="84" y="224" font-size="13.5" fill="#9fb3d1">loaded into every OpenXR game</text>
+
+  <rect x="84" y="236" width="340" height="52" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+  <text x="102" y="258" font-size="15" font-weight="700" fill="#ffffff">OpenXR game</text>
+  <text x="102" y="278" font-size="13.5" fill="#9fb3d1">any OpenXR title, or the desktop mirror</text>
+  <line x1="254" y1="289" x2="254" y2="301" stroke="#3aa0ff" stroke-width="3" marker-end="url(#arr)"/>
+
+  <rect x="84" y="304" width="340" height="52" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+  <text x="102" y="326" font-size="15" font-weight="700" fill="#ffffff">VDXR runtime</text>
+  <text x="102" y="346" font-size="13.5" fill="#9fb3d1">our fork of VirtualDesktop-OpenXR</text>
+  <line x1="254" y1="357" x2="254" y2="369" stroke="#3aa0ff" stroke-width="3" marker-end="url(#arr)"/>
+
+  <rect x="84" y="372" width="340" height="80" rx="10" fill="#0d2142" stroke="#3aa0ff" stroke-width="2"/>
+  <text x="102" y="396" font-size="15" font-weight="700" fill="#ffffff">OVRShim <tspan font-weight="400" fill="#7fb8ff">· ovrshim/ · C++</tspan></text>
+  <text x="102" y="418" font-size="13.5" fill="#c4d6f0">composes the layers into shared textures,</text>
+  <text x="102" y="438" font-size="13.5" fill="#c4d6f0">releases the game on the display clock</text>
+  <text x="84" y="484" font-size="13" fill="#7fdca6">green: the frame stays on the GPU until NVENC</text>
+
+  <!-- seam 1: ipc.h -->
+  <rect x="452" y="176" width="96" height="316" rx="10" fill="#ffb13b" fill-opacity="0.06" stroke="#ffb13b" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <g text-anchor="middle">
+    <text x="500" y="268" font-size="17" font-weight="700" fill="#ffb13b">ipc.h</text>
+    <text x="500" y="290" font-size="12.5" fill="#e9c98f">shared</text>
+    <text x="500" y="307" font-size="12.5" fill="#e9c98f">memory,</text>
+    <text x="500" y="324" font-size="12.5" fill="#e9c98f">versioned</text>
+    <text x="500" y="389" font-size="12.5" fill="#d8e2f1">frames</text>
+    <text x="500" y="446" font-size="12.5" fill="#d8e2f1">poses, ticks</text>
+  </g>
+  <line x1="426" y1="398" x2="572" y2="398" stroke="#3aa0ff" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="574" y1="428" x2="428" y2="428" stroke="#2fbf71" stroke-width="3" marker-end="url(#arrG)"/>
+
+  <!-- streamer -->
+  <rect x="556" y="176" width="680" height="316" rx="12" fill="none" stroke="#3aa0ff" stroke-opacity="0.7" stroke-width="2"/>
+  <text x="576" y="204" font-size="18" font-weight="700" fill="#ffffff">Streamer <tspan font-weight="400" fill="#7fb8ff">· alvr_host.exe</tspan></text>
+  <text x="576" y="224" font-size="13.5" fill="#9fb3d1">Rust (tools/host) calling C++ (nvenc/) through one C interface, nvh.h</text>
+
+  <rect x="576" y="244" width="640" height="72" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+  <text x="596" y="270" font-size="15" font-weight="700" fill="#ffffff">ALVR server_core <tspan font-weight="400" fill="#9fb3d1">· alvr/ · Rust, cut down to what the streamer uses</tspan></text>
+  <text x="596" y="294" font-size="13.5" fill="#9fb3d1">the v20 protocol: video out, tracking in, game audio, the headset's statistics</text>
+
+  <!-- encoder thread bracket -->
+  <line x1="842" y1="352" x2="1214" y2="352" stroke="#3aa0ff" stroke-width="1.5"/>
+  <line x1="842" y1="352" x2="842" y2="360" stroke="#3aa0ff" stroke-width="1.5"/>
+  <line x1="1214" y1="352" x2="1214" y2="360" stroke="#3aa0ff" stroke-width="1.5"/>
+  <text x="1000" y="346" font-size="12.5" fill="#7fb8ff" text-anchor="middle">encoder thread</text>
+
+  <g text-anchor="middle">
+    <rect x="576" y="372" width="112" height="80" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="632" y="398" font-size="14.5" font-weight="700" fill="#ffffff">Intake</text>
+    <text x="632" y="418" font-size="12.5" fill="#9fb3d1">queues the</text>
+    <text x="632" y="435" font-size="12.5" fill="#9fb3d1">shim's frames</text>
+
+    <rect x="708" y="372" width="112" height="80" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="764" y="398" font-size="14.5" font-weight="700" fill="#ffffff">Clock</text>
+    <text x="764" y="418" font-size="12.5" fill="#9fb3d1">one frame per</text>
+    <text x="764" y="435" font-size="12.5" fill="#9fb3d1">display period</text>
+
+    <rect x="840" y="372" width="112" height="80" rx="10" fill="url(#net)" filter="url(#glow)"/>
+    <text x="896" y="398" font-size="14.5" font-weight="700" fill="#ffffff">Frame gen</text>
+    <text x="896" y="418" font-size="12.5" fill="#e8f2ff">×2 or ×3,</text>
+    <text x="896" y="435" font-size="12.5" fill="#e8f2ff">optional</text>
+
+    <rect x="972" y="372" width="112" height="80" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="1028" y="398" font-size="14.5" font-weight="700" fill="#ffffff">Foveation</text>
+    <text x="1028" y="418" font-size="12.5" fill="#9fb3d1">a warp, or</text>
+    <text x="1028" y="435" font-size="12.5" fill="#9fb3d1">a QP map</text>
+
+    <rect x="1104" y="372" width="112" height="80" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="1160" y="398" font-size="14.5" font-weight="700" fill="#ffffff">NVENC</text>
+    <text x="1160" y="418" font-size="12.5" fill="#9fb3d1">HEVC or AV1,</text>
+    <text x="1160" y="435" font-size="12.5" fill="#9fb3d1">10-bit, split</text>
+  </g>
+  <line x1="689" y1="412" x2="704" y2="412" stroke="#3aa0ff" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="821" y1="412" x2="836" y2="412" stroke="#3aa0ff" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="953" y1="412" x2="968" y2="412" stroke="#3aa0ff" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="1085" y1="412" x2="1100" y2="412" stroke="#3aa0ff" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="1160" y1="370" x2="1160" y2="321" stroke="#3aa0ff" stroke-width="3" marker-end="url(#arr)"/>
+
+  <!-- seam 2: ALVR v20 over Wi-Fi -->
+  <rect x="1244" y="176" width="96" height="316" rx="10" fill="#ffb13b" fill-opacity="0.06" stroke="#ffb13b" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <g text-anchor="middle">
+    <text x="1292" y="258" font-size="12.5" fill="#d8e2f1">video, audio</text>
+    <text x="1292" y="314" font-size="12.5" fill="#d8e2f1">tracking, stats</text>
+    <text x="1292" y="392" font-size="17" font-weight="700" fill="#ffb13b">ALVR v20</text>
+    <text x="1292" y="414" font-size="12.5" fill="#e9c98f">over Wi-Fi;</text>
+    <text x="1292" y="431" font-size="12.5" fill="#e9c98f">the wire is</text>
+    <text x="1292" y="448" font-size="12.5" fill="#e9c98f">frozen</text>
+  </g>
+  <line x1="1218" y1="268" x2="1362" y2="268" stroke="#3aa0ff" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="1364" y1="296" x2="1220" y2="296" stroke="#2fbf71" stroke-width="3" marker-end="url(#arrG)"/>
+
+  <!-- headset -->
+  <rect x="1348" y="176" width="188" height="316" rx="12" fill="none" stroke="#2e3d5c" stroke-width="2"/>
+  <text x="1366" y="204" font-size="18" font-weight="700" fill="#ffffff">Headset app</text>
+  <text x="1366" y="224" font-size="13.5" fill="#9fb3d1">a separate repository</text>
+  <rect x="1366" y="244" width="152" height="72" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+  <text x="1380" y="266" font-size="14.5" font-weight="700" fill="#ffffff">Decode, show</text>
+  <text x="1380" y="286" font-size="12.5" fill="#9fb3d1">each frame at the</text>
+  <text x="1380" y="303" font-size="12.5" fill="#9fb3d1">pose it was drawn for</text>
+  <rect x="1366" y="372" width="152" height="80" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+  <text x="1380" y="396" font-size="14.5" font-weight="700" fill="#ffffff">Our apps</text>
+  <text x="1380" y="418" font-size="12.5" fill="#9fb3d1">Vision Pro, Quest;</text>
+  <text x="1380" y="435" font-size="12.5" fill="#9fb3d1">stock ALVR works too</text>
+
+  <!-- seam 3: the window and the engine -->
+  <line x1="720" y1="512" x2="720" y2="497" stroke="#ffb13b" stroke-width="2.5" marker-end="url(#arrA)"/>
+  <line x1="1072" y1="497" x2="1072" y2="512" stroke="#ffb13b" stroke-width="2.5" marker-end="url(#arrA)"/>
+  <text x="896" y="510" font-size="12.5" fill="#e9c98f" text-anchor="middle">two settings files, stdin commands, stdout events</text>
+
+  <!-- the window -->
+  <rect x="556" y="520" width="680" height="100" rx="12" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+  <text x="576" y="548" font-size="15" font-weight="700" fill="#ffffff">The window <tspan font-weight="400" fill="#9fb3d1">· AirFrameXR.exe · C#</tspan></text>
+  <text x="576" y="572" font-size="13.5" fill="#9fb3d1">The setup wizard, settings and statistics. Compiles session.json, starts the streamer</text>
+  <text x="576" y="592" font-size="13.5" fill="#9fb3d1">and reads its events. Never on the frame path.</text>
+
+  <!-- the lab -->
+  <rect x="64" y="520" width="380" height="100" rx="12" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+  <text x="84" y="548" font-size="15" font-weight="700" fill="#ffffff">The lab <tspan font-weight="400" fill="#9fb3d1">· harness/ · Python</tspan></text>
+  <text x="84" y="572" font-size="13.5" fill="#9fb3d1">The real shim, streamer and encoder; a fake game,</text>
+  <text x="84" y="592" font-size="13.5" fill="#9fb3d1">headset and network whose behaviour is known.</text>
+
+  <!-- legend -->
+  <rect x="1252" y="520" width="284" height="100" rx="12" fill="none" stroke="#26324a" stroke-width="2"/>
+  <line x1="1270" y1="546" x2="1302" y2="546" stroke="#3aa0ff" stroke-width="3" marker-end="url(#arr)"/>
+  <text x="1314" y="551" font-size="13" fill="#d8e2f1">the frame</text>
+  <line x1="1270" y1="570" x2="1302" y2="570" stroke="#2fbf71" stroke-width="3" marker-end="url(#arrG)"/>
+  <text x="1314" y="575" font-size="13" fill="#d8e2f1">tracking and timing, back</text>
+  <rect x="1270" y="586" width="32" height="18" rx="4" fill="#ffb13b" fill-opacity="0.06" stroke="#ffb13b" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="1314" y="600" font-size="13" fill="#d8e2f1">a contract between two sides</text>
+
+  <!-- ===== 2: key concepts ===== -->
+  <rect x="40" y="660" width="1520" height="424" rx="16" fill="url(#card)" stroke="#26324a" stroke-width="2"/>
+  <text x="64" y="696" font-size="24" font-weight="700" fill="#ffffff"><tspan fill="#3aa0ff">2</tspan>   Key concepts</text>
+
+  <g font-size="14" fill="#9fb3d1">
+    <!-- row 1 -->
+    <rect x="64" y="714" width="477" height="108" rx="10" fill="#0d2142" stroke="#3aa0ff" stroke-width="2"/>
+    <text x="84" y="742" font-size="16.5" font-weight="700" fill="#ffffff">One encoder per session</text>
+    <text x="84" y="766" fill="#c4d6f0">Built once when the streamer starts: eye size, refresh rate,</text>
+    <text x="84" y="786" fill="#c4d6f0">foveation and codec. Never rebuilt for another stream: a</text>
+    <text x="84" y="806" fill="#c4d6f0">headset that negotiates otherwise is refused, and told why.</text>
+
+    <rect x="561" y="714" width="477" height="108" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="581" y="742" font-size="16.5" font-weight="700" fill="#ffffff">The display is the clock</text>
+    <text x="581" y="766">The game is released on the headset's refresh grid, never</text>
+    <text x="581" y="786">more than one frame ahead. One frame leaves per display</text>
+    <text x="581" y="806">period; an empty period stays empty.</text>
+
+    <rect x="1058" y="714" width="477" height="108" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="1078" y="742" font-size="16.5" font-weight="700" fill="#ffffff">One GPU, no copies</text>
+    <text x="1078" y="766">Textures shared by handle from the game to the streamer,</text>
+    <text x="1078" y="786">the foveation pass drawn into NVENC's input, D3D11 to</text>
+    <text x="1078" y="806">CUDA interop for the network. No trip through the CPU.</text>
+
+    <!-- row 2 -->
+    <rect x="64" y="836" width="477" height="108" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="84" y="864" font-size="16.5" font-weight="700" fill="#ffffff">Frame generation inside the encoder thread</text>
+    <text x="84" y="888">×2 or ×3 on a fixed pattern, with no thread of its own.</text>
+    <text x="84" y="908">Neural (RIFE on our CUDA engine) or edge (optical flow);</text>
+    <text x="84" y="928">every output is turned to the newest head pose.</text>
+
+    <rect x="561" y="836" width="477" height="108" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="581" y="864" font-size="16.5" font-weight="700" fill="#ffffff">Constant bitrate by construction</text>
+    <text x="581" y="888">CBR, an endless GOP, a key frame only when the headset</text>
+    <text x="581" y="908">asks for one; ALVR's adaptive bitrate is removed. Each</text>
+    <text x="581" y="928">frame is split across the GPU's NVENC engines.</text>
+
+    <rect x="1058" y="836" width="477" height="108" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="1078" y="864" font-size="16.5" font-weight="700" fill="#ffffff">The engine never knows the headset</text>
+    <text x="1078" y="888">Field of view, picture density and foveation are compiled</text>
+    <text x="1078" y="908">by the window into the settings the engine already reads,</text>
+    <text x="1078" y="928">or live in our headset apps.</text>
+
+    <!-- row 3 -->
+    <rect x="64" y="958" width="477" height="108" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="84" y="986" font-size="16.5" font-weight="700" fill="#ffffff">Golden master, compiled session</text>
+    <text x="84" y="1010">The window edits session.base.json; session.json is</text>
+    <text x="84" y="1030">compiled from it at every start. Host settings: the flag,</text>
+    <text x="84" y="1050">then the environment, then airframexr.json, then defaults.</text>
+
+    <rect x="561" y="958" width="477" height="108" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="581" y="986" font-size="16.5" font-weight="700" fill="#ffffff">A contract at every seam</text>
+    <text x="581" y="1010">ipc.h (game ↔ streamer), nvh.h (Rust ↔ C++), ALVR v20</text>
+    <text x="581" y="1030">packets (streamer ↔ headset), two files and a pipe</text>
+    <text x="581" y="1050">(window ↔ engine). A change stays on its own side.</text>
+
+    <rect x="1058" y="958" width="477" height="108" rx="10" fill="#101a2c" stroke="#2e3d5c" stroke-width="2"/>
+    <text x="1078" y="986" font-size="16.5" font-weight="700" fill="#ffffff">Two builds, one code</text>
+    <text x="1078" y="1010">The release build writes no per-frame record, so telemetry</text>
+    <text x="1078" y="1030">costs players nothing. The lab build records every frame</text>
+    <text x="1078" y="1050">for the harness and for hard debugging.</text>
+  </g>
+
+  <!-- where to start reading -->
+  <rect x="40" y="1100" width="1520" height="94" rx="16" fill="#0f2a1f" fill-opacity="0.6" stroke="#2fbf71" stroke-width="2"/>
+  <text x="64" y="1132" font-size="19" font-weight="700" fill="#5fd896">Where to start reading</text>
+  <g font-size="14">
+    <text x="64" y="1160" font-weight="700" fill="#ffffff">docs/ARCHITECTURE.md</text>
+    <text x="64" y="1180" fill="#a7e8c4">processes, threads, buffers, settings</text>
+    <text x="444" y="1160" font-weight="700" fill="#ffffff">docs/FRAME_GENERATION.md</text>
+    <text x="444" y="1180" fill="#a7e8c4">×2 and ×3, their pacing, the network</text>
+    <text x="824" y="1160" font-weight="700" fill="#ffffff">harness/README.md</text>
+    <text x="824" y="1180" fill="#a7e8c4">the lab, its scenarios and verdicts</text>
+    <text x="1184" y="1160" font-weight="700" fill="#ffffff">docs/PERFORMANCE_FINDINGS.md</text>
+    <text x="1184" y="1180" fill="#a7e8c4">what was tried, dead ends included</text>
+  </g>
+</svg>
