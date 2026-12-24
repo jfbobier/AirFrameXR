@@ -35,3 +35,30 @@ function Set-VdxrCompilerWorkaround([string]$VcxprojPath) {
     if ($n -eq $t) { Write-Host 'WARNING: OVR_CAPIShim.c entry not found in the VDXR project (the v145 compiler workaround was not applied)' }
     [IO.File]::WriteAllText($VcxprojPath, $n)
 }
+
+# The probe and desktop mirror link the loader built from VDXR's OpenXR-SDK-Source.
+# Rebuild it on a source revision change even when build.ps1 skips initial setup.
+function Initialize-OpenXrLoader([string]$RootDir, [string]$VdxrDir) {
+    $src = "$VdxrDir\external\OpenXR-SDK-Source"
+    $bld = "$RootDir\build\oxr-sdk"
+    $lib = "$bld\src\loader\Release\openxr_loader.lib"
+    $stamp = "$bld\loader-source.txt"
+    $log = "$RootDir\logs\setup_oxr_sdk.log"
+    $rev = git -C $VdxrDir rev-parse --verify HEAD:external/OpenXR-SDK-Source 2>$null
+    if (-not $rev -or (git -C $src rev-parse HEAD 2>$null) -ne $rev) {
+        throw 'OpenXR-SDK-Source does not match the VDXR checkout. Check the submodule update.'
+    }
+    if ((Test-Path $lib) -and (Test-Path $stamp) -and (Get-Content $stamp -Raw) -eq $rev) {
+        Write-Host "OpenXR loader current ($rev)"
+        return
+    }
+
+    Write-Host "Building OpenXR loader ($rev)"
+    cmake -S $src -B $bld -G "$vsCmakeGenerator" -A x64 -DBUILD_TESTS=ON -DBUILD_CONFORMANCE_TESTS=OFF 2>&1 | Out-File -Encoding utf8 $log
+    if ($LASTEXITCODE -ne 0) { throw "OpenXR loader configuration failed. See $log" }
+    # Invalidate the marker before touching the library so an interrupted build cannot be reused.
+    Set-Content $stamp -Value 'building' -NoNewline -Encoding ascii -ErrorAction Stop
+    cmake --build $bld --config Release --target openxr_loader -j 2>&1 | Out-File -Encoding utf8 -Append $log
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $lib)) { throw "OpenXR loader build failed. See $log" }
+    Set-Content $stamp -Value $rev -NoNewline -Encoding ascii -ErrorAction Stop
+}

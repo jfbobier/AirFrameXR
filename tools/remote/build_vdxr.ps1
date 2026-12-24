@@ -13,6 +13,7 @@
 #  - per-frame facts to OVRShim through its ovrshim_Trace export (virtualdesktop-openxr/airframexr_trace.h).
 #  - upstream's ZenOverlay desktop quad not used: its layer is not appended and its cleanup not called (the owner's rule for cosmetic
 #    upstream features, docs/UPSTREAM.md; 2026-12-10, with the merge of upstream 5305c43).
+#  - GPU time reported to OVRShim (6364782). Merge 449a118 brings upstream 3678df0 and OpenXR SDK 1.1.65.
 # Until 1.3.11 the first five were regex text patches applied here to an upstream checkout; the fork's first five commits
 # reproduce their text exactly.
 # -Unpatched builds stock upstream at upstream_hash instead (A/B against stock VDXR). -Commit <full hash> builds another commit of
@@ -46,6 +47,8 @@ $head = (git -C $v rev-parse HEAD 2>$null)
 $changed = (git -C $v status --porcelain --untracked-files=no 2>$null) -join ' '
 if ($head -ne $hash -or $changed) { Write-Host "RESULT: FAILED (src\VDXR at $head, wanted $hash; changed: $changed)"; exit 1 }
 Write-Host "vdxr: $head ($(if ($Unpatched) { 'stock upstream' } else { 'AirFrameXR fork' }))"
+
+Initialize-OpenXrLoader $root $v
 
 # version information (metadata only): the DLL's resource file gets our product, company and version (vision.rs), upstream's copyright line stays (MIT).
 # The project's own pre-build step would rewrite the version numbers from version.info and (through version.h) change the runtime version

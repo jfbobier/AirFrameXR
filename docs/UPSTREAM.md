@@ -56,3 +56,27 @@ quads: every frame); the PR creates them once. Our fork has the same code. **Not
 
 2026-12-15 (2.0.3, owner's go): one fork commit on top, `6364782`: the app's GPU time to OVRShim as `ovrshim_Trace` kind 10 whatever the
 backend (upstream sends it only to Virtual Desktop, `ovr_SetFloat("AppGpuTime")`); pinned in `deps.lock.json`. An upstream merge keeps it.
+
+## OpenXR SDK 1.1.65 in AirFrameXR 2.1.0
+
+On 2026-12-24, AirFrameXR 2.1.0 pinned [VDXR merge `449a118`](https://github.com/jfbobier/VirtualDesktop-OpenXR/commit/449a11864d31340143fa56beb98f13cbd7132a8f).
+The merge joins the AirFrameXR fork at `6364782` with [upstream `3678df0`](https://github.com/mbucchia/VirtualDesktop-OpenXR/compare/5305c434097ea527dddce9c5135b0394c0418bfc...3678df0945d5cdff7aa321c27bfbc5cfd5c0e749).
+The four updated submodules are OpenXR-SDK, OpenXR-SDK-Source, OpenXR-CTS and OpenXR-MixedReality.
+The SDK headers move from 1.1.62 to 1.1.65. The [loader change](https://github.com/KhronosGroup/OpenXR-SDK-Source/blob/040046ba7934bf01265b6e95b8a2bd674a2f20f9/src/loader/manifest_file.cpp#L421-L470)
+lets Windows continue enumerating API layers past an invalid registry entry. AirFrameXR builds this loader for its own
+probe and desktop mirror. Games supply their own loaders.
+
+The upstream hand-tracking changes affect Steam Frame finger sensing and hand data source selection. Since 2.0.3 the shim can
+report model 12 for Steam Frame controllers. Finger sensing also needs the `VirtualDesktop.BodyState` mapping, which AirFrameXR
+does not produce. The merge leaves frame submission, swapchains, the ZenOverlay exclusions and the GPU timing hook unchanged.
+
+On an existing builder, build `vdxr` before rebuilding `probe` and `mirrordesktop`. Setup and the VDXR build check
+`build/oxr-sdk/loader-source.txt` against the OpenXR-SDK-Source commit. A missing or different stamp triggers a CMake build.
+The stamp records the new revision only after the build succeeds. This also applies when switching the lab back to an older VDXR.
+
+On Windows x64 with MSVC, the runtime, release shim, loader, probe, mod simulator and desktop mirror built successfully.
+The probe headers and generated loader headers both reported 1.1.65. A test app found a temporary API layer. With
+`XR_RUNTIME_JSON` scoped to the test process, OpenXR 1.0 and 1.1.65 requests both loaded the pinned DLL, enumerated 36
+extensions and created and destroyed an instance with D3D11, cube and cylinder extensions enabled. No graphics session was started.
+
+The owner waived the NVIDIA A/B in step 3 for this update only. No headset or frame pacing measurements were taken.
