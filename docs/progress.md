@@ -5,7 +5,11 @@ Add a line here for anything a user would notice; write what was tested and how,
 
 Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass** | **tested-fail** | **blocked**.
 
-## 2.1.0 (branch 2.1.0, not released)
+## 2.1.0 (branch 2.1.0, pre-release 1)
+
+- **Pre-release v2.1.0-pre.1 (2026-12-24, the owner: "my users can try"; 2.0.7 stays Latest).** Built by GitHub Actions (windows-build,
+  packages) from the tag's commit, the zip's layout checked; **never started on a PC** (both builders offline): no GPU, no headset, no game.
+  The window says 2.1.0. Notes: docs/releases/v2.1.0-pre.1.md. The Vision Pro app 2.1.0 is with Apple (manual release).
 
 - **Frame pacing with generation: five changes from the audit of the 2.1 study (built; minilab tested-pass; no GPU, no headset).** The shim starts
   its cost envelope at one game period (`OVRSHIM_WARM_START`); the host's arrival wait is 60 % of the display period (6 ms at 100 Hz, was 4 ms),
