@@ -726,6 +726,12 @@ docs/POLICY_DESIGN.md "What the audit changed".
   `video.running_start_ms`. A model error found on the way: a shortened x2 pair's output was scored as a generated picture at t = 1 (now
   the rendered frame, as the host sends it); age and hitches were right, real fps and encode cost were not.
 - **The trim margin, 0.1 to 0.4 (same day, the owner's choice: 0.3).** A straight line, no cliff, the holdout in the same order. x2 age /
-  hitches / first hitch / cleared: 0.1 -0.69 ms / -1.14 / 76 / 693, 0.2 -1.05 / -1.00 / 96 / 606, 0.3 -1.42 / -0.87 / 113 / 529, 0.4 -1.78 /
-  -0.75 / 126 / 446. At 0.1 the average still gains but more x3 runs get older than younger (1,190 against 1,046 by more than 0.5 ms).
+  hitches / first hitch / cleared: 0.1 -0.68 ms / -1.15 / 74 / 698, 0.2 -1.03 / -1.01 / 96 / 617, 0.3 -1.40 / -0.88 / 110 / 531, 0.4 -1.76 /
+  -0.75 / 126 / 446. At 0.1 the average still gains but more x3 runs get older than younger (1,190 against 1,043 by more than 0.5 ms).
   2.1.0 ships 0.3 as a fixed default with a test switch (`AIRFRAMEXR_FG_TRIM_MARGIN`): no measured condition picks another value.
+- **Codex review of 67c091d (same day).** The minilab measured a frame's wait for the trim after the tracking sample wait (the host:
+  before) and counted trims as resyncs (now a `trims` column). Fixed and re-run: the numbers with the trim moved 0.03 ms and 0.01 hitches
+  per run at most (the figures above are after the fix; the second-round figures before it). The host's resync window started again at
+  every display clock correction (a new period whenever the estimate moves 50 ns): on the archived Resonance session of 2026-12-04, 88
+  corrections, the first resync came 11.6 s after the clock's first correction at x2 (13.4 s at x3) instead of 3.6 s (5.4 s). It now
+  starts again only for a period change of more than 0.5 % (a new refresh rate).

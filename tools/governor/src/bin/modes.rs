@@ -636,7 +636,7 @@ fn main() {
         "intervene" => display::selection::PROBE,
         _ => "",
     };
-    let fixes = if ARMS.get().is_some() { ",jumps,resyncs,standing,releases,arrivals,intake_full,host_superseded,fg_dropped,shortened,host_real,host_synth" } else { "" };
+    let fixes = if ARMS.get().is_some() { ",jumps,resyncs,trims,standing,releases,arrivals,intake_full,host_superseded,fg_dropped,shortened,host_real,host_synth" } else { "" };
     println!("suite,case,seed,arm,m,period,ticks,real,generated,repeats,tail,hitches,longest,judder_min,uneven,age,p95,p99,onset,overflow,overruns,empty,picks,wait50,wait90,host_lead,submitted,duplicate_stamps,reports,report50,report90{extra}{audit}{signals}{details}{fixes}");
     let next = AtomicUsize::new(0);
     thread::scope(|scope| {
@@ -925,11 +925,11 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
             extra += &flow.selection.intervention(&r.shown, period);
         }
         if ARMS.get().is_some() {
-            let resyncs = r.counters.rsplit("resyncs ").next().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
             let standing = r.counters.split("fg queued/reals ").nth(1).and_then(|v| v.split(',').next()).and_then(|v| v.trim().parse::<f64>().ok()).unwrap_or(f64::NAN);
             let count = |key: &str| r.counters.split(key).nth(1).and_then(|v| v.trim_start().split(|c: char| !c.is_ascii_digit()).next()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
             let s = &r.stats;
-            extra += &format!(",{},{resyncs},{standing},{},{},{},{},{},{},{},{}", content_jumps(&r.shown, period, 5000.),
+            let (resyncs, trims) = (count("resyncs "), count("trims "));
+            extra += &format!(",{},{resyncs},{trims},{standing},{},{},{},{},{},{},{},{}", content_jumps(&r.shown, period, 5000.),
                 s.releases, s.arrivals, s.superseded, count("superseded ") + count("shed "), count("fg dropped "), count("shortened "), s.real, s.synth);
         }
         let name = sc.name.replace('"', "\"\"");

@@ -13,12 +13,13 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   waiting frames in order, a frame that waited behind another shortening its pair (`AIRFRAMEXR_FG_IN_ORDER`, `frame_gen.trims`; margin 0.3
   periods, the owner's compromise, test switch `AIRFRAMEXR_FG_TRIM_MARGIN`).
   Governor minilab, 15,560 paired workload x seed cases on the five policy panels (harness/fixes_lab.py, docs/POLICY_2_1_FIXES.csv): x2 age
-  -1.42 ms (p95 -2.16), hitches 2.01 -> 1.14 per run, repeats -7.8, real fps +0.30; x3 age -1.05 ms, hitches 5.49 -> 2.00; first hitch in 113
-  of 2,802 smooth x2 runs, cleared in 529 of 2,151 (x3: 59 of 1,049 against 283). Holdout of 3,024 unseen pairs agrees. The steady games of
+  -1.40 ms (p95 -2.14), hitches 2.01 -> 1.13 per run, repeats -7.9, real fps +0.30; x3 age -1.04 ms, hitches 5.49 -> 1.99; first hitch in 110
+  of 2,802 smooth x2 runs, cleared in 531 of 2,151 (x3: 59 of 1,049 against 284). Holdout of 3,024 unseen pairs agrees. The steady games of
   the archived runs no longer stand a period (16 of 16 seeds).
   Checked: host `cargo check` both flavours and the host's 99 unit tests run on Windows from WSL (clang-cl / rust-lld, not the builder's
-  MSVC), the shim's clang-cl check, the minilab's 64 tests (the margin's change to 0.3: host check in three flavours, the 99 host tests in both, the
-  minilab's tests and its five panels plus the holdout). Not built on the builder or in CI, not run on a GPU or a headset. Each change has
+  MSVC), the shim's clang-cl check, the minilab's 64 tests (the margin's change to 0.3 and the review fixes of 67c091d: host check in three flavours,
+  the 100 host tests in both, the minilab's tests and its five panels plus the holdout). Review fix: the resync's window no longer starts
+  again at each display clock correction (first resync 11.6 -> 3.6 s at x2 on the archived Resonance session's 88 corrections). Not built on the builder or in CI, not run on a GPU or a headset. Each change has
   an off switch for the device A/B (docs/EXPERIMENTAL_SWITCHES.md). [Why](POLICY_DESIGN.md#what-the-audit-changed-2026-12-24).
 - **Picture metadata and client fixes (built; streamer packages built in CI at d839221; visionOS app built with Xcode 27.1 at 406e551).**
   Native peers negotiate v1 picture kinds in the v20 handshake; the default visionOS and Quest builds keep FIFO. visionOS: stale decoder

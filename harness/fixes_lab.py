@@ -2,7 +2,7 @@
 
 Same workloads, seeds, faults and FIFO headset as harness/policy_lab.py; only the arms differ (tools/governor `--arms`, floor::Fixes).
 Every arm is scored per frame generation mode against `fifo` (today's rules): fresh and real FPS, mean and p95 age, hitches,
-repeats, first hitches on smooth runs, cleared runs, and the content steps (`jumps`) and resyncs the change costs.
+repeats, first hitches on smooth runs, cleared runs, and the content steps (`jumps`), resyncs and trims the change costs.
 
     python3 harness/fixes_lab.py OUT --arms fifo,warm,hostsync,shimsync [--quick] [--score-only] [--holdout]
 
@@ -27,7 +27,7 @@ HOLDOUT = {
 }
 
 METRICS = ("fresh_fps", "real_fps", "age_ms", "p95_ms", "hitches", "repeats", "jumps", "uneven", "judder_min", "resyncs",
-           "standing")
+           "trims", "standing")
 
 
 def sample(row):
@@ -40,7 +40,7 @@ def sample(row):
     minutes = value("ticks") * value("period") / 60000
     return ((value("real") + value("generated")) * scale, value("real") * scale, value("age"), value("p95"),
             value("hitches"), value("repeats"), value("jumps") / minutes, value("uneven"), value("judder_min"),
-            value("resyncs"), float(row["standing"]) if row["standing"] not in ("", "NaN", "nan") else 0.0)
+            value("resyncs"), value("trims"), float(row["standing"]) if row["standing"] not in ("", "NaN", "nan") else 0.0)
 
 
 def compare(path, arms, expected):
@@ -127,7 +127,7 @@ def run(args):
         writer.writerows(results)
     cols = ("mode", "arm", "pairs", "smooth", "first_hitch", "cleared", "more_hitches", "fewer_hitches", "older", "younger",
             "delta_fresh_fps", "delta_real_fps", "base_age_ms", "delta_age_ms", "delta_p95_ms", "base_hitches", "delta_hitches",
-            "delta_repeats", "delta_jumps", "delta_resyncs", "base_standing", "delta_standing")
+            "delta_repeats", "delta_jumps", "delta_resyncs", "delta_trims", "base_standing", "delta_standing")
     print("\t".join(cols))
     for r in results:
         if r["panel"] == "all":

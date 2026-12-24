@@ -130,6 +130,11 @@ pub struct Floor {
     resync_from: u64,
     last_resync: Option<f64>,
     resyncs: u64,
+    /// pairs shortened by the trim (the host's `frame_gen.trims`; resyncs are the host's `frame_gen.resyncs`)
+    trims: u64,
+    /// the rendered frame being planned and its time since arrival when planning began, before the tracking sample wait: the host
+    /// measures it there (`fg_plan_app`) and waits for the sample after the trim decision (`fg_pick_sample`)
+    planning: Option<(u64, f64)>,
     /// the last rendered frames' waits from arrival to the boundary that took them (`Fixes::resync_frames`)
     waits: VecDeque<f64>,
     /// the last release -> publish samples (`Fixes::env_window`)
@@ -204,6 +209,8 @@ impl Floor {
             resync_from: 0,
             last_resync: None,
             resyncs: 0,
+            trims: 0,
+            planning: None,
             waits: VecDeque::new(),
             costs: VecDeque::new(),
         }
@@ -217,6 +224,9 @@ impl Floor {
 
     /// A rendered frame for the generator (`fg_plan_app`, `fg_plan_ingested`).
     fn plan_app(&mut self, f: Frame, job: &mut Job, tick: u64, tick_time: f64, h: &mut Host) -> Plan {
+        if self.planning.map_or(true, |(ticket, _)| ticket != f.ticket) {
+            self.planning = Some((f.ticket, h.now - f.arrival));
+        }
         let stamp = match self.stamp(h) {
             Ok(s) => Some(s),
             Err(Some(until)) => {
@@ -225,6 +235,7 @@ impl Floor {
             }
             Err(None) => None,
         };
+        let since_arrival = self.planning.take().map_or(h.now - f.arrival, |(_, since)| since);
         if !self.due.is_empty() && self.have_frame {
             // the encoder fell a boundary behind: the frame still due is dropped and this pair's pattern starts at once
             self.fg_dropped += 1;
@@ -243,7 +254,7 @@ impl Floor {
             }
             self.waits.push_back(tick_time - f.arrival);
         }
-        let trim = pair && self.fixes.trim_periods.is_some_and(|k| h.now - f.arrival >= k * h.period);
+        let trim = pair && self.fixes.trim_periods.is_some_and(|k| since_arrival >= k * h.period);
         let due = if self.fixes.resync_frames > 0 {
             self.standing_with_headroom(h)
         } else {
@@ -251,7 +262,7 @@ impl Floor {
         };
         if trim {
             pattern.pop_front();
-            self.resyncs += 1;
+            self.trims += 1;
             self.waits.clear();
         } else if pair && self.fixes.host_resync && due {
             // a boundary passed this frame over: start its pattern one slot late, back on the shim's phase
@@ -549,7 +560,7 @@ impl Policy for Floor {
 
     fn counters(&self) -> String {
         format!(
-            "envelope {:.1} ms, gate holds {} (suppressed {}), late picks {}, drains {}, superseded {}, fg queued/reals {:.2}, fg dropped {}, no sample {}, lock {} corrections ({:+.1} ms), resyncs {}",
+            "envelope {:.1} ms, gate holds {} (suppressed {}), late picks {}, drains {}, superseded {}, fg queued/reals {:.2}, fg dropped {}, no sample {}, lock {} corrections ({:+.1} ms), resyncs {}, trims {}",
             self.est,
             self.gate_holds,
             self.gate_suppressed,
@@ -561,7 +572,8 @@ impl Policy for Floor {
             self.fg_no_sample,
             self.lock.corrections,
             self.lock.total_ms,
-            self.resyncs
+            self.resyncs,
+            self.trims
         )
     }
 }

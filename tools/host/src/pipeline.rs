@@ -330,6 +330,15 @@ fn synchronous_output(held: &mut usize, outputs: usize) -> bool {
 }
 
 
+/// A change of display period that ends `fg_resync_due`'s window: a new refresh rate (90 / 96 / 100 Hz are 4 % and more apart; the
+/// tracking thread follows a rate only past 0.5 %), not the display clock's corrections of a few parts per million, which store a new
+/// period whenever the estimate moves 50 ns (tracking.rs). Until 2.1.0's review every correction cleared the window: on an archived
+/// session's 88 corrections the first resync came after 11.6 s at x2 instead of 3.6 s (Codex review of 67c091d).
+fn rate_changed(old: Duration, new: Duration) -> bool {
+    let old = old.as_secs_f64();
+    old <= 0.0 || (new.as_secs_f64() - old).abs() > 0.005 * old
+}
+
 /// `fg_resync_due`'s window: records `waited_ms` and answers whether each of the last `n` rendered frames waited at least `least` ms
 /// (n = 0: never). The caller clears the window when it acts.
 fn standing_with_headroom(waits: &mut VecDeque<f64>, waited_ms: f64, n: usize, least: f64) -> bool {
@@ -744,10 +753,10 @@ impl Pipeline {
     /// frame of the window inside that headroom is enough (governor minilab, harness/fixes_lab.py, docs/POLICY_DESIGN.md).
     fn fg_resync_due(&self, st: &mut FgState, waited_ms: f64) -> bool {
         let period = self.period();
-        if st.waits_period != period {
+        if rate_changed(st.waits_period, period) {
             st.waits.clear();
-            st.waits_period = period;
         }
+        st.waits_period = period;
         let period_ms = period.as_secs_f64() * 1000.0;
         let least = period_ms - self.fg_arrival_wait().as_secs_f64() * 1000.0 + self.fg_resync_safety_ms;
         standing_with_headroom(&mut st.waits, waited_ms, self.fg_resync_frames, least)
@@ -1590,6 +1599,39 @@ mod tests {
         // a frame taken during the arrival wait (negative) is not standing; off: never
         assert!(!super::standing_with_headroom(&mut w, -2.0, 180, least));
         assert!(!super::standing_with_headroom(&mut std::collections::VecDeque::new(), 13.0, 0, least));
+    }
+
+    #[test]
+    fn display_clock_corrections_keep_the_resync_window_a_new_rate_ends_it() {
+        use std::time::Duration;
+        let ns = Duration::from_nanos;
+        // the display clock's corrections: 50 ns to a few microseconds on a 10 ms period (parts per million)
+        assert!(!super::rate_changed(ns(10_000_000), ns(10_000_050)));
+        assert!(!super::rate_changed(ns(10_000_000), ns(9_996_000)));
+        // a new refresh rate: 100 -> 96 Hz, 100 -> 90 Hz, 90 -> 120 Hz
+        assert!(super::rate_changed(ns(10_000_000), ns(10_416_667)));
+        assert!(super::rate_changed(ns(10_000_000), ns(11_111_111)));
+        assert!(super::rate_changed(ns(11_111_111), ns(8_333_333)));
+        // no period yet (the window's first frame)
+        assert!(super::rate_changed(Duration::ZERO, ns(10_000_000)));
+        // 180 qualifying frames across a correction every 20 frames: one resync, at the 180th
+        let mut w = std::collections::VecDeque::new();
+        let mut period = ns(10_000_000);
+        let mut seen = ns(0);
+        let mut fired = Vec::new();
+        for i in 0..180 {
+            if i % 20 == 19 {
+                period += ns(120);
+            }
+            if super::rate_changed(seen, period) {
+                w.clear();
+            }
+            seen = period;
+            if super::standing_with_headroom(&mut w, 13.0, 180, 5.0) {
+                fired.push(i);
+            }
+        }
+        assert_eq!(fired, vec![179]);
     }
 
     #[test]
