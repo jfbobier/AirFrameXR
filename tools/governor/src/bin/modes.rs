@@ -33,18 +33,46 @@ fn fixes_arm(arm: &str, sc: &Scenario) -> Option<Box<dyn Policy>> {
         "phase" | "latch" | "sync" | "direct" | "elastic" => return (m == 1).then(|| policy(arm, sc)),
         _ => {}
     }
-    // only the envelope applies to generation off
-    if m == 1 && !arm.split('+').any(|p| p.starts_with("dec") || p.starts_with("env") || p.starts_with("pm") || p.starts_with("rs")) {
+    // only the envelope, the running start and the late pick apply to generation off
+    if m == 1
+        && (arm.starts_with("v210+")
+            || !arm.split('+').any(|p| p.starts_with("dec") || p.starts_with("env") || p.starts_with("pm") || p.starts_with("rs") || p.starts_with("lp")))
+    {
         return None;
     }
-    let mut x = Fixes::default();
-    for part in arm.split('+') {
+    // the late pick acts with generation off only
+    if m > 1 && arm.split('+').all(|p| p.starts_with("lp")) {
+        return None;
+    }
+    // v210+...: what 2.1.0 ships, with the parts after it changed
+    let (mut x, parts) = match arm.strip_prefix("v210+") {
+        Some(rest) => (Fixes::v2_1_0(sc.period_ms, m), rest),
+        None => (Fixes::default(), arm),
+    };
+    for part in parts.split('+') {
         match part {
             "warm" => x.warm = true,
             "warmc" => (x.warm, x.warm_capped) = (true, true),
             "inorder" => x.in_order = true,
             w if w.starts_with("rs") => x.running_start_ms = Some(w[2..].parse::<f64>().expect("rsN: N/10 ms") / 10.),
             "noslide" => x.no_slide = true,
+            "nosync" => (x.host_resync, x.shim_resync) = (false, false),
+            "notrim" => x.trim_periods = None,
+            // bleedT[-H[-C]]: OFXR's phase trim, slack target T/10 ms over H rendered frames (3), steps of at most C/10 ms (20);
+            // T = r: the resync's headroom (the release moves only while the queue stands)
+            w if w.starts_with("bleed") => {
+                let mut it = w[5..].split('-');
+                let t = it.next().expect("bleedT");
+                if t == "r" {
+                    (x.bleed_standing, x.bleed_target_ms) = (true, Some(0.));
+                } else {
+                    x.bleed_target_ms = Some(t.parse::<f64>().expect("bleedT: T/10 ms") / 10.);
+                }
+                x.bleed_heads = it.next().map_or(3, |n| n.parse().expect("bleedT-H"));
+                x.bleed_cap_ms = it.next().map(|c| c.parse::<f64>().expect("bleedT-H-C: C/10 ms") / 10.);
+            }
+            // lpN: the late pick's window, N/10 ms (generation off)
+            w if w.starts_with("lp") => x.late_pick_ms = Some(w[2..].parse::<f64>().expect("lpN: N/10 ms") / 10.),
             // trimmN: the multiplier less N/100 periods (x2 1.53, x3 2.53 for trimm47)
             w if w.starts_with("trimm") => x.trim_periods = Some(m as f64 - w[5..].parse::<f64>().expect("trimmN") / 100.),
             w if w.starts_with("trim") && w.len() > 4 => x.trim_periods = Some(w[4..].parse::<f64>().expect("trimN: N/100 periods") / 100.),
@@ -636,7 +664,7 @@ fn main() {
         "intervene" => display::selection::PROBE,
         _ => "",
     };
-    let fixes = if ARMS.get().is_some() { ",jumps,resyncs,trims,standing,releases,arrivals,intake_full,host_superseded,fg_dropped,shortened,host_real,host_synth" } else { "" };
+    let fixes = if ARMS.get().is_some() { ",jumps,resyncs,trims,standing,releases,arrivals,intake_full,host_superseded,fg_dropped,shortened,host_real,host_synth,bleed_later,bleed_earlier,bleed_offset" } else { "" };
     println!("suite,case,seed,arm,m,period,ticks,real,generated,repeats,tail,hitches,longest,judder_min,uneven,age,p95,p99,onset,overflow,overruns,empty,picks,wait50,wait90,host_lead,submitted,duplicate_stamps,reports,report50,report90{extra}{audit}{signals}{details}{fixes}");
     let next = AtomicUsize::new(0);
     thread::scope(|scope| {
@@ -931,6 +959,7 @@ fn run_case(case: &Case, seed: u64, suite: &str, panel: &str, model: Model) {
             let (resyncs, trims) = (count("resyncs "), count("trims "));
             extra += &format!(",{},{resyncs},{trims},{standing},{},{},{},{},{},{},{},{}", content_jumps(&r.shown, period, 5000.),
                 s.releases, s.arrivals, s.superseded, count("superseded ") + count("shed "), count("fg dropped "), count("shortened "), s.real, s.synth);
+            extra += &format!(",{},{},{}", count("bleed later "), count("earlier "), r.counters.split("offset ").last().and_then(|v| v.split(' ').next()).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0));
         }
         let name = sc.name.replace('"', "\"\"");
         println!(

@@ -61,6 +61,20 @@ pub struct Fixes {
     pub no_slide: bool,
     /// shim: the running start's margin (ms) in place of `RUNNING_START_MS` (`video.running_start_ms`)
     pub running_start_ms: Option<f64>,
+    /// generation on, OFXR's phase trim (v1353 / v1364): instead of leaving a picture out, the game's release moves later in small
+    /// steps while each of the last `bleed_heads` rendered frames reached the host more than this many ms before the boundary that
+    /// took it, and earlier again at once when one arrived after its boundary or a boundary had to send the last frame again. Steps
+    /// of at most min(2 ms, period / 6); frames released before the last step do not count
+    pub bleed_target_ms: Option<f64>,
+    /// the window of `bleed_target_ms` (0: 3)
+    pub bleed_heads: usize,
+    /// the largest step (ms) in place of 2 (still at most period / 6)
+    pub bleed_cap_ms: Option<f64>,
+    /// the target is the resync's headroom (a period less the arrival wait plus `resync_safety_ms`): the release moves only while the
+    /// queue stands, the envelope keeps the lead otherwise
+    pub bleed_standing: bool,
+    /// generation off: the late pick's window (ms) in place of `LATE_PICK_MS` (AIRFRAMEXR_LATE_PICK_MS)
+    pub late_pick_ms: Option<f64>,
 }
 
 impl Fixes {
@@ -139,6 +153,13 @@ pub struct Floor {
     waits: VecDeque<f64>,
     /// the last release -> publish samples (`Fixes::env_window`)
     costs: VecDeque<f64>,
+    /// `Fixes::bleed_target_ms`: how much later than today's rule the game is released (ms), when it last moved, the slack of the
+    /// rendered frames released since, and the steps taken each way
+    bleed_offset: f64,
+    bleed_last_step: f64,
+    bleed_slack: VecDeque<f64>,
+    bleed_later: u64,
+    bleed_earlier: u64,
 }
 
 impl Floor {
@@ -153,6 +174,58 @@ impl Floor {
 
     fn arrival_wait(&self) -> f64 {
         self.fixes.arrival_wait_ms.unwrap_or(FG_ARRIVAL_WAIT_MS)
+    }
+
+    fn bleed_cap(&self, h: &Host) -> f64 {
+        self.fixes.bleed_cap_ms.unwrap_or(2.0).min(h.period / 6.0)
+    }
+
+    /// `Fixes::bleed_target_ms`: one rendered frame's slack from its arrival to the boundary that took it (negative: after it).
+    fn bleed_observe(&mut self, f: &Frame, slack: f64, h: &Host) {
+        let Some(mut target) = self.fixes.bleed_target_ms else { return };
+        if self.fixes.bleed_standing {
+            target = h.period - self.arrival_wait() + self.fixes.resync_safety_ms;
+        }
+        if f.release <= self.bleed_last_step {
+            return; // released before the last step: it does not show the step yet
+        }
+        let cap = self.bleed_cap(h);
+        if slack < 0.0 && self.bleed_offset > 0.0 {
+            // late: back at once
+            self.bleed_offset -= cap.min(target - slack).min(self.bleed_offset);
+            self.bleed_step(h, false);
+            return;
+        }
+        let heads = if self.fixes.bleed_heads == 0 { 3 } else { self.fixes.bleed_heads };
+        if self.bleed_slack.len() == heads {
+            self.bleed_slack.pop_front();
+        }
+        self.bleed_slack.push_back(slack);
+        if self.bleed_slack.len() == heads {
+            let least = self.bleed_slack.iter().copied().fold(f64::INFINITY, f64::min);
+            if least > target {
+                self.bleed_offset = (self.bleed_offset + cap.min(least - target)).min(self.m as f64 * h.period);
+                self.bleed_step(h, true);
+            }
+        }
+    }
+
+    /// `Fixes::bleed_target_ms`: a boundary sent the last frame again for want of a new one.
+    fn bleed_starved(&mut self, h: &Host) {
+        if self.fixes.bleed_target_ms.is_some() && self.bleed_offset > 0.0 {
+            self.bleed_offset -= self.bleed_cap(h).min(self.bleed_offset);
+            self.bleed_step(h, false);
+        }
+    }
+
+    fn bleed_step(&mut self, h: &Host, later: bool) {
+        self.bleed_last_step = h.now;
+        self.bleed_slack.clear();
+        if later {
+            self.bleed_later += 1;
+        } else {
+            self.bleed_earlier += 1;
+        }
     }
 
     fn resync_allowed(&self, now: f64) -> bool {
@@ -213,6 +286,11 @@ impl Floor {
             planning: None,
             waits: VecDeque::new(),
             costs: VecDeque::new(),
+            bleed_offset: 0.0,
+            bleed_last_step: f64::NEG_INFINITY,
+            bleed_slack: VecDeque::new(),
+            bleed_later: 0,
+            bleed_earlier: 0,
         }
     }
 
@@ -254,6 +332,7 @@ impl Floor {
             }
             self.waits.push_back(tick_time - f.arrival);
         }
+        self.bleed_observe(&f, tick_time - f.arrival, h);
         let trim = pair && self.fixes.trim_periods.is_some_and(|k| since_arrival >= k * h.period);
         let due = if self.fixes.resync_frames > 0 {
             self.standing_with_headroom(h)
@@ -325,7 +404,10 @@ impl Floor {
         match self.due.pop_front() {
             Some(t) if t < 1.0 => Plan::Out(Output { kind: Kind::Synth(t), b, a: self.prev, stamp: s, tick, target: None }),
             Some(_) => Plan::Out(Output { kind: Kind::Real, b, a: None, stamp: s, tick, target: None }),
-            None => Plan::Out(Output { kind: Kind::Again, b, a: None, stamp: s, tick, target: None }),
+            None => {
+                self.bleed_starved(h);
+                Plan::Out(Output { kind: Kind::Again, b, a: None, stamp: s, tick, target: None })
+            }
         }
     }
 }
@@ -364,7 +446,7 @@ impl Policy for Floor {
             let warm = if self.fixes.warm_capped { t * step as f64 - RUNNING_START_MS - 1.0 } else { t * step as f64 };
             self.est = self.est.max(warm);
         }
-        let lead = self.est + self.fixes.running_start_ms.unwrap_or(RUNNING_START_MS);
+        let lead = self.est + self.fixes.running_start_ms.unwrap_or(RUNNING_START_MS) - if self.fg { self.bleed_offset } else { 0.0 };
         if h.tick == 0 {
             return Release::At(h.now + t); // no tick yet
         }
@@ -454,7 +536,7 @@ impl Policy for Floor {
             return None;
         }
         let (k, t) = self.last_empty_boundary?;
-        if h.now - t <= LATE_PICK_MS && h.intake.len() == 1 {
+        if h.now - t <= self.fixes.late_pick_ms.unwrap_or(LATE_PICK_MS) && h.intake.len() == 1 {
             let a = h.intake.pop_back()?;
             self.last_empty_boundary = None;
             self.standing = 0;
@@ -560,7 +642,7 @@ impl Policy for Floor {
 
     fn counters(&self) -> String {
         format!(
-            "envelope {:.1} ms, gate holds {} (suppressed {}), late picks {}, drains {}, superseded {}, fg queued/reals {:.2}, fg dropped {}, no sample {}, lock {} corrections ({:+.1} ms), resyncs {}, trims {}",
+            "envelope {:.1} ms, gate holds {} (suppressed {}), late picks {}, drains {}, superseded {}, fg queued/reals {:.2}, fg dropped {}, no sample {}, lock {} corrections ({:+.1} ms), resyncs {}, trims {}, bleed later {} earlier {} offset {:.1} ms",
             self.est,
             self.gate_holds,
             self.gate_suppressed,
@@ -573,7 +655,10 @@ impl Policy for Floor {
             self.lock.corrections,
             self.lock.total_ms,
             self.resyncs,
-            self.trims
+            self.trims,
+            self.bleed_later,
+            self.bleed_earlier,
+            self.bleed_offset
         )
     }
 }

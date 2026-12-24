@@ -159,6 +159,67 @@ Codex proposed a three-position setting for frame generation only (2026-12-24): 
 | Balanced | `AIRFRAMEXR_FG_TRIM_MARGIN=0.3` |
 | Faster | `AIRFRAMEXR_FG_TRIM_MARGIN=0.3` and `video.running_start_ms` 1 (this also changes generation off) |
 | Arrival wait 80 % | `AIRFRAMEXR_FG_ARRIVAL_WAIT_MS`: 8 at 100 Hz, 8.3 at 96, 8.9 at 90, 6.7 at 120 (milliseconds, not a share) |
+| Late pick 4.5 ms (generation off, next section) | `AIRFRAMEXR_LATE_PICK_MS=4.5` |
+
+### OFXR's two pacing ideas, measured (2026-12-24)
+
+OFXR-Bridge's nightly branch (v1350 to v1364, 2026-12-18 to 12-23; since v1357 it runs RIFE on our DLL) has two pacing ideas the owner
+asked to try in the minilab. Results: `POLICY_2_1_OFXR.csv` (five panels and the holdout, against today's rules and against 2.1.0).
+
+1. **A short grace for a late frame (v1350):** wait up to min(1.5 ms, period / 6) for a fresh frame before sending the last one again.
+   Generation off already has a larger one, the late pick (3 ms, `AIRFRAMEXR_LATE_PICK_MS`, at most 5). Arm `lpN`: the window, N/10 ms.
+2. **Catch up without leaving a picture out (v1353, v1364):** while frames keep arriving earlier than needed, release the game later in
+   small steps (at most min(2 ms, period / 6), after 3 frames, never while nothing is queued) instead of dropping an output. Our trim and
+   resync each leave a generated picture out, a double step. Arm `bleedT-H-C` (on top of `v210`): the release moves later while each of
+   the last H rendered frames reached the host more than T/10 ms before the boundary that took it, by at most C/10 ms (and period / 6)
+   a step; it moves back at once when a frame arrives after its boundary or a boundary has to send the last frame again; frames released
+   before the last step do not count. `bleedr` takes the resync's headroom as the target: the release moves only while the queue stands.
+
+| Late pick, generation off, against today's 3 ms | Age | p95 | Repeats per run | First hitch / cleared (of 7,771 smooth / 360 troubled) | Holdout age | Holdout repeats | Holdout first hitch / cleared |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Off | +0.35 ms | +1.36 ms | +15.8 | 455 / 225 | +0.38 ms | +15.3 | 152 / 93 |
+| 1.5 ms (OFXR's) | +0.17 ms | +0.75 ms | +7.2 | 300 / 208 | +0.16 ms | +6.6 | 117 / 82 |
+| 4.5 ms | −0.07 ms | −0.65 ms | −4.8 | 135 / 214 | −0.10 ms | −4.5 | 53 / 81 |
+| 6 ms (past the host's limit of 5) | −0.06 ms | −1.09 ms | −8.3 | 120 / 249 | −0.11 ms | −8.2 | 52 / 98 |
+
+| Release shift, against 2.1.0 | ×2 age | ×2 hitches (of 0.86) | ×2 first hitch / cleared | ×2 double steps per minute | ×3 age | ×3 hitches (of 1.61) | ×3 first hitch / cleared |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| OFXR's shape, `bleed10` (1 ms, 3 frames, 2 ms steps) | −1.52 ms | +0.50 | 383 / 233 | +2.0 | −2.08 ms | +1.07 | 193 / 62 |
+| **Calm, `bleed10-10-5`** (1 ms, 10 frames, 0.5 ms steps) | **−0.94 ms** | **+0.24** | **282 / 184** | **+1.0** | **−1.27 ms** | **+0.55** | **154 / 55** |
+| Calm with a 3 ms target, `bleed30-10-5` | −0.63 ms | +0.18 | 229 / 161 | +1.1 | −1.00 ms | +0.54 | 145 / 62 |
+| Standing queue only, `bleedr-3` | −0.95 ms | +0.27 | 296 / 241 | +2.0 | −1.66 ms | +1.05 | 160 / 68 |
+| Standing queue only, resync off, `bleedr-3+nosync` | −0.75 ms | +0.26 | 296 / 241 | +1.9 | −1.15 ms | +1.02 | 153 / 77 |
+| Trim margin 0.3 (Balanced), for comparison | −0.72 ms | +0.27 | 222 / 19 | +4.1 | −0.73 ms | +0.38 | 53 / 4 |
+
+Holdout, calm form: ×2 −0.97 ms, +0.23 hitches (80 / 83), +0.9 double steps; ×3 −1.26 ms, +0.63 (52 / 20). Margin 0.3: ×2 −0.63 ms,
++0.25 (89 / 6), +3.5; ×3 −0.71 ms, +0.42 (18 / 1).
+
+- **The late pick is already the better grace.** OFXR's 1.5 ms is worse than our 3 ms (7 more repeats per run). 4.5 ms is slightly
+  better: 4.8 fewer repeats per run, 0.65 ms off the p95, 135 smooth runs gain a hitch while 214 troubled runs clear theirs; the
+  holdout agrees. The GPU lab compared only 3 ms with off (`FOLLOW_THE_FRAME_LAB.md`, experiment 6), and a game below the display rate
+  fires the rule often, which no GPU run has covered. The headset A/B can try 4.5 ms without a build (lab presets above).
+- **No form of the release shift is smoother than 2.1.0.** Every one makes the pictures younger and adds hitches.
+- **The calm form is a better way to be faster than a larger trim margin.** At ×2 it takes 0.94 ms off the age for 0.24 hitches per
+  run, where margin 0.3 takes 0.72 ms for 0.27; it clears ten times as many troubled runs (184 against 19) and adds a quarter of the
+  double steps. The holdout agrees. At ×3 it buys age at about the margin's rate, with more smooth runs gaining a hitch (154 against 53).
+- **OFXR's own shape is no better than the margin.** Three frames and 2 ms steps take 1.5 to 2 ms off the age but give back half of
+  2.1.0's hitch reduction, about where a margin of 0.5 would land.
+- **Acting only on a standing queue (`bleedr`) is no better than the margin on the holdout.**
+
+What a real version would take, and why it waits:
+
+- **It never rests.** The calm form steps about 180 times later and 100 times earlier per minute at ×2 (135 and 67 at ×3), on top of
+  the shim's cost envelope: a second feedback loop on the release. That is the part of the faster host 2.1.0 left out, and the "loops
+  fighting" OFXR's own history warns about.
+- **It moves the release far.** At the end of a run the release was a median 11 ms later than today's rule at ×2 and 21 ms at ×3, often
+  a whole game period (its cap). The host can take at most 2 ms off the running start it already sends (`runningStartMs`; 0 means at the
+  tick), and the game would have to be told the later display time: the shim and the IPC change too.
+- **The simulator's GPU does not care when the game is released.** On a real GPU a later release changes what the game's frame
+  competes with.
+
+**Recommendation (the owner decides).** Nothing changes in 2.1.0. The calm release shift is the candidate mechanism for a faster position
+of the pacing setting, if the headset A/B shows that people want less lag than Smoother gives; it needs the shim, the IPC and the host,
+then a GPU and a headset run. The late pick at 4.5 ms can join the headset A/B as it is.
 
 ## What goes into 2.1.0
 
@@ -170,6 +231,8 @@ Codex proposed a three-position setting for frame generation only (2026-12-24): 
 ## How to challenge the decision
 
 For the audit's arms: `python3 harness/fixes_lab.py build/fixes --arms fifo,warm,waitp60,h180,warm+waitp60+h180,inorder+trimm40,v210,bridge,center,elastic` (`v210` is `floor::Fixes::v2_1_0`, what the engine ships); add `--holdout` for the unseen panels and compare `build/fixes/comparison.csv` with [POLICY_2_1_FIXES.csv](POLICY_2_1_FIXES.csv) (the rows with panel `all` are pair-weighted over the five panels). The trim margin sweep is the arms `warm+waitp60+h180+inorder+trimmN` for N = 10, 20, 30, 40 and 47 (N hundredths of a period; 10 equals the `v210` rows). The pacing presets against Balanced: `python3 harness/fixes_lab.py build/pace --arms fifo,warm+waitp60+h180+inorder+trimm30,warm+waitp60+h180+inorder+trimm10,warm+waitp60+h180+inorder+trimm30+rs10,warm+h180+inorder+trimm30+waitp80+rs10,warm+h180+inorder+trimm30+waitp80,warm+h180+inorder+trimm30+waitp90 --base warm+waitp60+h180+inorder+trimm30` (`rsN`: a running start of N tenths of a millisecond), compared with [POLICY_2_1_PACING.csv](POLICY_2_1_PACING.csv).
+
+For OFXR's ideas: `python3 harness/fixes_lab.py build/ofxr --arms fifo,v210,v210+trimm30,v210+bleed10,v210+bleed10-10-5,v210+bleed30-10-5,v210+bleedr-3,v210+bleedr-10,v210+bleedr-3+nosync,lp0,lp15,lp45,lp60`, then the same with `--holdout`, and each again with `--score-only --base v210` for the rows against 2.1.0; compare the `all` rows with [POLICY_2_1_OFXR.csv](POLICY_2_1_OFXR.csv) (column `set`: panels or holdout, `base`: fifo or v210). The five panels take about 5 minutes on 16 cores, the holdout 2.5.
 
 The [published runner][runner] lives at streamer revision `9e7a68e` on the 2.1.0 line. From that checkout, run `python3 harness/policy_lab.py build/policy-full` and compare `build/policy-full/comparison.csv` with the [published panel rows][results]. For each ×2 alternative, weight each panel's delta by its pair count and sum the transition counts. Re-running the five panels at that revision reproduced all 40 published summary rows. Normal and stress reuse cases and seeds. These frequencies describe the panel and cannot predict the probability of a hitch for a user.
 
