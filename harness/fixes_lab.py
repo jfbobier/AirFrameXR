@@ -4,7 +4,9 @@ Same workloads, seeds, faults and FIFO headset as harness/policy_lab.py; only th
 Every arm is scored per frame generation mode against `fifo` (today's rules): fresh and real FPS, mean and p95 age, hitches,
 repeats, first hitches on smooth runs, cleared runs, and the content steps (`jumps`) and resyncs the change costs.
 
-    python3 harness/fixes_lab.py OUT --arms fifo,warm,hostsync,shimsync [--quick] [--score-only]
+    python3 harness/fixes_lab.py OUT --arms fifo,warm,hostsync,shimsync [--quick] [--score-only] [--holdout]
+
+`--holdout`: three panels of workloads and seeds no parameter was chosen on (same fault settings as normal, stress and held).
 """
 import argparse
 import csv
@@ -16,6 +18,13 @@ from collections import defaultdict
 from pathlib import Path
 
 from policy_lab import LAB, PANELS
+
+# offset, cases, first seed, seeds, feedback (ms), skew (ppm), failure, spread, notice (as policy_lab.PANELS)
+HOLDOUT = {
+    "h_normal": (1212001, 480, 21301, 4, 2, 0, None, 0, 0),
+    "h_stress": (1312001, 480, 23301, 4, 3, 180, "consumed", 4, 6),
+    "h_mixed": (1412001, 600, 25171, 4, 5, -150, "mixed", 5, 4),
+}
 
 METRICS = ("fresh_fps", "real_fps", "age_ms", "p95_ms", "hitches", "repeats", "jumps", "uneven", "judder_min", "resyncs",
            "standing")
@@ -95,7 +104,7 @@ def run(args):
     if not args.score_only:
         subprocess.run(["cargo", "build", "--release", "--bin", "modes"], cwd=LAB, check=True)
     results = []
-    for name, (offset, count, first, seeds, delay, skew, fail, spread, notice) in PANELS.items():
+    for name, (offset, count, first, seeds, delay, skew, fail, spread, notice) in (HOLDOUT if args.holdout else PANELS).items():
         if args.panels and name not in args.panels.split(","):
             continue
         if args.quick:
@@ -133,4 +142,5 @@ if __name__ == "__main__":
     parser.add_argument("--workers", type=int, default=14)
     parser.add_argument("--quick", action="store_true", help="smoke test only")
     parser.add_argument("--score-only", action="store_true")
+    parser.add_argument("--holdout", action="store_true", help="the three panels no parameter was chosen on")
     run(parser.parse_args())

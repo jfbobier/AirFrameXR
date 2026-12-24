@@ -116,7 +116,7 @@ Smooth runs: 2,802 at ×2, 1,049 at ×3. The five changes also add real pictures
 
 ## How to challenge the decision
 
-For the audit's arms: `python3 harness/fixes_lab.py build/fixes --arms fifo,warm,waitp60,h180,warm+waitp60+h180,inorder+trimm40,v210,bridge,center,elastic` (`v210` is `floor::Fixes::v2_1_0`, what the engine ships) and compare `build/fixes/comparison.csv` with [POLICY_2_1_FIXES.csv](POLICY_2_1_FIXES.csv) (the rows with panel `all` are pair-weighted over the five panels).
+For the audit's arms: `python3 harness/fixes_lab.py build/fixes --arms fifo,warm,waitp60,h180,warm+waitp60+h180,inorder+trimm40,v210,bridge,center,elastic` (`v210` is `floor::Fixes::v2_1_0`, what the engine ships); add `--holdout` for the unseen panels and compare `build/fixes/comparison.csv` with [POLICY_2_1_FIXES.csv](POLICY_2_1_FIXES.csv) (the rows with panel `all` are pair-weighted over the five panels).
 
 The [published runner][runner] lives at streamer revision `9e7a68e` on the 2.1.0 line. From that checkout, run `python3 harness/policy_lab.py build/policy-full` and compare `build/policy-full/comparison.csv` with the [published panel rows][results]. For each ×2 alternative, weight each panel's delta by its pair count and sum the transition counts. Re-running the five panels at that revision reproduced all 40 published summary rows. Normal and stress reuse cases and seeds. These frequencies describe the panel and cannot predict the probability of a hitch for a user.
 
