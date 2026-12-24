@@ -725,3 +725,7 @@ docs/POLICY_DESIGN.md "What the audit changed".
   running start (x2 -0.55 ms more, 0.1 hitches per run less gained, generation off +1.8 repeats per run): headset A/B only, through
   `video.running_start_ms`. A model error found on the way: a shortened x2 pair's output was scored as a generated picture at t = 1 (now
   the rendered frame, as the host sends it); age and hitches were right, real fps and encode cost were not.
+- **The trim margin, 0.1 to 0.4 (same day, the owner's choice: 0.3).** A straight line, no cliff, the holdout in the same order. x2 age /
+  hitches / first hitch / cleared: 0.1 -0.69 ms / -1.14 / 76 / 693, 0.2 -1.05 / -1.00 / 96 / 606, 0.3 -1.42 / -0.87 / 113 / 529, 0.4 -1.78 /
+  -0.75 / 126 / 446. At 0.1 the average still gains but more x3 runs get older than younger (1,190 against 1,046 by more than 0.5 ms).
+  2.1.0 ships 0.3 as a fixed default with a test switch (`AIRFRAMEXR_FG_TRIM_MARGIN`): no measured condition picks another value.

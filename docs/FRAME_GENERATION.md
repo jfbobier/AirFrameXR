@@ -59,11 +59,12 @@ between the two newest (`fg_dropped`). With the generator on, the shim's half-ra
 frame per two boundaries, so a standing queue never drains by itself. Until 2.0.7 the newest waiting frame won the pick and the older ones were
 superseded (rendered frames lost: 20 a minute at x2 in the minilab's panels). Since 2.1.0 the frames go in order and the queue drains through
 the trim (below, "Resync").
-**In order and the trim (2.1.0).** The boundary takes the oldest waiting frame. A frame that waited the multiplier less 0.4 periods
-since its arrival (x2 1.6, x3 2.6 periods: it waited behind another frame, not just behind an owed output) starts its pair one slot late:
+**In order and the trim (2.1.0).** The boundary takes the oldest waiting frame. A frame that waited the multiplier less 0.3 periods
+since its arrival (x2 1.7, x3 2.7 periods; `AIRFRAMEXR_FG_TRIM_MARGIN`, 0.1 to 0.7: it waited behind another frame, not just behind an owed output) starts its pair one slot late:
 one generated output is left out and the queue catches up a period, where the newest-wins pick dropped a rendered frame (`frame_gen.trims`;
-`AIRFRAMEXR_FG_IN_ORDER=0` restores 2.0.7's pick). Minilab: x2 hitches 2.01 -> 1.26 per run and +0.3 real fps at the same age gain as the
-resync alone; x3 hitches 5.49 -> 2.27. The intake gate stays quiet with generation on (it never fired there: the newest-wins pick left
+`AIRFRAMEXR_FG_IN_ORDER=0` restores 2.0.7's pick). Minilab: x2 hitches 2.01 -> 1.14 per run and +0.3 real fps; x3 hitches 5.49 -> 2.00.
+A smaller margin trims less often: fewer hitches, older pictures; 0.3 is the owner's compromise between 0.2 and 0.4 (docs/POLICY_DESIGN.md,
+"the trim margin"). The intake gate stays quiet with generation on (it never fired there: the newest-wins pick left
 the intake empty).
 
 **Resync (2.1.0).** A frame that waited behind an owed output is shown a period later than the shim planned, and so is every frame after
@@ -75,7 +76,7 @@ frame at once; x3: 2/3, then the frame), one double step, and the host is back o
 `AIRFRAMEXR_FG_RESYNC_FRAMES`, 0 = off). A queue that stands because the game is irregular keeps its period: one frame of the window inside
 that headroom blocks the resync, which is what the standing period is good for. Measured in the governor minilab only
 (docs/POLICY_DESIGN.md "What the audit changed"): with the warm start and the 60 % wait, before the in-order rule, x2 age -1.70 ms
-with hitches -21 %, x3 -2.88 ms; all five 2.1.0 changes together x2 -1.78 ms with hitches -37 %, x3 -1.45 ms with hitches -59 %. Not on a
+with hitches -21 %, x3 -2.88 ms; all five 2.1.0 changes together x2 -1.42 ms with hitches -43 %, x3 -1.05 ms with hitches -64 %. Not on a
 headset yet.
 When the GPU/driver has no flow engine the host logs a WARN, streams as without the feature and keeps the game at full rate. **The regime switch, and the hold that was tried (2026-10-23, removed in 1.0.1).** With one sample in hand every output's stamp
 advances by exactly one of the headset's samples per boundary, and a sample late by less than a period costs nothing (the one in hand covers

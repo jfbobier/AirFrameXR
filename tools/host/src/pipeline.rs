@@ -48,10 +48,11 @@ const INTAKE_DEPTH: usize = 3;
 /// minilab's paired panels (harness/fixes_lab.py): fewer repeats and hitches at x2 and x3 and slightly younger pictures, from frames
 /// that land just after their boundary being taken there instead of re-sending the last one (docs/POLICY_DESIGN.md)
 const FG_ARRIVAL_WAIT_SHARE: f64 = 0.6;
-/// 2.1.0: with frame generation a pair whose rendered frame waited the multiplier less this many periods (x2 1.6, x3 2.6) since its
+/// 2.1.0: with frame generation a pair whose rendered frame waited the multiplier less this many periods (x2 1.7, x3 2.7) since its
 /// arrival starts one slot late (`fg_plan_ingested`). Between "stood one period" (about 1.3) and "waited behind another frame" (m and
-/// more). Minilab: 0.4 keeps the age gain of the resync alone at x2 and cuts hitches (docs/POLICY_DESIGN.md)
-const FG_TRIM_MARGIN: f64 = 0.4;
+/// more). The default of AIRFRAMEXR_FG_TRIM_MARGIN (`fg_trim_margin`). Minilab, 0.1 to 0.4 in a straight line: a smaller margin trims
+/// less often, fewer hitches and older pictures; 0.3 is the owner's compromise (docs/POLICY_DESIGN.md, "the trim margin")
+const FG_TRIM_MARGIN: f64 = 0.3;
 
 pub struct Config {
     pub origin: Instant,
@@ -466,8 +467,10 @@ pub struct Pipeline {
     fg_resync_safety_ms: f64,
     pub fg_resyncs: AtomicU64,
     /// 2.1.0 in order: the boundary takes the oldest waiting frame and a frame that waited behind another shortens its pair
-    /// (`FG_TRIM_MARGIN`; AIRFRAMEXR_FG_IN_ORDER=0: the newest wins and the older ones are superseded, as until 2.0.7)
+    /// (`fg_trim_margin`; AIRFRAMEXR_FG_IN_ORDER=0: the newest wins and the older ones are superseded, as until 2.0.7)
     fg_in_order: bool,
+    /// the trim's margin in periods: AIRFRAMEXR_FG_TRIM_MARGIN, 0.1 to 0.7 (the range the minilab measured), else `FG_TRIM_MARGIN`
+    fg_trim_margin: f64,
     pub fg_trims: AtomicU64,
     pub fg_arrival_waits: AtomicU64,
     pub fg_arrival_hits: AtomicU64,
@@ -557,6 +560,8 @@ impl Pipeline {
             fg_resync_safety_ms: std::env::var("AIRFRAMEXR_FG_RESYNC_SAFETY_MS").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0).clamp(0.0, 20.0),
             fg_resyncs: AtomicU64::new(0),
             fg_in_order: std::env::var("AIRFRAMEXR_FG_IN_ORDER").map_or(true, |v| v.trim() != "0"),
+            fg_trim_margin: std::env::var("AIRFRAMEXR_FG_TRIM_MARGIN").ok().and_then(|v| v.trim().parse::<f64>().ok())
+                .filter(|v| v.is_finite()).map_or(FG_TRIM_MARGIN, |v| v.clamp(0.1, 0.7)),
             fg_trims: AtomicU64::new(0),
             fg_arrival_waits: AtomicU64::new(0),
             fg_arrival_hits: AtomicU64::new(0),
@@ -794,7 +799,7 @@ impl Pipeline {
         let resync = self.fg_resync_due(st, waited_ms);
         // the trim (in order): this frame waited behind another one; leaving out a generated output catches the period up, where the
         // newest-wins pick of 2.0.7 dropped the older rendered frame instead
-        let trim = self.fg_in_order && since_arrival_ms >= (m as f64 - FG_TRIM_MARGIN) * self.period().as_secs_f64() * 1000.0;
+        let trim = self.fg_in_order && since_arrival_ms >= (m as f64 - self.fg_trim_margin) * self.period().as_secs_f64() * 1000.0;
         if r == 1 && (trim || resync) {
             pattern.pop_front();   // this pair starts one slot late (x2: the rendered frame now; x3: 2/3, then the frame)
             st.waits.clear();
@@ -1557,6 +1562,7 @@ impl Pipeline {
                 "arrival_hits": self.fg_arrival_hits.load(Ordering::Relaxed), "arrival_wait_ms_sum": self.fg_arrival_wait_us.load(Ordering::Relaxed) as f64 / 1000.0,
                 "arrival_wait_ms": self.fg_arrival_wait().as_secs_f64() * 1000.0,
                 "resyncs": self.fg_resyncs.load(Ordering::Relaxed), "trims": self.fg_trims.load(Ordering::Relaxed), "in_order": self.fg_in_order,
+                "trim_margin": self.fg_trim_margin,
                 "gen": serde_json::from_str::<serde_json::Value>(&self.fg_stats.lock()).unwrap_or(serde_json::Value::Null),
             },
             "shim": { "slot_busy_waits": waits, "app_frame_ms": app_ms, "releases": releases, "releases_late": late, "gate_holds": gate_holds, "gate_suppressed": gate_suppressed },
