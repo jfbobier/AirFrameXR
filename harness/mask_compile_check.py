@@ -213,8 +213,8 @@ def main():
             checks["log"] = ("foveated from the mask" in line) if fov_on else ("full frame, foveated by the encoder's QP map only from the mask" in line)
         # F4: the radios name the mask when the profile in force has one; on the Vision Pro the six numbers are the compiled ones, read-only
         masked = prof.get("mask") is not None and name not in ("avp_restriction_changed", "quest3_no_mask")
-        checks["ui_labels"] = (ui.get("fov_text", "").startswith(f"Foveated from the mask of '{FIT['name']}'") and ui.get("full_text") == f"Full frame with QP map, from the mask of '{FIT['name']}' (more bits for the centre)") if masked \
-            else ui.get("fov_text", "").startswith("Foveated: fewer pixels")
+        checks["ui_labels"] = (ui.get("fov_text", "").startswith(f"Reduce peripheral resolution with the mask of '{FIT['name']}'") and ui.get("full_text") == "QP map (more bits for the centre)") if masked \
+            else ui.get("fov_text", "").startswith("Reduce peripheral resolution")
         checks["ui_choice"] = ui.get("fov_checked") == ("True" if fov_on else "False")
         computed = masked and headset.startswith("Apple")
         # the six are read-only when computed; otherwise the edge ratio (the last two) is the warp's alone, greyed while Full frame is chosen (2.0)

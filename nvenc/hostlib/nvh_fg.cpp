@@ -3,7 +3,7 @@
 
 int nvh_fg_enable(void* hh, int on, int synth, double neural_scale, char* err, int errlen) {
     auto* n = (Nvh*)hh; if (!n) return 0;
-    n->fgFfr.reset(); n->fgFfrTex = nullptr; n->fg.reset(); n->fgLast = false; n->fgMaskSerial = -1;
+    n->fgFfr.reset(); n->fg.reset(); n->fgLast = false; n->fgMaskSerial = -1;
     if (!on) return 1;
     auto fg = std::make_unique<FrameGen>(n->render->GetDevice(), n->render->GetContext());
     FrameGenConfig c;   // the flow engine's input scale, preset and grid are framegen.h's defaults (they were settings: docs/PERFORMANCE_KNOBS.md, "Removed on purpose")
@@ -31,16 +31,6 @@ int nvh_fg_ingest(void* hh, void* i, uint32_t slot, const float* q_render8, doub
     return n->fg->Ingest(src, q_render8, &ipc->state->host.eyeFovTan[0][0], err, errlen, frame_s);
 }
 
-// The generator's foveation pass, bound to the generator's output texture (made again when that texture is): it resamples the output into
-// the encoder's input.
-static bool ensureFgFfr(Nvh* n, ID3D11Texture2D* tex, char* err, int errlen) {
-    if (n->fgFfr && n->fgFfrTex == tex) return true;
-    try { n->fgFfr = std::make_unique<FFR>(n->render->GetDevice()); n->fgFfr->Initialize(tex); n->fgFfrTex = tex; }
-    catch (Exception& e) { n->fgFfr.reset(); n->fgFfrTex = nullptr; seterr(err, errlen, e.what()); return false; }
-    catch (std::exception& e) { n->fgFfr.reset(); n->fgFfrTex = nullptr; seterr(err, errlen, e.what()); return false; }
-    return true;
-}
-
 double nvh_fg_encode(void* hh, void* i, int mode, double t, const float* q_out4, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
     auto* n = (Nvh*)hh; auto* ipc = (Ipc*)i;
     if (!n || !n->fg) { seterr(err, errlen, "frame generation off"); return -1; }
@@ -60,9 +50,8 @@ double nvh_fg_encode(void* hh, void* i, int mode, double t, const float* q_out4,
     ID3D11Texture2D* tex = n->fg->Render(mode, (float)t, q_out4, fov8, err, errlen);
     n->lastFgRenderMs = (float)(nowMs() - r0);
     if (!tex) { n->fg->stats.renderErrors++; return -1; }
-    if (!ensureFgFfr(n, tex, err, errlen)) return -1;
     n->fgLast = true;
-    const double ms = encodeWithFfr(n, n->fgFfr.get(), frame_no, ts_ns, force_idr, err, errlen);
+    const double ms = encodeTexture(n, tex, n->fgFfr, frame_no, ts_ns, force_idr, err, errlen);
     n->fg->CollectTimings();
     return ms < 0 ? ms : nowMs() - a;
 }

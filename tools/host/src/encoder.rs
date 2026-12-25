@@ -28,15 +28,12 @@ pub(crate) fn configure_encoder(cfg: &session::StreamCfg, split_mode: i64, qp_ma
     // the mask's QP (climbing to the codec's highest across the band past the outline) travels in the QP map: with a mask the map is on, its foveal
     // ramp at 0 when the user turned the map off
     let ramp = qp_map || mask.is_none();
-    // the ramp's width: the whole frame (no warp: the `qp-map` profile) takes the narrower one, nvidia_profile::QP_MAP_TRANSITION_FULL_FRAME
-    let warp = cfg.foveated;
-    let transition = if warp { nvidia_profile::QP_MAP_TRANSITION } else { nvidia_profile::QP_MAP_TRANSITION_FULL_FRAME };
     unsafe {
         nvh::nvh_set(c"nvenc_split_encode_mode".as_ptr(), split_mode);
         nvh::nvh_set(c"nvenc_qp_map".as_ptr(), (qp_map || mask.is_some()) as i64);
         nvh::nvh_set(c"qp_map_center_delta".as_ptr(), if ramp { nvidia_profile::qp_map_center_delta(cfg.codec) } else { 0 });
         nvh::nvh_set(c"qp_map_edge_delta".as_ptr(), if ramp { nvidia_profile::qp_map_edge_delta(cfg.codec) } else { 0 });
-        nvh::nvh_set_f(c"qp_map_transition".as_ptr(), transition);
+        nvh::nvh_set_f(c"qp_map_transition".as_ptr(), nvidia_profile::QP_MAP_TRANSITION);
         nvh::nvh_set_f(c"mask_band".as_ptr(), nvidia_profile::mask_band());
         nvh::nvh_set(c"mask_fill".as_ptr(), (mask_fill && mask.is_some()) as i64);
         for (eye, pts) in [(0, mask.map(|m| &m.left)), (1, mask.map(|m| &m.right))] {

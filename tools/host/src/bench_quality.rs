@@ -443,10 +443,11 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
     }
     if opt.plan == "qpcal" {
         // lab (2026-12-14): the AV1 QP map's deltas against HEVC's, at P4 split 3 (the arms of docs/QP_MAP_TUNING.md: each map arm at two
-        // targets, read at the bits of the codec's map-off arm). Whole frame = the qp-map profile (T 0.25); warped = the foveated profile (T 1.0).
+        // targets, read at the bits of the codec's map-off arm). Use the production ramp for both layouts.
         let base_mbps = base.bitrate_mbps as f32;
         let hi = (base.bitrate_mbps * 1.3).round() as f32;
-        for (fov_level, t) in [(0u8, 0.25f32), (2u8, 1.0f32)] {
+        let t = nvidia_profile::QP_MAP_TRANSITION as f32;
+        for fov_level in [0u8, 2u8] {
             let w = Knobs { fov_level, preset: 4, split: 3, ..today };
             measure(Knobs { codec: 1, qp: 0, mbps: base_mbps, ..w }, &mut results);
             for m in [base_mbps, hi] {

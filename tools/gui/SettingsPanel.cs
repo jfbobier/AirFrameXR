@@ -20,7 +20,7 @@ namespace AirFrameXR
         public readonly ComboBox Fps = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 80 };
         /// the Encoding and foveation section (2.0.3): the codec and the three foveation choices
         readonly EncodingChoice enc = new EncodingChoice();
-        public RadioButton ProfFov => enc.Fov;
+        public CheckBox ProfFov => enc.Fov;
         /// Full frame with QP map (encode profile qp-map)
         public RadioButton ProfFull => enc.QpMap;
         /// Full frame as rendered (encode profile full-frame)
@@ -98,7 +98,7 @@ namespace AirFrameXR
             row(L.SetPanel_FoveationCenterSize, flow(Fcx, Fcy), Fcx);
             row(L.SetPanel_FoveationCenterShift, flow(Fsx, Fsy), Fsx);
             row(L.SetPanel_FoveationEdgeRatio, flow(Frx, Fry, Ui.Line(MaskChoice.EdgeRatioNote)), Frx);
-            foreach (var r in new[] { enc.Fov, enc.QpMap, enc.AsRendered }) r.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, enc.Fov, Six);
+            enc.Fov.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, enc.Fov, Six);
 
             section(L.SetPanel_Audio);
             note(Audio);
@@ -206,8 +206,7 @@ namespace AirFrameXR
         {
             var v = SettingsValues.Load(settings, Session.Load());
             Put(v);
-            // 1.4-foundation (docs/PLAN_1_4_FOUNDATION.md F4): with a mask profile in force the two choices are the mask's foveation (the default) or none, and on
-            // the Vision Pro the six numbers are the compiled ones (MaskChoice)
+            // A compiled Vision Pro mask fixes the geometry for either layout.
             var u = MaskChoice.Profile(settings);
             foveationComputed = v.FoveationComputed;
             enc.Label(u, foveationComputed, Six);
@@ -234,7 +233,7 @@ namespace AirFrameXR
         public bool Save(out string error)
         {
             error = Get().Save(settings, SettingsValues.Wizard);
-            if (error == null) enc.Lab.Saved();
+            if (error == null) enc.Saved();
             return error == null;
         }
     }

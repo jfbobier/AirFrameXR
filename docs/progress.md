@@ -5,6 +5,12 @@ Add a line here for anything a user would notice; write what was tested and how,
 
 Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass** | **tested-fail** | **blocked**.
 
+## 2.1.1 (development)
+
+- **Full-frame QP-map by default with optional aligned warp.** See [geometry and measurements](QP_MAP_TUNING.md). The launcher offers reduced peripheral resolution and retains unmodified full frames in Advanced. The streamer's submission function handles both captured and generated frames. The wire format is unchanged.
+- **Built and tested locally through Arch WSL.** MSVC compiled and linked the C++ library, Windows FXC compiled the packing and metric shaders and the launcher compiled with all languages. All 12 HEVC/AV1 block maps agreed with the reference. Windows host and server-core suites passed 100 and 2 tests. The GUI passed 62 save, 47 parity, 7 mask and 158 geometry cases. A simulated host exercised the wizard's fast and slow paths with and without automatic retry.
+- **Pending hardware checks.** Compare both layouts at the same delivered bitrate, refresh rate and frame-generation mode. Check direct NVENC input and copy fallback, encode/decode tail latency, missed frames, eye seams, motion shimmer, passthrough borders and headset sharpening.
+
 ## 2.1.0 (branch 2.1.0, pre-release 1)
 
 - **Pre-release v2.1.0-pre.1 (2026-12-24, the owner: "my users can try"; 2.0.7 stays Latest).** Built by GitHub Actions (windows-build,

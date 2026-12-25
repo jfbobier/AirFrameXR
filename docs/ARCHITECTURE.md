@@ -387,10 +387,10 @@ What follows from it:
   outcome once at start (`effective configuration: ...`: every value not at its default with its source, and every `AIRFRAMEXR_*` /
   `OVRSHIM_*` variable in its environment), and what reading the file had to say: invalid JSON, a value it cannot use, a key it does not
   know. Start values outside their bounds are clamped with a warning.
-- **Encode profiles** (`video.encode_profile`, `nvidia_profile.rs`): `foveated` (the warp + the QP map + the mask; the default), `qp-map`
-  (the whole frame in three strips, foveated by the encoder's QP map alone, the mask kept: Settings' second Encoding choice since 2.0;
-  it costs the encoder the pixels the warp removes, docs/QP_MAP_TUNING.md) and `session` (the session file as it is; set by hand, shown as
-  a lab profile and kept by a save). `full-split`, the whole frame without the map and the mask, is retired: the name is read as `qp-map`.
+- **Encode profiles** (2.1.1). The launcher defaults to `qp-map`. This preserves every source sample, applies the encoder's QP map
+  and keeps the active mask. The **Reduce peripheral resolution** checkbox selects `foveated` and adds the ALVR warp. Advanced settings
+  retain `full-frame` for the original pixels with neither map nor mask. Explicit profiles survive upgrades, including `session` for
+  hand-edited settings. The standalone host still follows the session by default. The retired name `full-split` resolves to `qp-map`.
 - **Every writer is atomic** (a temporary file, flushed, renamed over the target): the windows' two files, the host's files, ALVR's
   `session.json`. A crash or a power cut leaves the old file or the new one, never half of one.
 - **A file that cannot be read is never overwritten silently.** Before the first save over an unreadable `airframexr.json`,
@@ -410,19 +410,18 @@ What follows from it:
   NVENC GUID, the QP map's block (HEVC 32 px CTB, AV1 64 px superblock) and range, the bitstream (HEVC Annex B with its VPS/SPS/PPS as the decoder
   config; AV1 low-overhead OBUs, the sequence header on key frames, an empty decoder config: ALVR's contract, no IVF), the split count (HEVC slices,
   AV1 tile rows from the frame header: `bitstream/`). The NVENC wrapper does not wait for a frame NVENC holds back (`NV_ENC_ERR_NEED_MORE_INPUT`), and
-  a lost frame's teardown is bounded (5 s). The encoder's input is the foveated frame: the foveation pass (`FFR.cpp`) renders straight into NVENC's
-  input texture (zero copy).
-- **Three foveation choices** (Settings, Encoding and foveation; `video.encode_profile`): Foveated (ALVR's warp, the default), Full frame with QP
-  map (the whole frame, the bits moved by the QP map), Full frame (the frame as rendered: no warp, no QP map, no mask). Foveated and Full frame with
-  QP map are computed from the mask profile in use.
+  a lost frame's teardown is bounded (5 s).
+- **One submission path** in `nvenc/hostlib/nvh.cpp`. Shared textures and generated frames go to `encodeTexture`. Only warped streams
+  create a pass. The warp writes directly into the NVENC input when available. Mask fill acts on the selected texture in either layout.
+  The packing shader, block map and benchmark use the same C++ geometry. See [QP map and alignment](QP_MAP_TUNING.md).
 - **Constant bitrate by construction.** NVENC runs CBR with a VBV of 1.1 frames, an endless GOP, and a key frame only when the headset
   asks for one (a lost packet, a new connection, a full queue), capped at one frame's budget (`lowDelayKeyFrameScale` 1). ALVR's adaptive
   bitrate is removed (`alvr/server_core/src/bitrate.rs` hands the setting and the frame rate to the encoder, once per connection and on
   change); a session that still says "adaptive" is rewritten to its constant value at start. The **rate fill loop** (`encoder.rs`) raises
   NVENC's target by up to 2 so the bits produced meet the setting (NVENC under-fills its target with a 1.1-frame VBV, and the QP map's
   deltas come on top), and brings it down in one step when the content gets harder. Lab, RTX 5090, 250 Mbps: 248 produced with either profile.
-- **Foveation moves bits twice**: the warp shrinks the edges (fewer pixels to encode and to decode), and the **QP map** gives the centre
-  3 QP less and the edge 6 more (AV1: four times that, -12 / +24, calibrated on the 5090) (the ramp between them narrower on the whole frame, where the map is the only foveation), and climbs to +51 over the blocks the mask hides ("Field of view in 1.4").
+- **QP map**. Both layouts use the same source-space ramp of 0.25 with centre and edge deltas of −3 and +6 for HEVC, −12 and +24 for AV1.
+  The visibility penalty increases outside the mask. For warped streams the encoder maps the entire block footprint back to source space.
 - **After the encoder**: the encoder thread hands the frame to ALVR's queue (6 frames), ALVR's send thread cuts it into shards and sends
   them (see "Threads").
 

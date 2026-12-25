@@ -53,7 +53,8 @@ namespace AirFrameXR
         public bool Foveated = true;
         /// a fixed configuration to verify (a profile or the existing settings), as opposed to the generic path with its searches
         public bool Fixed => Profile != null || Existing;
-        public string EncodeProfileArg => Profile != null ? (Profile.Foveated ? "foveated" : "qp-map") : Existing ? ExistingEncodeProfile : Foveated ? "foveated" : "qp-map";
+        public Action PrepareWarp;
+        public string EncodeProfileArg => Existing ? ExistingEncodeProfile : Foveated ? "foveated" : "qp-map";
         public int StepSecs = 6;
         public Action<string> Status = s => { };
         /// called when the encoder test is done: the wizard applies the interim proposal (so the later tests run at a configuration the encoder can sustain)
@@ -152,19 +153,35 @@ namespace AirFrameXR
                 {
                     string result = null; string error = null;
                     ctx.Status(L.Tests_EncodingTestFrames);
-                    await Host(ctx, HostTests.EncoderArgs(ctx.EncodeProfileArg), (n, d) =>
+                    async Task Measure(string profile)
                     {
-                        if (n == "setup_error") error = HostTests.Message(d, L.Tests_SetupError);
-                        if (n != "bench" || d == null) return;
-                        var r = ctx.R;
-                        r.EncodeP50 = Json.Val(d, "p50_ms", 0); r.EncodeP95 = Json.Val(d, "p95_ms", 0); r.BudgetMs = Json.Val(d, "budget_ms", 0);
-                        r.EncodeFits = HostTests.Flag(d, "fits");
-                        r.EncW = (int)Json.Val(d, "width", 0); r.EncH = (int)Json.Val(d, "height", 0); r.Engines = (int)Json.Val(d, "nvenc_engines", 0);
-                        r.SplitMode = (int)Json.Val(d, "split_encode_mode", 0); r.Slices = Json.Val(d, "slices_per_frame", 0);
-                        result = string.Format(L.Tests_EncodedP50P95, r.EncW, r.EncH, r.EncodeP50, r.EncodeP95, r.BudgetMs, r.Engines);
-                    }, 120000);
-                    if (error != null) throw new TestFailed(error);
-                    if (result == null) throw new TestFailed(() => L.Tests_EncoderNoResult);
+                        result = null;
+                        await Host(ctx, HostTests.EncoderArgs(profile), (n, d) =>
+                        {
+                            if (n == "setup_error") error = HostTests.Message(d, L.Tests_SetupError);
+                            if (n != "bench" || d == null) return;
+                            var r = ctx.R;
+                            r.EncodeP50 = Json.Val(d, "p50_ms", 0); r.EncodeP95 = Json.Val(d, "p95_ms", 0); r.BudgetMs = Json.Val(d, "budget_ms", 0);
+                            r.EncodeFits = HostTests.Flag(d, "fits");
+                            r.EncW = (int)Json.Val(d, "width", 0); r.EncH = (int)Json.Val(d, "height", 0); r.Engines = (int)Json.Val(d, "nvenc_engines", 0);
+                            r.SplitMode = (int)Json.Val(d, "split_encode_mode", 0); r.Slices = Json.Val(d, "slices_per_frame", 0);
+                            result = string.Format(L.Tests_EncodedP50P95, r.EncW, r.EncH, r.EncodeP50, r.EncodeP95, r.BudgetMs, r.Engines);
+                        }, 120000);
+                        if (error != null) throw new TestFailed(error);
+                        if (result == null) throw new TestFailed(() => L.Tests_EncoderNoResult);
+                    }
+                    await Measure(ctx.EncodeProfileArg);
+                    // Only setup defaults can fall back. Keep the actual dimensions and
+                    // timings of the second encode for the remaining tests.
+                    if (ctx.PrepareWarp != null && !ctx.R.EncodeFits && ctx.R.EncodeP95 > 0 && ctx.R.BudgetMs > 0)
+                    {
+                        var first = ctx.R.EncodeP95;
+                        ctx.PrepareWarp();
+                        ctx.Foveated = true;
+                        await Measure(ctx.EncodeProfileArg);
+                        ctx.R.WholeFrameP95 = first;
+                        result = string.Format(L.WizModel_WholeFrameTooSlow, first, ctx.R.BudgetMs * 0.9) + ". " + result;
+                    }
                     if (!ctx.R.EncodeFits)
                     {
                         st.Warn();

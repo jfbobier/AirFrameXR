@@ -27,7 +27,7 @@
     "bit_depth": 10,
     "full_range": true,
     "encoding_gamma": 1.5,
-    "foveated": true,
+    "foveated": false,
     "split_encode": 3,
     "protocol": "udp"
   },
@@ -128,8 +128,7 @@
     "session_settings.video.preferred_codec.variant": "Hevc"
   },
   "notes": [
-    "Foveated encoding (ALVR's, centre 0.45 x 0.4, shift 0.4 / 0.1, edge ratio 4 x 5) is the recommended mode: measured on an RTX 5090 + Vision Pro at 100 Hz, encode 3.1 ms against 7.7 ms for the full 7104x3200 frame (spikes 14 ms against 18-33), headset decode about 1.5 ms lighter, NVENC under 10% against 54%, and 3x the bits per pixel at the same bitrate (0.39 against 0.12). The full frame showed no visible gain: the centre is native resolution in both modes and gets a third of the bits in full-frame mode.",
-    "Full frame (encode profile `full-split`) stays available for GPUs with 3 NVENC engines; it needs roughly 3x the bitrate to match the foveated centre quality, which Wi-Fi cannot carry.",
+    "Full frame with QP map keeps the original resolution and gives the centre more bits. If encoding is too slow, setup can test reduced peripheral resolution.",
     "The headset displays at 100 Hz while the stream is 90 fps: the host follows the headset's display rate.",
     "Split encoding needs a GPU with several NVENC engines (RTX 4070 Ti and up, RTX 50 series).",
     "session_overrides are ALVR session settings (dotted paths into config\\\\session.json): QuestPro emulation, NVENC preset P3 without multi-pass, CABAC, 10-bit HEVC, buffering 1.5 frames, no microphone, the Vision Pro's low-latency VideoToolbox option, chroma-key passthrough (optional, off by default; key colour #00FF00)."

@@ -17,7 +17,13 @@ def cases(rm):
     P = list(rm["P"])
     author = [0.97, 0.71, 0.69, 0.63]
     tight = [0.85, 0.70, 0.62, 0.55]
-    out = []
+    view = [.9215, .5775, .90, .77]
+    out = [
+        dict(name="aligned_balanced", eye=[1920, 2368], view=view, window=None, align=True,
+             expected=[.599, .547, .532, -.129, 1.600, 2.048]),
+        dict(name="aligned_sharp", eye=[3424, 3200], view=view, window=None, align=True,
+             expected=[.603, .523, .529, -.124, 1.604, 2.015]),
+    ]
     for eye in ((4000, 3168), (3104, 2592), (2528, 2176)):
         out.append({"name": f"panel_{eye[0]}x{eye[1]}", "view": P, "eye": list(eye), "window": None})
         out.append({"name": f"author_{eye[0]}x{eye[1]}", "view": P, "eye": list(eye), "window": author})
@@ -78,6 +84,8 @@ def main(argv):
         if g is None:
             fails.append((c["name"], "no line from uitest")); continue
         if not c["name"].startswith("sweep"): print(f"  {c['name']:22s} centre {g[0]:.3f} x {g[1]:.3f}  shift {g[2]:+.3f} / {g[3]:+.3f}  edge {g[4]:.3f} / {g[5]:.3f}")
+        if "expected" in c and g != c["expected"]:
+            fails.append((c["name"], f"aligned parameters {g} differ from {c['expected']}"))
         if g[0] < STD_CS[0] or g[1] < STD_CS[1]:
             fails.append((c["name"], f"centre {g[0]:.3f} x {g[1]:.3f} is not larger than ALVR's default 0.45 x 0.40 by 5 %"))
         if g[4] > STD_ER[0] or g[5] > STD_ER[1]:

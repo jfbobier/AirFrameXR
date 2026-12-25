@@ -876,17 +876,17 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>“{0}”不是 IP 地址（例如 192.168.1.30）。</value></data>
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>无法写入 config\session.base.json： </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>遮罩隐藏的角落使用编码器的最高量化参数（几乎不占码率）；码率留给可见画面。</value></data>
-  <data name="SetValues_FovText" xml:space="preserve"><value>注视点：边缘像素更少（默认）</value></data>
-  <data name="SetValues_FullText" xml:space="preserve"><value>全帧 + QP 图（中心更多码率）</value></data>
-  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>全帧（建议高码率）</value></data>
-  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>注视点和全帧 + QP 图都会将更多码率分配给视线所在区域；注视点编码还会在编码前缩小画面边缘（需要编码、发送和解码的像素更少）。 </value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>降低周边分辨率</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>QP 图（为中心分配更多比特）</value></data>
+  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>原始画面（无 QP 图和遮罩）</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>QP 图为中心分配更多比特。降低周边分辨率还能减轻编码和解码负载。</value></data>
   <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>全帧保留每个像素，并平均分配码率：需要高码率。</value></data>
-  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>（仅注视点：数值越高，边缘像素越少）</value></data>
+  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>（仅在降低周边分辨率时生效）</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>每次启动时根据头显的视野范围和 Apple 的映射计算（遮罩不会改变这些值：它们是一条横向曲线和一条纵向曲线）。</value></data>
-  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>基于“{0}”遮罩的注视点编码（默认）</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>使用“{0}”遮罩降低周边分辨率</value></data>
   <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>全帧 + QP 图，基于“{0}”的遮罩（中心更多码率）</value></data>
-  <data name="SetValues_MaskLine" xml:space="preserve"><value>注视点和全帧 + QP 图根据遮罩配置文件“{0}”计算：其画面边缘决定注视点，其轮廓决定几乎不分配码率的区块。全帧两者都不使用。</value></data>
-  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>未使用遮罩配置文件：注视点和全帧 + QP 图按下方的注视点数值计算，不遮罩任何区域。</value></data>
+  <data name="SetValues_MaskLine" xml:space="preserve"><value>QP 图使用遮罩“{0}”的轮廓。下方设置决定在哪些区域分配更多比特。</value></data>
+  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>QP 图使用下方设置。当前未使用遮罩。</value></data>
   <data name="SetValues_Av1NoGpu" xml:space="preserve"><value>AV1 需要 NVIDIA RTX 40 或更新的显卡：此 GPU 只能编码 HEVC。</value></data>
   <data name="SetValues_Av1Unknown" xml:space="preserve"><value>串流器在此电脑上运行过一次后才会提供 AV1（届时会询问 GPU）。</value></data>
   <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} 可以解码 AV1。</value></data>
@@ -1263,7 +1263,7 @@ AirFrameXR 使用 NVIDIA 的硬件视频编码器（NVENC）进行串流：需�
   <data name="Wizard_ResolutionScale" xml:space="preserve"><value>分辨率比例（%）</value></data>
   <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% 表示面板原生分辨率；降低比例会减少渲染和串流像素</value></data>
   <data name="Wizard_UseIt" xml:space="preserve"><value>启用</value></data>
-  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>边缘像素更少；不勾选则为“全帧 + QP 图”（中心更多码率）</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>降低编码和解码负载。取消勾选可使用 QP 图保留完整分辨率。</value></data>
   <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>头显未声明支持</value></data>
   <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>导入头显配置文件</value></data>
   <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>AirFrameXR 配置文件 (*.json)|*.json|所有文件 (*.*)|*.*</value></data>

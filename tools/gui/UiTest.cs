@@ -449,7 +449,7 @@ namespace AirFrameXR
             foreach (var kv in broken) File.WriteAllBytes(kv.Key, kv.Value);
             var st = new AppSettings(); var s = Session.Load(); var fov = UserFovStore.Load();
             check("broken files: each load is seen as failed", three.All(J.LoadFailed), string.Join(", ", three.Where(f => !J.LoadFailed(f)).Select(Path.GetFileName)));
-            check("broken files: the programs continue from the defaults", st.Root.Count == 0 && s.Count == 0 && fov.Count == 0 && st.EncodeProfile == "foveated" && Session.Headset(s) == null);
+            check("broken files: the programs continue from the defaults", st.Root.Count == 0 && s.Count == 0 && fov.Count == 0 && st.EncodeProfile == "qp-map" && Session.Headset(s) == null);
             var tell = J.TakeUnreadable();
             check("broken files: the three are handed to the window that tells the user", tell.Count == 3 && three.All(f => tell.Any(t => string.Equals(t.Key, Path.GetFullPath(f), StringComparison.OrdinalIgnoreCase))), string.Join(", ", tell.Select(t => t.Key)));
             check("broken files: told once", J.TakeUnreadable().Count == 0);
@@ -583,7 +583,7 @@ namespace AirFrameXR
             using (var panel = new SettingsPanel(new AppSettings()))
             {
                 panel.Load();
-                check("the form, an offered profile: the radio is checked as before", panel.ProfFov.Checked && !panel.ProfFull.Checked && !panel.ProfAsRendered.Checked);
+                check("a saved warp keeps the QP map", panel.ProfFov.Checked && panel.ProfFull.Checked && !panel.ProfAsRendered.Checked);
             }
             foreach (var full in new[] { "qp-map", "full-split" })
             {
@@ -914,7 +914,8 @@ namespace AirFrameXR
                 {
                     var c = (Dictionary<string, object>)o; var view = Arr(c["view"]); var eyeD = Arr(c["eye"]); var eye = new[] { (int)eyeD[0], (int)eyeD[1] };
                     var win = c.ContainsKey("window") && c["window"] != null ? Arr(c["window"]) : null;
-                    var g = global::AirFrameXR.PipelineModel.RateMapFoveation.Milder(view, eye, rm, win);
+                    bool align = c.TryGetValue("align", out var enabled) && enabled is bool use && use;
+                    var g = global::AirFrameXR.PipelineModel.RateMapFoveation.Milder(view, eye, rm, win, alignWarp: align);
                     lines.Add(c["name"] + "|" + string.Join(",", g.Select(x => x.ToString("0.0000", ic))));
                 }
                 File.WriteAllLines(Path.Combine(outDir, "milder.txt"), lines);
@@ -1035,15 +1036,13 @@ namespace AirFrameXR
             if (Arg("--encoding-selftest") != null)   // harness/encoding_radios_check.py: the Encoding radio buttons are one group (both could be checked before 1.0.1)
             {
                 var panel = new SettingsPanel(new AppSettings());
-                var found = new List<RadioButton>();
-                void Walk(Control c) { foreach (Control k in c.Controls) { if (k is RadioButton rb && (rb.Text.StartsWith("Foveated") || rb.Text.StartsWith("Full frame"))) found.Add(rb); Walk(k); } }
-                Walk(panel);
-                // 2.0.3: three Foveation radios (Foveated, Full frame with QP map, Full frame) and the codec's two, each set one group
-                RadioButton fov = panel.ProfFov, full = panel.ProfFull, asr = panel.ProfAsRendered;
-                var lines = new List<string> { "radios=" + found.Count };
+                var fov = panel.ProfFov;
+                var full = panel.ProfFull;
+                var asr = panel.ProfAsRendered;
+                var lines = new List<string>();
                 string st() => $"fov={fov.Checked} full={full.Checked} asr={asr.Checked}";
-                fov.Checked = true; full.Checked = true; lines.Add("full_then: " + st());
-                asr.Checked = true; lines.Add("asr_then: " + st());
+                fov.Checked = true; fov.Checked = false; lines.Add("full_then: " + st());
+                fov.Checked = true; asr.Checked = true; lines.Add("asr_then: " + st());
                 fov.Checked = true; lines.Add("fov_then: " + st());
                 panel.CodecAv1.Checked = true; panel.CodecHevc.Checked = true; lines.Add($"codec_then: hevc={panel.CodecHevc.Checked} av1={panel.CodecAv1.Checked}");
                 File.WriteAllLines(Path.Combine(outDir, "encoding.txt"), lines);

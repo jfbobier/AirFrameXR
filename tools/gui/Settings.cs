@@ -20,14 +20,14 @@ namespace AirFrameXR
     }
 
     /// The encode profiles (video.encode_profile; tools/host/src/nvidia_profile.rs). The Settings forms offer three (2.0.3, docs/PLAN_CODEC_GENERIC_ENCODER.md 5):
-    /// "foveated" (ALVR's foveation warp, the default) and "qp-map" (the whole frame in 3 strips, foveated by the encoder's QP map alone), both with the mask of the
+    /// "foveated" (optional peripheral warp) and "qp-map" (the whole frame in 3 strips, foveated by the encoder's QP map alone), both with the mask of the
     /// profile in use, and "full-frame" (the whole frame as rendered: no warp, no QP map, no mask). "full-split" (the old name of that last one) was retired on
     /// 2026-12-04 and is read as "qp-map", here and by the host, so no saved file changes meaning. Set by hand in airframexr.json: "session".
     public static class EncodeProfiles
     {
         /// the name as the host reads it: full_split, qp_map and full_frame too, the retired full-split as qp-map
         public static string Name(string p) { var n = (p ?? "").Replace('_', '-'); return n == "full-split" ? "qp-map" : n; }
-        /// one of the three the Settings forms offer a radio for; anything else ("session") is shown as it is and kept by a save (LabProfileLine)
+        /// one of the three the Settings forms offer; anything else ("session") is shown as it is and kept by a save
         public static bool Offered(string p) => Name(p) == "foveated" || Name(p) == "qp-map" || Name(p) == "full-frame";
         /// geometry: the whole frame goes to the encoder (no foveation warp, 3 strips): qp-map and full-frame
         public static bool WholeFrame(string p) => Name(p) == "qp-map" || Name(p) == "full-frame";
@@ -59,7 +59,7 @@ namespace AirFrameXR
         /// HEVC unidirectional B-frames (video.hevc_unidir_b, owner 2026-12-15): a little sharper (about +0.4 dB on the RTX 5090), a slightly longer encode; HEVC only
         public bool HevcUnidirB { get => Json.Bool(Root, "video.hevc_unidir_b", false); set => Json.Set(Root, "video.hevc_unidir_b", value); }
         public string Codec { get => Json.Str(Root, "video.codec", "hevc") == "av1" ? "av1" : "hevc"; set => Json.Set(Root, "video.codec", value == "av1" ? "av1" : "hevc"); }
-        public string EncodeProfile { get => Json.Str(Root, "video.encode_profile", "foveated"); set => Json.Set(Root, "video.encode_profile", value); }
+        public string EncodeProfile { get => Json.Str(Root, "video.encode_profile", "qp-map"); set => Json.Set(Root, "video.encode_profile", value); }
         /// the synthesis the streamer draws generated frames with: "neural" (the default) or "edge"; edge on a GPU before the RTX 40 series whatever the file says (2.0.7:
         /// the FP8 network does not run there and the streamer falls back to edge by itself; SystemCheck.NeuralSupported)
         public string FrameGenSynthesis { get => SystemCheck.NeuralSupported == false ? "edge" : Json.Str(Root, "video.frame_gen_synthesis", "neural"); set => Json.Set(Root, "video.frame_gen_synthesis", value); }

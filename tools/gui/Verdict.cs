@@ -18,8 +18,8 @@ namespace AirFrameXR
             var prof = hs.Profile;
             // what the setup is judged against: rules of thumb scaled to the stream that is sent (the encoded size when it was measured)
             var rate = proposal != null ? proposal.Fps : ctxFps;
-            var ew = r.EncW > 0 ? r.EncW : (int)(hs.PanelW * ctxScale * 2 * (hs.Foveation ? 0.35 : 1.0));
-            var eh = r.EncH > 0 ? r.EncH : (int)(hs.PanelH * ctxScale * (hs.Foveation ? 0.52 : 1.0));
+            var ew = r.EncW > 0 ? r.EncW : (proposal?.EyeW ?? (int)(hs.PanelW * ctxScale)) * 2;
+            var eh = r.EncH > 0 ? r.EncH : (proposal?.EyeH ?? (int)(hs.PanelH * ctxScale));
             var tg = Targets.For(ew, eh, ctxFps);
             var list = new ListView { View = View.Details, FullRowSelect = true, Width = 790, Height = 350, ShowItemToolTips = true };
             Ui.Col(list, L.Verdict_ColMeasurement, 220); Ui.Col(list, L.Verdict_ColYourValue, 190); Ui.Col(list, L.Verdict_ColTargetForYourSetup, 280); Ui.Col(list, L.Verdict_ColVerdict, 90);

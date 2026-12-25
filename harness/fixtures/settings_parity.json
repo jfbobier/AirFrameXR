@@ -165,7 +165,7 @@
   "notes": {
     "display.gamma": "the windows' default is 1.2 (AppSettings.DefaultGamma), the host's 1.0: the streamer window sends its value by the live command `gamma` at every host start, so the host's default is only what a host started without the window shows",
     "headset.height_m": "the windows' default is \"auto\" (display.height_mode, the headset's own floor estimate = 0 for the host; AppSettings.DefaultHeight 1.3 when manual), the host's 1.3: the streamer window sends its value by the live command `height` at every host start",
-    "video.encode_profile": "the windows read an absent key as \"foveated\"; the host's \"session\" means the session file decides the foveation, and the session the windows compile is foveated unless they wrote another profile",
+    "video.encode_profile": "the launcher defaults to qp-map and compiles that choice into the session. The standalone host keeps its session default.",
     "video.gpu_keepalive": "the host's null (absent) is no keepalive; the windows' 0 means the same",
     "video.frame_gen_neural_scale": "written by the launcher's session compile at every streamer start; absent = the generator's own 0.5",
     "video.client_box": "written by the launcher's session compile; absent = the headset app declares its own whole frustum",

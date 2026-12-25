@@ -77,20 +77,20 @@ namespace AirFrameXR
         public static void FfrVars(int eyeW, int eyeH, double csX, double csY, double shX, double shY, double erX, double erY,
                                    out int optW, out int optH, out float centerX, out float centerY, out float shiftX, out float shiftY)
         {
-            float tw = eyeW, th = eyeH;
-            float cx = (float)csX, cy = (float)csY, sx = (float)shX, sy = (float)shY, rx = (float)erX, ry = (float)erY;
-            float ex = (float)(tw - (float)(cx * tw)), ey = (float)(th - (float)(cy * th));
-            float cxa = (float)(1.0 - Math.Ceiling((double)ex / ((double)rx * 2.0)) * ((double)rx * 2.0) / (double)tw);
-            float cya = (float)(1.0 - Math.Ceiling((double)ey / ((double)ry * 2.0)) * ((double)ry * 2.0) / (double)th);
-            float exa = (float)(tw - (float)(cxa * tw)), eya = (float)(th - (float)(cya * th));
-            float sxa = (float)(Math.Ceiling((double)(float)(sx * exa) / ((double)rx * 2.0)) * ((double)rx * 2.0) / (double)exa);
-            float sya = (float)(Math.Ceiling((double)(float)(sy * eya) / ((double)ry * 2.0)) * ((double)ry * 2.0) / (double)eya);
-            float fsx = (float)((double)cxa + (1.0 - (double)cxa) / (double)rx);
-            float fsy = (float)((double)cya + (1.0 - (double)cya) / (double)ry);
-            float ow = (float)(fsx * tw), oh = (float)(fsy * th);
-            optW = (int)Math.Ceiling((double)(float)(ow / 32f)) * 32;
-            optH = (int)Math.Ceiling((double)(float)(oh / 32f)) * 32;
-            centerX = cxa; centerY = cya; shiftX = sxa; shiftY = sya;
+            optW = AlignAxis(eyeW, csX, shX, erX, out centerX, out shiftX);
+            optH = AlignAxis(eyeH, csY, shY, erY, out centerY, out shiftY);
+        }
+
+        // Match warpAxis in FFR.cpp, including its float intermediates at rounding boundaries.
+        static int AlignAxis(int size, double cs, double sh, double er, out float center, out float shift)
+        {
+            double step = 2.0 * (float)er;
+            float edge = size - (float)cs * size;
+            center = (float)(1 - Math.Ceiling(edge / step) * step / size);
+            edge = size - center * size;
+            shift = edge > 0 ? (float)(Math.Ceiling((float)((float)sh * edge) / step) * step / edge) : 0;
+            float scale = (float)(center + (1.0 - center) / (float)er);
+            return (int)Math.Ceiling((float)(scale * size) / 32f) * 32;
         }
 
         /// the full-density band of ALVR's compress shader in source eye uv (0 = the outer edge): [start, start + cs]
@@ -365,7 +365,7 @@ namespace AirFrameXR
             /// may be compressed as far as the cap allows. (cs x, cs y, shift x, shift y, er x, er y)
             /// `insideFollowsMap` (docs/FOV_CONTRACT_PLAN.md phase 0, the Faster / Sharper stream sizes): with a window, the full-density band is chosen among Apple's map contours
             /// as without one, instead of the whole window at full density (which paid full density out to 50 degrees, where the map keeps 30 % or less); outside the window stays free.
-            public static double[] Milder(double[] view, int[] eye, RateMap rm, double[] window = null, bool insideFollowsMap = false)
+            public static double[] Milder(double[] view, int[] eye, RateMap rm, double[] window = null, bool insideFollowsMap = false, bool alignWarp = false)
             {
                 var o = new double[6];
                 for (int axis = 0; axis < 2; axis++)
@@ -401,28 +401,52 @@ namespace AirFrameXR
                         if (best == null || px < bestPx) { best = new[] { cs, sh, er }; bestPx = px; }
                     }
                     best = best ?? new[] { AlvrCenter[axis], 0.0, 1.0 };
-                    o[axis] = best[0]; o[2 + axis] = SafeShift(size, best[0], best[1], best[2]); o[4 + axis] = best[2];
+                    best[1] = SafeShift(size, best[0], best[1], best[2]);
+                    if (alignWarp) AlignCenter(best, eye[axis], loT, hiT, axis, rm, free);
+                    o[axis] = best[0]; o[2 + axis] = best[1]; o[4 + axis] = best[2];
                 }
                 return o;
             }
 
-            /// ALVR's compress shader (CompressAxisAlignedPixelShader.hlsl) divides by (1 - hiBound) and by loBound, with hiBound = c0 (shift - 1) / c2 + 1 and loBound = c0 (shift + 1) / c2
-            /// over the numbers FFR.cpp aligns (float32). A centre that touches a frame edge asks for a shift of +-1, and the alignment rounds it to exactly +-1 (or within a float's last
-            /// digit of it): hiBound is then exactly 1 (loBound 0), the division gives infinity, every uv is NaN and the headset shows black or garbage (2026-11-10: restriction
-            /// 0.8 / 0.7 / 0.65 / 0.8 on a 1.22 / 0.70 / 0.96 / 0.81 box; harness/milder_check.py). The shift is taken towards 0 in 0.001 steps (the three numbers are written with 3 decimals)
-            /// until the aligned one is clear of +-1: the band loses a sliver of full density at the frame edge (a few tenths of a percent of the eye), never the picture.
+            // The full-rate band is translated by left * (1 - 1/r) source pixels.
+            // Prefer integer luma and even chroma phase on the session's 0.001 grid.
+            // Run only for the final automatic warp, never inside the bitrate search.
+            static void AlignCenter(double[] g, int size, double loT, double hiT, int axis, RateMap rm, double[] free)
+            {
+                double c = Math.Round(g[0], 3), s = g[1], r = Math.Round(g[2], 3);
+                if (r <= 1 || c >= 1) return;
+                int width = AlignAxis(size, c, s, r, out var ca, out var sa);
+                double left = size * (1.0 - ca) * (1.0 + sa) / 2, right = left + size * (double)ca;
+                double Error(double x) => Math.Abs(x - Math.Round(x)) + 0.06 * Math.Abs(x - 2 * Math.Round(x / 2));
+                double Phase(double start, double ratio) => start * (1 - 1.0 / (float)ratio);
+                double score = Error(Phase(left, r));
+                for (int k = 0; k <= 20 && score > 1e-6; k++)
+                for (int i = -5; i <= 5; i++)
+                for (int j = -8; j <= 8; j++)
+                {
+                    double cr = Math.Round(c + i * .001, 3), sr = Math.Round(s + j * .001, 3), er = Math.Round(r - k * .001, 3);
+                    if (cr < AlvrCenter[axis] || cr >= 1 || Math.Abs(sr) >= 1 || er <= 1) continue;
+                    if (AlignAxis(size, cr, sr, er, out var ac, out var ash) != width) continue;
+                    double l = size * (1.0 - ac) * (1.0 + ash) / 2, h = l + size * (double)ac;
+                    if (l > left + 10 || h < right - 10) continue;
+                    double cost = Error(Phase(l, er)) + .0006 * (Math.Abs(l - left) + Math.Abs(h - right)) + .00025 * k;
+                    if (cost >= score || SafeShift(size, cr, sr, er) != sr) continue;
+                    if (AxisLoss(ac, ash, (float)er, loT, hiT, axis, rm, Margin, 801, out _, out _, out _, free) > 1.000001) continue;
+                    score = cost;
+                    g[0] = cr; g[1] = sr; g[2] = er;
+                }
+            }
+
+            // Preserve the margin at both joins for older ALVR clients. Their
+            // inverse can divide by zero when alignment moves a join to the edge.
             public static double SafeShift(double size, double centre, double shift, double edgeRatio)
             {
                 double cs = Math.Round(centre, 3), er = Math.Round(edgeRatio, 3), sh = Math.Round(shift, 3);
                 if (cs >= 0.999 || er <= 1.0 || size < 2) return sh;   // no compressed edge: nothing to divide
                 for (int i = 0; i < 2000; i++)
                 {
-                    float tw = (float)size, c = (float)cs, s = (float)sh, r = (float)er;
-                    float e = (float)(tw - (float)(c * tw));
-                    float ca = (float)(1.0 - Math.Ceiling((double)e / ((double)r * 2.0)) * ((double)r * 2.0) / (double)tw);
-                    float ea = (float)(tw - (float)(ca * tw));
-                    if (!(ea > 0)) return sh;
-                    float sa = (float)(Math.Ceiling((double)(float)(s * ea) / ((double)r * 2.0)) * ((double)r * 2.0) / (double)ea);
+                    AlignAxis((int)size, cs, sh, er, out var ca, out var sa);
+                    float r = (float)er;
                     float c0 = (1f - ca) / 2f, c2 = (r - 1f) * ca + 1f;
                     float lo = c0 * (sa + 1f) / c2, hi = c0 * (sa - 1f) / c2 + 1f;
                     if (Math.Abs(1f - hi) >= 1e-4f && Math.Abs(lo) >= 1e-4f) return sh;
@@ -680,7 +704,7 @@ namespace AirFrameXR
                 if (rm == null || golden == null || view == null) return null;
                 var fovea = window != null && Enumerable.Range(0, 4).All(k => window[k] >= view[k] - 1e-6) ? null : window;
                 var eye = (mode != "bitrate" ? StreamDensity.Eye(mode, golden, view, rm) : ChooseEye(view, rm, mbps, fps, out _, fovea)) ?? golden;
-                var g = RateMapFoveation.Milder(view, eye, rm, fovea, mode != "bitrate");
+                var g = RateMapFoveation.Milder(view, eye, rm, fovea, mode != "bitrate", alignWarp: true);
                 var plan = window != null ? RenderPlan.Make(rm.RecommendedEye ?? golden, view, window, eye, 0, false) : null;
                 return StreamDensity.Describe(mode, "a test box", golden, eye, g, view, window, plan?.Chosen, rm, mbps, fps);
             }
@@ -747,12 +771,12 @@ namespace AirFrameXR
                     }
                 }
                 if (eye == null || eye[0] < 256 || eye[1] < 256) return null;
-                var g = RateMapFoveation.Milder(view, eye, rm, fovea, mode != "bitrate");
+                bool warped = MaskEncoding.Warped(st, session);
+                var g = RateMapFoveation.Milder(view, eye, rm, fovea, mode != "bitrate", warped);
                 RateMapFoveation.ApplyGeometry(session, g);
                 FfrVars(eye[0], eye[1], g[0], g[1], g[2], g[3], g[4], g[5], out var encW, out var encH, out _, out _, out _, out _);   // what the encoder is given, for the log
                 // the whole frame (qp-map): no warp, the encoder takes the stream eye as it is (until 2.0.1 the log and the bits per pixel gave the warped size: 1632 x 1824
                 // and 0.46 for a 1920 x 2368 eye encoded whole at 0.30, code review 2026-12-09)
-                bool warped = MaskEncoding.Warped(st, session);
                 if (!warped) { encW = eye[0]; encH = eye[1]; }
                 // the render choice follows the stream size and the box: the percentage the user chose is turned into the engine's quality again at every start and every choice
                 string render = "";

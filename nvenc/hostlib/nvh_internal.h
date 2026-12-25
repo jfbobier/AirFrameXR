@@ -101,7 +101,6 @@ struct Nvh {
     // frame generation (framegen.h): the flow + synthesis module, a foveation pass bound to its output texture, and whether the last encode came from it
     std::unique_ptr<FrameGen> fg;
     std::unique_ptr<FFR> fgFfr;
-    ID3D11Texture2D* fgFfrTex = nullptr;
     int fgMaskSerial = -1;   // the g_maskSerial the generator's mask was taken at
     bool fgLast = false;
     // the mask's flat fill (nvh_set_mask, "mask_fill"): render-target views of the encoder inputs it clears, by texture
@@ -118,7 +117,7 @@ extern float g_maskBand;
 // Opens (once) the shim's shared slot on the encoder device. Returns the texture, nullptr with err on failure.
 ID3D11Texture2D* openSlot(Nvh* n, Ipc* ipc, uint32_t slot, char* err, int errlen);
 // The foveation pass (bound to its source texture) + NVENC. Returns the encode time in ms (<0 on error).
-double encodeWithFfr(Nvh* n, FFR* ffr, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen);
+double encodeTexture(Nvh* n, ID3D11Texture2D* source, std::unique_ptr<FFR>& warp, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen);
 // nvh_gpu.cpp
 bool nvml_chosen_ids(unsigned* dev, unsigned* sub);
 // The NVIDIA adapter the encoder runs on: the one NVML chose (matched by PCI device and subsystem id), else AIRFRAMEXR_GPU, else the one with

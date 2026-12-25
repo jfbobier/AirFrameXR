@@ -187,7 +187,7 @@ namespace AirFrameXR
             row(L.Configure_FoveationCenterSize, flow(fcx, fcy));
             row(L.Configure_FoveationCenterShift, flow(fsx, fsy));
             row(L.Configure_FoveationEdgeRatio, flow(frx, fry, Ui.Line(MaskChoice.EdgeRatioNote)));
-            foreach (var r in new[] { enc.Fov, enc.QpMap, enc.AsRendered }) r.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, enc.Fov, Six);
+            enc.Fov.CheckedChanged += (s, e) => MaskChoice.EdgeRatio(foveationComputed, enc.Fov, Six);
 
             section(L.Configure_Audio);
             g.Controls.Add(new Label()); g.Controls.Add(audio);
@@ -304,7 +304,7 @@ namespace AirFrameXR
             session = Session.Load();   // what was written (and anything edited meanwhile, e.g. pairing)
             Seen();
             if (err != null) { MessageBox.Show(this, err, Text); return false; }
-            enc.Lab.Saved();
+            enc.Saved();
             Clean();
             if (confirm)
             {

@@ -1,3 +1,26 @@
+# QP map and optional warp in 2.1.1
+
+Full-frame QP-map is the launcher's default and the starting point of the bundled Apple Vision Pro profile. The generic wizard also considers encoder count and maximum width. When a default whole frame misses the encoder test's 90% budget, setup can retry with reduced peripheral resolution if the headset advertises support. It uses the second test's measured dimensions and timing. Checking an existing setup, explicit choices and imported profiles keep their settings.
+
+The Vision Pro solver first finds the existing mild geometry. Only when compiling an automatic warp does it refine the rounded parameters. It keeps the 32-aligned dimensions, never raises either edge ratio, limits inward movement of each boundary to ten pixels, checks the rate-map margin and retains the old geometry if the search finds no improvement. The QP-only path keeps its original ellipse. Manual geometry stays manual.
+
+In source pixels, the translation inside the full-rate interval equals its left endpoint times `1 − 1 / edgeRatio`. A fractional translation blends adjacent texels throughout the centre. The search prefers whole-pixel translations and gives a smaller bonus to even ones for 4:2:0 chroma. The same parameters travel over the existing ALVR protocol. The headset specializes the inverse lookup at pipeline creation and uses the same reconstruction and optional CAS for both bi-planar layouts.
+
+| Trade-off case | Source per eye | Coded per eye | Translation before, x / y | Translation after, x / y |
+|---|---|---|---|---|
+| Balanced | 1920 × 2368 | 1632 × 1824 | 221.190 / 241.224 | 222.000 / 239.992 |
+| Sharp | 3424 × 3200 | 2912 × 2432 | 393.943 / 340.599 | 391.996 / 337.995 |
+
+The short 10-bit x265 replay used 11 predicted pictures from a one-eye video composite, scaled to an equivalent stereo payload of 150 Mbps at 100 Hz. With the narrow 0.25 transition and alignment, the Sharp centre measured 39.49 dB luma PSNR and the outer region 29.95 dB. Unwarped QP-map measured 39.36 and 34.41 dB. The original warp measured 32.92 and 29.68 dB. This source-grid bilinear inverse probe favours integer alignment. Small differences are inconclusive. NVENC, headset filtering and sustained motion need a live A/B.
+
+Run `harness/milder_check.py` for the launcher geometry and `tools/wsl/check_msvc.sh` for block and mask agreement. The client has matching vectors in `tools/qp-sampling/check-warp.sh`. Rebuild the checked-in compression shader with Windows SDK FXC from the `nvenc/encoder` directory after changing its source.
+
+```powershell
+fxc.exe /T ps_5_0 /E main /O3 /Fo platform/win32/CompressAxisAlignedPixelShader.cso alvr_server/shader/CompressAxisAlignedPixelShader.hlsl
+```
+
+The earlier measurements and decisions below describe the versions tested in December before 2.1.1.
+
 # The `qp-map` profile: what the lab measured (RTX 5090, 2026-12-04)
 
 The question: with the warp gone (`qp-map` profile: the whole frame, foveation by the encoder's per-CTB QP delta map only), which map, and what

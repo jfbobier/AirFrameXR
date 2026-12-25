@@ -876,17 +876,17 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>«{0}» — не IP-адрес (например, 192.168.1.30).</value></data>
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>Не удалось записать config\session.base.json: </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Скрытые маской углы получают макс. квантователь (почти без битов); биты идут видимой картинке.</value></data>
-  <data name="SetValues_FovText" xml:space="preserve"><value>Фовеальное: меньше пикс. у края (умолч.)</value></data>
-  <data name="SetValues_FullText" xml:space="preserve"><value>Полный кадр + карта QP (центр чётче)</value></data>
-  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Полный кадр (высокий битрейт)</value></data>
-  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Фовеальное и «Полный кадр + карта QP» отдают больше битрейта туда, куда вы смотрите; фовеальное ещё и ужимает края до кодирования (меньше пикселей кодировать, передавать, декодировать). </value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>Снизить разрешение по краям</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>Карта QP (больше битов в центре)</value></data>
+  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Исходное изображение (без карты QP и маски)</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Карта QP выделяет больше битов центру. Снижение разрешения по краям также уменьшает нагрузку на кодер и декодер. </value></data>
   <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Полный кадр сохраняет все пиксели и делит биты поровну: нужен высокий битрейт.</value></data>
-  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(только фовеальное: больше = беднее края)</value></data>
+  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(только при снижении разрешения по краям)</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>Рассчитывается при каждом запуске по рамке шлема и карте Apple (маска их не меняет: это одна кривая по ширине и одна по высоте).</value></data>
-  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Фовеальное, маска «{0}» (по умолч.)</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Снизить разрешение по краям с маской «{0}»</value></data>
   <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Полный кадр + карта QP, маска «{0}» (центр чётче)</value></data>
-  <data name="SetValues_MaskLine" xml:space="preserve"><value>Фовеальное и «Полный кадр + карта QP» рассчитываются по профилю маски «{0}»: его края картинки задают фовеацию, контур — блоки, почти не получающие битов. «Полный кадр» не использует ни то, ни другое.</value></data>
-  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>Без профиля маски: фовеальное и «Полный кадр + карта QP» следуют фовеации ниже, без маски.</value></data>
+  <data name="SetValues_MaskLine" xml:space="preserve"><value>Карта QP использует контур маски «{0}». Параметры ниже определяют, где выделить больше битов.</value></data>
+  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>Карта QP использует параметры ниже. Маска не выбрана.</value></data>
   <data name="SetValues_Av1NoGpu" xml:space="preserve"><value>Для AV1 нужна NVIDIA RTX 40 или новее: эта видеокарта кодирует только HEVC.</value></data>
   <data name="SetValues_Av1Unknown" xml:space="preserve"><value>AV1 появится после запуска Стримера на этом ПК (он спросит видеокарту).</value></data>
   <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} декодирует AV1.</value></data>
@@ -1263,7 +1263,7 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="Wizard_ResolutionScale" xml:space="preserve"><value>Разрешение (%)</value></data>
   <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% = разрешение панели; меньше — легче рендер и поток</value></data>
   <data name="Wizard_UseIt" xml:space="preserve"><value>вкл.</value></data>
-  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>меньше пикселей по краям; без флажка: «Полный кадр + карта QP» (центр чётче)</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>Снижает нагрузку на кодер и декодер. Снимите флажок для полного разрешения с картой QP.</value></data>
   <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>не заявлено шлемом</value></data>
   <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>Импорт профиля шлема</value></data>
   <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>Профиль AirFrameXR (*.json)|*.json|Все файлы (*.*)|*.*</value></data>

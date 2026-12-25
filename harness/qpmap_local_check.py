@@ -16,11 +16,18 @@ import lib
 
 OCTAGON = {"left": [[0, 0], [0.6, 0], [1, 0.4], [1, 0.6], [0.6, 1], [0.4, 1], [0, 0.6]],
            "right": [[0.4, 0], [0.6, 0], [1, 0.4], [1, 0.6], [0.6, 1], [0.4, 1], [0, 0.6], [0, 0.4]]}   # the lab's mask (e2e_qpmap_mask_fill)
-T, BAND = 1.0, 0.10   # nvidia_profile.rs QP_MAP_TRANSITION, MASK_QP_BAND
+T, BAND = 0.25, 0.10   # nvidia_profile.rs QP_MAP_TRANSITION, MASK_QP_BAND
 # per codec (CodecTraits.h, nvidia_profile.rs qp_map_center_delta / qp_map_edge_delta): ALVR value, the map's centre and edge constants, its block and top value
 CODEC = {"hevc": (1, -3, 6, 32, 51), "av1": (2, -12, 24, 64, 127)}
 FIX = dict(cs=(0.45, 0.4), sh=(0.4, 0.1), er=(4.0, 5.0))   # harness/fixtures/session.user.json's foveation numbers
+ALIGNED = {
+    (1920, 2368): dict(cs=(.599, .547), sh=(.532, -.129), er=(1.600, 2.048)),
+    (3424, 3200): dict(cs=(.603, .523), sh=(.529, -.124), er=(1.604, 2.015)),
+}
 CASES = [
+    ("aligned_balanced", (1920, 2368), True, OCTAGON, "hevc"),
+    ("aligned_sharp", (3424, 3200), True, OCTAGON, "hevc"),
+    ("aligned_sharp_av1", (3424, 3200), True, OCTAGON, "av1"),
     # name, eye, foveated, mask, codec
     ("qp_map_profile_lab_mask", (1760, 1600), False, OCTAGON, "hevc"),
     ("qp_map_profile_lab_nomask", (1760, 1600), False, None, "hevc"),
@@ -36,10 +43,11 @@ CASES = [
 
 
 def cfg_of(eye):
+    geom = ALIGNED.get(eye, FIX)
     return {"eye_resolution_width": eye[0], "eye_resolution_height": eye[1],
-            "foveation_center_size_x": FIX["cs"][0], "foveation_center_size_y": FIX["cs"][1],
-            "foveation_center_shift_x": FIX["sh"][0], "foveation_center_shift_y": FIX["sh"][1],
-            "foveation_edge_ratio_x": FIX["er"][0], "foveation_edge_ratio_y": FIX["er"][1]}
+            "foveation_center_size_x": geom["cs"][0], "foveation_center_size_y": geom["cs"][1],
+            "foveation_center_shift_x": geom["sh"][0], "foveation_center_shift_y": geom["sh"][1],
+            "foveation_edge_ratio_x": geom["er"][0], "foveation_edge_ratio_y": geom["er"][1]}
 
 
 def main(argv):
@@ -47,8 +55,9 @@ def main(argv):
         lines = []
         for name, eye, fov, mask, codec in CASES:
             cv, C, E, _, _ = CODEC[codec]
+            geom = ALIGNED.get(eye, FIX)
             pts = lambda p: f"{len(p)} " + " ".join(f"{v}" for q in p for v in q) if p else "0"
-            lines.append(f"{name} {eye[0]} {eye[1]} {int(fov)} {FIX['cs'][0]} {FIX['cs'][1]} {FIX['sh'][0]} {FIX['sh'][1]} {FIX['er'][0]} {FIX['er'][1]} "
+            lines.append(f"{name} {eye[0]} {eye[1]} {int(fov)} {geom['cs'][0]} {geom['cs'][1]} {geom['sh'][0]} {geom['sh'][1]} {geom['er'][0]} {geom['er'][1]} "
                          f"{C} {E} {T} {BAND} {cv} {pts(mask and mask['left'])} {pts(mask and mask['right'])}")
         Path(argv[2]).write_text("\n".join(lines) + "\n")
         return 0

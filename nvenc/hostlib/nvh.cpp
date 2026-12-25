@@ -83,9 +83,8 @@ int nvh_set_f(const char* key, double v) {
 void nvh_encoded_size(int* w, int* h) {
     auto& S = Settings::Instance();
     if (S.m_enableFoveatedEncoding) {
-        uint32_t ow, oh;
-        FFR(nullptr).GetOptimizedResolution(&ow, &oh);
-        *w = (int)ow; *h = (int)oh;
+        const auto g = FFR::Geometry();
+        *w = (int)g.optW * 2; *h = (int)g.optH;
     } else {
         *w = (int)S.m_renderWidth; *h = (int)S.m_renderHeight;
     }
@@ -100,6 +99,7 @@ extern "C" { int8_t* g_nvh_qp_map = nullptr; uint32_t g_nvh_qp_map_size = 0; voi
 
 // the compress shader's output->source mapping for one axis (same as harness/lib.py _fov_f)
 static float foveF(float e, float cs, float sh, float er) {
+    if (er == 1.f) return e;
     float c0 = (1.f - cs) / 2.f, c1 = (er - 1.f) * c0 * (sh + 1.f) / er, c2 = (er - 1.f) * cs + 1.f;
     float lo = c0 * (sh + 1.f) / c2, hi = c0 * (sh - 1.f) / c2 + 1.f;
     float center = e * c2 / er + c1, d2 = e * c2, d3 = (e - 1.f) * c2 + 1.f;
@@ -212,30 +212,10 @@ void nvh_build_qp_map(int W, int H) {
     g_qpFoveated = S.m_enableFoveatedEncoding;
     float cx = S.m_foveationCenterSizeX, cy = S.m_foveationCenterSizeY, sx = S.m_foveationCenterShiftX, sy = S.m_foveationCenterShiftY;
     float rx = 1.f, ry = 1.f, ratioX = 1.f, ratioY = 1.f;
-    if (g_qpFoveated) {   // ALVR's FFR.cpp CalculateFoveationVars, copied verbatim (its float/double mix decides the frame size)
-        float targetEyeWidth = (float)S.m_renderWidth / 2;
-        float targetEyeHeight = (float)S.m_renderHeight;
-        float centerSizeX = (float)S.m_foveationCenterSizeX, centerSizeY = (float)S.m_foveationCenterSizeY;
-        float centerShiftX = (float)S.m_foveationCenterShiftX, centerShiftY = (float)S.m_foveationCenterShiftY;
-        float edgeRatioX = (float)S.m_foveationEdgeRatioX, edgeRatioY = (float)S.m_foveationEdgeRatioY;
-        float edgeSizeX = targetEyeWidth - centerSizeX * targetEyeWidth;
-        float edgeSizeY = targetEyeHeight - centerSizeY * targetEyeHeight;
-        float centerSizeXAligned = 1. - ceil(edgeSizeX / (edgeRatioX * 2.)) * (edgeRatioX * 2.) / targetEyeWidth;
-        float centerSizeYAligned = 1. - ceil(edgeSizeY / (edgeRatioY * 2.)) * (edgeRatioY * 2.) / targetEyeHeight;
-        float edgeSizeXAligned = targetEyeWidth - centerSizeXAligned * targetEyeWidth;
-        float edgeSizeYAligned = targetEyeHeight - centerSizeYAligned * targetEyeHeight;
-        float centerShiftXAligned = ceil(centerShiftX * edgeSizeXAligned / (edgeRatioX * 2.)) * (edgeRatioX * 2.) / edgeSizeXAligned;
-        float centerShiftYAligned = ceil(centerShiftY * edgeSizeYAligned / (edgeRatioY * 2.)) * (edgeRatioY * 2.) / edgeSizeYAligned;
-        float foveationScaleX = (centerSizeXAligned + (1. - centerSizeXAligned) / edgeRatioX);
-        float foveationScaleY = (centerSizeYAligned + (1. - centerSizeYAligned) / edgeRatioY);
-        float optimizedEyeWidth = foveationScaleX * targetEyeWidth;
-        float optimizedEyeHeight = foveationScaleY * targetEyeHeight;
-        auto optimizedEyeWidthAligned = (uint32_t)ceil(optimizedEyeWidth / 32.f) * 32;
-        auto optimizedEyeHeightAligned = (uint32_t)ceil(optimizedEyeHeight / 32.f) * 32;
-        float eyeWidthRatioAligned = optimizedEyeWidth / optimizedEyeWidthAligned;
-        float eyeHeightRatioAligned = optimizedEyeHeight / optimizedEyeHeightAligned;
-        rx = edgeRatioX; ry = edgeRatioY; cx = centerSizeXAligned; cy = centerSizeYAligned; sx = centerShiftXAligned; sy = centerShiftYAligned;
-        ratioX = eyeWidthRatioAligned; ratioY = eyeHeightRatioAligned;
+    if (g_qpFoveated) {
+        const auto g = FFR::Geometry();
+        cx = g.centerSize[0]; cy = g.centerSize[1]; sx = g.centerShift[0]; sy = g.centerShift[1];
+        rx = g.edgeRatio[0]; ry = g.edgeRatio[1]; ratioX = g.eyeRatio[0]; ratioY = g.eyeRatio[1];
     }
     QpAxis ax = qpAxis(cx, sx, rx, ratioX), ay = qpAxis(cy, sy, ry, ratioY);
     const float eyeW = W / 2.f;
@@ -526,30 +506,29 @@ static void ensureFfrQueries(Nvh* n) {
     n->render->GetDevice()->CreateQuery(&qd, &n->qDisjoint); n->render->GetDevice()->CreateQuery(&qt, &n->qT0); n->render->GetDevice()->CreateQuery(&qt, &n->qT1);
 }
 
-double encodeWithFfr(Nvh* n, FFR* ffr, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
+double encodeTexture(Nvh* n, ID3D11Texture2D* source, std::unique_ptr<FFR>& warp, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
     auto ctx = n->render->GetContext();
     ensureFfrQueries(n);
     double a = nowMs();
     try {
+        // Real and generated frames share the same submission. An unwarped
+        // stream never creates a pass, a constant buffer or a quad shader.
+        const bool pack = Settings::Instance().m_enableFoveatedEncoding;
+        if (pack && (!warp || warp->Source() != source))
+            warp = std::make_unique<FFR>(n->render->GetDevice(), source);
         ctx->Begin(n->qDisjoint); ctx->End(n->qT0);
-        const bool zeroCopy = zeroCopyOn();
-        if (zeroCopy && ffr->CanRenderDirect()) {
-            // zero copy: the foveation pass renders straight into the encoder's next input frame; Transmit skips its copy
-            const NvEncInputFrame* in = n->enc->GetNvEncoder()->GetNextInputFrame();
-            ffr->RenderTo(reinterpret_cast<ID3D11Texture2D*>(in->inputPtr));
-            maskFill(n, reinterpret_cast<ID3D11Texture2D*>(in->inputPtr));
-            ctx->End(n->qT1); ctx->End(n->qDisjoint);
-            g_nvh_prepared_input = (void*)in;
-            struct Reset { ~Reset() { g_nvh_prepared_input = nullptr; } } reset;
-            n->enc->Transmit(nullptr, frame_no, ts_ns, force_idr != 0);
-        } else {
-            ffr->Render();
-            maskFill(n, ffr->GetOutputTexture());
-            ctx->End(n->qT1); ctx->End(n->qDisjoint);
-            // (No CPU wait here to measure queueing: waiting for this pass before Transmit makes its input copy queue behind other
-            // GPU work a second time; measured +5.7 ms per frame under the harness's GPU keep-alive load.)
-            n->enc->Transmit(ffr->GetOutputTexture(), frame_no, ts_ns, force_idr != 0);
+        const NvEncInputFrame* direct = pack && zeroCopyOn() ? n->enc->GetNvEncoder()->GetNextInputFrame() : nullptr;
+        auto* input = source;
+        if (pack) {
+            input = direct ? reinterpret_cast<ID3D11Texture2D*>(direct->inputPtr) : warp->GetOutputTexture();
+            warp->RenderTo(input);
         }
+        maskFill(n, input);
+        ctx->End(n->qT1); ctx->End(n->qDisjoint);
+        // Transmit copies only when we have not already written the NVENC input.
+        g_nvh_prepared_input = (void*)direct;
+        struct Reset { ~Reset() { g_nvh_prepared_input = nullptr; } } reset;
+        n->enc->Transmit(direct ? nullptr : input, frame_no, ts_ns, force_idr != 0);
         // Transmit returns after the packet is out, so the queries are resolved
         D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj{}; UINT64 t0 = 0, t1 = 0;
         if (ctx->GetData(n->qDisjoint, &dj, sizeof(dj), 0) == S_OK && !dj.Disjoint && ctx->GetData(n->qT0, &t0, 8, 0) == S_OK && ctx->GetData(n->qT1, &t1, 8, 0) == S_OK)
@@ -563,16 +542,10 @@ double encodeWithFfr(Nvh* n, FFR* ffr, uint32_t frame_no, uint64_t ts_ns, int fo
 
 double nvh_encode_shared(void* hh, void* i, uint32_t slot, uint32_t frame_no, uint64_t ts_ns, int force_idr, char* err, int errlen) {
     auto* n = (Nvh*)hh; auto* ipc = (Ipc*)i;
-    if (!openSlot(n, ipc, slot, err, errlen)) return -1;
-    // ALVR's own foveation pass (CompressAxisAligned) when negotiated; otherwise the slot goes to the encoder as is.
-    // The pass renders into its own texture on this device, in order with the encoder's input copy.
-    if (!n->ffr[slot]) {
-        try { n->ffr[slot] = std::make_unique<FFR>(n->render->GetDevice()); n->ffr[slot]->Initialize(n->shared[slot]); }
-        catch (Exception& e) { n->ffr[slot].reset(); seterr(err, errlen, e.what()); return -1; }
-        catch (std::exception& e) { n->ffr[slot].reset(); seterr(err, errlen, e.what()); return -1; }
-    }
+    auto* source = openSlot(n, ipc, slot, err, errlen);
+    if (!source) return -1;
     n->fgLast = false;
-    return encodeWithFfr(n, n->ffr[slot].get(), frame_no, ts_ns, force_idr, err, errlen);
+    return encodeTexture(n, source, n->ffr[slot], frame_no, ts_ns, force_idr, err, errlen);
 }
 
 void nvh_release_shared(void* hh) {

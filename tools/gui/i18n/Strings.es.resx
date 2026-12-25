@@ -876,17 +876,17 @@ AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC)
   <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>"{0}" no es una dirección IP (por ejemplo 192.168.1.30).</value></data>
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>No se puede escribir config\session.base.json: </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Las esquinas ocultas de la máscara reciben el cuantizador más alto del codificador (casi sin bits); la imagen visible se los queda.</value></data>
-  <data name="SetValues_FovText" xml:space="preserve"><value>Foveado: menos píxeles al borde (estándar)</value></data>
-  <data name="SetValues_FullText" xml:space="preserve"><value>Imagen completa + mapa QP (centro priorizado)</value></data>
-  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Imagen completa (para bitrate alto)</value></data>
-  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Foveado e Imagen completa + mapa QP gastan más bitrate donde miras; Foveado además reduce los bordes de la imagen antes de codificar (menos píxeles que codificar, enviar y decodificar). </value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>Reducir la resolución periférica</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>Mapa QP (más bits en el centro)</value></data>
+  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Imagen original (sin mapa QP ni máscara)</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>El mapa QP asigna más bits al centro. Reducir la resolución periférica también aligera la codificación y la decodificación. </value></data>
   <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Imagen completa conserva cada píxel y reparte los bits: necesita bitrate alto.</value></data>
-  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(solo foveado: más = bordes con menos píxeles)</value></data>
+  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(solo al reducir la resolución periférica)</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>Se calcula en cada inicio a partir del recuadro del visor y el mapa de Apple (la máscara no los cambia: son una curva horizontal y otra vertical).</value></data>
-  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Foveado, máscara de '{0}' (estándar)</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Reducir la resolución periférica con la máscara «{0}»</value></data>
   <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Imagen completa + mapa QP y máscara de '{0}' (más bits al centro)</value></data>
-  <data name="SetValues_MaskLine" xml:space="preserve"><value>Foveado e Imagen completa + mapa QP se calculan con el perfil de máscara '{0}': sus bordes de imagen fijan la foveación y su contorno, los bloques que casi no reciben bits. Imagen completa no usa ninguno.</value></data>
-  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>Sin perfil de máscara: Foveado e Imagen completa + mapa QP siguen la foveación de abajo, sin máscara.</value></data>
+  <data name="SetValues_MaskLine" xml:space="preserve"><value>El mapa QP usa el contorno de la máscara «{0}». Los ajustes de abajo determinan dónde concentrar los bits.</value></data>
+  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>El mapa QP usa los ajustes de abajo. No hay máscara activa.</value></data>
   <data name="SetValues_Av1NoGpu" xml:space="preserve"><value>AV1 requiere una NVIDIA RTX 40 o posterior: esta GPU solo codifica HEVC.</value></data>
   <data name="SetValues_Av1Unknown" xml:space="preserve"><value>AV1 se ofrece tras ejecutar el Streamer en este PC (consulta la GPU).</value></data>
   <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} decodifica AV1.</value></data>
@@ -1263,7 +1263,7 @@ AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC)
   <data name="Wizard_ResolutionScale" xml:space="preserve"><value>Resolución (%)</value></data>
   <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% = resolución del panel; menos renderiza y envía menos</value></data>
   <data name="Wizard_UseIt" xml:space="preserve"><value>usar</value></data>
-  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>menos píxeles en bordes; si no: Imagen completa + mapa QP (centro priorizado)</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>Reduce la carga del codificador y del decodificador. Desmarque para mantener la resolución completa con mapa QP.</value></data>
   <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>el visor no la anuncia</value></data>
   <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>Importar un perfil de visor</value></data>
   <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>Perfil de AirFrameXR (*.json)|*.json|Todos los archivos (*.*)|*.*</value></data>

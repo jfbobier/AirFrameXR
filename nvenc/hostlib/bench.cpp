@@ -63,28 +63,15 @@ RWStructuredBuffer<float4> partial : register(u0);
 groupshared float4 gA[256]; groupshared float4 gB[256]; groupshared float4 gC[256];
 float2 TextureToEyeUV(float2 t, bool r) { return float2((t.x + (r ? 1 : 0) * (1. - 2. * t.x)) * 2., t.y); }
 float2 EyeToTextureUV(float2 e, bool r) { return float2(e.x * 0.5 + (r ? 1 : 0) * (1. - e.x), e.y); }
-// the visionOS client's decompressAxisAlignedCoord (alvr-visionos Shaders.metal), verbatim
+// Match the visionOS shader's stable inverse, including the center joins.
 float2 decompress(float2 uv) {
-    bool isRightEye = uv.x > 0.5;
-    float2 eyeUV = TextureToEyeUV(uv, isRightEye);
-    const float2 c0 = (1. - centerSize) * 0.5;
-    const float2 c1 = (edgeRatio - 1.) * c0 * (centerShift + 1.) / edgeRatio;
-    const float2 c2 = (edgeRatio - 1.) * centerSize + 1.;
-    const float2 loBound = c0 * (centerShift + 1.);
-    const float2 hiBound = c0 * (centerShift - 1.) + 1.;
-    float2 underBound = float2(eyeUV.x < loBound.x, eyeUV.y < loBound.y);
-    float2 inBound = float2(loBound.x < eyeUV.x && eyeUV.x < hiBound.x, loBound.y < eyeUV.y && eyeUV.y < hiBound.y);
-    float2 overBound = float2(eyeUV.x > hiBound.x, eyeUV.y > hiBound.y);
-    float2 center = (eyeUV - c1) * edgeRatio / c2;
-    const float2 loBoundC = c0 * (centerShift + 1.) / c2;
-    const float2 hiBoundC = c0 * (centerShift - 1.) / c2 + 1.;
-    float2 leftEdge = (-(c1 + c2 * loBoundC) / loBoundC + sqrt(((c1 + c2 * loBoundC) / loBoundC) * ((c1 + c2 * loBoundC) / loBoundC) +
-                      4. * c2 * (1. - edgeRatio) / (edgeRatio * loBoundC) * eyeUV)) / (2. * c2 * (1. - edgeRatio)) * (edgeRatio * loBoundC);
-    float2 k = (c2 - edgeRatio * c1 - 2. * edgeRatio * c2 + c2 * edgeRatio * (1. - hiBoundC) + edgeRatio) / (edgeRatio * (1. - hiBoundC));
-    float2 rightEdge = (-k + sqrt(k * k - 4. * ((c2 * edgeRatio - c2) * (c1 - hiBoundC + hiBoundC * c2) / (edgeRatio * (1. - hiBoundC) * (1. - hiBoundC)) -
-                       eyeUV * (c2 * edgeRatio - c2) / (edgeRatio * (1. - hiBoundC))))) / (2. * c2 * (edgeRatio - 1.)) * (edgeRatio * (1. - hiBoundC));
-    float2 u = clamp(underBound * leftEdge, 0, 1) + clamp(inBound * center, 0, 1) + clamp(overBound * rightEdge, 0, 1);
-    return EyeToTextureUV(u * eyeSizeRatio, isRightEye);
+    bool right = uv.x > 0.5;
+    float2 p = TextureToEyeUV(uv, right);
+    float2 lo = 0.5 * (1 - centerSize) * (1 + centerShift);
+    float2 hi = lo + centerSize, m = clamp(p, lo, hi), d = p - m;
+    float2 side = max(d < 0 ? lo : 1 - hi, 1e-7);
+    float2 z = 2 * d / (1 + sqrt(1 + 4 * edgeRatio * (edgeRatio - 1) * abs(d) / side));
+    return EyeToTextureUV(((m - lo + z) * edgeRatio + lo) * eyeSizeRatio / (1 + (edgeRatio - 1) * centerSize), right);
 }
 // mode 0: display space (reference grid, un-foveated recon), weighted / centre / periphery error sums.
 // mode 1: calibration in the encoded domain: least-squares sums of recon Y against both luma matrices (finds NVENC's matrix and
@@ -151,27 +138,6 @@ bool MakeTarget(ID3D11Device* dev, int w, int h, Target& t, std::string& err) {
     dev->CreateShaderResourceView(t.resolved.Get(), nullptr, &t.srv);
     return true;
 }
-
-// ALVR's FFR.cpp CalculateFoveationVars (float/double mix kept), for the client mapping's constants
-struct FovVars { float centerSize[2], centerShift[2], edgeRatio[2], eyeRatio[2]; uint32_t optW, optH; };
-FovVars CalcFov(float eyeW, float eyeH, float csx, float csy, float shx, float shy, float erx, float ery) {
-    FovVars v{};
-    float edgeSizeX = eyeW - csx * eyeW, edgeSizeY = eyeH - csy * eyeH;
-    float centerSizeXAligned = 1. - ceil(edgeSizeX / (erx * 2.)) * (erx * 2.) / eyeW;
-    float centerSizeYAligned = 1. - ceil(edgeSizeY / (ery * 2.)) * (ery * 2.) / eyeH;
-    float edgeSizeXAligned = eyeW - centerSizeXAligned * eyeW, edgeSizeYAligned = eyeH - centerSizeYAligned * eyeH;
-    float centerShiftXAligned = ceil(shx * edgeSizeXAligned / (erx * 2.)) * (erx * 2.) / edgeSizeXAligned;
-    float centerShiftYAligned = ceil(shy * edgeSizeYAligned / (ery * 2.)) * (ery * 2.) / edgeSizeYAligned;
-    float fsx = (centerSizeXAligned + (1. - centerSizeXAligned) / erx), fsy = (centerSizeYAligned + (1. - centerSizeYAligned) / ery);
-    float optW = fsx * eyeW, optH = fsy * eyeH;
-    v.optW = (uint32_t)ceil(optW / 32.f) * 32; v.optH = (uint32_t)ceil(optH / 32.f) * 32;
-    v.centerSize[0] = centerSizeXAligned; v.centerSize[1] = centerSizeYAligned;
-    v.centerShift[0] = centerShiftXAligned; v.centerShift[1] = centerShiftYAligned;
-    v.edgeRatio[0] = erx; v.edgeRatio[1] = ery;
-    v.eyeRatio[0] = optW / v.optW; v.eyeRatio[1] = optH / v.optH;
-    return v;
-}
-
 
 struct Bench {
     std::shared_ptr<CD3DRender> render;
@@ -637,7 +603,7 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
             else { S.m_qpMapCenterDelta = baseC; S.m_qpMapEdgeDelta = baseE; S.m_qpMapTransition = baseT; }
         }
         const bool ten = S.m_use10bitEncoder;
-        const FovVars fv = CalcFov((float)c->eye_w, (float)c->eye_h, c->fov_cs[0], c->fov_cs[1], c->fov_sh[0], c->fov_sh[1], c->fov_er[0], c->fov_er[1]);
+        const auto fv = c->foveated ? FFR::Geometry() : WarpGeometry{};
         const int encW = c->foveated ? (int)fv.optW * 2 : c->eye_w * 2, encH = c->foveated ? (int)fv.optH : c->eye_h;
         r->enc_w = encW; r->enc_h = encH;
         Target* cand = b->target(c->eye_w * 2, c->eye_h, e);
@@ -649,8 +615,8 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         b->trim({ c->eye_w * 2, c->eye_h }, { c->ref_w * 2, c->ref_h });
         Target* ref = c->measure_quality ? b->target(c->ref_w * 2, c->ref_h, e) : nullptr;
         if (c->measure_quality && !ref) throw std::runtime_error("reference target: " + e);
-        FFR ffr(dev);
-        ffr.Initialize(cand->resolved.Get());
+        auto warp = c->foveated ? std::make_unique<FFR>(dev, cand->resolved.Get()) : nullptr;
+        auto* encInput = warp ? warp->GetOutputTexture() : cand->resolved.Get();
         nvh_build_qp_map(encW, encH);
         g_tally = {}; g_bitrate = (uint64_t)(c->bitrate_mbps * 1e6); g_fps = c->fps; g_paramsSent = false;
         g_stubs.user = nullptr;
@@ -684,7 +650,7 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         ComPtr<ID3D11Texture2D> refStaging;
         D3D11_TEXTURE2D_DESC refDesc{};
         if (c->ref_frames > 0 && !g_refPath.empty()) {
-            ffr.GetOutputTexture()->GetDesc(&refDesc);
+            encInput->GetDesc(&refDesc);
             D3D11_TEXTURE2D_DESC sd = refDesc;
             sd.Usage = D3D11_USAGE_STAGING; sd.BindFlags = 0; sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ; sd.MiscFlags = 0;
             const char* pix = refDesc.Format == DXGI_FORMAT_R10G10B10A2_UNORM ? "x2bgr10le" : refDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM ? "rgba"
@@ -716,7 +682,7 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
         dev->CreateUnorderedAccessView(part.Get(), &ud, &partUav);
         if (!part || !partRead || !partUav) throw std::runtime_error("metric buffers");
         ComPtr<ID3D11ShaderResourceView> encInSrv;
-        dev->CreateShaderResourceView(ffr.GetOutputTexture(), nullptr, &encInSrv);
+        dev->CreateShaderResourceView(encInput, nullptr, &encInSrv);
         float yA = 1, yB = 0; bool y601 = false;
         // mode 0: display space (sums[0..5]); mode 1: calibration regression (sums[0..8])
         auto runMetric = [&](ID3D11ShaderResourceView* refSrv, int rw, int rh, int mode, bool fov, uint32_t st, uint32_t refScale, double sums[12]) {
@@ -767,12 +733,12 @@ int nvh_bench_run(void* h, const NvhBenchConfig* c, NvhBenchResult* r) {
             ctx->ResolveSubresource(cand->resolved.Get(), 0, cand->msaa.Get(), 0, FrameFormat());
             b->finish();
             const double a = nowMs();
-            ffr.Render();
-            enc->Transmit(ffr.GetOutputTexture(), (uint64_t)i, (uint64_t)i * 11111111ull, i == 0);
+            if (warp) warp->RenderTo(encInput);
+            enc->Transmit(encInput, (uint64_t)i, (uint64_t)i * 11111111ull, i == 0);
             const double dt = nowMs() - a;
             if (g_dump && i + 1 >= c->warmup + c->dump_frames) { fclose(g_dump); g_dump = nullptr; }   // frames 0 .. warmup + dump_frames - 1
             if (g_ref && i >= c->warmup) {   // frames warmup .. warmup + ref_frames - 1, rows without the pitch padding
-                ctx->CopyResource(refStaging.Get(), ffr.GetOutputTexture());
+                ctx->CopyResource(refStaging.Get(), encInput);
                 D3D11_MAPPED_SUBRESOURCE m;
                 if (SUCCEEDED(ctx->Map(refStaging.Get(), 0, D3D11_MAP_READ, 0, &m))) {
                     const size_t row = (size_t)refDesc.Width * (refDesc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 8 : 4);

@@ -876,17 +876,17 @@ AirFrameXR streame avec l'encodeur vidéo matériel de NVIDIA (NVENC) : il faut
   <data name="SetValues_NotAnIpAddress" xml:space="preserve"><value>« {0} » n'est pas une adresse IP (par exemple 192.168.1.30).</value></data>
   <data name="SetValues_CannotWriteSession" xml:space="preserve"><value>Impossible d'écrire config\session.base.json : </value></data>
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Les coins masqués reçoivent le quantificateur le plus élevé de l'encodeur (presque aucun bit) ; l'image visible les récupère.</value></data>
-  <data name="SetValues_FovText" xml:space="preserve"><value>Fovéal : moins de pixels aux bords (défaut)</value></data>
-  <data name="SetValues_FullText" xml:space="preserve"><value>Image complète + carte QP (centre favorisé)</value></data>
-  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Image complète (haut débit conseillé)</value></data>
-  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Fovéal et Image complète + carte QP dépensent plus de débit là où vous regardez ; Fovéal réduit aussi les bords de l'image avant l'encodage (moins de pixels à encoder, envoyer et décoder). </value></data>
+  <data name="SetValues_FovText" xml:space="preserve"><value>Réduire la résolution périphérique</value></data>
+  <data name="SetValues_FullText" xml:space="preserve"><value>Carte QP (plus de bits au centre)</value></data>
+  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Rendu brut (sans carte QP ni masque)</value></data>
+  <data name="SetValues_ExplainBoth" xml:space="preserve"><value>La carte QP accorde plus de bits au centre. Réduire la résolution périphérique allège aussi l’encodage et le décodage. </value></data>
   <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Image complète garde tous les pixels, bits répartis partout : il faut un haut débit.</value></data>
-  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(si Fovéal : plus haut = moins de pixels aux bords)</value></data>
+  <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(uniquement si la résolution périphérique est réduite)</value></data>
   <data name="SetValues_ComputedReason" xml:space="preserve"><value>Calculé à chaque démarrage à partir du cadre du casque et de la carte d'Apple (le masque ne les change pas : ce sont une courbe en largeur et une en hauteur).</value></data>
-  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Fovéal, masque de '{0}' (par défaut)</value></data>
+  <data name="SetValues_FoveatedFromMask" xml:space="preserve"><value>Réduire la résolution périphérique avec le masque « {0} »</value></data>
   <data name="SetValues_FullFrameWithMask" xml:space="preserve"><value>Image complète + carte QP, masque de '{0}' (centre favorisé)</value></data>
-  <data name="SetValues_MaskLine" xml:space="preserve"><value>Fovéal et Image complète + carte QP sont calculés depuis le profil de masque '{0}' : ses bords d'image fixent la fovéation, son contour les blocs qui ne reçoivent presque aucun bit. Image complète n'utilise ni l'un ni l'autre.</value></data>
-  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>Sans profil de masque, Fovéal et Image complète + carte QP suivent la fovéation ci-dessous, sans masque.</value></data>
+  <data name="SetValues_MaskLine" xml:space="preserve"><value>La carte QP utilise le contour du masque « {0} ». Les réglages ci-dessous déterminent où concentrer le débit.</value></data>
+  <data name="SetValues_MaskLineNone" xml:space="preserve"><value>La carte QP utilise les réglages ci-dessous. Aucun masque actif.</value></data>
   <data name="SetValues_Av1NoGpu" xml:space="preserve"><value>AV1 demande une NVIDIA RTX 40 ou plus récente : ce GPU n'encode que le HEVC.</value></data>
   <data name="SetValues_Av1Unknown" xml:space="preserve"><value>AV1 est proposé une fois que le Streamer a tourné sur ce PC (il interroge alors le GPU).</value></data>
   <data name="SetValues_HeadsetAv1" xml:space="preserve"><value>{0} décode l'AV1.</value></data>
@@ -1263,7 +1263,7 @@ AirFrameXR streame avec l'encodeur vidéo matériel de NVIDIA (NVENC) : il faut
   <data name="Wizard_ResolutionScale" xml:space="preserve"><value>Échelle de résolution (%)</value></data>
   <data name="Wizard_ResolutionScaleHelp" xml:space="preserve"><value>100% = la résolution propre de l'écran ; plus bas rend et envoie moins</value></data>
   <data name="Wizard_UseIt" xml:space="preserve"><value>oui</value></data>
-  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>moins de pixels aux bords ; décoché : Image complète + carte QP (centre favorisé)</value></data>
+  <data name="Wizard_FoveatedHelp" xml:space="preserve"><value>Réduit la charge de l’encodeur et du décodeur. Décochez pour garder la pleine résolution avec la carte QP.</value></data>
   <data name="Wizard_NotAdvertisedByHeadset" xml:space="preserve"><value>non annoncé par le casque</value></data>
   <data name="Wizard_ImportHeadsetProfile" xml:space="preserve"><value>Importer un profil de casque</value></data>
   <data name="Wizard_FilterProfileAll" xml:space="preserve"><value>Profil AirFrameXR (*.json)|*.json|Tous les fichiers (*.*)|*.*</value></data>
