@@ -275,7 +275,7 @@ boundaries get S(A, B, 1/m), ..., S(A, B, (m-1)/m), then B itself. A frame C tha
 (the clock thread does not pick it), so the schedule never shifts and every rendered frame is shown in order; if the encoder fell a boundary
 behind, the late B is dropped and C's pattern starts at once (the motion stays continuous). A boundary with nothing due waits up to 60 %
 of the display period for the expected frame (`fg_wait_arrival`), else sends nothing: the headset repeats B through its own reprojection,
-as with generation off (until 2.1.0 the host re-sent B rotated to the new head sample; docs/FRAME_GENERATION.md, "Removed: the re-send").
+as with generation off (through 2.1.0 the host re-sent B rotated to the new head sample; docs/FRAME_GENERATION.md, "Removed: the re-send").
 Every output is stamped with a tracking sample
 newer than the last sent frame, one sample kept in hand, and rotated to it (head turns stay at the display rate); no such sample: the
 boundary is skipped and what it owed stays owed. A frame without a projection layer (a loading screen, a menu of quads) goes out as is and

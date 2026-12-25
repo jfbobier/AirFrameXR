@@ -7,6 +7,21 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## 2.1.1 (development)
 
+- **No re-send with generation (2026-12-25, owner; built; minilab tested-pass; no GPU, no headset).** A boundary the game was late for sends
+  nothing, as with generation off, and the headset repeats its picture through its own reprojection; until now the host re-sent the
+  rendered frame rotated to a fresh sample (a second resample, an encode and a decode for the same picture; it was never measured against
+  sending nothing). No switch (the owner's choice). The count is kept (`repeats`, `fg_repeats`, `host_repeats_typ`: the boundaries the game
+  was late for); the window says "game was late" instead of "host repeats" in seven languages, and the recommendation ranks levels that are not
+  clean by the larger of the headset's and the game's count (the headset now counts those periods too). **Numbers that drop without the
+  picture changing:** the streamed fps and the headset's displayed fps counted the re-sends (a new stamp, no new content), so in a game under
+  its level's cap both now read lower by the share the game was late (Gears 11-21: about 8 %). Minilab (`v211` against `v210`):
+  x2 age -0.89 ms (p95 -1.38), hitches 0.86 -> 0.21 per run, first hitch 46 / cleared 864; x3 -0.70 ms, hitches 1.61 -> 0.59; holdout agrees;
+  2.1.0 against 2.0.7 is now x2 -1.57 ms with hitches 2.01 -> 0.21, x3 -1.01 ms with 5.49 -> 0.59 ([details](FRAME_GENERATION.md#removed-the-re-send-2026-12-25-210)).
+  Checked: host `cargo check` in three flavours with no warning, the host's 100 unit tests (+ 2 server core) run on Windows from WSL, the
+  minilab's 65 tests and the lab's 38 Python tests, the GUIs compile (Roslyn through WSL), `i18n.py check` and `widths --strict` (all ui / wrap
+  texts fit; the tool tip `Streamer_RecLastRun` wraps in five languages, a free text). Not built on the builder or in CI; not run on a GPU or a
+  headset. To watch on the device: head turns while a game runs under its level's cap, the headset's repeated periods, and the stability
+  scenarios `tracking_blackout_frame` with generation on (real frames still carry the last pose there, so recovery should not need the re-send).
 - **Full-frame QP-map by default with optional aligned warp.** See [geometry and measurements](QP_MAP_TUNING.md). The launcher offers reduced peripheral resolution and retains unmodified full frames in Advanced. The streamer's submission function handles both captured and generated frames. The wire format is unchanged.
 - **Built and tested locally through Arch WSL.** MSVC compiled and linked the C++ library, Windows FXC compiled the packing and metric shaders and the launcher compiled with all languages. All 12 HEVC/AV1 block maps agreed with the reference. Windows host and server-core suites passed 100 and 2 tests. The GUI passed 62 save, 47 parity, 7 mask and 158 geometry cases. A simulated host exercised the wizard's fast and slow paths with and without automatic retry.
 - **Geometry and D3D11 readback passed.** On 100,000 randomized inputs the Swift and C++ code agreed on the packed dimensions and all four shader vectors. The earlier Swift code differed on 29 sizes. On a Radeon 780M, an offscreen test rendered signed stereo coordinate ramps through the production D3D11 pass and read back 26,105,856 pixels across five cases including Balanced and Sharp. Maximum axis error against the CPU reference was 0.004916 source pixels, with no eye crossings or non-finite coordinates. At 3264 × 1824 a separate pattern gave byte-identical direct and intermediate textures in RGBA8, RGB10A2 and RGBA16F. These tests exclude NVENC and Metal.
@@ -32,21 +47,6 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   the 100 host tests in both, the minilab's tests and its five panels plus the holdout). Review fix: the resync's window no longer starts
   again at each display clock correction (first resync 11.6 -> 3.6 s at x2 on the archived Resonance session's 88 corrections). Not built on the builder or in CI, not run on a GPU or a headset. Each change has
   an off switch for the device A/B (docs/EXPERIMENTAL_SWITCHES.md). [Why](POLICY_DESIGN.md#what-the-audit-changed-2026-12-24).
-- **No re-send with generation (2026-12-25, owner; built; minilab tested-pass; no GPU, no headset).** A boundary the game was late for sends
-  nothing, as with generation off, and the headset repeats its picture through its own reprojection; until now the host re-sent the
-  rendered frame rotated to a fresh sample (a second resample, an encode and a decode for the same picture; it was never measured against
-  sending nothing). No switch (the owner's choice). The count is kept (`repeats`, `fg_repeats`, `host_repeats_typ`: the boundaries the game
-  was late for); the window says "game was late" instead of "host repeats" in seven languages, and the recommendation ranks levels that are not
-  clean by the larger of the headset's and the game's count (the headset now counts those periods too). **Numbers that drop without the
-  picture changing:** the streamed fps and the headset's displayed fps counted the re-sends (a new stamp, no new content), so in a game under
-  its level's cap both now read lower by the share the game was late (Gears 11-21: about 8 %). Minilab, against 2.1.0 as it was:
-  x2 age -0.89 ms (p95 -1.38), hitches 0.86 -> 0.21 per run, first hitch 46 / cleared 864; x3 -0.70 ms, hitches 1.61 -> 0.59; holdout agrees;
-  2.1.0 against 2.0.7 is now x2 -1.57 ms with hitches 2.01 -> 0.21, x3 -1.01 ms with 5.49 -> 0.59 ([details](FRAME_GENERATION.md#removed-the-re-send-2026-12-25-210)).
-  Checked: host `cargo check` in three flavours with no warning, the host's 100 unit tests (+ 2 server core) run on Windows from WSL, the
-  minilab's 65 tests and the lab's 38 Python tests, the GUIs compile (Roslyn through WSL), `i18n.py check` and `widths --strict` (all ui / wrap
-  texts fit; the tool tip `Streamer_RecLastRun` wraps in five languages, a free text). Not built on the builder or in CI; not run on a GPU or a
-  headset. To watch on the device: head turns while a game runs under its level's cap, the headset's repeated periods, and the stability
-  scenarios `tracking_blackout_frame` with generation on (real frames still carry the last pose there, so recovery should not need the re-send).
 - **Picture metadata and client fixes (built; streamer packages built in CI at d839221; visionOS app built with Xcode 27.1 at 406e551).**
   Native peers negotiate v1 picture kinds in the v20 handshake; the default visionOS and Quest builds keep FIFO. visionOS: stale decoder
   callbacks dropped, last image released on stop (Linux protocol harness 37 of 37 scenarios and 64 of 64 picture triples, 2026-12-23).

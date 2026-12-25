@@ -103,7 +103,7 @@ struct Arrived {
 /// + the ones left empty; late_picks are the periods whose picture arrived just after the boundary and was sent at once (counted with the
 /// ones that got a picture, see `late_pick_ms`); superseded and intake_drains are game frames dropped before the pick; encoder_overruns are jobs replaced at the
 /// encoder's mailbox while it was still busy (`_frames`: the ones that were a game frame's); fg_* are frame generation's dropped late frames,
-/// boundaries left empty because the game's next frame was late (`fg_repeats`: the headset repeats; re-sent by the host until 2.1.0) and
+/// boundaries left empty because the game's next frame was late (`fg_repeats`: the headset repeats; re-sent by the host through 2.1.0) and
 /// boundaries skipped for want of a tracking sample; key_frames the key frames sent on request; video_queue_drops the
 /// times ALVR's send queue was full (a stalled link); frames_not_queued the frames ALVR did not queue (its queue full, or dropped while it
 /// waits for the key frame after that), not counted as sent.
@@ -453,7 +453,7 @@ pub struct Pipeline {
     pub fg_synths: AtomicU64,
     pub fg_reals: AtomicU64,
     /// boundaries with nothing owed and the game's next frame not there: nothing is sent and the headset repeats its last picture (the host
-    /// re-sent it until 2.1.0; the names `repeats`, `fg_repeats` and `host_repeats_typ` are kept, the run records stay comparable)
+    /// re-sent it through 2.1.0; the names `repeats`, `fg_repeats` and `host_repeats_typ` are kept, the run records stay comparable)
     pub fg_repeats: AtomicU64,
     pub fg_holds: AtomicU64,
     /// boundaries skipped because no tracking sample newer than the last sent frame had arrived
@@ -709,7 +709,7 @@ impl Pipeline {
         if !h.frame.has_projection {
             // no projection layer (a loading screen, or a menu made of quads: Zelda BotW's BetterVR inventory and scope): the slot goes out as
             // is, nothing to interpolate, and the held world frame is dropped: the next projection frame starts the history again, nothing
-            // is interpolated across the menu (until 2.1.0 a boundary without a new arrival also re-sent the held world frame between the
+            // is interpolated across the menu (through 2.1.0 a boundary without a new arrival also re-sent the held world frame between the
             // quad frames: menu / world / menu on the headset, 2026-10-16)
             let mut st = self.fg.lock();
             st.passthrough += 1;

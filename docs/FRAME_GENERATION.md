@@ -141,7 +141,7 @@ concerned; the launcher owns the judgement.
   name, then the level (`third` | `half` | `off`; a record made before 1.5.0 may hold `two_thirds`, shown as x1.5 in Game history): duration, display Hz, rendered and streamed fps, the headset's repeated
   display periods as the **median 10-second window** of the run (`headset_repeated_typ`, what the game is like most of the time) and its
   90th percentile (`headset_repeated_p90`, the heavy parts), the rendered fps of the slowest tenth of the windows (`rendered_fps_low`), the
-  host's repeat share (`host_repeats_typ`: the boundaries the game was late for; the host re-sent its frame there until 2.1.0 and sends
+  host's repeat share (`host_repeats_typ`: the boundaries the game was late for; the host re-sent its frame there through 2.1.0 and sends
   nothing since), the skipped-boundary share, the run count. A level
   changed during the run restarts the record from that moment, so a record belongs to one level. Log line `game run recorded:` and event
   `game_run`. The host decides nothing.
@@ -151,7 +151,7 @@ concerned; the launcher owns the judgement.
   game was late for under 5 % of the boundaries, run of 30 s or more) is set on the
   slider, which is greyed while the tick is on; if that run filled its cap (rendered at least 95 % of the level's fps) and the next level
   has no run yet, the next level is proposed once, and its run then speaks for itself. No clean level: the one with the fewest repeats
-  (the larger of the two counts: since 2.1.0 the headset counts the late periods too).
+  (the larger of the two counts: since 2.1.1 the headset counts the late periods too).
   No run at all for the game on this headset: nothing is proposed and the slider stays live (1/2 on a fresh install). Unticked, the slider
   is yours at its current value. The proposal is made on the typical window, not the worst: hiccups are a fact of life in VR and a heavy
   corridor must not cost the rest of the game a level (user, 2026-10-17). No pop-up: when the game ends the launcher's "Streaming" box turns
@@ -180,12 +180,12 @@ Lab for the rates (3080 Ti simrig, 2026-10-16, 40 s each, marker on the wall clo
 
 ## Telemetry
 
-`encoder_stats.pipeline.frame_gen`: `synths`, `reals`, `repeats` (boundaries left empty because the game was late; re-sent frames until 2.1.0), `holds` (boundaries filled by the generator), `no_sample`, `in_hand`, `ts_jumps`, `dropped`,
+`encoder_stats.pipeline.frame_gen`: `synths`, `reals`, `repeats` (boundaries left empty because the game was late; re-sent frames through 2.1.0), `holds` (boundaries filled by the generator), `no_sample`, `in_hand`, `ts_jumps`, `dropped`,
 `queued`, `arrival_waits` / `arrival_hits` / `arrival_wait_ms_sum`, `sample_waits` / `sample_wait_ms_sum`, `errors`, `passthrough`, and `gen` = `nvh_fg_stats` (flow/synthesis GPU ms, flow size, engine info; since the refactor after 1.5.4 also `flow_runs`, `cam_turn.source` / `from_fields` / `from_flow`, `neural.prep_reused`, `direct.ready` / `outputs`).
 General log every 10 s with generation on: `frame generation samples: N outputs, S boundaries skipped for want of a tracking sample (x %), W waited for one (mean m ms), H stamped
 with one in hand; tracking spacing p95 / max (gaps over 15 ms)`; the `game ended` line carries the game's skipped boundaries. Event `frame_gen`
 at start (and at every encoder rebuild). Frame fates (debug flavour, `host_pipeline_fates.csv`): `I` ingested (1 = pair), `G` synthetic
-sent, `R` rendered frame sent, `Q` a boundary the game was late for (nothing sent; the rendered frame re-sent until 2.1.0); `host_frames.csv` slot column -2 (synthetic) / -3 (re-stamped rendered).
+sent, `R` rendered frame sent, `Q` a boundary the game was late for (nothing sent; the rendered frame re-sent through 2.1.0); `host_frames.csv` slot column -2 (synthetic) / -3 (re-stamped rendered).
 
 ## Lab (headset-less)
 
@@ -366,13 +366,13 @@ D3D12 synthesis path and D3D11 interop (our frames are already composed side by 
 Why both repeat counts (2026-10-17, Valor Mortis on the Vision Pro at 100 Hz): at 1/2 the game rendered 39 fps against a 50 fps cap, the host
 re-sent its last frame on 14 % of the outputs (`host_repeats_typ`) while the headset itself repeated only 0.4 % of its periods (it was shown
 a frame every period, with frozen content). A proposal made on the headset's count alone said 1/2; the user's eyes and the host's count said
-1/3 (0.2 % host repeats, 0.5 % headset). Both are in the record and both must be under 5 % for a level to count as clean. Since 2.1.0 the
+1/3 (0.2 % host repeats, 0.5 % headset). Both are in the record and both must be under 5 % for a level to count as clean. Since 2.1.1 the
 host sends nothing on those boundaries, so the headset's count includes them too; the host's count stays (the same quantity: the boundaries
 the game was late for), records made before and after stay comparable.
 
-## Removed: the re-send (2026-12-25, 2.1.0)
+## Removed: the re-send (2026-12-25, 2.1.1)
 
-Until 2.1.0 a boundary with nothing due and no new rendered frame re-sent the newest rendered frame, rotated to a fresh tracking sample
+Through 2.1.0 a boundary with nothing due and no new rendered frame re-sent the newest rendered frame, rotated to a fresh tracking sample
 (`FgKind::Repeat`, picture kind `Resend` on the wire; copied unrotated when the head had moved less than 0.02 deg). It came with the first
 version (2026-10-14, fa6b7d4) as a design reason ("the rotation keeps head turns smooth"); it was never measured against sending nothing.
 The headset's video pass turns every frame from the pose it was stamped with to the display pose (checked in the client source on
@@ -380,8 +380,8 @@ The headset's video pass turns every frame from the pose it was stamped with to 
 decode. Field logs before the change: re-sends were 0.2 % (Dead Space, 11-26) to 8-9 % (Gears 11-21, an Enshrouded tester 11-20) and 30 %
 (AC Black Flag's 30 fps cutscenes, 10-30) of the outputs.
 
-Governor minilab (`tools/governor`, arm part `noresend`, `floor::Fixes::no_resend`; `harness/fixes_lab.py`, paired against 2.1.0 as it
-was, CPU only, 2026-12-25):
+Governor minilab (`tools/governor`, arm part `noresend`, `floor::Fixes::no_resend`, arm `v211` = `v210+noresend`; `harness/fixes_lab.py`,
+paired against `v210`, CPU only, 2026-12-25):
 
 | | pairs | age | p95 | hitches per run | repeats per run | first hitch / cleared (smooth runs) | runs older / younger |
 |---|---|---|---|---|---|---|---|

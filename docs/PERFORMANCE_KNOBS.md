@@ -6,8 +6,8 @@ router and headset instead of defaults tuned on one rig. Structural choices (bit
 the budget; the knobs below decide how the budget turns into motion on the panel.
 
 Every number here is from a log or a lab verdict named in docs/PERFORMANCE_FINDINGS.md. "Headset repeated" is the headset's own count of
-display refreshes that showed no new frame; "host repeats" (the window's "game was late" since 2.1.0) the boundaries the game had not
-delivered for, which the streamer re-sent until 2.1.0 and leaves empty since (the headset then repeats and counts them too); "skipped"
+display refreshes that showed no new frame; "host repeats" (the window's "game was late" since 2.1.1) the boundaries the game had not
+delivered for, which the streamer re-sent through 2.1.0 and leaves empty since 2.1.1 (the headset then repeats and counts them too); "skipped"
 the boundaries with no usable tracking sample.
 
 ## The frame-generation family

@@ -27,6 +27,7 @@ fn fixes_arm(arm: &str, sc: &Scenario) -> Option<Box<dyn Policy>> {
     match arm {
         "fifo" => return Some(Box::new(Floor::with_phase_settling(m))),
         "v210" => return (m > 1).then(|| Box::new(Floor::with_fixes(m, Fixes::v2_1_0(sc.period_ms, m))) as Box<dyn Policy>),
+        "v211" => return (m > 1).then(|| Box::new(Floor::with_fixes(m, Fixes::v2_1_1(sc.period_ms, m))) as Box<dyn Policy>),
         "center" => return (m == 1).then(|| Box::new(Governor::predictive(1, sc.period_ms, Method::Center)) as Box<dyn Policy>),
         "bridge" => return (m == 2).then(|| Box::new(Governor::local_host(sc.period_ms)) as Box<dyn Policy>),
         // the other generation-off controllers of docs/GOVERNOR_PREDICT.md, for comparison with Center
@@ -44,10 +45,13 @@ fn fixes_arm(arm: &str, sc: &Scenario) -> Option<Box<dyn Policy>> {
     if m > 1 && arm.split('+').all(|p| p.starts_with("lp")) {
         return None;
     }
-    // v210+...: what 2.1.0 ships, with the parts after it changed
-    let (mut x, parts) = match arm.strip_prefix("v210+") {
-        Some(rest) => (Fixes::v2_1_0(sc.period_ms, m), rest),
-        None => (Fixes::default(), arm),
+    // v210+... / v211+...: what 2.1.0 / 2.1.1 ships, with the parts after it changed
+    let (mut x, parts) = if let Some(rest) = arm.strip_prefix("v210+") {
+        (Fixes::v2_1_0(sc.period_ms, m), rest)
+    } else if let Some(rest) = arm.strip_prefix("v211+") {
+        (Fixes::v2_1_1(sc.period_ms, m), rest)
+    } else {
+        (Fixes::default(), arm)
     };
     for part in parts.split('+') {
         match part {
