@@ -426,7 +426,9 @@ What follows from it:
   change); a session that still says "adaptive" is rewritten to its constant value at start. The **rate fill loop** (`encoder.rs`) raises
   NVENC's target by up to 2 so the bits produced meet the setting (NVENC under-fills its target with a 1.1-frame VBV, and the QP map's
   deltas come on top), and brings it down in one step when the content gets harder. Lab, RTX 5090, 250 Mbps: 248 produced with either profile.
-- **QP map**. Both layouts use the same source-space ramp of 0.25 with centre and edge deltas of −3 and +6 for HEVC, −12 and +24 for AV1.
+- **QP map**. Centre and edge deltas of −3 and +6 for HEVC, −12 and +24 for AV1, over a source-space ramp: 0.25 on the whole frame
+  (`QP_MAP_TRANSITION_FULL_FRAME`, measured better there on 2026-12-04), 1.0 on the warp (`QP_MAP_TRANSITION`: 0.25 was measured on the whole
+  frame only, and on the warp a narrow ramp puts the QP step on the line where the resolution starts to drop; owner 2026-12-25; bench plan `ramp`).
   The visibility penalty increases outside the mask. For warped streams the encoder maps the entire block footprint back to source space.
 - **After the encoder**: the encoder thread hands the frame to ALVR's queue (6 frames), ALVR's send thread cuts it into shards and sends
   them (see "Threads").

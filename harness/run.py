@@ -8,7 +8,7 @@
   python3 harness/run.py all                               # every scenario, non-zero exit if any fail
   python3 harness/run.py identity [<scenario> ...]         # the frame-identity matrix (scenarios/identity), one table (docs/PLAN_UNIVERSAL_OPENXR.md)
   python3 harness/run.py report [results_dir]              # re-evaluate saved artifacts (no builder needed)
-  python3 harness/run.py bench-quality [quick|full|nvenc] [--qp on|off] [--eye WxH] [--mbps N] [--dump N] [--motion M] [--ref-frames N]
+  python3 harness/run.py bench-quality [quick|full|nvenc|qpcal|ramp] [--qp on|off] [--eye WxH] [--mbps N] [--dump N] [--motion M] [--ref-frames N]
                                                          # benchmark phase 2 headless on the builder + sanity checks (nvenc: the encoder options, lab;
                                                          # --dump N: each configuration's bitstream, warmup + N frames; --ref-frames N: the encoder's input
                                                          # of those frames once, the offline metrics' reference; --motion look|turn|pan|walk: the camera)

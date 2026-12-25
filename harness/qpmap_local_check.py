@@ -16,7 +16,7 @@ import lib
 
 OCTAGON = {"left": [[0, 0], [0.6, 0], [1, 0.4], [1, 0.6], [0.6, 1], [0.4, 1], [0, 0.6]],
            "right": [[0.4, 0], [0.6, 0], [1, 0.4], [1, 0.6], [0.6, 1], [0.4, 1], [0, 0.6], [0, 0.4]]}   # the lab's mask (e2e_qpmap_mask_fill)
-T, BAND = 0.25, 0.10   # nvidia_profile.rs QP_MAP_TRANSITION, MASK_QP_BAND
+T_WARP, T_FULL, BAND = 1.0, 0.25, 0.10   # nvidia_profile.rs QP_MAP_TRANSITION (warped), QP_MAP_TRANSITION_FULL_FRAME, MASK_QP_BAND
 # per codec (CodecTraits.h, nvidia_profile.rs qp_map_center_delta / qp_map_edge_delta): ALVR value, the map's centre and edge constants, its block and top value
 CODEC = {"hevc": (1, -3, 6, 32, 51), "av1": (2, -12, 24, 64, 127)}
 FIX = dict(cs=(0.45, 0.4), sh=(0.4, 0.1), er=(4.0, 5.0))   # harness/fixtures/session.user.json's foveation numbers
@@ -58,7 +58,7 @@ def main(argv):
             geom = ALIGNED.get(eye, FIX)
             pts = lambda p: f"{len(p)} " + " ".join(f"{v}" for q in p for v in q) if p else "0"
             lines.append(f"{name} {eye[0]} {eye[1]} {int(fov)} {geom['cs'][0]} {geom['cs'][1]} {geom['sh'][0]} {geom['sh'][1]} {geom['er'][0]} {geom['er'][1]} "
-                         f"{C} {E} {T} {BAND} {cv} {pts(mask and mask['left'])} {pts(mask and mask['right'])}")
+                         f"{C} {E} {T_WARP if fov else T_FULL} {BAND} {cv} {pts(mask and mask['left'])} {pts(mask and mask['right'])}")
         Path(argv[2]).write_text("\n".join(lines) + "\n")
         return 0
     if len(argv) == 3 and argv[1] == "compare":
@@ -70,7 +70,7 @@ def main(argv):
                 print(f"CHECK FAIL {name}: no dump"); bad += 1; continue
             d = json.loads(p.read_text())
             hid = []
-            cols, rows, exp = lib.qp_map_expected(cfg_of(eye), d["w"], d["h"], fov, C, E, T, mask=mask, ramp=True, band=BAND if mask else 0.0, hidden_out=hid,
+            cols, rows, exp = lib.qp_map_expected(cfg_of(eye), d["w"], d["h"], fov, C, E, T_WARP if fov else T_FULL, mask=mask, ramp=True, band=BAND if mask else 0.0, hidden_out=hid,
                                               block=block, qmax=qmax)
             got = d["data"]
             dims = (cols, rows) == (d["cols"], d["rows"]) and len(got) == len(exp)

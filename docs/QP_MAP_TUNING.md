@@ -13,6 +13,11 @@ In source pixels, the translation inside the full-rate interval equals its left 
 
 The short 10-bit x265 replay used 11 predicted pictures from a one-eye video composite, scaled to an equivalent stereo payload of 150 Mbps at 100 Hz. With the narrow 0.25 transition and alignment, the Sharp centre measured 39.49 dB luma PSNR and the outer region 29.95 dB. Unwarped QP-map measured 39.36 and 34.41 dB. The original warp measured 32.92 and 29.68 dB. This source-grid bilinear inverse probe favours integer alignment. Small differences are inconclusive. NVENC, headset filtering and sustained motion need a live A/B.
 
+**The warp's ramp stays 1.0** (owner, 2026-12-25): the replay above changed the ramp and the alignment together, and the narrow ramp was measured
+on NVENC on the whole frame only. On the warp it puts the QP step on the line where the resolution starts to drop, and the warp is now the
+fallback for the setups tested least. The whole frame keeps 0.25. To decide with numbers: `harness/run.py bench-quality ramp` on a session with
+the warp on (the warped frame at 1.0 and 0.25, HEVC -3 / +6, at the base bitrate and at 60 % of it, each read at the map-off arm's bits).
+
 Run `harness/milder_check.py` for the launcher geometry and `tools/wsl/check_msvc.sh` for block and mask agreement. The client has matching vectors in `tools/qp-sampling/check-warp.sh`. Rebuild the checked-in compression shader with Windows SDK FXC from the `nvenc/encoder` directory after changing its source.
 
 ```powershell

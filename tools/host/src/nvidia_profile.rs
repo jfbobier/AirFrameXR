@@ -123,8 +123,14 @@ pub fn qp_map_center_delta(codec: crate::codec::Codec) -> i64 {
 pub fn qp_map_edge_delta(codec: crate::codec::Codec) -> i64 {
     QP_MAP_EDGE_DELTA * if codec == crate::codec::Codec::Av1 { QP_MAP_AV1_SCALE } else { 1 }
 }
-/// Same source-space ramp for both layouts. See docs/QP_MAP_TUNING.md.
-pub const QP_MAP_TRANSITION: f64 = 0.25;
+/// width of the center->edge ramp, in units of the center region's half size (0.3 = hard edge, 1.0 = gentle), on the warped frame (`foveated`).
+/// 2.1.1 keeps 1.0 here (owner, 2026-12-25): the narrower ramp was measured on the whole frame only, and with the warp a narrow ramp puts the
+/// QP step on the line where the resolution starts to drop; the warp is the fallback for the setups tested least. Bench plan `ramp` compares them.
+pub const QP_MAP_TRANSITION: f64 = 1.0;
+/// The same ramp for the whole frame (the `qp-map` profile, the default since 2.1.1), where the map is the only foveation: at equal bits the
+/// narrower ramp gave the centre +4.3 dB and the periphery -1.2 dB against +3.3 / -1.5 for 1.0 (RTX 5090, 2026-12-04, docs/QP_MAP_TUNING.md:
+/// better on both; owner: "pick the one that gets a slight advantage"). Not judged on a headset.
+pub const QP_MAP_TRANSITION_FULL_FRAME: f64 = 0.25;
 
 /// The band past the encode mask's outline, as a fraction of the eye's source width, over which a hidden block's QP climbs from its own ramp
 /// value to +51 (nvh.cpp nvh_build_qp_map); frame generation draws the same band (framegen.cpp SetMask). 0 = 1.4.1's cliff (+51 right past the

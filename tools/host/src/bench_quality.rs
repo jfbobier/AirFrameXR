@@ -172,7 +172,7 @@ pub struct Options {
     pub metric_stride: i32,
     pub out: Option<std::path::PathBuf>,
     pub preview: Option<std::path::PathBuf>,
-    /// "full" (a+b+c) or "quick" (current settings + presets only)
+    /// "full" (a+b+c) or "quick" (current settings + presets only); lab plans "qpcal", "ramp" (the warp's QP ramp), "av1", "nvenc"
     pub plan: String,
     /// reference render = display grid x this (1: what the game renders at the headset's size, so the score is what streaming
     /// loses; 2: a 2x supersampled render, an absolute reference that also scores the game's own anti-aliasing)
@@ -443,11 +443,10 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
     }
     if opt.plan == "qpcal" {
         // lab (2026-12-14): the AV1 QP map's deltas against HEVC's, at P4 split 3 (the arms of docs/QP_MAP_TUNING.md: each map arm at two
-        // targets, read at the bits of the codec's map-off arm). Use the production ramp for both layouts.
+        // targets, read at the bits of the codec's map-off arm). Each layout at its production ramp (nvidia_profile.rs).
         let base_mbps = base.bitrate_mbps as f32;
         let hi = (base.bitrate_mbps * 1.3).round() as f32;
-        let t = nvidia_profile::QP_MAP_TRANSITION as f32;
-        for fov_level in [0u8, 2u8] {
+        for (fov_level, t) in [(0u8, nvidia_profile::QP_MAP_TRANSITION_FULL_FRAME as f32), (2u8, nvidia_profile::QP_MAP_TRANSITION as f32)] {
             let w = Knobs { fov_level, preset: 4, split: 3, ..today };
             measure(Knobs { codec: 1, qp: 0, mbps: base_mbps, ..w }, &mut results);
             for m in [base_mbps, hi] {
@@ -458,6 +457,20 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
             for &sc in scales {
                 for m in [base_mbps, hi] {
                     measure(Knobs { codec: 2, qp: 1, qpc: -3 * sc, qpe: 6 * sc, qpt: t, mbps: m, ..w }, &mut results);
+                }
+            }
+        }
+    }
+    if opt.plan == "ramp" {
+        // the warp's ramp (2026-12-25, docs/QP_MAP_TUNING.md): the warped frame (the session's geometry when it is foveated) at the production
+        // ramp and at the whole frame's, HEVC -3 / +6, at the base bitrate and at 60 % of it; each map arm at two targets, read at the bits of the
+        // map-off arm, as in qpcal
+        for m0 in [base.bitrate_mbps as f32, (base.bitrate_mbps * 0.6).round() as f32] {
+            let w = Knobs { fov_level: 2, preset: 4, split: 3, codec: 1, ..today };
+            measure(Knobs { qp: 0, mbps: m0, ..w }, &mut results);
+            for t in [nvidia_profile::QP_MAP_TRANSITION as f32, nvidia_profile::QP_MAP_TRANSITION_FULL_FRAME as f32] {
+                for m in [m0, (m0 * 1.3).round()] {
+                    measure(Knobs { qp: 1, qpc: -3, qpe: 6, qpt: t, mbps: m, ..w }, &mut results);
                 }
             }
         }
@@ -510,7 +523,7 @@ pub fn run(origin: Instant, scene: &Path, base: &Base, opt: &Options, event: &dy
                 measure(Knobs { preset, split, ..today }, &mut results);
             }
         }
-    } else if opt.plan != "quick" && opt.plan != "av1" && opt.plan != "qpcal" {
+    } else if opt.plan != "quick" && opt.plan != "av1" && opt.plan != "qpcal" && opt.plan != "ramp" {
         // the two best presets: the best quality that is real time, and the fastest within 0.3 dB of it
         let curve: Vec<(i32, Value)> = results.iter().map(|(k, v)| (k.preset, v.clone())).collect();
         let rt: Vec<&(i32, Value)> = curve.iter().filter(|(_, v)| valid(v)).collect();
