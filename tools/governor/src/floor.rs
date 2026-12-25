@@ -75,13 +75,17 @@ pub struct Fixes {
     pub bleed_standing: bool,
     /// generation off: the late pick's window (ms) in place of `LATE_PICK_MS` (AIRFRAMEXR_LATE_PICK_MS)
     pub late_pick_ms: Option<f64>,
+    /// host, generation on: a boundary with nothing owed and no new rendered frame sends nothing (the headset repeats its picture) instead
+    /// of re-sending the rendered frame with a fresh stamp; decided before the stamp, so no sample is spent or waited for
+    /// (tools/host/src/pipeline.rs `fg_plan_hold`, 2026-12-25)
+    pub no_resend: bool,
 }
 
 impl Fixes {
     /// What 2.1.0 ships (tools/host/src/pipeline.rs `FG_ARRIVAL_WAIT_SHARE`, `fg_resync_due`, `fg_in_order`, `FG_TRIM_MARGIN`;
     /// ovrshim/driver.cpp warm start): the warm start, the arrival wait at 60 % of the period, the host resync after 180 standing frames
     /// with 1 ms of headroom, the oldest waiting frame first and a pair shortened when its frame waited the multiplier less 0.1 periods
-    /// (the default of AIRFRAMEXR_FG_TRIM_MARGIN)
+    /// (the default of AIRFRAMEXR_FG_TRIM_MARGIN), and since 2026-12-25 no re-send on a boundary the game was late for (`no_resend`)
     pub fn v2_1_0(period_ms: f64, ticks_per_frame: u32) -> Self {
         Fixes {
             warm: true,
@@ -91,6 +95,7 @@ impl Fixes {
             arrival_wait_ms: Some(0.6 * period_ms),
             in_order: true,
             trim_periods: Some(ticks_per_frame as f64 - 0.1),
+            no_resend: true,
             ..Default::default()
         }
     }
@@ -386,6 +391,10 @@ impl Floor {
     /// A boundary without a new rendered frame (`fg_plan_hold`): what is still due, else the rendered frame again.
     fn plan_hold(&mut self, tick: u64, h: &mut Host) -> Plan {
         if !self.have_frame {
+            return Plan::Skip;
+        }
+        if self.fixes.no_resend && self.due.is_empty() {
+            self.bleed_starved(h);
             return Plan::Skip;
         }
         let s = match self.stamp(h) {

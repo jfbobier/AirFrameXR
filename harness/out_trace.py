@@ -4,7 +4,7 @@
     python3 harness/out_trace.py <result folder> [...] [--period-ms 10] [--json]
 
 Reads host_pipeline.csv, whose rows carry the lab trace (tools/host/src/pipeline.rs `out_tr`): per output its kind (A a game frame without
-generation, G generated, R the rendered frame, Q re-sent, N green), its position in the pair (t_pos), the boundary it was made for, when the
+generation, G generated, R the rendered frame, Q re-sent (until 2.1.0; since 2026-12-25 nothing is sent there, Q is a fate row only), N green), its position in the pair (t_pos), the boundary it was made for, when the
 encoder thread took the job, and on the encoder thread the arrival wait, the ingest, the pose wait, the generator's render and the foveation +
 NVENC transmit. An output is late when it is handed to ALVR more than one display period after its boundary (the host's
 `send_after_tick_ms`). Per position: the share late, the age's p50 / p95 / p99, and the mean of each station over all outputs and over the

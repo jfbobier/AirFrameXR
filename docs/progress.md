@@ -25,6 +25,21 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
   the 100 host tests in both, the minilab's tests and its five panels plus the holdout). Review fix: the resync's window no longer starts
   again at each display clock correction (first resync 11.6 -> 3.6 s at x2 on the archived Resonance session's 88 corrections). Not built on the builder or in CI, not run on a GPU or a headset. Each change has
   an off switch for the device A/B (docs/EXPERIMENTAL_SWITCHES.md). [Why](POLICY_DESIGN.md#what-the-audit-changed-2026-12-24).
+- **No re-send with generation (2026-12-25, owner; built; minilab tested-pass; no GPU, no headset).** A boundary the game was late for sends
+  nothing, as with generation off, and the headset repeats its picture through its own reprojection; until now the host re-sent the
+  rendered frame rotated to a fresh sample (a second resample, an encode and a decode for the same picture; it was never measured against
+  sending nothing). No switch (the owner's choice). The count is kept (`repeats`, `fg_repeats`, `host_repeats_typ`: the boundaries the game
+  was late for); the window says "game was late" instead of "host repeats" in seven languages, and the recommendation ranks levels that are not
+  clean by the larger of the headset's and the game's count (the headset now counts those periods too). **Numbers that drop without the
+  picture changing:** the streamed fps and the headset's displayed fps counted the re-sends (a new stamp, no new content), so in a game under
+  its level's cap both now read lower by the share the game was late (Gears 11-21: about 8 %). Minilab, against 2.1.0 as it was:
+  x2 age -0.89 ms (p95 -1.38), hitches 0.86 -> 0.21 per run, first hitch 46 / cleared 864; x3 -0.70 ms, hitches 1.61 -> 0.59; holdout agrees;
+  2.1.0 against 2.0.7 is now x2 -1.57 ms with hitches 2.01 -> 0.21, x3 -1.01 ms with 5.49 -> 0.59 ([details](FRAME_GENERATION.md#removed-the-re-send-2026-12-25-210)).
+  Checked: host `cargo check` in three flavours with no warning, the host's 100 unit tests (+ 2 server core) run on Windows from WSL, the
+  minilab's 65 tests and the lab's 38 Python tests, the GUIs compile (Roslyn through WSL), `i18n.py check` and `widths --strict` (all ui / wrap
+  texts fit; the tool tip `Streamer_RecLastRun` wraps in five languages, a free text). Not built on the builder or in CI; not run on a GPU or a
+  headset. To watch on the device: head turns while a game runs under its level's cap, the headset's repeated periods, and the stability
+  scenarios `tracking_blackout_frame` with generation on (real frames still carry the last pose there, so recovery should not need the re-send).
 - **Picture metadata and client fixes (built; streamer packages built in CI at d839221; visionOS app built with Xcode 27.1 at 406e551).**
   Native peers negotiate v1 picture kinds in the v20 handshake; the default visionOS and Quest builds keep FIFO. visionOS: stale decoder
   callbacks dropped, last image released on stop (Linux protocol harness 37 of 37 scenarios and 64 of 64 picture triples, 2026-12-23).

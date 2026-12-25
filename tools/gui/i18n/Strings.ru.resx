@@ -221,7 +221,7 @@
   <data name="Streamer_FirewallBlocks" xml:space="preserve"><value>Брандмауэр Windows блокирует alvr_host.exe: шлем не сможет подключиться.</value></data>
   <data name="Streamer_FirewallNoRule" xml:space="preserve"><value>Нет правила брандмауэра для alvr_host.exe в папке: шлем может не подключиться.</value></data>
   <data name="Streamer_ValueSuffix" xml:space="preserve"><value> значение</value></data>
-  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}: последний запуск {1:0} fps{2}, шлем повторял обычно {3:0.0} % ({4:0.0} % в тяжёлых участках), повторы хоста {5:0.0} %</value></data>
+  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}: последний запуск {1:0} fps{2}, шлем повторял обычно {3:0.0} % ({4:0.0} % в тяжёлых участках), игра опаздывала {5:0.0} %</value></data>
   <data name="Streamer_RecSlowestTenth" xml:space="preserve"><value>, {0:0} в самой медленной десятой части</value></data>
   <data name="Streamer_RecToTry" xml:space="preserve"><value>Стоит попробовать {0}: {1} прошёл чисто и упёрся в свой потолок ({2:0} fps)</value></data>
   <data name="Streamer_NoRunYet" xml:space="preserve"><value>Для {0} на {1} запусков ещё нет.</value></data>
@@ -260,7 +260,7 @@
   <data name="Streamer_P95Streamer" xml:space="preserve"><value>P95 {0} ms, стример {1}</value></data>
   <data name="Streamer_ThisRun" xml:space="preserve"><value>  Этот запуск: </value></data>
   <data name="Streamer_PacketsLost" xml:space="preserve"><value>потеряно</value></data>
-  <data name="Streamer_HostRepeats" xml:space="preserve"><value>Повторы хоста {0} %, пропущено {1} %.</value></data>
+  <data name="Streamer_HostRepeats" xml:space="preserve"><value>Опозд. игры {0} %, пропуски {1} %.</value></data>
   <data name="Streamer_NextTime" xml:space="preserve"><value>  В следующий раз: {0}.</value></data>
   <data name="Streamer_NotStreamed" xml:space="preserve"><value>пропущено </value></data>
   <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>Кодир. {0} / Сеть {1} / Декод. {2} ms</value></data>
@@ -679,7 +679,7 @@
   <data name="Stats_PerEyeSuffix" xml:space="preserve"><value> на глаз</value></data>
   <data name="Stats_GenerationTitle" xml:space="preserve"><value>Генерация</value></data>
   <data name="Stats_Off" xml:space="preserve"><value>выкл.</value></data>
-  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>, повт. хоста </value></data>
+  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>, опозд. игры </value></data>
   <data name="Stats_Encode" xml:space="preserve"><value>Кодир.</value></data>
   <data name="Stats_SplitNoteNotEngaged" xml:space="preserve"><value>раздельное кодир. не сработало: полос {0} из {1}</value></data>
   <data name="Stats_FoveatedSuffix" xml:space="preserve"><value> фовеально</value></data>
@@ -694,7 +694,7 @@
   <data name="Stats_ReportedByTimestamp" xml:space="preserve"><value> по меткам времени</value></data>
   <data name="Stats_Streamed" xml:space="preserve"><value>Поток</value></data>
   <data name="Stats_DisplaySpace" xml:space="preserve"><value>экран </value></data>
-  <data name="Stats_HostRepeats" xml:space="preserve"><value>Повт. хоста</value></data>
+  <data name="Stats_HostRepeats" xml:space="preserve"><value>Опозд. игры</value></data>
   <data name="Stats_OfItsOutputs" xml:space="preserve"><value>от выхода</value></data>
   <data name="Stats_Bitrate" xml:space="preserve"><value>Битрейт</value></data>
   <data name="Stats_Sent" xml:space="preserve"><value>отпр. </value></data>
@@ -716,7 +716,7 @@
   <data name="Stats_SeriesEncNetDec" xml:space="preserve"><value>К + С + Д</value></data>
   <data name="Stats_RepeatedFrames" xml:space="preserve"><value>Повторы кадров, %</value></data>
   <data name="Stats_SeriesHeadset" xml:space="preserve"><value>шлем</value></data>
-  <data name="Stats_SeriesHost" xml:space="preserve"><value>хост</value></data>
+  <data name="Stats_SeriesHost" xml:space="preserve"><value>опозд. игры</value></data>
   <data name="Stats_PerEye" xml:space="preserve"><value>на глаз</value></data>
   <data name="Stats_QualitySuffix" xml:space="preserve"><value>, кач. </value></data>
   <data name="Stats_Frame" xml:space="preserve"><value>Кадр</value></data>

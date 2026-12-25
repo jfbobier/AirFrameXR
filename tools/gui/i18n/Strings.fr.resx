@@ -221,7 +221,7 @@
   <data name="Streamer_FirewallBlocks" xml:space="preserve"><value>Le pare-feu Windows bloque alvr_host.exe : le casque ne peut pas se connecter.</value></data>
   <data name="Streamer_FirewallNoRule" xml:space="preserve"><value>Pare-feu Windows : aucune règle pour alvr_host.exe ici, le casque risque d'échouer.</value></data>
   <data name="Streamer_ValueSuffix" xml:space="preserve"><value> (valeur)</value></data>
-  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0} : dernière partie {1:0} fps{2}, répétitions du casque {3:0.0} % en général ({4:0.0} % aux passages lourds), de l'hôte {5:0.0} %</value></data>
+  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0} : dernière partie {1:0} fps{2}, répétitions du casque {3:0.0} % en général ({4:0.0} % aux passages lourds), jeu en retard {5:0.0} %</value></data>
   <data name="Streamer_RecSlowestTenth" xml:space="preserve"><value>, {0:0} sur ses 10 % les plus lents</value></data>
   <data name="Streamer_RecToTry" xml:space="preserve"><value>{0} à essayer : {1} était fluide et a atteint son plafond ({2:0} fps)</value></data>
   <data name="Streamer_NoRunYet" xml:space="preserve"><value>Aucune partie enregistrée pour {0} sur {1}.</value></data>
@@ -260,7 +260,7 @@
   <data name="Streamer_P95Streamer" xml:space="preserve"><value>P95 {0} ms, streamer {1}</value></data>
   <data name="Streamer_ThisRun" xml:space="preserve"><value>  Cette partie : </value></data>
   <data name="Streamer_PacketsLost" xml:space="preserve"><value>perdus</value></data>
-  <data name="Streamer_HostRepeats" xml:space="preserve"><value>Répétitions de l'hôte {0} %, sauts {1} %.</value></data>
+  <data name="Streamer_HostRepeats" xml:space="preserve"><value>Jeu en retard {0} %, sauts {1} %.</value></data>
   <data name="Streamer_NextTime" xml:space="preserve"><value>  La prochaine fois : {0}.</value></data>
   <data name="Streamer_NotStreamed" xml:space="preserve"><value>non envoyés </value></data>
   <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>Enc. {0} / Réseau {1} / Déc. {2} ms</value></data>
@@ -679,7 +679,7 @@ Le jeu le prend à son démarrage. Un changement ferme le streamer (relancez-le 
   <data name="Stats_PerEyeSuffix" xml:space="preserve"><value> par œil</value></data>
   <data name="Stats_GenerationTitle" xml:space="preserve"><value>Génération</value></data>
   <data name="Stats_Off" xml:space="preserve"><value>non</value></data>
-  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>, répét. hôte </value></data>
+  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>, jeu en retard </value></data>
   <data name="Stats_Encode" xml:space="preserve"><value>Encodage</value></data>
   <data name="Stats_SplitNoteNotEngaged" xml:space="preserve"><value>encodage scindé inactif : {0} bande(s), {1} attendues</value></data>
   <data name="Stats_FoveatedSuffix" xml:space="preserve"><value> fovéale</value></data>
@@ -694,7 +694,7 @@ Le jeu le prend à son démarrage. Un changement ferme le streamer (relancez-le 
   <data name="Stats_ReportedByTimestamp" xml:space="preserve"><value> selon les horodatages</value></data>
   <data name="Stats_Streamed" xml:space="preserve"><value>Envoyé</value></data>
   <data name="Stats_DisplaySpace" xml:space="preserve"><value>écran </value></data>
-  <data name="Stats_HostRepeats" xml:space="preserve"><value>Répét. hôte</value></data>
+  <data name="Stats_HostRepeats" xml:space="preserve"><value>Jeu en retard</value></data>
   <data name="Stats_OfItsOutputs" xml:space="preserve"><value>des sorties</value></data>
   <data name="Stats_Bitrate" xml:space="preserve"><value>Débit</value></data>
   <data name="Stats_Sent" xml:space="preserve"><value>réel </value></data>
@@ -716,7 +716,7 @@ Le jeu le prend à son démarrage. Un changement ferme le streamer (relancez-le 
   <data name="Stats_SeriesEncNetDec" xml:space="preserve"><value>enc + rés + déc</value></data>
   <data name="Stats_RepeatedFrames" xml:space="preserve"><value>Images répétées (%)</value></data>
   <data name="Stats_SeriesHeadset" xml:space="preserve"><value>casque</value></data>
-  <data name="Stats_SeriesHost" xml:space="preserve"><value>hôte</value></data>
+  <data name="Stats_SeriesHost" xml:space="preserve"><value>jeu en retard</value></data>
   <data name="Stats_PerEye" xml:space="preserve"><value>par œil</value></data>
   <data name="Stats_QualitySuffix" xml:space="preserve"><value>, qualité </value></data>
   <data name="Stats_Frame" xml:space="preserve"><value>Image</value></data>

@@ -221,7 +221,7 @@
   <data name="Streamer_FirewallBlocks" xml:space="preserve"><value>El Firewall de Windows bloquea alvr_host.exe: el visor no puede conectarse.</value></data>
   <data name="Streamer_FirewallNoRule" xml:space="preserve"><value>Sin regla del Firewall de Windows para alvr_host.exe aquí: el visor quizá no conecte.</value></data>
   <data name="Streamer_ValueSuffix" xml:space="preserve"><value> valor</value></data>
-  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}: última partida {1:0} fps{2}, el visor repitió el {3:0.0} % típico ({4:0.0} % en sus partes exigentes), repeticiones del host {5:0.0} %</value></data>
+  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}: última partida {1:0} fps{2}, el visor repitió el {3:0.0} % típico ({4:0.0} % en sus partes exigentes), juego retrasado {5:0.0} %</value></data>
   <data name="Streamer_RecSlowestTenth" xml:space="preserve"><value>, {0:0} en su peor 10 %</value></data>
   <data name="Streamer_RecToTry" xml:space="preserve"><value>{0} por probar: {1} fue limpio y llenó su límite ({2:0} fps)</value></data>
   <data name="Streamer_NoRunYet" xml:space="preserve"><value>Aún no hay partidas registradas de {0} en {1}.</value></data>
@@ -260,7 +260,7 @@
   <data name="Streamer_P95Streamer" xml:space="preserve"><value>P95 {0} ms, streamer {1}</value></data>
   <data name="Streamer_ThisRun" xml:space="preserve"><value>  Esta partida: </value></data>
   <data name="Streamer_PacketsLost" xml:space="preserve"><value>perdidos</value></data>
-  <data name="Streamer_HostRepeats" xml:space="preserve"><value>Repeticiones del host {0} %, omitidos {1} %.</value></data>
+  <data name="Streamer_HostRepeats" xml:space="preserve"><value>Juego tarde {0} %, omitidos {1} %.</value></data>
   <data name="Streamer_NextTime" xml:space="preserve"><value>  La próxima vez: {0}.</value></data>
   <data name="Streamer_NotStreamed" xml:space="preserve"><value>no enviados </value></data>
   <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>Codif. {0} / Red {1} / Decodif. {2} ms</value></data>
@@ -679,7 +679,7 @@ El juego lo toma al iniciarse. Un cambio cierra el streamer (vuelve a iniciarlo 
   <data name="Stats_PerEyeSuffix" xml:space="preserve"><value> por ojo</value></data>
   <data name="Stats_GenerationTitle" xml:space="preserve"><value>Generación</value></data>
   <data name="Stats_Off" xml:space="preserve"><value>no</value></data>
-  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>, host repite </value></data>
+  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>, juego tarde </value></data>
   <data name="Stats_Encode" xml:space="preserve"><value>Codif.</value></data>
   <data name="Stats_SplitNoteNotEngaged" xml:space="preserve"><value>división no activada: {0} franja(s), se esperaban {1}</value></data>
   <data name="Stats_FoveatedSuffix" xml:space="preserve"><value> foveado</value></data>
@@ -694,7 +694,7 @@ El juego lo toma al iniciarse. Un cambio cierra el streamer (vuelve a iniciarlo 
   <data name="Stats_ReportedByTimestamp" xml:space="preserve"><value> por marca de tiempo</value></data>
   <data name="Stats_Streamed" xml:space="preserve"><value>Enviado</value></data>
   <data name="Stats_DisplaySpace" xml:space="preserve"><value>panel </value></data>
-  <data name="Stats_HostRepeats" xml:space="preserve"><value>Repet. host</value></data>
+  <data name="Stats_HostRepeats" xml:space="preserve"><value>Juego tarde</value></data>
   <data name="Stats_OfItsOutputs" xml:space="preserve"><value>de su salida</value></data>
   <data name="Stats_Bitrate" xml:space="preserve"><value>Bitrate</value></data>
   <data name="Stats_Sent" xml:space="preserve"><value>real </value></data>
@@ -716,7 +716,7 @@ El juego lo toma al iniciarse. Un cambio cierra el streamer (vuelve a iniciarlo 
   <data name="Stats_SeriesEncNetDec" xml:space="preserve"><value>cod+red+dec</value></data>
   <data name="Stats_RepeatedFrames" xml:space="preserve"><value>Fotogramas rep. (%)</value></data>
   <data name="Stats_SeriesHeadset" xml:space="preserve"><value>visor</value></data>
-  <data name="Stats_SeriesHost" xml:space="preserve"><value>host</value></data>
+  <data name="Stats_SeriesHost" xml:space="preserve"><value>juego tarde</value></data>
   <data name="Stats_PerEye" xml:space="preserve"><value>por ojo</value></data>
   <data name="Stats_QualitySuffix" xml:space="preserve"><value>, calidad </value></data>
   <data name="Stats_Frame" xml:space="preserve"><value>Imagen</value></data>
