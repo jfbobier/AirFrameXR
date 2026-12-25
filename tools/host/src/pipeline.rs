@@ -46,7 +46,7 @@ use std::{
 const INTAKE_DEPTH: usize = 3;
 /// 2.1.0: the generation's arrival wait as a share of the display period (6 ms at 100 Hz; a fixed 4 ms until 2.0.7). The governor
 /// minilab's paired panels (harness/fixes_lab.py): fewer repeats and hitches at x2 and x3 and slightly younger pictures, from frames
-/// that land just after their boundary being taken there instead of re-sending the last one (docs/POLICY_DESIGN.md)
+/// that land just after their boundary being taken there instead of repeating the last one (docs/POLICY_DESIGN.md)
 const FG_ARRIVAL_WAIT_SHARE: f64 = 0.6;
 /// 2.1.0: with frame generation a pair whose rendered frame waited the multiplier less this many periods (x2 1.9, x3 2.9) since its
 /// arrival starts one slot late (`fg_plan_ingested`). Between "stood one period" (about 1.3) and "waited behind another frame" (m and
@@ -103,7 +103,8 @@ struct Arrived {
 /// + the ones left empty; late_picks are the periods whose picture arrived just after the boundary and was sent at once (counted with the
 /// ones that got a picture, see `late_pick_ms`); superseded and intake_drains are game frames dropped before the pick; encoder_overruns are jobs replaced at the
 /// encoder's mailbox while it was still busy (`_frames`: the ones that were a game frame's); fg_* are frame generation's dropped late frames,
-/// re-sent frames and boundaries skipped for want of a tracking sample; key_frames the key frames sent on request; video_queue_drops the
+/// boundaries left empty because the game's next frame was late (`fg_repeats`: the headset repeats; re-sent by the host until 2.1.0) and
+/// boundaries skipped for want of a tracking sample; key_frames the key frames sent on request; video_queue_drops the
 /// times ALVR's send queue was full (a stalled link); frames_not_queued the frames ALVR did not queue (its queue full, or dropped while it
 /// waits for the key frame after that), not counted as sent.
 #[derive(Clone, Copy, Default)]
@@ -264,8 +265,8 @@ impl FgRate {
 /// the display rate (ipc appPeriodMul m). Rendered frame B arrives: if a previous frame A exists, the boundary gets the interpolated frame
 /// S(A, B) at t = 1/m and the rest of the pattern is `due`: the further fractions (2/m, ...) then B itself (t = 1). C arriving while
 /// anything is due waits in the intake (`on_boundary` does not pick it): B goes out, then S(B, C, 1/m)..., then C, so the schedule never
-/// shifts. A boundary with nothing due first waits briefly for the expected rendered frame (`fg_wait_arrival`) and otherwise re-sends B
-/// rotated to the new head sample (the headset would repeat it anyway; the rotation keeps head turns smooth). Every output is stamped with
+/// shifts. A boundary with nothing due first waits briefly for the expected rendered frame (`fg_wait_arrival`) and otherwise sends nothing:
+/// the headset shows B again through its own reprojection, as with generation off (`fg_plan_hold`). Every output is stamped with
 /// a tracking sample newer than the last sent frame (`fg_pick_sample_now`: one kept in hand) and rotated to it; with no such sample the
 /// boundary is skipped and what it owed stays owed (`fg_no_sample`).
 struct FgState {
@@ -290,7 +291,6 @@ struct FgState {
 enum FgKind {
     Synth,
     Real,
-    Repeat,
 }
 
 /// what one boundary encodes
@@ -452,6 +452,8 @@ pub struct Pipeline {
     fg_have_frame: AtomicBool,
     pub fg_synths: AtomicU64,
     pub fg_reals: AtomicU64,
+    /// boundaries with nothing owed and the game's next frame not there: nothing is sent and the headset repeats its last picture (the host
+    /// re-sent it until 2.1.0; the names `repeats`, `fg_repeats` and `host_repeats_typ` are kept, the run records stay comparable)
     pub fg_repeats: AtomicU64,
     pub fg_holds: AtomicU64,
     /// boundaries skipped because no tracking sample newer than the last sent frame had arrived
@@ -706,8 +708,9 @@ impl Pipeline {
     fn fg_plan_app(&self, handle: *mut std::ffi::c_void, ipc: *mut std::ffi::c_void, h: Held, boundary: Instant) -> Plan {
         if !h.frame.has_projection {
             // no projection layer (a loading screen, or a menu made of quads: Zelda BotW's BetterVR inventory and scope): the slot goes out as
-            // is, nothing to interpolate, and the held world frame is dropped: a boundary without a new arrival would otherwise re-send it
-            // between the quad frames (menu / world / menu on the headset, 2026-10-16); the next projection frame starts the history again
+            // is, nothing to interpolate, and the held world frame is dropped: the next projection frame starts the history again, nothing
+            // is interpolated across the menu (until 2.1.0 a boundary without a new arrival also re-sent the held world frame between the
+            // quad frames: menu / world / menu on the headset, 2026-10-16)
             let mut st = self.fg.lock();
             st.passthrough += 1;
             st.due.clear();
@@ -845,7 +848,7 @@ impl Pipeline {
         }
     }
 
-    /// A boundary with nothing due (frame generation on; the next output would repeat the rendered frame): the next rendered frame is expected
+    /// A boundary with nothing due (frame generation on; without a new rendered frame the headset repeats its picture): the next rendered frame is expected
     /// about now (the app publishes every other period and, released at a boundary, lands near one), so wait for it until
     /// AIRFRAMEXR_FG_ARRIVAL_WAIT_MS (4) past the boundary and take it as this boundary's arrival. Without the wait the schedule flipped
     /// between "arrived just before" and "just after" the boundary: a frame dropped, then one repeated, 6 % of the boundaries in the rig's
@@ -877,12 +880,21 @@ impl Pipeline {
         a
     }
 
-    /// A boundary without a new rendered frame (frame generation on): the synthetic or the rendered frame still due, else the rendered frame again.
+    /// A boundary without a new rendered frame (frame generation on): the synthetic or the rendered frame still due. With nothing due the
+    /// game's next frame is late and the boundary sends nothing, as with generation off: the headset shows its last picture again, turned to
+    /// the display pose by its own reprojection. Until 2.1.0 the host re-sent the rendered frame rotated to a fresh tracking sample: the same
+    /// picture with a second resample, an encode and a decode more (removed 2026-12-25, docs/FRAME_GENERATION.md). Counted in `fg_repeats`
+    /// (the picture repeats on the headset), before the sample wait: nothing is stamped, so no sample is spent or waited for.
     fn fg_plan_hold(&self) -> Plan {
         if !self.fg_have_frame.load(Ordering::Relaxed) {
             return Plan::Skip;
         }
         let mut st = self.fg.lock();
+        if st.due.is_empty() {
+            self.fg_repeats.fetch_add(1, Ordering::Relaxed);
+            fate(st.last_counter, "Q", Instant::now(), 0, 0);
+            return Plan::Skip;
+        }
         let Some((sts, q)) = self.fg_pick_sample() else {
             // no fresh sample: the output stays owed (the pattern slides one boundary; with one sample in hand this is rare)
             self.fg_no_sample.fetch_add(1, Ordering::Relaxed);
@@ -891,8 +903,7 @@ impl Pipeline {
         let (counter, submit_s, arrival) = (st.last_counter, st.last_submit_s, st.last_arrival);
         match st.due.pop_front() {
             Some(t) if t < 1.0 => Plan::Fg { mode: 1, t, q, ts: sts, counter, submit_s, arrival, kind: FgKind::Synth },
-            Some(_) => Plan::Fg { mode: 0, t: 0.0, q, ts: sts, counter, submit_s, arrival, kind: FgKind::Real },
-            None => Plan::Fg { mode: 0, t: 0.0, q, ts: sts, counter, submit_s, arrival, kind: FgKind::Repeat },
+            _ => Plan::Fg { mode: 0, t: 0.0, q, ts: sts, counter, submit_s, arrival, kind: FgKind::Real },
         }
     }
 
@@ -1256,7 +1267,6 @@ impl Pipeline {
             _ if !synchronous => PictureKind::Unknown,
             Plan::Fg { kind: FgKind::Real, .. } => PictureKind::Real,
             Plan::Fg { kind: FgKind::Synth, .. } => PictureKind::Generated,
-            Plan::Fg { kind: FgKind::Repeat, .. } => PictureKind::Resend,
             _ => PictureKind::Unknown,
         };
         self.send(pending, codec, bytes, boundary, sim_ring, trace, (stamp.ts, picture_kind));
@@ -1402,16 +1412,15 @@ impl Pipeline {
         true
     }
 
-    /// Frame generation's counts for an encoded output (synthetic, rendered, repeated), its fate row, and the generator's statistics
+    /// Frame generation's counts for an encoded output (synthetic, rendered), its fate row, and the generator's statistics
     /// every tenth output.
     fn count_generated(&self, handle: *mut std::ffi::c_void, plan: &Plan, stamp: &OutputStamp, t0: Instant, run: &mut EncoderRun) {
         if let Plan::Fg { kind, mode, .. } = plan {
             match kind {
                 FgKind::Synth => self.fg_synths.fetch_add(1, Ordering::Relaxed),
                 FgKind::Real => self.fg_reals.fetch_add(1, Ordering::Relaxed),
-                FgKind::Repeat => self.fg_repeats.fetch_add(1, Ordering::Relaxed),
             };
-            fate(stamp.counter, match kind { FgKind::Synth => "G", FgKind::Real => "R", FgKind::Repeat => "Q" }, t0, *mode as u64, stamp.ts.as_nanos() as u64);
+            fate(stamp.counter, match kind { FgKind::Synth => "G", FgKind::Real => "R" }, t0, *mode as u64, stamp.ts.as_nanos() as u64);
             run.fg_encodes += 1;
             if run.fg_encodes % 10 == 1 {
                 let mut buf = [0 as std::ffi::c_char; 4096];
@@ -1435,7 +1444,7 @@ impl Pipeline {
     }
 
     /// The sent row's last columns, the lab trace (perf-lab-201): the output's kind (A a game frame without generation, G generated, R the
-    /// rendered frame, Q re-sent, N green), its position in the pair, when the thread took the job, and the waits and calls of `out_tr`
+    /// rendered frame, N green; Q, a boundary the game was late for, sends nothing since 2026-12-25), its position in the pair, when the thread took the job, and the waits and calls of `out_tr`
     /// plus the generator's render and the transmit.
     #[cfg(feature = "telemetry")]
     fn sent_row_tail(&self, handle: *mut std::ffi::c_void, plan: &Plan, boundary_idx: u64, t_pickup: Instant) -> String {
@@ -1443,7 +1452,6 @@ impl Pipeline {
             Plan::Slot(_) => ("A", 1.0),
             Plan::Fg { kind: FgKind::Synth, t, .. } => ("G", *t),
             Plan::Fg { kind: FgKind::Real, .. } => ("R", 1.0),
-            Plan::Fg { kind: FgKind::Repeat, .. } => ("Q", 1.0),
             Plan::Green | Plan::Skip => ("N", 0.0),
         };
         let w = OUT_TR.with(|c| c.get());

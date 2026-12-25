@@ -550,10 +550,12 @@ namespace AirFrameXR
 
         // The proposal from config\games\<exe>.json for the running game on the connected headset (null = no run recorded). Levels in order; a level
         // counts when its last run lasted 30 s or more; "clean" = in the typical 10-second window the headset repeated under 5 % of its periods
-        // AND the host repeated under 5 % of its outputs (a game under the level's cap makes the host re-send its last frame: the headset shows a
-        // frame every period, frozen content; Valor Mortis at 1/2 on the Vision Pro read 0.4 % headset / 14 % host, 2026-10-17). The fastest
-        // clean level is proposed; if that run rendered at least 95 % of the level's fps cap (the game was held back) and the next level has no
-        // run yet, the next level is proposed once. No clean level: the one with the fewest repeats (headset and host added).
+        // AND the game was late for under 5 % of the host's boundaries (`host_repeats_typ`: a game under the level's cap leaves boundaries with
+        // nothing new; until 2.1.0 the host re-sent its last frame there and the headset, shown a frame every period, did not count the frozen
+        // content: Valor Mortis at 1/2 on the Vision Pro read 0.4 % headset / 14 % host, 2026-10-17; since 2.1.0 the host sends nothing and the
+        // headset counts those periods too). The fastest clean level is proposed; if that run rendered at least 95 % of the level's fps cap (the
+        // game was held back) and the next level has no run yet, the next level is proposed once. No clean level: the one with the fewest
+        // repeats, the larger of the two counts (added, a 2.1.0 run would count the game's late periods twice).
         static readonly string[] Levels = { "third", "half" };
         static readonly double[] LevelCap = { 1.0 / 3, 0.5 };
         (string level, string why)? Recommend(string exe, string hs)
@@ -570,7 +572,8 @@ namespace AirFrameXR
                     if (double.IsNaN(hostRep)) hostRep = 0;
                     bool clean = headsetRep < 0.05 && hostRep < 0.05;
                     // a clean level beats any dirty one and a faster clean level beats a slower one; among dirty ones the fewest repeats
-                    if (clean || (!bestClean && (best < 0 || headsetRep + hostRep < bestScore))) { best = i; bestClean = clean; bestScore = headsetRep + hostRep; bestRun = run; }
+                    double score = Math.Max(headsetRep, hostRep);
+                    if (clean || (!bestClean && (best < 0 || score < bestScore))) { best = i; bestClean = clean; bestScore = score; bestRun = run; }
                 }
                 if (best < 0) return null;
                 string[] names = { "x3", "x2" };   // in the order of Levels

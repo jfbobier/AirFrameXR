@@ -221,7 +221,7 @@
   <data name="Streamer_FirewallBlocks" xml:space="preserve"><value>Windows 防火墙阻止了 alvr_host.exe：头显无法连接。</value></data>
   <data name="Streamer_FirewallNoRule" xml:space="preserve"><value>此文件夹中的 alvr_host.exe 没有 Windows 防火墙规则：头显可能无法连接。</value></data>
   <data name="Streamer_ValueSuffix" xml:space="preserve"><value> 数值</value></data>
-  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}：上次运行 {1:0} fps{2}，头显重复帧典型值 {3:0.0} %（重负载段 {4:0.0} %），主机重复 {5:0.0} %</value></data>
+  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}：上次运行 {1:0} fps{2}，头显重复帧典型值 {3:0.0} %（重负载段 {4:0.0} %），游戏帧迟到 {5:0.0} %</value></data>
   <data name="Streamer_RecSlowestTenth" xml:space="preserve"><value>，最慢 10 % 时段 {0:0}</value></data>
   <data name="Streamer_RecToTry" xml:space="preserve"><value>可尝试 {0}：{1} 表现稳定且达到了上限（{2:0} fps）</value></data>
   <data name="Streamer_NoRunYet" xml:space="preserve"><value>{0} 在 {1} 上尚无运行记录。</value></data>
@@ -260,7 +260,7 @@
   <data name="Streamer_P95Streamer" xml:space="preserve"><value>P95 {0} ms，串流器 {1}</value></data>
   <data name="Streamer_ThisRun" xml:space="preserve"><value>  本次运行： </value></data>
   <data name="Streamer_PacketsLost" xml:space="preserve"><value>丢包</value></data>
-  <data name="Streamer_HostRepeats" xml:space="preserve"><value>主机重复 {0} %，跳过 {1} %。</value></data>
+  <data name="Streamer_HostRepeats" xml:space="preserve"><value>游戏帧迟到 {0} %，跳过 {1} %。</value></data>
   <data name="Streamer_NextTime" xml:space="preserve"><value>  下次：{0}。</value></data>
   <data name="Streamer_NotStreamed" xml:space="preserve"><value>未串流 </value></data>
   <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>编码 {0} / 网络 {1} / 解码 {2} ms</value></data>
@@ -679,7 +679,7 @@ visionOS 报告的 Vision Pro 视场角（左眼）：正切值外侧 1.78、内
   <data name="Stats_PerEyeSuffix" xml:space="preserve"><value> 单眼</value></data>
   <data name="Stats_GenerationTitle" xml:space="preserve"><value>帧生成</value></data>
   <data name="Stats_Off" xml:space="preserve"><value>关</value></data>
-  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>，主机重复 </value></data>
+  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>，游戏帧迟到 </value></data>
   <data name="Stats_Encode" xml:space="preserve"><value>编码</value></data>
   <data name="Stats_SplitNoteNotEngaged" xml:space="preserve"><value>分片编码未生效：{0} 个条带，应为 {1}</value></data>
   <data name="Stats_FoveatedSuffix" xml:space="preserve"><value> 注视点</value></data>
@@ -694,7 +694,7 @@ visionOS 报告的 Vision Pro 视场角（左眼）：正切值外侧 1.78、内
   <data name="Stats_ReportedByTimestamp" xml:space="preserve"><value> 按时间戳统计</value></data>
   <data name="Stats_Streamed" xml:space="preserve"><value>已串流</value></data>
   <data name="Stats_DisplaySpace" xml:space="preserve"><value>显示 </value></data>
-  <data name="Stats_HostRepeats" xml:space="preserve"><value>主机重复</value></data>
+  <data name="Stats_HostRepeats" xml:space="preserve"><value>游戏帧迟到</value></data>
   <data name="Stats_OfItsOutputs" xml:space="preserve"><value>占输出比例</value></data>
   <data name="Stats_Bitrate" xml:space="preserve"><value>码率</value></data>
   <data name="Stats_Sent" xml:space="preserve"><value>发送 </value></data>
@@ -716,7 +716,7 @@ visionOS 报告的 Vision Pro 视场角（左眼）：正切值外侧 1.78、内
   <data name="Stats_SeriesEncNetDec" xml:space="preserve"><value>编+网+解</value></data>
   <data name="Stats_RepeatedFrames" xml:space="preserve"><value>重复帧（%）</value></data>
   <data name="Stats_SeriesHeadset" xml:space="preserve"><value>头显</value></data>
-  <data name="Stats_SeriesHost" xml:space="preserve"><value>主机</value></data>
+  <data name="Stats_SeriesHost" xml:space="preserve"><value>游戏帧迟到</value></data>
   <data name="Stats_PerEye" xml:space="preserve"><value>单眼</value></data>
   <data name="Stats_QualitySuffix" xml:space="preserve"><value>，画质 </value></data>
   <data name="Stats_Frame" xml:space="preserve"><value>帧</value></data>

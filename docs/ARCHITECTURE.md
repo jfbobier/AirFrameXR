@@ -7,13 +7,13 @@
 | Owner | Generation OFF | Generation ON |
 |---|---|---|
 | Game and shim | Preserve the frozen OFF design, useful render throughput and stable pose cadence. | Release at the selected divisor with bounded lead. Limit outstanding GPU work. |
-| Host | Keep the intake gate, late pick, ordered delivery and drain safeguards. | Own the interpolation pattern, real endpoint, re-send and bounded waits. The multiplier sets pattern length. |
+| Host | Keep the intake gate, late pick, ordered delivery and drain safeguards. | Own the interpolation pattern, real endpoint and bounded waits; a boundary the game was late for sends nothing (no re-send since 2026-12-25). The multiplier sets pattern length. |
 | Headset | Preserve current selection, pose and resubmission semantics. | Decide from decoded pictures on the device. Avoid an extra wait or a network request. Prefer real pictures at a compulsory eviction only when measured safe. |
 | Clock | Use actual downstream queue wait to correct persistent phase error. | Keep the same loop. No per-poll permission from the host. |
 
 Measure distinct displayed content, its real subset, repeated periods, hitches and source-to-visible age. With generation OFF, prioritize fresh throughput and smoothness within the latency allowance. With generation ON, reduce latency while preserving throughput, real content and cadence. Inspect newly introduced hitches separately from those removed. Averages can hide the first hitch in a previously smooth session. A successful pick, GPU completion and physical presentation are different events.
 
-**Optional picture metadata.** Native peers negotiate a version in the existing ALVR v20 capability and configuration JSON before video starts. The legacy path keeps the original header and payload boundary. A negotiated native header keeps the timestamp intact and uses an unsigned byte for IDR and picture kind (unknown, real, interpolation or re-send). Associate metadata with the actual encoded output and carry it through decode. Keep keyframe recovery independent of kind. A re-send can be a picture the headset has never shown. Do not infer a repeat from tracking time or infer kind from position in the stream. Reset negotiated state on reconnect. An unmodified client stays on the legacy path.
+**Optional picture metadata.** Native peers negotiate a version in the existing ALVR v20 capability and configuration JSON before video starts. The legacy path keeps the original header and payload boundary. A negotiated native header keeps the timestamp intact and uses an unsigned byte for IDR and picture kind (unknown, real, interpolation or re-send; the host has sent no re-send since 2026-12-25, the value stays defined). Associate metadata with the actual encoded output and carry it through decode. Keep keyframe recovery independent of kind. A re-send can be a picture the headset has never shown. Do not infer a repeat from tracking time or infer kind from position in the stream. Reset negotiated state on reconnect. An unmodified client stays on the legacy path.
 
 **Telemetry-only observer.** The lab correlates release, arrival, encode, send, decode, queue, choice and completion records off the frame path. Count missing records and preserve uncertainty. Never wait for the observer or let it approve a frame. Compile its probes and state out of release builds. Retain the normal feedback used by the running policy. Keep GPU utilization and windowed GPU timing as optional diagnostic evidence, with no new GPU query or saturation threshold on a scheduling thread.
 
@@ -273,8 +273,10 @@ it will be shown at. The user's game fps lock (`appMinPeriodUs`, `video.frame_ge
 thread keeps a fixed pattern per game period (`pipeline.rs` `FgState`): rendered frame B arrives, A being the previous one, and the
 boundaries get S(A, B, 1/m), ..., S(A, B, (m-1)/m), then B itself. A frame C that arrives while any of these is still due waits in the intake
 (the clock thread does not pick it), so the schedule never shifts and every rendered frame is shown in order; if the encoder fell a boundary
-behind, the late B is dropped and C's pattern starts at once (the motion stays continuous). A boundary with nothing due waits up to 4 ms
-for the expected frame (`fg_wait_arrival`), else re-sends B rotated to the new head sample. Every output is stamped with a tracking sample
+behind, the late B is dropped and C's pattern starts at once (the motion stays continuous). A boundary with nothing due waits up to 60 %
+of the display period for the expected frame (`fg_wait_arrival`), else sends nothing: the headset repeats B through its own reprojection,
+as with generation off (until 2.1.0 the host re-sent B rotated to the new head sample; docs/FRAME_GENERATION.md, "Removed: the re-send").
+Every output is stamped with a tracking sample
 newer than the last sent frame, one sample kept in hand, and rotated to it (head turns stay at the display rate); no such sample: the
 boundary is skipped and what it owed stays owed. A frame without a projection layer (a loading screen, a menu of quads) goes out as is and
 the generator's history restarts. The streamer's x2 / x3 buttons change the rate live (stdin `frame_gen_rate`: the pattern and

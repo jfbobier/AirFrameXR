@@ -56,6 +56,7 @@ fn fixes_arm(arm: &str, sc: &Scenario) -> Option<Box<dyn Policy>> {
             "inorder" => x.in_order = true,
             w if w.starts_with("rs") => x.running_start_ms = Some(w[2..].parse::<f64>().expect("rsN: N/10 ms") / 10.),
             "noslide" => x.no_slide = true,
+            "noresend" => x.no_resend = true,
             "nosync" => (x.host_resync, x.shim_resync) = (false, false),
             "notrim" => x.trim_periods = None,
             // bleedT[-H[-C]]: OFXR's phase trim, slack target T/10 ms over H rendered frames (3), steps of at most C/10 ms (20);

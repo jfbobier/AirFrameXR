@@ -401,7 +401,7 @@ or late, and a counter that already exists in the engine (`pipeline.rs` `stats_j
 |---|---|---|---|---|---|
 | 1 | The game's release (shim) | one release per boundary (per 2 or 3 under generation), one frame in flight on the GPU | a game slower than a period free-runs; a standing queue skips one release (the gate) | `releases_late`, `gate_holds` | no |
 | 2 | Intake queue (host) | 3 frames, in order | a fourth frame drops the oldest; under generation the newest wins; a queue standing 30 boundaries drops one | `superseded`, `intake_drains` | no |
-| 3 | Boundary pick (clock thread) | one job per display period | nothing arrived: the boundary stays empty (generation: a re-sent frame, or a skip without a tracking sample) | `slots_empty`, `fg.repeats`, `fg.no_sample` | `host_repeats_typ`, `skipped` |
+| 3 | Boundary pick (clock thread) | one job per display period | nothing arrived: the boundary stays empty (generation: the game was late, nothing sent since 2.1.0 and a re-sent frame before; or a skip without a tracking sample) | `slots_empty`, `fg.repeats`, `fg.no_sample` | `host_repeats_typ`, `skipped` |
 | 4 | Encoder mailbox | 1 job | the encoder still busy at the next boundary: the new job replaces the waiting one, whatever its kind | `encoder_overruns`, `fg.dropped` | no |
 | 5 | Encoder thread | the generator's passes, the foveation pass, NVENC | (its time is station 4's cause) | encode p50 / p95 | yes |
 | 6 | ALVR's video queue | 6 frames (`refactor`) | full: the frame is dropped and a key frame asked for | `server_core`'s dropped count, `idr_restarts` | no |

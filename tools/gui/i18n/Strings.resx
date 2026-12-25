@@ -222,7 +222,7 @@
   <data name="Streamer_FirewallBlocks" xml:space="preserve"><value>Windows Firewall blocks alvr_host.exe: the headset cannot connect.</value><comment>wrap | warning at the top of the page</comment></data>
   <data name="Streamer_FirewallNoRule" xml:space="preserve"><value>No Windows Firewall rule for alvr_host.exe in this folder: the headset may not connect.</value><comment>wrap | warning at the top of the page</comment></data>
   <data name="Streamer_ValueSuffix" xml:space="preserve"><value> value</value><comment>free | screen reader only: after a slider's name, its number box ('Gamma value'); starts with a space</comment></data>
-  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}: last run {1:0} fps{2}, headset repeated {3:0.0} % typical ({4:0.0} % in its heavy parts), host repeats {5:0.0} %</value><comment>free | tool tip; {0} = x2 or x3, {1} = fps, {2} = Streamer_RecSlowestTenth or nothing, {3} {4} {5} = percentages</comment></data>
+  <data name="Streamer_RecLastRun" xml:space="preserve"><value>{0}: last run {1:0} fps{2}, headset repeated {3:0.0} % typical ({4:0.0} % in its heavy parts), game was late {5:0.0} %</value><comment>free | tool tip; {0} = x2 or x3, {1} = fps, {2} = Streamer_RecSlowestTenth or nothing, {3} {4} {5} = percentages</comment></data>
   <data name="Streamer_RecSlowestTenth" xml:space="preserve"><value>, {0:0} in its slowest tenth</value><comment>free | inside Streamer_RecLastRun; {0} = fps; starts with a comma</comment></data>
   <data name="Streamer_RecToTry" xml:space="preserve"><value>{0} to try: {1} was clean and filled its cap ({2:0} fps)</value><comment>free | tool tip; {0} = the next rate (x2 or x3), {1} = the clean one, {2} = fps</comment></data>
   <data name="Streamer_NoRunYet" xml:space="preserve"><value>No run recorded yet for {0} on {1}.</value><comment>free | tool tip of frame generation; {0} = game exe, {1} = headset name</comment></data>
@@ -261,7 +261,7 @@
   <data name="Streamer_P95Streamer" xml:space="preserve"><value>P95 {0} ms, streamer {1}</value><comment>ui | under the latency of the last run; {0} = 95th percentile ms, {1} = the streamer's part (ms)</comment></data>
   <data name="Streamer_ThisRun" xml:space="preserve"><value>  This run: </value><comment>free | latency tool tip, before the run's split; starts with two spaces</comment></data>
   <data name="Streamer_PacketsLost" xml:space="preserve"><value>packets lost</value><comment>ui | tile note under a count (not shown on the page)</comment></data>
-  <data name="Streamer_HostRepeats" xml:space="preserve"><value>Host repeats {0} %, skipped {1} %.</value><comment>wrap | after a game; {0} {1} = percentages</comment></data>
+  <data name="Streamer_HostRepeats" xml:space="preserve"><value>Game was late {0} %, skipped {1} %.</value><comment>wrap | after a game; {0} {1} = percentages</comment></data>
   <data name="Streamer_NextTime" xml:space="preserve"><value>  Next time: {0}.</value><comment>wrap | after Streamer_HostRepeats; {0} = x2 or x3; starts with two spaces</comment></data>
   <data name="Streamer_NotStreamed" xml:space="preserve"><value>not streamed </value><comment>ui | tile note (not shown on the page), followed by a count</comment></data>
   <data name="Streamer_EncodeNetworkDecode" xml:space="preserve"><value>Encode {0} / Network {1} / Decode {2} ms</value><comment>ui | under the live latency; {0} {1} {2} = milliseconds</comment></data>
@@ -680,7 +680,7 @@ The game takes it when it starts. A change closes the streamer (start it again w
   <data name="Stats_PerEyeSuffix" xml:space="preserve"><value> per eye</value><comment>ui | after a size in pixels (keep the leading space)</comment></data>
   <data name="Stats_GenerationTitle" xml:space="preserve"><value>Generation</value><comment>ui | frame generation: title of a pipeline stage and of a tile</comment></data>
   <data name="Stats_Off" xml:space="preserve"><value>off</value><comment>ui | frame generation off</comment></data>
-  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>, host repeats </value><comment>ui | followed by a percent (keep the spaces and the comma)</comment></data>
+  <data name="Stats_HostRepeatsSuffix" xml:space="preserve"><value>, game was late </value><comment>ui | followed by a percent (keep the spaces and the comma)</comment></data>
   <data name="Stats_Encode" xml:space="preserve"><value>Encode</value><comment>ui | pipeline stage title</comment></data>
   <data name="Stats_SplitNoteNotEngaged" xml:space="preserve"><value>split encoding did not engage: {0} strip(s), {1} expected</value><comment>ui | pipeline stage note; {0} = strips seen per frame, {1} = strips expected</comment></data>
   <data name="Stats_FoveatedSuffix" xml:space="preserve"><value> foveated</value><comment>ui | after a size in pixels (keep the leading space)</comment></data>
@@ -695,7 +695,7 @@ The game takes it when it starts. A change closes the streamer (start it again w
   <data name="Stats_ReportedByTimestamp" xml:space="preserve"><value> reported by timestamp</value><comment>ui | after a frame rate (keep the leading space)</comment></data>
   <data name="Stats_Streamed" xml:space="preserve"><value>Streamed</value><comment>ui | tile title</comment></data>
   <data name="Stats_DisplaySpace" xml:space="preserve"><value>display </value><comment>ui | display refresh rate, followed by Hz (keep the trailing space)</comment></data>
-  <data name="Stats_HostRepeats" xml:space="preserve"><value>Host repeats</value><comment>ui | tile title</comment></data>
+  <data name="Stats_HostRepeats" xml:space="preserve"><value>Game was late</value><comment>ui | tile title</comment></data>
   <data name="Stats_OfItsOutputs" xml:space="preserve"><value>of its outputs</value><comment>ui</comment></data>
   <data name="Stats_Bitrate" xml:space="preserve"><value>Bitrate</value><comment>ui | tile title</comment></data>
   <data name="Stats_Sent" xml:space="preserve"><value>sent </value><comment>ui | followed by Mbps actually sent (keep the trailing space)</comment></data>
@@ -717,7 +717,7 @@ The game takes it when it starts. A change closes the streamer (start it again w
   <data name="Stats_SeriesEncNetDec" xml:space="preserve"><value>enc + net + dec</value><comment>ui | chart series: encoder + network + decoder</comment></data>
   <data name="Stats_RepeatedFrames" xml:space="preserve"><value>Repeated frames (%)</value><comment>ui | chart title</comment></data>
   <data name="Stats_SeriesHeadset" xml:space="preserve"><value>headset</value><comment>ui | chart series</comment></data>
-  <data name="Stats_SeriesHost" xml:space="preserve"><value>host</value><comment>ui | chart series: the streamer</comment></data>
+  <data name="Stats_SeriesHost" xml:space="preserve"><value>game was late</value><comment>ui | chart series: the streamer</comment></data>
   <data name="Stats_PerEye" xml:space="preserve"><value>per eye</value><comment>ui | tile note</comment></data>
   <data name="Stats_QualitySuffix" xml:space="preserve"><value>, quality </value><comment>ui | followed by a percent (keep the comma and the spaces)</comment></data>
   <data name="Stats_Frame" xml:space="preserve"><value>Frame</value><comment>ui | tile title</comment></data>
