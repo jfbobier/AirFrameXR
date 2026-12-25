@@ -29,6 +29,7 @@ The window must look the same in every language (owner, 2026-12-12). Each text's
 | kind | where | rule |
 |---|---|---|
 | `ui` | one line in a fixed place: button, tab, check box, label, list column, status line, chart label | not wider than the English |
+| `roomy` | one line in a column known to have slack: a check box or radio in a settings form's control column, which the 520-560 px notes in the same column keep wide (owner, 2026-12-25) | at most 120 % of the English width |
 | `wrap` | a text that wraps (`Ui.Line`, a label with a maximum width) | not more lines than the English, at 520 and 760 px |
 | `free` | window title, message box, tool tip | sized by Windows; reported when much longer |
 
@@ -44,7 +45,7 @@ audit's SHORTEN list: no wider and no more lines than the English, wrapped at 76
 ## Changing or adding a text
 
 1. In the code, use `L.Prefix_Name` (or `string.Format(L.Prefix_Name, a, b)` for a text with `{0}` `{1}`); add the entry to `Strings.resx`
-   with its kind (`ui`, `wrap`, `free`) and a note saying what each `{n}` is.
+   with its kind (`ui`, `roomy`, `wrap`, `free`) and a note saying what each `{n}` is.
 2. `python3 tools/gui/i18n/i18n.py gen` (L.cs), then translate the new key in each `Strings.<culture>.resx` (until then that language shows
    the English for it).
 3. `python3 tools/gui/i18n/i18n.py check`: placeholders, valid format strings, kept names, line breaks, no unknown key.

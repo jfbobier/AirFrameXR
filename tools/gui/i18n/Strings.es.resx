@@ -878,7 +878,7 @@ AirFrameXR transmite con el codificador de vídeo por hardware de NVIDIA (NVENC)
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Las esquinas ocultas de la máscara reciben el cuantizador más alto del codificador (casi sin bits); la imagen visible se los queda.</value></data>
   <data name="SetValues_FovText" xml:space="preserve"><value>Reducir la resolución periférica</value></data>
   <data name="SetValues_FullText" xml:space="preserve"><value>Mapa QP (más bits en el centro)</value></data>
-  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Imagen original (sin mapa QP ni máscara)</value></data>
+  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Original (sin mapa QP ni máscara)</value></data>
   <data name="SetValues_ExplainBoth" xml:space="preserve"><value>El mapa QP asigna más bits al centro. Reducir la resolución periférica también aligera la codificación y la decodificación. </value></data>
   <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Imagen completa conserva cada píxel y reparte los bits: necesita bitrate alto.</value></data>
   <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(solo al reducir la resolución periférica)</value></data>

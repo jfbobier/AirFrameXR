@@ -13,7 +13,8 @@ generated accessors (L.Key = the text in the language chosen at start, LE.Key = 
                                                             # --strict: no wider and no more lines than the English wrapped at 760 px (the layout audit's SHORTEN keys)
 
 Kinds (the resx comment, before an optional " | note"): ui = one line in a fixed place (button, tab, check box, label, column, status): the translation
-must not be wider than the English; wrap = a text that wraps: no more lines than the English at the same width (and, when the English is one line,
+must not be wider than the English; roomy = one line in a column known to have slack (a check box or radio in a settings form's control column,
+which the 520-560 px notes beside it keep wide): up to 120 % of the English width; wrap = a text that wraps: no more lines than the English at the same width (and, when the English is one line,
 not wider either: the label is then as wide as its text); free = a window title, a message box,
 a tool tip: sized by Windows, reported only. The measurement is harness-side (tools/gui/i18n/measure.ps1, uitest --lang).
 """
@@ -28,7 +29,7 @@ ROOT = GUI.parent.parent
 RESX = HERE / "Strings.resx"
 LCS = GUI / "L.cs"
 CULTURES = ["zh-Hans", "fr", "es", "it", "ru", "pt"]
-KINDS = ("ui", "wrap", "free")
+KINDS = ("ui", "roomy", "wrap", "free")
 KEY_RE = re.compile(r"^[A-Z][A-Za-z0-9]*_[A-Za-z0-9_]+$")
 
 # ---------------------------------------------------------------------------------------------------- resx
@@ -572,6 +573,8 @@ def verdict(kind, e, t):
     """English and translation measures -> (status, detail): FAIL = wider (ui) or more lines (wrap) than the English"""
     if kind == "ui" and t[0] > e[0]:
         return "FAIL", f"{t[0]}px > English {e[0]}px (+{t[0] - e[0]})"
+    if kind == "roomy" and t[0] > 1.2 * e[0]:
+        return "FAIL", f"{t[0]}px > 120 % of English {e[0]}px ({100 * t[0] / e[0]:.0f} %)"
     if kind == "wrap" and (t[1] > e[1] or t[2] > e[2]):
         return "FAIL", f"lines {t[1]}/{t[2]} > English {e[1]}/{e[2]} (at 520/760 px)"
     if kind == "wrap" and e[2] <= 1 and t[0] > e[0]:   # one line in English: the label is as wide as its text, so the width counts too

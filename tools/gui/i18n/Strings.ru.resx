@@ -878,7 +878,7 @@ AirFrameXR транслирует с помощью аппаратного ви�
   <data name="SetValues_MaskReason" xml:space="preserve"><value>Скрытые маской углы получают макс. квантователь (почти без битов); биты идут видимой картинке.</value></data>
   <data name="SetValues_FovText" xml:space="preserve"><value>Снизить разрешение по краям</value></data>
   <data name="SetValues_FullText" xml:space="preserve"><value>Карта QP (больше битов в центре)</value></data>
-  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Исходное изображение (без карты QP и маски)</value></data>
+  <data name="SetValues_AsRenderedText" xml:space="preserve"><value>Оригинал (без карты QP и маски)</value></data>
   <data name="SetValues_ExplainBoth" xml:space="preserve"><value>Карта QP выделяет больше битов центру. Снижение разрешения по краям также уменьшает нагрузку на кодер и декодер. </value></data>
   <data name="SetValues_ExplainFullFrame" xml:space="preserve"><value>Полный кадр сохраняет все пиксели и делит биты поровну: нужен высокий битрейт.</value></data>
   <data name="SetValues_EdgeRatioNote" xml:space="preserve"><value>(только при снижении разрешения по краям)</value></data>
