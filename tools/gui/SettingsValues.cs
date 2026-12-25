@@ -198,7 +198,6 @@ namespace AirFrameXR
         }
     }
 
-    /// 1.4-foundation F4 (docs/PLAN_1_4_FOUNDATION.md), for the two settings forms: with the FOV card's profile in force and a mask in it, the Encoding radios read
     /// Both layouts share the mask. On Vision Pro the six geometry values are computed at every start and are
     /// shown as the last start compiled them (config\session.json), read-only, and never saved.
     public static class MaskChoice

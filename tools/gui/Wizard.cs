@@ -751,7 +751,7 @@ namespace AirFrameXR
                 Proposal cand;
                 if (profile != null)
                 {
-                    cand = Proposal.FromProfile(hs, profile, variantId, ctxFps, ctxScale, ctxFoveation);
+                    cand = Proposal.FromProfile(hs, profile, variantId, ctxFps, ctxScale, ctxFoveation, ctx.R);
                     ctx.Profile = profile; ctx.ConfigMbps = cand.BitrateMbps;
                 }
                 else
@@ -826,7 +826,7 @@ namespace AirFrameXR
             var failed = steps.Count(x => x.State == TestState.Failed);
             testStatus.Text = failed == 0 ? L.Wizard_Done : string.Format(L.Wizard_DoneFailed, failed);
             testStatus.ForeColor = failed == 0 ? Color.SeaGreen : Color.DarkOrange;
-            proposal = profile != null ? Proposal.FromProfile(hs, profile, variantId, ctxFps, ctxScale, ctxFoveation) : Proposal.Build(hs, ctx.R, ctxFps, ctxFoveation);
+            proposal = profile != null ? Proposal.FromProfile(hs, profile, variantId, ctxFps, ctxScale, ctxFoveation, ctx.R) : Proposal.Build(hs, ctx.R, ctxFps, ctxFoveation);
             next.Enabled = true;
             if (auto) GoNext();
         }

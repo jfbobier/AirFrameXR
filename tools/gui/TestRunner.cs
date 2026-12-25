@@ -180,7 +180,7 @@ namespace AirFrameXR
                         ctx.Foveated = true;
                         await Measure(ctx.EncodeProfileArg);
                         ctx.R.WholeFrameP95 = first;
-                        result = string.Format(L.WizModel_WholeFrameTooSlow, first, ctx.R.BudgetMs * 0.9) + ". " + result;
+                        result = ctx.R.EncodeReason(ctx.Foveated) + ". " + result;
                     }
                     if (!ctx.R.EncodeFits)
                     {

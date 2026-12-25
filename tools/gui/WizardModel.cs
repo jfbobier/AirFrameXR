@@ -175,6 +175,10 @@ namespace AirFrameXR
         public string GpuName = "", GpuArch = "", Driver = "";
         public int VramMb;
         public double EncodeP50, EncodeP95, BudgetMs, WholeFrameP95; public bool EncodeFits; public int EncW, EncH, Engines;
+        public string EncodeReason(bool foveated) =>
+            foveated && WholeFrameP95 > 0 ? string.Format(L.WizModel_WholeFrameTooSlow, WholeFrameP95, BudgetMs * .9)
+            : !foveated && EncodeFits && EncodeP95 > 0 ? string.Format(L.WizModel_WholeFrameFits, Engines, EncodeP95, BudgetMs)
+            : null;
         public string QualityLabel = ""; public double QualityEncodeP95, QualityPsnr; public int QualityEyeW, QualityEyeH;
         /// the benchmark's pick in the windows' words: the host's quality benchmark (tools/host/src/bench_quality.rs) calls the whole frame "no foveation", the Encoding
         /// choice is "Full frame" since 2.0 (the report keeps the host's label)
@@ -228,7 +232,7 @@ namespace AirFrameXR
             return "hevc";
         }
 
-        public static Proposal FromProfile(Handshake hs, HmdProfile prof, string variantId, double fps, double scale, bool foveated)
+        public static Proposal FromProfile(Handshake hs, HmdProfile prof, string variantId, double fps, double scale, bool foveated, Results results)
         {
             var v = prof.Variant(variantId);
             // what a profile leaves out is the headset's / ALVR's own default: the handshake's panel resolution, a rate the headset offers (90 if it can, else its highest)
@@ -241,7 +245,7 @@ namespace AirFrameXR
                 ? (scale >= 0.999 ? string.Format(L.WizModel_PerEyeTheProfile, p.EyeW, p.EyeH, src) : string.Format(L.WizModel_ScaledOfProfile, p.EyeW, p.EyeH, scale * 100, src, prof.EyeW, prof.EyeH))
                 : string.Format(L.WizModel_PerEyeHeadsetDefault, p.EyeW, p.EyeH, src) + (scale >= 0.999 ? "" : string.Format(L.WizModel_ScaledTo, scale * 100));
             p.why["bitrate"] = string.Format(L.WizModel_BitrateProfileNetwork, p.BitrateMbps, src, v.Label);
-            p.why["foveation"] = (foveated ? L.WizModel_FoveatedYourChoice : L.WizModel_FullFrameYourChoice) + string.Format(L.WizModel_TheProfileSpace, src) + (prof.Foveated ? L.WizModel_UsesFoveation : L.WizModel_UsesFullFrame);
+            p.why["foveation"] = results.EncodeReason(foveated) ?? (foveated ? L.WizModel_FoveatedYourChoice : L.WizModel_FullFrameYourChoice) + string.Format(L.WizModel_TheProfileSpace, src) + (prof.Foveated ? L.WizModel_UsesFoveation : L.WizModel_UsesFullFrame);
             p.why["codec"] = $"{prof.Codec.ToUpperInvariant()}" + (prof.BitDepth > 0 ? $", {prof.BitDepth}-bit" : "") + (prof.Gamma > 0 ? $", gamma {prof.Gamma:0.0#}" : "") + $" (the {src}; what it leaves out stays at ALVR's default)";
             p.why["audio"] = L.WizModel_GameAudio;
             // the profile's codec when this PC and the headset can run it (a community profile records what it was tested with)
@@ -266,9 +270,6 @@ namespace AirFrameXR
         public static Proposal Build(Handshake hs, Results r, double chosenFps, bool foveated = false)
         {
             var fov = foveated && hs.Foveation;
-            string fovWhy = r.WholeFrameP95 > 0 ? string.Format(L.WizModel_WholeFrameTooSlow, r.WholeFrameP95, r.BudgetMs * .9)
-                : !fov && r.EncodeFits && r.EncodeP95 > 0 ? string.Format(L.WizModel_WholeFrameFits, r.Engines, r.EncodeP95, r.BudgetMs)
-                : null;
             var p = new Proposal();
             // refresh: the one the tests ran at, unless the encoder could not keep up with it: then the highest supported rate that it can
             var fps = chosenFps > 0 ? chosenFps : (hs.Rates.Count > 0 ? hs.Rates.Max() : 90);
@@ -320,7 +321,7 @@ namespace AirFrameXR
             p.Foveated = fov;
             p.Codec = ChooseCodec(hs, out var codecWhy);
             p.why["codec"] = codecWhy;
-            p.why["foveation"] = fovWhy ?? (!hs.Foveation ? L.WizModel_FovNotAdvertised
+            p.why["foveation"] = r.EncodeReason(fov) ?? (!hs.Foveation ? L.WizModel_FovNotAdvertised
                 : fov ? L.WizModel_FovRecommended
                 : L.WizModel_FullFrameYourChoiceEngines);
             p.Audio = true;
