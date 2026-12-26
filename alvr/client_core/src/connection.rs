@@ -200,6 +200,7 @@ fn connection_pipeline(
             streaming_capabilities: Some(
                 alvr_packets::encode_video_streaming_capabilities(&VideoStreamingCapabilities {
                     airframexr_picture_kind: None,
+                    airframexr_visionos_telemetry: None,
                     default_view_resolution: capabilities.default_view_resolution,
                     supported_refresh_rates: capabilities.refresh_rates,
                     microphone_sample_rate,

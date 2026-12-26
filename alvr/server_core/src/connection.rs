@@ -720,6 +720,11 @@ fn connection_pipeline(
         session_manager_lock.session(),
         &NegotiatedStreamingConfig {
             airframexr_picture_kind: streaming_caps.airframexr_picture_kind,
+            airframexr_visionos_telemetry: alvr_packets::visionos::negotiate(
+                streaming_caps.airframexr_visionos_telemetry,
+                crate::HEADSET_DEBUG.load(std::sync::atomic::Ordering::Relaxed),
+                std::env::var("AIRFRAMEXR_HEADSET_TELEMETRY").ok().as_deref(),
+            ),
             view_resolution: stream_view_resolution,
             refresh_rate_hint: fps,
             game_audio_sample_rate,

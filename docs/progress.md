@@ -7,6 +7,14 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## 2.1.1 (development)
 
+- **Optional visionOS telemetry.** Debug on the streamer or `AIRFRAMEXR_HEADSET_TELEMETRY=1` in the host process
+  environment requests one Boolean during connection setup. Debug wins even with the flag unset or zero. Reconnect
+  after changing Debug. Relaunch with the new environment when changing the flag. A compatible client adds
+  average wait, GPU p95, missed deadlines and late finishes, full queue and catch-up counts, texture reuse and
+  requested quality to the existing ten-second `headset ticks` report. Older peers keep their original reports.
+  Tested on Arch WSL with packet round trips and the isolated log parser. The Windows-target Rust checks passed
+  for default, release features and simrig with `NVH_SKIP_CC=1`. Windows native linking and a headset run remain open.
+
 - **No re-send with generation (2026-12-25, owner; built; minilab tested-pass; no GPU, no headset).** A boundary the game was late for sends
   nothing, as with generation off, and the headset repeats its picture through its own reprojection; until now the host re-sent the
   rendered frame rotated to a fresh sample (a second resample, an encode and a decode for the same picture; it was never measured against

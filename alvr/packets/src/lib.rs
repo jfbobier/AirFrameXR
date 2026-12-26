@@ -1,4 +1,5 @@
 pub mod picture;
+pub mod visionos;
 
 use alvr_common::{
     anyhow::Result,
@@ -38,6 +39,8 @@ pub struct VideoStreamingCapabilitiesLegacy {
 pub struct VideoStreamingCapabilities {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub airframexr_picture_kind: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub airframexr_visionos_telemetry: Option<bool>,
     pub default_view_resolution: UVec2,
     pub supported_refresh_rates: Vec<f32>, // todo rename
     pub microphone_sample_rate: u32,
@@ -96,6 +99,7 @@ pub fn decode_video_streaming_capabilities(
 
     Ok(VideoStreamingCapabilities {
         airframexr_picture_kind: picture::version(&caps_json),
+        airframexr_visionos_telemetry: caps_json["airframexr_visionos_telemetry"].as_bool(),
         default_view_resolution: legacy.default_view_resolution,
         supported_refresh_rates,
         microphone_sample_rate: legacy.microphone_sample_rate,
@@ -131,6 +135,8 @@ pub enum ClientConnectionResult {
 pub struct NegotiatedStreamingConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub airframexr_picture_kind: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub airframexr_visionos_telemetry: Option<bool>,
     pub view_resolution: UVec2,
     pub refresh_rate_hint: f32,
     pub game_audio_sample_rate: u32,
@@ -194,6 +200,7 @@ pub fn decode_stream_config(packet: &StreamConfigPacket) -> Result<StreamConfig>
         settings,
         negotiated_config: NegotiatedStreamingConfig {
             airframexr_picture_kind: picture::version(&negotiated_json),
+            airframexr_visionos_telemetry: negotiated_json["airframexr_visionos_telemetry"].as_bool(),
             view_resolution,
             refresh_rate_hint,
             game_audio_sample_rate,

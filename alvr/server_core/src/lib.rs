@@ -118,6 +118,13 @@ pub struct NegotiatedStream {
 
 pub static NEGOTIATED_STREAM: Mutex<Option<NegotiatedStream>> = Mutex::new(None);
 
+// Set by the host at startup and on Debug changes. Read only during negotiation.
+static HEADSET_DEBUG: AtomicBool = AtomicBool::new(false);
+
+pub fn set_headset_debug(enabled: bool) {
+    HEADSET_DEBUG.store(enabled, Ordering::Relaxed);
+}
+
 /// AirFrameXR: the last connection's negotiated stream (None before the first headset connected).
 pub fn negotiated_stream() -> Option<NegotiatedStream> {
     NEGOTIATED_STREAM.lock().clone()

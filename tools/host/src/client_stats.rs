@@ -118,6 +118,18 @@ pub(crate) struct Ticks {
     pub(crate) reprojected: u64,
     pub(crate) none: u64,
     pub(crate) drops: u64,
+    detail: String,
+}
+
+fn performance(value: &Value) -> Option<String> {
+    let number = |k: &str| value[k].as_u64();
+    let ms = |k: &str| number(k).map(|us| us as f64 / 1000.0);
+    let q = number("q")?;
+    let quality = if q == 0 { String::new() } else { format!(", quality {q}%") };
+    Some(format!(
+        ", wait avg {:.2} ms, GPU p95 {:.1} ms, past deadline {}/{}, past presentation {}, full {}, catch-up {}, reuse {}{}",
+        ms("wait_us")?, ms("gpu95_us")?, number("miss")?, number("samples")?, number("late")?,
+        number("full")?, number("catchup")?, number("reuse")?, quality))
 }
 
 impl Ticks {
@@ -132,7 +144,13 @@ pub(crate) fn parse_ticks(msg: &str) -> Option<Ticks> {
     let at = msg.find("va_ticks {")?;
     let v: Value = serde_json::from_str(msg[at + "va_ticks ".len()..].trim()).ok()?;
     let n = |k: &str| v[k].as_u64().unwrap_or(0);
-    let t = Ticks { client: v["client"].as_str().unwrap_or("?").to_string(), secs: v["t"].as_f64().unwrap_or(0.0), ticks: n("ticks"), fresh: n("fresh"),
+    // Keep one line per window. Accept numbers only. A missing or malformed
+    // extension has no bearing on the baseline repeated-tick counters.
+    let mut detail = performance(&v["perf"]).unwrap_or_default();
+    if let Some(saved) = v["retained_real"].as_u64().filter(|_| !detail.is_empty()) {
+        detail.push_str(&format!(", retained real {saved}"));
+    }
+    let t = Ticks { detail, client: v["client"].as_str().unwrap_or("?").to_string(), secs: v["t"].as_f64().unwrap_or(0.0), ticks: n("ticks"), fresh: n("fresh"),
         resubmit: n("resubmit"), reprojected: n("reprojected"), none: n("none"), drops: n("drops") };
     // the counts must add up (a client that miscounts must not move the figure)
     if t.ticks == 0 || t.fresh + t.resubmit + t.reprojected + t.none != t.ticks || t.secs <= 0.0 { return None; }
@@ -156,8 +174,8 @@ pub(crate) fn ticks(t: &Ticks) {
     TICKS_TOTAL.fetch_add(t.ticks, Relaxed);
     TICKS_FRESH.fetch_add(t.fresh, Relaxed);
     logs::run_line(Level::Info, "client", format!(
-        "headset ticks ({}): {:.0} s, {} ticks, {:.1} % without a new frame (resubmit {}, reprojected {}, none {}), {} frames dropped by its queue",
-        t.client, t.secs, t.ticks, 100.0 * t.repeated(), t.resubmit, t.reprojected, t.none, t.drops));
+        "headset ticks ({}): {:.0} s, {} ticks, {:.1} % without a new frame (resubmit {}, reprojected {}, none {}), {} frames dropped by its queue{}",
+        t.client, t.secs, t.ticks, 100.0 * t.repeated(), t.resubmit, t.reprojected, t.none, t.drops, t.detail));
 }
 
 /// (frames the headset displayed new, display ticks that showed no new frame) so far: from the headset's own tick counts when it sends them, else from the gaps between
@@ -306,6 +324,15 @@ mod tests {
         let t = super::parse_ticks(line).unwrap();
         assert_eq!((t.client.as_str(), t.ticks, t.fresh, t.drops), ("visionos", 1000, 960, 3));
         assert!((t.repeated() - 0.04).abs() < 1e-9);
+        assert!(t.detail.is_empty());
+        let perf = r#""perf":{"wait_us":503,"gpu95_us":1300,"samples":990,"miss":3,"late":1,"full":32,"catchup":1,"reuse":20,"q":95}"#;
+        let rich = line.replace("\"drops\":3", &format!("\"drops\":3,{perf}"));
+        let parsed = super::parse_ticks(&rich).unwrap();
+        assert!(parsed.detail.contains("wait avg 0.50 ms, GPU p95 1.3 ms, past deadline 3/990"));
+        assert!(parsed.detail.ends_with("quality 95%"));
+        assert_eq!(parsed.repeated(), t.repeated());
+        let bad = rich.replace("1300", "\"oops\"");
+        assert_eq!(super::parse_ticks(&bad).unwrap(), t);
         // counts that do not add up, an empty window, or no line at all
         assert!(super::parse_ticks("va_ticks {\"t\":10,\"ticks\":10,\"fresh\":5,\"none\":1}").is_none());
         assert!(super::parse_ticks("va_ticks {\"t\":10,\"ticks\":0}").is_none());
