@@ -32,7 +32,6 @@ fn only_the_matching_offer_survives_both_directions() {
             airframexr_visionos_telemetry: alvr_packets::visionos::negotiate(
                 received.airframexr_visionos_telemetry,
                 true,
-                None,
             ),
             view_resolution: received.default_view_resolution,
             refresh_rate_hint: 90.,

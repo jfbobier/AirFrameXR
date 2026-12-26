@@ -199,6 +199,7 @@ namespace AirFrameXR
         public static string Streamer_ExportLogs => Lang.Text("Streamer_ExportLogs");
         public static string Streamer_OpenLogsFolder => Lang.Text("Streamer_OpenLogsFolder");
         public static string Streamer_DebugTip => Lang.Text("Streamer_DebugTip");
+        public static string Streamer_HmdDebugTip => Lang.Text("Streamer_HmdDebugTip");
         public static string Streamer_Stopping => Lang.Text("Streamer_Stopping");
         public static string Streamer_NonePaired => Lang.Text("Streamer_NonePaired");
         public static string Streamer_Connecting => Lang.Text("Streamer_Connecting");
@@ -1616,6 +1617,7 @@ namespace AirFrameXR
         public static string Streamer_ExportLogs => Lang.English("Streamer_ExportLogs");
         public static string Streamer_OpenLogsFolder => Lang.English("Streamer_OpenLogsFolder");
         public static string Streamer_DebugTip => Lang.English("Streamer_DebugTip");
+        public static string Streamer_HmdDebugTip => Lang.English("Streamer_HmdDebugTip");
         public static string Streamer_Stopping => Lang.English("Streamer_Stopping");
         public static string Streamer_NonePaired => Lang.English("Streamer_NonePaired");
         public static string Streamer_Connecting => Lang.English("Streamer_Connecting");

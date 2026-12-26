@@ -168,7 +168,7 @@
   <data name="Streamer_WaitingFirstStats" xml:space="preserve"><value>Waiting for the first statistics (every 10 s)...</value><comment>wrap</comment></data>
   <data name="Streamer_StreamedLine" xml:space="preserve"><value>Streamed {0}  ·  {1}  ·  {2} packets lost</value><comment>ui | line under the numbers; {0} = streamed fps ('89.7 fps'), {1} = bitrate ('120 Mbps'), {2} = a count</comment></data>
   <data name="Streamer_UpdatedEvery10s" xml:space="preserve"><value>Updated every 10 s</value><comment>ui | right of the line under the numbers, before any game</comment></data>
-  <data name="Streamer_DebugLogging" xml:space="preserve"><value>Debug logging</value><comment>ui | check box in the window's footer</comment></data>
+  <data name="Streamer_DebugLogging" xml:space="preserve"><value>Debug logging:</value><comment>ui | label before PC and HMD in the footer</comment></data>
   <data name="Streamer_FrameGeneration" xml:space="preserve"><value>Frame generation</value><comment>ui | the feature's label beside its switch (also the switch's screen reader name)</comment></data>
   <data name="Streamer_MirrorAccessible" xml:space="preserve"><value>Mirror the Windows desktop between sessions</value><comment>free | screen reader only: the desktop mirror's switch</comment></data>
   <data name="Streamer_FgX2Tip" xml:space="preserve"><value>x2 (the game renders 1 of every 2 frames): one generated frame per rendered one (default).</value><comment>free | tool tip of frame generation x2</comment></data>
@@ -210,9 +210,10 @@
   <data name="Streamer_RecenterTip" xml:space="preserve"><value>Forward becomes forward and your position the origin. Done at every game start; the recenter key (End by default) does the same while playing.</value><comment>free | tool tip of Recenter; 'End' = the keyboard key</comment></data>
   <data name="Streamer_HeightModeTip" xml:space="preserve"><value>Auto: the headset's own floor estimate, right when it saw the room (start standing). Manual: the value you type (about 1.30 m seated).</value><comment>free | tool tip of the eye height Auto / Manual</comment></data>
   <data name="Streamer_HeightBoxTip" xml:space="preserve"><value>Eye height above the floor, 0.5-2.2 m.</value><comment>free | tool tip of the eye height box</comment></data>
-  <data name="Streamer_ExportLogs" xml:space="preserve"><value>Export logs...</value><comment>ui | button in the window's footer</comment></data>
+  <data name="Streamer_ExportLogs" xml:space="preserve"><value>Export logs…</value><comment>ui | button in the window's footer</comment></data>
   <data name="Streamer_OpenLogsFolder" xml:space="preserve"><value>Open logs folder</value><comment>ui | button in the window's footer</comment></data>
-  <data name="Streamer_DebugTip" xml:space="preserve"><value>Writes files to logs\debug\ (costs about 4.6 ms per frame): turn it on to report a problem, off after.</value><comment>free | tool tip of Debug logging</comment></data>
+  <data name="Streamer_DebugTip" xml:space="preserve"><value>Writes files to logs\debug\ (costs about 4.6 ms per frame): turn it on to report a problem, off after.</value><comment>free | tool tip for PC in the footer</comment></data>
+  <data name="Streamer_HmdDebugTip" xml:space="preserve"><value>Adds headset timing details to the game log every 10 seconds. Applies on the next connection to a compatible headset.</value><comment>free | tool tip for HMD in the footer</comment></data>
   <data name="Streamer_Stopping" xml:space="preserve"><value>Stopping the streamer...</value><comment>wrap | status message line, while the window closes</comment></data>
   <data name="Streamer_NonePaired" xml:space="preserve"><value>none paired</value><comment>ui | status line, in place of the headset's name</comment></data>
   <data name="Streamer_Connecting" xml:space="preserve"><value>Connecting{0}...</value><comment>ui | headset state; {0} = ' (address)' or nothing</comment></data>

@@ -167,7 +167,7 @@
   <data name="Streamer_WaitingFirstStats" xml:space="preserve"><value>Ожидание первой статистики (каждые 10 с)...</value></data>
   <data name="Streamer_StreamedLine" xml:space="preserve"><value>Поток {0}  ·  {1}  ·  потеряно пак.: {2}</value></data>
   <data name="Streamer_UpdatedEvery10s" xml:space="preserve"><value>Обновл. раз в 10 с</value></data>
-  <data name="Streamer_DebugLogging" xml:space="preserve"><value>Отладка</value></data>
+  <data name="Streamer_DebugLogging" xml:space="preserve"><value>Отладка:</value></data>
   <data name="Streamer_FrameGeneration" xml:space="preserve"><value>Генерация кадров</value></data>
   <data name="Streamer_MirrorAccessible" xml:space="preserve"><value>Показывать рабочий стол Windows между сессиями</value></data>
   <data name="Streamer_FgX2Tip" xml:space="preserve"><value>x2 (игра рендерит 1 из каждых 2 кадров): один сгенерированный кадр на каждый отрендеренный (по умолчанию).</value></data>
@@ -209,9 +209,10 @@
   <data name="Streamer_RecenterTip" xml:space="preserve"><value>Направление взгляда становится «вперёд», а ваша позиция — началом координат. Выполняется при каждом запуске игры; клавиша центрирования (по умолчанию End) делает то же во время игры.</value></data>
   <data name="Streamer_HeightModeTip" xml:space="preserve"><value>Авто: собственная оценка пола от шлема, сделанная, когда он увидел комнату (начинайте стоя). Ручной: введённое вами значение (сидя около 1.30 m).</value></data>
   <data name="Streamer_HeightBoxTip" xml:space="preserve"><value>Высота глаз над полом, 0.5-2.2 m.</value></data>
-  <data name="Streamer_ExportLogs" xml:space="preserve"><value>Экспорт журналов...</value></data>
+  <data name="Streamer_ExportLogs" xml:space="preserve"><value>Экспорт…</value></data>
   <data name="Streamer_OpenLogsFolder" xml:space="preserve"><value>Папка журналов</value></data>
   <data name="Streamer_DebugTip" xml:space="preserve"><value>Пишет файлы в logs\debug\ (стоит около 4.6 ms на кадр): включите, чтобы сообщить о проблеме, потом выключите.</value></data>
+  <data name="Streamer_HmdDebugTip" xml:space="preserve"><value>Со следующего подключения совместимого шлема его показатели попадают в журнал игры каждые 10 с.</value></data>
   <data name="Streamer_Stopping" xml:space="preserve"><value>Остановка стримера...</value></data>
   <data name="Streamer_NonePaired" xml:space="preserve"><value>нет</value></data>
   <data name="Streamer_Connecting" xml:space="preserve"><value>Подключение{0}...</value></data>

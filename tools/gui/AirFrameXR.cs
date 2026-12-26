@@ -50,7 +50,8 @@ namespace AirFrameXR
         // display controls: (label, min, max, default, settings getter/setter), values x100 on the track bars
         class Knob { public string Name; public TrackBar Bar; public NumericUpDown Value; public Label ValueText; public double Def; public Func<double> Get; public Action<AppSettings, double> Set; }
         readonly List<Knob> knobs = new List<Knob>();
-        readonly CheckBox debug = new CheckBox { Text = L.Streamer_DebugLogging, AutoSize = true, Font = Ui.Body };
+        readonly CheckBox debug = new CheckBox { Text = "PC", AutoSize = true, Font = Ui.Body };
+        readonly CheckBox hmdDebug = new CheckBox { Text = "HMD", AutoSize = true, Font = Ui.Body };
         readonly ToggleSwitch frameGen = new ToggleSwitch { Margin = new Padding(3, 6, 10, 3), AccessibleName = L.Streamer_FrameGeneration };
         readonly ToggleSwitch mirror = new ToggleSwitch { Margin = new Padding(3, 6, 10, 3), AccessibleName = L.Streamer_MirrorAccessible };
         // the game's rate as a fraction of the display rate: 1/2 (default) or 1/3 (settings video.frame_gen_rate half | third; fixed regimes only since 1.5.0)
@@ -275,9 +276,12 @@ namespace AirFrameXR
             exportLink.LinkClicked += (s, e) => LogExport.Reveal(exportLink.Tag as string);
             exportBtn.Click += (s, e) => LogExport.Run(this, currentExe.Length > 0 ? Games.Stem(currentExe) : null, exportStatus, exportLink);
             openLogs.Click += (s, e) => { Directory.CreateDirectory(Paths.Logs); Process.Start("explorer.exe", Paths.Logs); };
-            debug.Margin = new Padding(3, 4, 10, 0);
+            var debugLabel = Ui.Line(L.Streamer_DebugLogging);
+            debugLabel.Margin = new Padding(0, 5, 6, 0);
+            debug.Margin = hmdDebug.Margin = new Padding(3, 4, 6, 0);
             tips.SetToolTip(debug, L.Streamer_DebugTip);
-            FooterControls = new Control[] { debug, exportBtn, openLogs };
+            tips.SetToolTip(hmdDebug, L.Streamer_HmdDebugTip);
+            FooterControls = new Control[] { debugLabel, debug, hmdDebug, exportBtn, openLogs };
 
             var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
             scroller.Controls.Add(body);
@@ -291,6 +295,15 @@ namespace AirFrameXR
                 host.Send("debug " + (debug.Checked ? "on" : "off"));
                 bool dbg = debug.Checked;
                 settings.Change(st => st.Debug = dbg);
+            };
+            // A launch override seeds the checkbox without changing the saved preference.
+            var hmdFlag = Environment.GetEnvironmentVariable(HostProcess.HeadsetTelemetryVariable);
+            hmdDebug.Checked = hmdFlag == "1" || (hmdFlag != "0" && settings.HmdDebug);
+            hmdDebug.CheckedChanged += (s, e) =>
+            {
+                bool enabled = hmdDebug.Checked;
+                host.Send("hmd_debug " + (enabled ? "on" : "off"));
+                settings.Change(st => st.HmdDebug = enabled);
             };
             heightBox.Value = (decimal)Math.Max(0.5, Math.Min(2.2, settings.Height > 0 ? settings.Height : AppSettings.DefaultHeight));
             UpdateHeightUi();
@@ -697,7 +710,7 @@ namespace AirFrameXR
             if (compiled != null) Log.Write("INFO", compiled);
             compiledView = PipelineModel.PictureEdgesFoveation.Last?.View; boxWarned = false;   // the box this start sized the stream for (Vision Pro), compared with what the headset declares
             StartAudioRoute();
-            var err = host.Start(args);
+            var err = host.Start(args, hmdDebug.Checked);
             if (err != null)
             {
                 MessageBox.Show(this, err, "AirFrameXR", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -958,7 +971,7 @@ namespace AirFrameXR
         /// Commands sent to the engine, in order (the test harness reads them; the live window ignores them).
         public readonly List<string> Sent = new List<string>();
 
-        /// Operates a control the way a person would (harness/streamer_events.py): name = frame_gen | rate | auto | recenter | height_mode | height | gamma | sharpening | brightness | contrast | saturation | debug | mirror.
+        /// Operates a control the way a person would (harness/streamer_events.py): name = frame_gen | rate | auto | recenter | height_mode | height | gamma | sharpening | brightness | contrast | saturation | debug | hmd_debug | mirror.
         public void UiAction(string name, string value)
         {
             bool on = value == "on";
@@ -977,6 +990,7 @@ namespace AirFrameXR
                 case "contrast": bar(L.Streamer_Contrast); break;
                 case "saturation": bar(L.Streamer_Saturation); break;
                 case "debug": debug.Checked = on; break;
+                case "hmd_debug": hmdDebug.Checked = on; break;
                 case "mirror": mirror.Checked = on; break;
                 case "settings_fov":   // the replay harness: the Advanced window wrote the override ("off" or "on outer inner upper lower"), the watcher compares and forwards
                     {

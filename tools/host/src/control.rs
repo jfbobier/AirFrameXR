@@ -95,7 +95,7 @@ pub(crate) fn spawn_recenter_hotkey(spec: &str) {
 pub(crate) fn spawn_recenter_hotkey(_spec: &str) {}
 
 /// The control thread. Commands (one per line): `quit`, `gamma <0.5..2.0>`, `log_level error|warn|info|verbose|debug`, `debug on|off`,
-/// `frame_gen on|off`, `frame_gen_rate third|half`, `recenter`, `frame_gen_cap <fps>` (0 = none), `height <m>` (headset height above the floor
+/// `hmd_debug on|off` (next connection), `frame_gen on|off`, `frame_gen_rate third|half`, `recenter`, `frame_gen_cap <fps>` (0 = none), `height <m>` (headset height above the floor
 /// handed to games, re-anchored to the current pose; 0 = headset floor), `client_sharpen on|off` (our client's sharpening, live),
 /// `mask_fill on|off` (the mask's flat fill, live), `lab_identity <0..3>` (the frame-identity lab arm, live),
 /// `color <brightness> <contrast> <saturation> <sharpening>`; `fov_override ...` is ignored since 1.4-foundation (the field of view is compiled
@@ -120,6 +120,8 @@ pub(crate) fn spawn_stdin_control() {
                     }
                 }
                 (Some("debug"), Some(v)) => DEBUG_REQ.store((v == "on" || v == "1") as i32, Ordering::SeqCst),
+                (Some("hmd_debug"), Some("on" | "1")) => alvr_server_core::set_headset_debug(true),
+                (Some("hmd_debug"), Some("off" | "0")) => alvr_server_core::set_headset_debug(false),
                 (Some("frame_gen"), Some(v)) => FRAME_GEN_REQ.store((v == "on" || v == "1") as i32, Ordering::SeqCst),
                 (Some("frame_gen_rate"), Some(v)) => {
                     if let Some(r) = crate::pipeline::FgRate::parse(v) {

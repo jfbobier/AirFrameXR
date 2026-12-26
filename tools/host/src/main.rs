@@ -197,7 +197,7 @@ fn main() {
     logs::init(logs_dir.as_deref(), Some(&alvr_log), args.debug == Some(true), args.log_level.as_deref().and_then(logs::Level::parse).unwrap_or(logs::Level::Info));
     telemetry::start();
     let mut debug_on = args.debug == Some(true);
-    alvr_server_core::set_headset_debug(debug_on);
+    alvr_server_core::set_headset_debug(std::env::var("AIRFRAMEXR_HEADSET_TELEMETRY").as_deref() == Ok("1"));
     let mut user_gamma = args.gamma.unwrap_or(1.0).clamp(0.5, 2.0);
     event(origin, "host_start", json!({ "version": vision::VERSION, "alvr": env!("CARGO_PKG_VERSION"), "args": std::env::args().skip(1).collect::<Vec<_>>(),
         "install_dir": args.install_dir, "debug_dir": logs::debug_dir(), "gpu": gpu_info, "run_id": logs::run_id() }));
@@ -647,7 +647,6 @@ fn main() {
                 }
                 if d >= 0 && (d == 1) != debug_on {
                     debug_on = d == 1;
-                    alvr_server_core::set_headset_debug(debug_on);
                     logs::set_debug(debug_on);
                     logs::general("INFO", &format!("debug logging {}", logs::debug_dir().map(|p| format!("on: {}", p.display())).unwrap_or_else(|| "off".into())));
                 }

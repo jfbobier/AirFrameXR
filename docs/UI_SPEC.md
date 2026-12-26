@@ -64,7 +64,7 @@ Game: Lies of P   (none while the mirror runs)    GPU ... · OpenXR runtime ...
 |  [Defaults]                    |                                                 |
 +--------------------------------+-------------------------------------------------+
 > Advanced   (opens full width: Brightness, Contrast, Saturation, Resolution scale + "Apply (restarts the streamer)")
-Debug logging [ ]  [Export logs...]  [Open logs folder]                   <- always visible
+Debug logging:  [ ] PC  [ ] HMD  [Export logs…]  [Open logs folder]       <- always visible
 footer: ONE reserved line; one notice at a time (status, setup error, encode error, or the export result), a problem hides the export result
 ```
 
@@ -86,8 +86,11 @@ Rules:
   connection, so it is applied by a streamer restart (button) and the game restarted. The setup panel shows and saves the unscaled size.
 - **Desktop mirror**: a switch under Frame generation (Features). The streamer starts `bin\mirrordesktop.exe` while a headset is connected and no game runs (docs/DESKTOP_MIRROR.md). The mirror is
   an app like a game to the engine but is **hidden from every game list and label** (Game line, Game history, Diagnose facts).
-- **Debug and feedback** are one row at the bottom, always visible: the checkbox (default off), *Export logs...* (the same zip as Game history: the general log, the
-  newest debug run, the game records) and *Open logs folder*. Exporting never leaves a dialog open and ends with an inline "Saved to ..." line with a link.
+- **Debug and feedback** stay visible in the footer on every page. Keep the labels **PC** and **HMD** in every language.
+  Each checkbox is independent and defaults to off. **PC** switches local debug logging immediately. **HMD** requests extra
+  timing details in the game log on the next compatible headset connection. Changing it leaves the current session running.
+  *Export logs…* packages the general log, newest debug run and game records. *Open logs folder* opens the log directory.
+  Exporting never leaves a dialog open and ends with an inline "Saved to ..." line with a link.
 - **Streaming tiles after a session**: the numbers of the last real game stay until the next game starts, whatever else happens (the mirror starting does not
   replace them); a run shorter than 20 s still updates the tiles (it is just not saved to the game's record). A latency tile shows "n/a" instead of an absurd
   value (see the plan: outliers are dropped and counted by the engine's aggregator).

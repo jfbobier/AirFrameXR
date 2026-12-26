@@ -167,7 +167,7 @@
   <data name="Streamer_WaitingFirstStats" xml:space="preserve"><value>等待首条统计信息（每 10 秒更新）...</value></data>
   <data name="Streamer_StreamedLine" xml:space="preserve"><value>串流 {0}  ·  {1}  ·  丢包 {2} 个</value></data>
   <data name="Streamer_UpdatedEvery10s" xml:space="preserve"><value>每 10 秒更新</value></data>
-  <data name="Streamer_DebugLogging" xml:space="preserve"><value>调试日志</value></data>
+  <data name="Streamer_DebugLogging" xml:space="preserve"><value>调试日志：</value></data>
   <data name="Streamer_FrameGeneration" xml:space="preserve"><value>帧生成</value></data>
   <data name="Streamer_MirrorAccessible" xml:space="preserve"><value>在会话间隙镜像 Windows 桌面</value></data>
   <data name="Streamer_FgX2Tip" xml:space="preserve"><value>x2（游戏每 2 帧渲染 1 帧）：每个渲染帧对应一个生成帧（默认）。</value></data>
@@ -209,9 +209,10 @@
   <data name="Streamer_RecenterTip" xml:space="preserve"><value>将当前前方设为正前方，当前位置设为原点。每次游戏启动时自动执行；游戏中按重置朝向键（默认 End）效果相同。</value></data>
   <data name="Streamer_HeightModeTip" xml:space="preserve"><value>自动：使用头显自身估算的地面高度，在其扫描房间时测得（请站立启动）。手动：使用输入的数值（坐姿约 1.30 m）。</value></data>
   <data name="Streamer_HeightBoxTip" xml:space="preserve"><value>眼睛距地面的高度，0.5-2.2 m。</value></data>
-  <data name="Streamer_ExportLogs" xml:space="preserve"><value>导出日志...</value></data>
+  <data name="Streamer_ExportLogs" xml:space="preserve"><value>导出日志…</value></data>
   <data name="Streamer_OpenLogsFolder" xml:space="preserve"><value>打开日志目录</value></data>
   <data name="Streamer_DebugTip" xml:space="preserve"><value>将文件写入 logs\debug\（每帧约增加 4.6 ms）：报告问题时开启，之后关闭。</value></data>
+  <data name="Streamer_HmdDebugTip" xml:space="preserve"><value>每 10 秒将头显的帧处理耗时写入游戏日志。下次连接兼容头显时生效。</value></data>
   <data name="Streamer_Stopping" xml:space="preserve"><value>正在停止串流器...</value></data>
   <data name="Streamer_NonePaired" xml:space="preserve"><value>未配对</value></data>
   <data name="Streamer_Connecting" xml:space="preserve"><value>正在连接{0}...</value></data>

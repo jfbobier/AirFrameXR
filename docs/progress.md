@@ -7,13 +7,18 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## 2.1.1 (development)
 
-- **Optional visionOS telemetry.** Debug on the streamer or `AIRFRAMEXR_HEADSET_TELEMETRY=1` in the host process
-  environment requests one Boolean during connection setup. Debug wins even with the flag unset or zero. Reconnect
-  after changing Debug. Relaunch with the new environment when changing the flag. A compatible client adds
+- **Independent PC and HMD debug logging.** The footer saves **PC** in `debug` and **HMD** in `logs.hmd_debug`.
+  PC changes local logging immediately. HMD requests extra visionOS telemetry at the next connection.
+  At launch, `AIRFRAMEXR_HEADSET_TELEMETRY=1` checks HMD and `0` clears it without changing the saved value.
+  The checkbox can override either for subsequent connections. The host reads the flag at startup and accepts
+  `hmd_debug on|off` on stdin. A compatible client adds
   average wait, GPU p95, missed deadlines and late finishes, full queue and catch-up counts, texture reuse and
   requested quality to the existing ten-second `headset ticks` report. Older peers keep their original reports.
-  Tested on Arch WSL with packet round trips and the isolated log parser. The Windows-target Rust checks passed
-  for default, release features and simrig with `NVH_SKIP_CC=1`. Windows native linking and a headset run remain open.
+  The Windows GUI built with Roslyn. The Vision Pro replay passed all 15 snapshots, including all four logging states.
+  The footer fit at 760 and 1040 px in all seven languages. Sixteen combinations of saved settings and launch overrides
+  passed. On Arch WSL the packet tests, isolated log parser and 40 command sequences with the visionOS packet reader
+  passed. Windows-target Rust checks passed for default, release features and simrig with `NVH_SKIP_CC=1`.
+  Native host linking and a physical headset run remain open.
 
 - **No re-send with generation (2026-12-25, owner; built; minilab tested-pass; no GPU, no headset).** A boundary the game was late for sends
   nothing, as with generation off, and the headset repeats its picture through its own reprojection; until now the host re-sent the

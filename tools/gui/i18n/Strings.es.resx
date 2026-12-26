@@ -167,7 +167,7 @@
   <data name="Streamer_WaitingFirstStats" xml:space="preserve"><value>Esperando las primeras estadísticas (cada 10 s)...</value></data>
   <data name="Streamer_StreamedLine" xml:space="preserve"><value>Envío {0}  ·  {1}  ·  {2} paq. perdidos</value></data>
   <data name="Streamer_UpdatedEvery10s" xml:space="preserve"><value>Actualiza cada 10 s</value></data>
-  <data name="Streamer_DebugLogging" xml:space="preserve"><value>Depuración</value></data>
+  <data name="Streamer_DebugLogging" xml:space="preserve"><value>Depuración:</value></data>
   <data name="Streamer_FrameGeneration" xml:space="preserve"><value>Gen. fotogramas</value></data>
   <data name="Streamer_MirrorAccessible" xml:space="preserve"><value>Reflejar el escritorio de Windows entre sesiones</value></data>
   <data name="Streamer_FgX2Tip" xml:space="preserve"><value>x2 (el juego renderiza 1 de cada 2 fotogramas): un fotograma generado por cada renderizado (predeterminado).</value></data>
@@ -209,9 +209,10 @@
   <data name="Streamer_RecenterTip" xml:space="preserve"><value>Lo que tienes delante pasa a ser el frente y tu posición el origen. Se hace al iniciar cada juego; la tecla de recentrar (End por defecto) hace lo mismo mientras juegas.</value></data>
   <data name="Streamer_HeightModeTip" xml:space="preserve"><value>Auto: la estimación del suelo del propio visor, justo cuando vio la habitación (empieza de pie). Manual: el valor que escribas (unos 1.30 m sentado).</value></data>
   <data name="Streamer_HeightBoxTip" xml:space="preserve"><value>Altura de los ojos sobre el suelo, 0.5-2.2 m.</value></data>
-  <data name="Streamer_ExportLogs" xml:space="preserve"><value>Exportar...</value></data>
+  <data name="Streamer_ExportLogs" xml:space="preserve"><value>Exportar…</value></data>
   <data name="Streamer_OpenLogsFolder" xml:space="preserve"><value>Carpeta de logs</value></data>
   <data name="Streamer_DebugTip" xml:space="preserve"><value>Escribe archivos en logs\debug\ (cuesta unos 4.6 ms por fotograma): actívalo para informar de un problema y desactívalo después.</value></data>
+  <data name="Streamer_HmdDebugTip" xml:space="preserve"><value>Añade los tiempos del visor al registro del juego cada 10 segundos. Se aplica cuando se conecte un visor compatible.</value></data>
   <data name="Streamer_Stopping" xml:space="preserve"><value>Deteniendo el streamer...</value></data>
   <data name="Streamer_NonePaired" xml:space="preserve"><value>sin vincular</value></data>
   <data name="Streamer_Connecting" xml:space="preserve"><value>Conectando{0}...</value></data>

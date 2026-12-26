@@ -167,7 +167,7 @@
   <data name="Streamer_WaitingFirstStats" xml:space="preserve"><value>En attente des premières statistiques (toutes les 10 s)...</value></data>
   <data name="Streamer_StreamedLine" xml:space="preserve"><value>Flux {0}  ·  {1}  ·  {2} paquets perdus</value></data>
   <data name="Streamer_UpdatedEvery10s" xml:space="preserve"><value>Màj toutes les 10 s</value></data>
-  <data name="Streamer_DebugLogging" xml:space="preserve"><value>Débogage</value></data>
+  <data name="Streamer_DebugLogging" xml:space="preserve"><value>Débogage :</value></data>
   <data name="Streamer_FrameGeneration" xml:space="preserve"><value>Génération d'images</value></data>
   <data name="Streamer_MirrorAccessible" xml:space="preserve"><value>Afficher le bureau Windows entre les sessions</value></data>
   <data name="Streamer_FgX2Tip" xml:space="preserve"><value>x2 (le jeu rend 1 image sur 2) : une image générée par image rendue (par défaut).</value></data>
@@ -209,9 +209,10 @@
   <data name="Streamer_RecenterTip" xml:space="preserve"><value>La direction où vous regardez devient l'avant et votre position l'origine. Fait à chaque lancement de jeu ; la touche de recentrage (End par défaut) fait de même en jeu.</value></data>
   <data name="Streamer_HeightModeTip" xml:space="preserve"><value>Auto : l'estimation du sol par le casque, au moment où il a vu la pièce (commencez debout). Manuel : la valeur que vous saisissez (environ 1.30 m assis).</value></data>
   <data name="Streamer_HeightBoxTip" xml:space="preserve"><value>Hauteur des yeux au-dessus du sol, 0.5-2.2 m.</value></data>
-  <data name="Streamer_ExportLogs" xml:space="preserve"><value>Exporter...</value></data>
+  <data name="Streamer_ExportLogs" xml:space="preserve"><value>Exporter…</value></data>
   <data name="Streamer_OpenLogsFolder" xml:space="preserve"><value>Voir les journaux</value></data>
   <data name="Streamer_DebugTip" xml:space="preserve"><value>Écrit dans logs\debug\ (environ 4.6 ms par image) : activez-le pour signaler un problème, puis désactivez-le.</value></data>
+  <data name="Streamer_HmdDebugTip" xml:space="preserve"><value>À la prochaine connexion d’un casque compatible, ajoute ses mesures au journal du jeu toutes les 10 s.</value></data>
   <data name="Streamer_Stopping" xml:space="preserve"><value>Arrêt du streamer...</value></data>
   <data name="Streamer_NonePaired" xml:space="preserve"><value>non associé</value></data>
   <data name="Streamer_Connecting" xml:space="preserve"><value>Connexion{0}...</value></data>

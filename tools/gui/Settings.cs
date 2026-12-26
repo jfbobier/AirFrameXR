@@ -212,6 +212,7 @@ namespace AirFrameXR
         /// how the game audio is captured: "process" = Windows' process loopback (no virtual cable, the default output stays as it is), "device" = the VB-CABLE path
         /// (the streamer makes the cable the default output, ALVR captures it)
         public string AudioCapture { get => Json.Str(Root, "audio.capture", "process") == "device" ? "device" : "process"; set => Json.Set(Root, "audio.capture", value == "device" ? "device" : "process"); }
+        public bool HmdDebug { get => Json.Bool(Root, "logs.hmd_debug", false); set => Json.Set(Root, "logs.hmd_debug", value); }
         public bool Debug { get => Json.Bool(Root, "debug", false); set => Json.Set(Root, "debug", value); }
         /// display (live in AirFrameXR.exe): gamma 1.2 prefilled (users' AVP experience with ALVR), the rest neutral
         public const double DefaultGamma = 1.2;

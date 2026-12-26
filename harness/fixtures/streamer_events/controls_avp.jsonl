@@ -21,5 +21,9 @@
 {"dump": "color"}
 {"ui": "debug", "value": "on"}
 {"dump": "debug_on"}
+{"ui": "hmd_debug", "value": "on"}
+{"dump": "debug_both"}
 {"ui": "debug", "value": "off"}
+{"dump": "debug_hmd"}
+{"ui": "hmd_debug", "value": "off"}
 {"dump": "debug_off"}

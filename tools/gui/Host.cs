@@ -69,7 +69,9 @@ namespace AirFrameXR
         /// the last Start's refusal in English (2.0.2: Start returns it in the window's language; a log takes this one)
         public string StartErrorEn { get; private set; }
 
-        public string Start(string args)
+        internal const string HeadsetTelemetryVariable = "AIRFRAMEXR_HEADSET_TELEMETRY";
+
+        public string Start(string args, bool? hmdDebug = null)
         {
             StartErrorEn = null;
             if (!File.Exists(Paths.Host)) { StartErrorEn = LE.Host_MissingFrom + Paths.Dir; return L.Host_MissingFrom + Paths.Dir; }
@@ -78,6 +80,8 @@ namespace AirFrameXR
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 RedirectStandardInput = true, WorkingDirectory = Paths.Dir, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             };
+            // Set only this child’s initial value, before it can accept the first headset.
+            if (hmdDebug.HasValue) psi.EnvironmentVariables[HeadsetTelemetryVariable] = hmdDebug.Value ? "1" : "0";
             p = new Process { StartInfo = psi, EnableRaisingEvents = true };
             p.OutputDataReceived += (s, e) =>
             {

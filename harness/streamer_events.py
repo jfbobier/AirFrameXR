@@ -35,7 +35,7 @@ EXPECT = {
         ("run_clean", ["57 ms", "P95 70 ms"], ["n/a"]),   # 2 outliers of 800 samples: still believable
     ],
     "controls_avp": [
-        ("avp_auto", ["Headset reports 1.62 m", "Eye height", "Debug logging", "Export logs...", "Open logs folder", "Frame generation", "Position", "Picture", "Desktop mirror", "button Statistics", "button Advanced", "x2", "x3"], ["Between games", "vectors", "1/3", "1/2", "2/3", "x1.5", "Uncapped"]),
+        ("avp_auto", ["Headset reports 1.62 m", "Eye height", "label Debug logging:", "check[ ] PC", "check[ ] HMD", "Export logs…", "Open logs folder", "Frame generation", "Position", "Picture", "Desktop mirror", "button Statistics", "button Advanced", "x2", "x3"], ["Between games", "vectors", "1/3", "1/2", "2/3", "x1.5", "Uncapped"]),
         ("frame_gen_on", ["sent frame_gen on"], []),
         ("rate", ["sent frame_gen_rate third"], []),
         ("recenter", ["sent recenter"], []),
@@ -45,8 +45,10 @@ EXPECT = {
         ("gamma", ["sent gamma 1.50"], []),
         ("sharpening", ["sent color 0.00 0.00 0.00 0.40"], []),
         ("color", ["sent color 0.00 0.00 0.10 0.40"], []),
-        ("debug_on", ["sent debug on", "check[x] Debug logging", "button Export logs..."], []),   # the export row is there with debug on
-        ("debug_off", ["sent debug off", "check[ ] Debug logging", "button Export logs...", "button Open logs folder"], []),   # and off
+        ("debug_on", ["sent debug on", "check[x] PC", "check[ ] HMD", "button Export logs…"], ["sent hmd_debug"]),
+        ("debug_both", ["sent hmd_debug on", "check[x] PC", "check[x] HMD"], ["sent debug "]),
+        ("debug_hmd", ["sent debug off", "check[ ] PC", "check[x] HMD"], ["sent hmd_debug"]),
+        ("debug_off", ["sent hmd_debug off", "check[ ] PC", "check[ ] HMD", "button Export logs…", "button Open logs folder"], ["sent debug "]),
         ("end", ["range height 0.5 2.2"], []),
     ],
     "controls_quest": [
