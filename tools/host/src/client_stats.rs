@@ -121,6 +121,28 @@ pub(crate) struct Ticks {
     detail: String,
 }
 
+// Quest reports CPU time through swapchain release. It cannot measure GPU
+// completion from this clock. A valid window may have no matched timestamps.
+fn quest_performance(value: &Value, fresh: u64, drops: u64) -> Option<String> {
+    let count = |key: &str| value[key].as_u64();
+    let ms = |key: &str| count(key).map(|us| us as f64 / 1000.);
+    let (samples, late, timed) = (count("samples")?, count("late")?, count("timed")?);
+    let (trims, overflow) = (count("trims")?, count("overflow")?);
+    if samples > timed || late > timed || timed > fresh || trims.checked_add(overflow)? > drops {
+        return None;
+    }
+    let mut text = format!(", wait avg {:.2} ms", ms("wait_us")?);
+    if samples > 0 {
+        text.push_str(&format!(
+            ", p95 decode {:.1} ms, queue {:.1} ms, CPU submit {:.1} ms ({samples} matched)",
+            ms("decode95_us")?, ms("queue95_us")?, ms("submit95_us")?));
+    } else {
+        text.push_str(", no matched timings");
+    }
+    text.push_str(&format!(", late {late}/{timed}, trims {trims}, overflow {overflow}"));
+    Some(text)
+}
+
 fn performance(value: &Value) -> Option<String> {
     let number = |k: &str| value[k].as_u64();
     let ms = |k: &str| number(k).map(|us| us as f64 / 1000.0);
@@ -146,14 +168,18 @@ pub(crate) fn parse_ticks(msg: &str) -> Option<Ticks> {
     let n = |k: &str| v[k].as_u64().unwrap_or(0);
     // Keep one line per window. Accept numbers only. A missing or malformed
     // extension has no bearing on the baseline repeated-tick counters.
-    let mut detail = performance(&v["perf"]).unwrap_or_default();
+    let mut detail = if v["client"] == "quest" {
+        quest_performance(&v["perf"], n("fresh"), n("drops"))
+    } else {
+        performance(&v["perf"])
+    }.unwrap_or_default();
     if let Some(saved) = v["retained_real"].as_u64().filter(|_| !detail.is_empty()) {
         detail.push_str(&format!(", retained real {saved}"));
     }
     let t = Ticks { detail, client: v["client"].as_str().unwrap_or("?").to_string(), secs: v["t"].as_f64().unwrap_or(0.0), ticks: n("ticks"), fresh: n("fresh"),
         resubmit: n("resubmit"), reprojected: n("reprojected"), none: n("none"), drops: n("drops") };
     // the counts must add up (a client that miscounts must not move the figure)
-    if t.ticks == 0 || t.fresh + t.resubmit + t.reprojected + t.none != t.ticks || t.secs <= 0.0 { return None; }
+    if t.ticks == 0 || t.fresh.checked_add(t.resubmit)?.checked_add(t.reprojected)?.checked_add(t.none)? != t.ticks || t.secs <= 0.0 { return None; }
     Some(t)
 }
 
@@ -318,6 +344,33 @@ fn window_json(mut a: Agg) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn quest_ticks_accept_optional_cpu_timings_and_keep_basic_counts() {
+        let mut window = serde_json::json!({
+            "client":"quest", "t":10, "ticks":900, "fresh":890, "none":10, "drops":3
+        });
+        let read = |v: &serde_json::Value| super::parse_ticks(&format!("Client Quest: va_ticks {v}")).unwrap();
+        let basic = read(&window);
+        assert!(basic.detail.is_empty());
+        window["perf"] = serde_json::json!({
+            "wait_us":503,"samples":870,"decode95_us":4100,"queue95_us":900,"submit95_us":1200,
+            "late":2,"timed":890,"trims":1,"overflow":2
+        });
+        let rich = read(&window);
+        assert_eq!(rich.repeated(), basic.repeated());
+        assert!(rich.detail.contains("p95 decode 4.1 ms, queue 0.9 ms, CPU submit 1.2 ms (870 matched)"));
+        assert!(rich.detail.ends_with("late 2/890, trims 1, overflow 2"));
+        for k in ["samples","late","timed","trims","overflow","decode95_us","queue95_us","submit95_us","wait_us"] {
+            let mut bad = window.clone();
+            bad["perf"][k] = serde_json::Value::Null;
+            assert_eq!(read(&bad), basic);
+        }
+        window["perf"]["late"] = 891.into();
+        assert_eq!(read(&window), basic);
+        window["perf"] = serde_json::json!({"wait_us":1500,"samples":0,"timed":0,"late":0,"trims":0,"overflow":0});
+        assert!(read(&window).detail.contains("no matched timings"));
+    }
+
     #[test]
     fn va_ticks_line_is_parsed_and_checked() {
         let line = "Client Vision Pro: [error] va_ticks {\"v\":1,\"client\":\"visionos\",\"t\":10.01,\"ticks\":1000,\"fresh\":960,\"resubmit\":10,\"reprojected\":20,\"none\":10,\"drops\":3}";

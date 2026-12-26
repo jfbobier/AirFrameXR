@@ -7,6 +7,13 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## 2.1.1 (development)
 
+- **Quest timing details under HMD.** Check HMD in the footer and reconnect a compatible Quest. In the active game log,
+  `headset ticks (quest)` adds mean image wait, p95 decode, queue and CPU submission time, the matched frame count,
+  late submissions and queue trims and overflows. CPU submission ends at swapchain release. PC debug logging can stay off.
+  Tested on Arch WSL with both log parsers and six exchanges using the Quest and streamer packet libraries.
+  The default, release-feature and simrig Windows-target Rust checks passed with `NVH_SKIP_CC=1`.
+  A native host build and a live Quest run remain open.
+
 - **Independent PC and HMD debug logging.** The footer saves **PC** in `debug` and **HMD** in `logs.hmd_debug`.
   PC changes local logging immediately. HMD requests extra visionOS telemetry at the next connection.
   At launch, `AIRFRAMEXR_HEADSET_TELEMETRY=1` checks HMD and `0` clears it without changing the saved value.
