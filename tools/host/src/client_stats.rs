@@ -123,7 +123,7 @@ pub(crate) struct Ticks {
 
 // Quest reports CPU time through swapchain release. It cannot measure GPU
 // completion from this clock. A valid window may have no matched timestamps.
-fn quest_performance(value: &Value, fresh: u64, drops: u64) -> Option<String> {
+fn quest_performance(value: &Value, fresh: u64, drops: u64, none: u64) -> Option<String> {
     let count = |key: &str| value[key].as_u64();
     let ms = |key: &str| count(key).map(|us| us as f64 / 1000.);
     let (samples, late, timed) = (count("samples")?, count("late")?, count("timed")?);
@@ -140,6 +140,18 @@ fn quest_performance(value: &Value, fresh: u64, drops: u64) -> Option<String> {
         text.push_str(", no matched timings");
     }
     text.push_str(&format!(", late {late}/{timed}, trims {trims}, overflow {overflow}"));
+    // Older Quest builds only report timings. Ignore incomplete or inconsistent
+    // direct-sampling counters without losing the rest of the report.
+    if let (Some(direct), Some(errors), Some(peak), Some(waits)) =
+        (count("direct"), count("import_errors"), count("in_flight"), count("gpu_waits"))
+    {
+        if direct == fresh && errors <= none && waits <= direct && peak <= u32::MAX as u64
+            && (peak == 0) == (direct == 0)
+        {
+            text.push_str(&format!(
+                ", direct {direct}, import errors {errors}, peak in flight {peak}, GPU waits {waits}"));
+        }
+    }
     Some(text)
 }
 
@@ -169,7 +181,7 @@ pub(crate) fn parse_ticks(msg: &str) -> Option<Ticks> {
     // Keep one line per window. Accept numbers only. A missing or malformed
     // extension has no bearing on the baseline repeated-tick counters.
     let mut detail = if v["client"] == "quest" {
-        quest_performance(&v["perf"], n("fresh"), n("drops"))
+        quest_performance(&v["perf"], n("fresh"), n("drops"), n("none"))
     } else {
         performance(&v["perf"])
     }.unwrap_or_default();
@@ -360,6 +372,19 @@ mod tests {
         assert_eq!(rich.repeated(), basic.repeated());
         assert!(rich.detail.contains("p95 decode 4.1 ms, queue 0.9 ms, CPU submit 1.2 ms (870 matched)"));
         assert!(rich.detail.ends_with("late 2/890, trims 1, overflow 2"));
+        let mut direct = window.clone();
+        direct["perf"]["direct"] = 890.into();
+        direct["perf"]["import_errors"] = 1.into();
+        direct["perf"]["in_flight"] = 3.into();
+        direct["perf"]["gpu_waits"] = 2.into();
+        assert!(read(&direct).detail.ends_with("direct 890, import errors 1, peak in flight 3, GPU waits 2"));
+        for (key, bad) in [("direct", 891), ("import_errors", 11), ("in_flight", 0), ("gpu_waits", 891)] {
+            let mut corrupt = direct.clone();
+            corrupt["perf"][key] = bad.into();
+            assert_eq!(read(&corrupt), rich);
+            corrupt["perf"][key] = serde_json::Value::Null;
+            assert_eq!(read(&corrupt), rich);
+        }
         for k in ["samples","late","timed","trims","overflow","decode95_us","queue95_us","submit95_us","wait_us"] {
             let mut bad = window.clone();
             bad["perf"][k] = serde_json::Value::Null;

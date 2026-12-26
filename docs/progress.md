@@ -10,6 +10,8 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 - **Quest timing details under HMD.** Check HMD in the footer and reconnect a compatible Quest. In the active game log,
   `headset ticks (quest)` adds mean image wait, p95 decode, queue and CPU submission time, the matched frame count,
   late submissions and queue trims and overflows. CPU submission ends at swapchain release. PC debug logging can stay off.
+  Direct-sampling Quest builds also report direct draws, import errors, peak decoder images in flight and waits
+  at the GPU submission limit. Older clients keep the same timing line.
   Tested on Arch WSL with both log parsers and six exchanges using the Quest and streamer packet libraries.
   The default, release-feature and simrig Windows-target Rust checks passed with `NVH_SKIP_CC=1`.
   A native host build and a live Quest run remain open.
