@@ -4,7 +4,7 @@
 
 # AirFrameXR
 
-**Free wireless PC VR for Apple Vision Pro and Meta Quest. Stream OpenXR games from your NVIDIA RTX PC. No SteamVR required.**
+**Free wireless PC VR for Apple Vision Pro and Meta Quest 3. Stream OpenXR games from your NVIDIA RTX PC. No SteamVR required.**
 
 > [!WARNING]
 > **TEST AT YOUR OWN RISK.**
@@ -46,15 +46,15 @@ AirFrameXR combines an OpenXR runtime, frame pacing, optional frame generation, 
   </tr>
   <tr>
     <td align="center"><b>Apple Vision Pro</b><br><a href="https://apps.apple.com/app/airframexr/id6827774795">on the App Store</a> · <a href="https://github.com/jfbobier/airframexr-visionos">source</a></td>
-    <td align="center"><b>Meta Quest</b><br><a href="https://github.com/jfbobier/airframexr-metaquest/releases/download/quest-v2.1.1/airframexr-quest-2.1.1.apk">Signed APK 2.1.1</a> · <a href="https://github.com/jfbobier/airframexr-metaquest/releases/tag/quest-v2.1.1">Install and upgrade</a> · <a href="https://github.com/jfbobier/airframexr-metaquest">source</a></td>
+    <td align="center"><b>Meta Quest 3</b><br><a href="https://github.com/jfbobier/airframexr-android/releases/latest/download/airframexr-quest.apk">Download the latest signed APK</a></td>
   </tr>
 </table>
 
 - **Apple Vision Pro**: the AirFrameXR app is on the **[App Store](https://apps.apple.com/app/airframexr/id6827774795)**. **Keep alive:** take the headset off and the app stays connected in the background for up to 30 minutes, the game audio still playing; put it back on and the picture returns, with no reconnect and no restart of the game. Confirmed on a Vision Pro by the maintainer and by users.
-- **Meta Quest** connects automatically. Use either controller to save separate **Seated** and **Standing** height offsets. Select **Wi-Fi** for signal strength and link speed, or **Last stream** for resolution per eye, refresh rate, codec, bitrate and decoder timings. The preview shows the native lobby with sample data. You can install 2.1.1 over the signed GitHub 2.1.0 APK. If you sideloaded 1.5.0, [read the upgrade instructions](https://github.com/jfbobier/airframexr-metaquest/blob/quest-v2.1.1/README.md#install-sideload) first.
+- **Meta Quest 3** connects automatically. Use either controller to save separate **Seated** and **Standing** height offsets. Select **Wi-Fi** for signal strength and link speed, or **Last stream** for resolution per eye, refresh rate, codec, bitrate and decoder timings. The preview shows the native lobby with sample data.
 - **The stock ALVR apps** (20.14.x: the ALVR app on the Vision Pro, the Meta-store ALVR app on the Quest) work too, frame generation included, with fewer end-to-end optimizations (the field of view limit, the chroma-key passthrough, the timing reports).
+- **PICO Space Pro (experimental).** [Get the Android test build](https://github.com/jfbobier/airframexr-android#airframexr-for-android) and follow the [PICO OS 6 testing guide](https://github.com/jfbobier/airframexr-android/blob/android-2.2.0/docs/ANDROID.md#pico-space-pro-first-run). Use PICO motion controllers, or pair an Xbox controller with the PC for games that support a gamepad. Please include headset logs when [reporting results](https://github.com/jfbobier/airframexr-android/issues).
 - **Steam Frame (experimental).** [Download the alpha](https://github.com/jfbobier/airframexr-steamframe/releases) and follow the [testing guide](https://github.com/jfbobier/airframexr-steamframe/blob/main/steam_frame/TESTING.md). Please include the log file when [reporting results](https://github.com/jfbobier/airframexr-steamframe/issues).
-- Other headsets with an ALVR client (Pico, ...) are not targeted for now.
 
 ## Why build it this way?
 
@@ -155,6 +155,7 @@ the length rule and the checks.
 - Windows 10/11 and an **NVIDIA** GPU with a current driver (NVENC API 12.2+). RTX 40 series or newer recommended (and needed for AV1 and for neural frame generation; older GPUs use edge synthesis).
 - Connect your headset to the same local network as your PC.
   - **Tested headsets.** Apple Vision Pro and Meta Quest 3 with the [AirFrameXR app](#headset-apps) or the stock ALVR app (20.14.x).
+  - **Experimental.** [AirFrameXR for PICO Space Pro](https://github.com/jfbobier/airframexr-android) targets PICO OS 6. The signed Android build has passed software checks and awaits testing on the headset.
   - **Experimental.** [AirFrameXR for Steam Frame](https://github.com/jfbobier/airframexr-steamframe) brings the Meta Quest client's Vulkan renderer to SteamOS. Startup was checked under emulation, but the client has **not been tested on a Steam Frame**.
 - Close SteamVR and the ALVR launcher on the PC before streaming. They use the same ports as AirFrameXR.
 - **Wired**: a Quest on USB works through USB tethering or [ADBForwarder](https://github.com/alvr-org/ADBForwarder) (then `127.0.0.1` as the headset address). The Vision Pro Developer Strap works as a network link.
