@@ -43,9 +43,9 @@ def near(a, b, tol):
     return all(abs(x - y) <= tol for x, y in zip(a, b))
 
 
-# the screen as desktop.rs places it: 1.5 m ahead, 45 degrees wide, at most 40 degrees tall, 5 cm below the eyes; the eye sees +-1.2 (tangent) each way
+# the default mirror: 1.5 m ahead, 85 degrees wide, height limited for tall monitors, 5 cm below the eyes; the eye sees +-1.2 (tangent) each way
 def quad_for(w, h):
-    dist, fov, max_tall, tan = 1.5, 45.0, 40.0, 1.2
+    dist, fov, max_tall, tan = 1.5, 85.0, 85.0 * 52.0 / 56.5, 1.2
     width = 2 * dist * math.tan(math.radians(fov / 2))
     height = width * h / w
     max_h = 2 * dist * math.tan(math.radians(max_tall / 2))
@@ -102,6 +102,8 @@ for dn, w, h in DESKTOPS:   # the cursor dot at 1 desktop pixel = 1 eye pixel (S
     body += f"_tmp\\mirror\\desktop_probe.exe synthetic sdr 1.0 runs\\{rid}\\{dn}_zoom.json {w} {h} 0 0 0 0 zoom > runs\\{rid}\\{dn}_zoom.txt 2>&1\r\n"
 body += f"_tmp\\mirror\\desktop_probe.exe synthetic sdr 1.0 runs\\{rid}\\persp.json 1920 1080 0 0 0 0 persp > runs\\{rid}\\persp.txt 2>&1\r\n"   # a screen seen at an angle: not warped
 body += f"_tmp\\mirror\\desktop_probe.exe synthetic sdr 1.0 runs\\{rid}\\beam.json 1920 1080 -0.5 0.5 0.4 -0.4 beam > runs\\{rid}\\beam.txt 2>&1\r\n"   # the pointing beam
+# A one-pixel checkerboard at a non-integral reduction should land near mid-grey across the image.
+body += f"_tmp\\mirror\\desktop_probe.exe synthetic sdr 1.0 runs\\{rid}\\checker.json 3840 2160 -0.84 0.84 0.47 -0.47 checker > runs\\{rid}\\checker.txt 2>&1\r\n"
 body += f"_tmp\\mirror\\desktop_probe.exe capture runs\\{rid}\\capture.json > runs\\{rid}\\capture.txt 2>&1\r\n"
 proc = lib.start_limited(rid, "va_mirror", "mirror_run.bat", body, "rc.txt")
 try:
@@ -162,6 +164,10 @@ for dn, w, h in DESKTOPS:
     print(f"{dn:10}" + "".join(table.get((dn, m), "-").rjust(9) for m, _ in MODES) + f"   {w}x{h}")
 n_ok = sum(1 for v in table.values() if v == "ok")
 check(f"picture: {len(DESKTOPS)} desktop shapes x {len(MODES)} display modes", n_ok == len(table) and len(table) == len(DESKTOPS) * len(MODES), f"{n_ok}/{len(DESKTOPS) * len(MODES)} cases pass")
+
+checker = res_dir / "checker.json"
+samples = json.loads(checker.read_text())["patches"] if checker.exists() else []
+check("4K checkerboard filters to grey", len(samples) == 8 and all(near(p, [128] * 3, 4) for p in samples), str(samples))
 
 # ---- 2b. no warping, and the pointing beam ------------------------------------------------------------------------------------
 pj = res_dir / "persp.json"

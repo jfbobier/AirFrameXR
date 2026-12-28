@@ -5,6 +5,10 @@ Add a line here for anything a user would notice; write what was tested and how,
 
 Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass** | **tested-fail** | **blocked**.
 
+## Unreleased
+
+- Desktop mirror: adjustable width (Ctrl+Alt+Up/Down), filtered desktop text and Windows pointer shapes with updated bounds after resolution changes. Windows mirror build, math tests and local synthetic GPU probes passed. A Vision Pro user confirmed improved legibility on a prototype. Full headset regression testing remains open.
+
 ## 2.0.7 (released 2026-12-18)
 
 - **Released 2.0.7** (owner: "yes push to main, release the bundle and build the personal zip"): GitHub release v2.0.7, Latest, zip built on the

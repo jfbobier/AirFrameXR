@@ -35,6 +35,7 @@ int main(int argc, char** argv) {
     const float white = synthetic && argc > 3 ? (float)atof(argv[3]) : 1.f;
     const char* outPath = synthetic ? (argc > 4 ? argv[4] : "probe.json") : argv[2];
     const int DW = synthetic && argc > 5 ? atoi(argv[5]) : 256, DH = synthetic && argc > 6 ? atoi(argv[6]) : 128;
+    const bool checker = synthetic && argc > 11 && !strcmp(argv[11], "checker");
     const bool zoom = synthetic && argc > 11 && !strcmp(argv[11], "zoom");
     const bool persp = synthetic && argc > 11 && !strcmp(argv[11], "persp");
     const bool beam = synthetic && argc > 11 && !strcmp(argv[11], "beam");
@@ -60,7 +61,7 @@ int main(int argc, char** argv) {
         for (int y = 0; y < DH; y++) for (int x = 0; x < DW; x++) {
             const int p = (y * 2 / DH) * 4 + (x * 4 / DW);
             if (hdr) { uint16_t* px = (uint16_t*)&img[((size_t)y * DW + x) * 8]; px[0] = px[1] = px[2] = half(vals[p]); px[3] = half(1.f); }
-            else { uint8_t* px = &img[((size_t)y * DW + x) * 4]; px[0] = px[1] = px[2] = (uint8_t)(p * 36); px[3] = 255; }   // BGRA
+            else { uint8_t* px = &img[((size_t)y * DW + x) * 4]; px[0] = px[1] = px[2] = checker ? (uint8_t)(((x ^ y) & 1) * 255) : (uint8_t)(p * 36); px[3] = 255; }   // BGRA
         }
         m.SetTestImage(img.data());
     } else if (!m.Init(err, 256)) { fprintf(stderr, "init: %s\n", err); return 4; }
@@ -78,7 +79,7 @@ int main(int argc, char** argv) {
     float cursor[10] = { synthetic ? cu : -1.f, synthetic ? cv : -1.f, nan, nan, nan, nan, nan, nan, nan, nan };   // no beam
     const float BEAM[4] = { 0.8f, -0.9f, 0.3f, 0.1f };   // beam: from the lower right, outside the quad, to a point on it
     if (beam) memcpy(cursor + 2, BEAM, sizeof BEAM);
-    if (persp) cursor[0] = cursor[1] = -1.f;
+    if (persp || checker) cursor[0] = cursor[1] = -1.f;
     ID3D11Texture2D* tex = nullptr;
     for (int i = 0; i < (synthetic ? 1 : 30); i++) { tex = m.Render(ndc, cursor, 0x112233, err, 256); if (!tex) { fprintf(stderr, "render: %s\n", err); return 5; } if (!synthetic) Sleep(100); }
     D3D11_TEXTURE2D_DESC td; tex->GetDesc(&td); td.Usage = D3D11_USAGE_STAGING; td.BindFlags = 0; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;

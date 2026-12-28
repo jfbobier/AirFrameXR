@@ -16,7 +16,13 @@ int main() {
     check(near(s.center.z, -1.5f) && near(s.center.x, 0) && near(s.center.y, 1.45f), "placed 1.5 m ahead, 5 cm below the eyes");
     check(near(s.width, 2 * 1.5f * std::tan(rad(28.25f))) && near(s.height, s.width * 9.f / 16.f) && s.width > 1.55f, "56.5 degrees wide (30 % more than before), the desktop's shape");
     check(near(s.normal.z, 1.f), "faces the user");
-    // a tall desktop is limited to 40 degrees high
+    for (float degrees : { 55.f, 85.f, 105.f }) {
+        Screen wide = placeFacing({0,0,-1}, {0,0,0}, 9.f / 16.f, degrees);
+        check(near(wide.width, 3.f * std::tan(rad(degrees / 2))), "requested landscape width");
+        check(near(wide.height / wide.width, 9.f / 16.f), "zoom preserves aspect");
+        check(rayHit(wide, {0,0,0}, norm(screenPoint(wide, .8f, .2f)), u_, v_) && near(u_, .8f) && near(v_, .2f), "zoom keeps the hit target under the pointer");
+    }
+    // A tall desktop keeps its aspect ratio.
     Screen t = place(ID, { 0, 1.5f, 0 }, 1920.f / 1080.f);
     check(near(t.height, 2 * 1.5f * std::tan(rad(26.f))) && near(t.width / t.height, 1080.f / 1920.f, 1e-2f), "a portrait desktop is capped at 52 degrees high, not stretched");
     // the head looking straight up or down keeps the world forward; the head's pitch never tilts the screen

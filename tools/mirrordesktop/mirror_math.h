@@ -31,11 +31,12 @@ static V3 facingYaw(float yaw) { return { -std::sin(yaw), 0.f, -std::cos(yaw) };
 static bool gripDown(float grip, bool was) { return grip > (was ? 0.3f : 0.7f); }
 
 // In front of the head in the horizontal direction `f` (a screen does not tilt with the head), a desktop-shaped rectangle facing the user.
-static Screen placeFacing(V3 f, V3 hp, float aspect) {
+static Screen placeFacing(V3 f, V3 hp, float aspect, float degrees = kFovDeg) {
     f.y = 0; f = dot(f, f) < 1e-4f ? V3{ 0, 0, -1 } : norm(f);
     const V3 up{ 0, 1, 0 };
-    float width = 2.f * kDistM * std::tan(rad(kFovDeg) / 2.f), height = width * aspect;
-    const float maxH = 2.f * kDistM * std::tan(rad(kMaxTallDeg) / 2.f);
+    float width = 2.f * kDistM * std::tan(rad(degrees) / 2.f), height = width * aspect;
+    // Grow the portrait height limit with zoom, leaving room above and below the screen.
+    const float maxH = 2.f * kDistM * std::tan(rad(std::min(80.f, degrees * kMaxTallDeg / kFovDeg)) / 2.f);
     if (height > maxH) { height = maxH; width = height / aspect; }
     return { add(add(hp, mul(f, kDistM)), V3{ 0, -0.05f, 0 }), norm(cross(f, up)), up, mul(f, -1.f), width, height };
 }
