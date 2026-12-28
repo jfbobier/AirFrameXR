@@ -35,6 +35,7 @@ int main(int argc, char** argv) {
     const float white = synthetic && argc > 3 ? (float)atof(argv[3]) : 1.f;
     const char* outPath = synthetic ? (argc > 4 ? argv[4] : "probe.json") : argv[2];
     const int DW = synthetic && argc > 5 ? atoi(argv[5]) : 256, DH = synthetic && argc > 6 ? atoi(argv[6]) : 128;
+    const bool edge = synthetic && argc > 11 && !strcmp(argv[11], "edge");
     const bool checker = synthetic && argc > 11 && !strcmp(argv[11], "checker");
     const bool zoom = synthetic && argc > 11 && !strcmp(argv[11], "zoom");
     const bool persp = synthetic && argc > 11 && !strcmp(argv[11], "persp");
@@ -79,9 +80,15 @@ int main(int argc, char** argv) {
     float cursor[10] = { synthetic ? cu : -1.f, synthetic ? cv : -1.f, nan, nan, nan, nan, nan, nan, nan, nan };   // no beam
     const float BEAM[4] = { 0.8f, -0.9f, 0.3f, 0.1f };   // beam: from the lower right, outside the quad, to a point on it
     if (beam) memcpy(cursor + 2, BEAM, sizeof BEAM);
-    if (persp || checker) cursor[0] = cursor[1] = -1.f;
+    // Two opposite turns. The far edge lies on the eye plane in one view and behind it in the other.
+    const float depth[8] = { 2,0,2,0, -0.25f,2,-0.25f,2 };
+    if (edge) {
+        const float xy[16] = { 0,1, 2,1, 0,-1, 2,-1, -2,1, 0,1, -2,-1, 0,-1 };
+        memcpy(ndc, xy, sizeof xy);
+    }
+    if (persp || checker || edge) cursor[0] = cursor[1] = -1.f;
     ID3D11Texture2D* tex = nullptr;
-    for (int i = 0; i < (synthetic ? 1 : 30); i++) { tex = m.Render(ndc, cursor, 0x112233, err, 256); if (!tex) { fprintf(stderr, "render: %s\n", err); return 5; } if (!synthetic) Sleep(100); }
+    for (int i = 0; i < (synthetic ? 1 : 30); i++) { tex = m.Render(ndc, cursor, 0x112233, err, 256, false, edge ? depth : nullptr); if (!tex) { fprintf(stderr, "render: %s\n", err); return 5; } if (!synthetic) Sleep(100); }
     D3D11_TEXTURE2D_DESC td; tex->GetDesc(&td); td.Usage = D3D11_USAGE_STAGING; td.BindFlags = 0; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     ComPtr<ID3D11Texture2D> st; dev->CreateTexture2D(&td, nullptr, &st);
     ctx->CopyResource(st.Get(), tex);
@@ -105,6 +112,7 @@ int main(int argc, char** argv) {
         fprintf(f, "],\"cursor_scale\":%.4f", sc);
         fprintf(f, ",\"cursor_core\":%s,\"cursor_ring\":%s,\"cursor_outside\":%s", at(2.f * sc).c_str(), at(5.5f * sc).c_str(), at(9.f * sc).c_str());
         fprintf(f, ",\"outside_quad\":%s", (xl > -0.97f ? px((int)((xl + 1.f) / 2.f * 512.f) - 6, 256) : std::string("null")).c_str());
+        if (edge) fprintf(f, ",\"edges\":[%s,%s,%s,%s]", px(384,160).c_str(), px(128,160).c_str(), px(640,160).c_str(), px(896,160).c_str());
         if (beam) {
             // pixels of the left eye: the beam's middle (over the clear colour: x 0.55 is right of the quad), 10 px beside it, and near its end (over a patch)
             auto E = [&](float nx, float ny, int dx, int dy) { return px((int)((nx + 1.f) / 2.f * 512.f) + dx, (int)((1.f - ny) / 2.f * 512.f) + dy); };

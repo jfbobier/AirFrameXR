@@ -48,6 +48,16 @@ int main() {
     float n[8];
     check(corners(s, eye(ID, { 0, 1.5f, 0 }), n) && n[0] < 0 && n[2] > 0 && n[1] > n[5] && near(n[0], -n[2], 1e-3f), "the corners are inside the eye's view, top above bottom");
     check(!corners(s, eye(yaw(180), { 0, 1.5f, 0 }), n), "behind the eye: no corners");
+    // At 90 degrees wide, the opposite edge crosses the eye at a 45 degree turn.
+    Screen large = placeFacing({0,0,-1}, {0,1.5f,0}, 9.f / 16.f, 90.f);
+    for (float angle : {-60.f, -45.f, 45.f, 60.f}) {
+        float clip[8], depth[4];
+        check(corners(large, eye(yaw(angle), {0,1.5f,0}), clip, depth), "partial desktop remains visible");
+        check(std::min(depth[0], depth[1]) < 1e-5f && std::max(depth[0], depth[1]) > 1.f, "far edge reaches or passes eye plane");
+        for (float value : clip) check(std::isfinite(value), "finite clip coordinate");
+    }
+    float behind[4], backXY[8];
+    check(!corners(large, eye(yaw(180), {0,1.5f,0}), backXY, behind), "fully behind the eye stays hidden");
     // a head turn moves the screen the other way in the view
     float m[8]; corners(s, eye(yaw(10), { 0, 1.5f, 0 }), m);
     check(m[0] > n[0], "turning the head left moves the screen to the right in the view");

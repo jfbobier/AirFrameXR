@@ -103,6 +103,7 @@ for dn, w, h in DESKTOPS:   # the cursor dot at 1 desktop pixel = 1 eye pixel (S
 body += f"_tmp\\mirror\\desktop_probe.exe synthetic sdr 1.0 runs\\{rid}\\persp.json 1920 1080 0 0 0 0 persp > runs\\{rid}\\persp.txt 2>&1\r\n"   # a screen seen at an angle: not warped
 body += f"_tmp\\mirror\\desktop_probe.exe synthetic sdr 1.0 runs\\{rid}\\beam.json 1920 1080 -0.5 0.5 0.4 -0.4 beam > runs\\{rid}\\beam.txt 2>&1\r\n"   # the pointing beam
 # A one-pixel checkerboard at a non-integral reduction should land near mid-grey across the image.
+body += f"_tmp\\mirror\\desktop_probe.exe synthetic sdr 1.0 runs\\{rid}\\edge.json 3840 2160 -0.84 0.84 0.47 -0.47 edge > runs\\{rid}\\edge.txt 2>&1\r\n"
 body += f"_tmp\\mirror\\desktop_probe.exe synthetic sdr 1.0 runs\\{rid}\\checker.json 3840 2160 -0.84 0.84 0.47 -0.47 checker > runs\\{rid}\\checker.txt 2>&1\r\n"
 body += f"_tmp\\mirror\\desktop_probe.exe capture runs\\{rid}\\capture.json > runs\\{rid}\\capture.txt 2>&1\r\n"
 proc = lib.start_limited(rid, "va_mirror", "mirror_run.bat", body, "rc.txt")
@@ -164,6 +165,12 @@ for dn, w, h in DESKTOPS:
     print(f"{dn:10}" + "".join(table.get((dn, m), "-").rjust(9) for m, _ in MODES) + f"   {w}x{h}")
 n_ok = sum(1 for v in table.values() if v == "ok")
 check(f"picture: {len(DESKTOPS)} desktop shapes x {len(MODES)} display modes", n_ok == len(table) and len(table) == len(DESKTOPS) * len(MODES), f"{n_ok}/{len(DESKTOPS) * len(MODES)} cases pass")
+
+edge = res_dir / "edge.json"
+samples = json.loads(edge.read_text())["edges"] if edge.exists() else []
+clear = [17, 34, 51]
+expected = [[36] * 3, clear, [72] * 3, clear]
+check("head turns keep the visible part of each eye", len(samples) == 4 and all(near(a, b, 3) for a, b in zip(samples, expected)), str(samples))
 
 checker = res_dir / "checker.json"
 samples = json.loads(checker.read_text())["patches"] if checker.exists() else []

@@ -20,6 +20,7 @@ cbuffer CB : register(b0) {
     float4 mode;     // x: 1 = HDR (scRGB), y: SDR white level (scRGB units of the desktop's white), z: 1 = draw the laser, w: eye image height in pixels
     float4 laser;    // the pointing beam in this eye's NDC: x0 y0 x1 y1
     float4 hintq;    // x: controls hint, y: rim width, zw: cursor hotspot in atlas pixels (negative z for laser dot)
+    float4 depth;    // signed clip W for each corner, zero for the NDC-only probe and hint
 };
 Texture2D desk : register(t0);
 Texture2D help : register(t1);
@@ -35,6 +36,17 @@ float3 srgb(float3 c) { return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1.0 /
 // the point of the unit square that the eye sees at NDC position q, from the four corners (the projective map of the square onto them, inverted)
 float2 ScreenUV(float2 q) {
     float2 A = c01.xy, B = c01.zw, D = c23.xy, C = c23.zw;
+    if (any(depth != 0)) {
+        // Solve X(u,v) - q.x * W(u,v) = Y(u,v) - q.y * W(u,v) = 0.
+        // No division by corner depth, even when one corner lies exactly on the eye plane.
+        float2 origin = A - q * depth.x;
+        float2 dx = B - q * depth.y - origin, dy = D - q * depth.z - origin;
+        float det = dx.x * dy.y - dx.y * dy.x;
+        if (abs(det) < 1e-7) return float2(-2, -2);
+        float2 uv = float2(origin.y * dy.x - origin.x * dy.y, origin.x * dx.y - origin.y * dx.x) / det;
+        float w = depth.x + dot(uv, depth.yz - depth.xx);
+        return w >= 0.01 ? uv : float2(-2, -2);
+    }
     float2 s = A - B + C - D, d1 = B - C, d2 = D - C;
     float den = d1.x * d2.y - d2.x * d1.y;
     float g = (s.x * d2.y - d2.x * s.y) / den, h = (d1.x * s.y - s.x * d1.y) / den;
@@ -353,7 +365,7 @@ struct DesktopMirror::Impl {
         }
         dev->CreateVertexShader(vb->GetBufferPointer(), vb->GetBufferSize(), nullptr, &vs);
         dev->CreatePixelShader(pb->GetBufferPointer(), pb->GetBufferSize(), nullptr, &ps);
-        D3D11_BUFFER_DESC bd{}; bd.ByteWidth = 96; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        D3D11_BUFFER_DESC bd{}; bd.ByteWidth = 112; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         dev->CreateBuffer(&bd, nullptr, &cb);
         D3D11_SAMPLER_DESC sd{}; sd.Filter = D3D11_FILTER_ANISOTROPIC; sd.MaxAnisotropy = 4; sd.MaxLOD = D3D11_FLOAT32_MAX; sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
         dev->CreateSamplerState(&sd, &smp);
@@ -403,7 +415,7 @@ struct DesktopMirror::Impl {
         dup->ReleaseFrame();
     }
 
-    ID3D11Texture2D* Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen, bool usePointer) {
+    ID3D11Texture2D* Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen, bool usePointer, const float* depth) {
         Capture();
         const float clear[4] = { ((clearRgb >> 16) & 0xFF) / 255.f, ((clearRgb >> 8) & 0xFF) / 255.f, (clearRgb & 0xFF) / 255.f, 1.f };
         ctx->ClearRenderTargetView(rtv.Get(), clear);
@@ -434,6 +446,7 @@ struct DesktopMirror::Impl {
             const float* lz = cursor + 2 + eye * 4;   // the beam of this eye (NaN: none)
             f[14] = std::isnan(lz[0]) ? 0.f : 1.f; f[15] = (float)th;
             memcpy(f + 16, lz, 4 * sizeof(float)); if (f[14] == 0.f) f[16] = f[17] = f[18] = f[19] = 0.f;
+            if (depth) memcpy(f + 24, depth + eye * 4, 4 * sizeof(float)); else memset(f + 24, 0, 4 * sizeof(float));
             f[20] = 0.f; f[21] = rim; f[22] = native ? hotX : -1.f; f[23] = hotY;
             ctx->Unmap(cb.Get(), 0);
             D3D11_VIEWPORT vp{ eye * tw / 2.f, 0.f, tw / 2.f, (float)th, 0.f, 1.f };
@@ -445,6 +458,7 @@ struct DesktopMirror::Impl {
                 float* g = (float*)m.pData; memcpy(g, hc, 8 * sizeof(float));
                 g[8] = -1.f; g[9] = -1.f; g[10] = (float)dw; g[11] = (float)dh; g[12] = 0.f; g[13] = 1.f; g[14] = std::isnan(lz[0]) ? 0.f : 1.f; g[15] = (float)th;
                 memcpy(g + 16, lz, 4 * sizeof(float)); if (g[14] == 0.f) g[16] = g[17] = g[18] = g[19] = 0.f;
+                memset(g + 24, 0, 4 * sizeof(float));
                 g[20] = 1.f; g[21] = rim; g[22] = g[23] = 0.f;
                 ctx->Unmap(cb.Get(), 0);
                 ctx->PSSetShaderResources(1, 1, card.GetAddressOf());
@@ -477,4 +491,4 @@ void DesktopMirror::SetHint(const float ndc[16], bool xbox, bool open) {
     I->hintOpen = open;
 }
 bool DesktopMirror::Hdr() const { return I->hdr; }
-ID3D11Texture2D* DesktopMirror::Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen, bool usePointer) { return I->Render(ndc, cursor, clearRgb, err, errlen, usePointer); }
+ID3D11Texture2D* DesktopMirror::Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen, bool usePointer, const float* depth) { return I->Render(ndc, cursor, clearRgb, err, errlen, usePointer, depth); }

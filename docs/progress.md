@@ -7,7 +7,7 @@ Legend: **source-verified** (read only) | **built** (compiles) | **tested-pass**
 
 ## Unreleased
 
-- Desktop mirror: adjustable width (Ctrl+Alt+Up/Down), filtered desktop text and Windows pointer shapes with updated bounds after resolution changes. Windows mirror build, math tests and local synthetic GPU probes passed. A Vision Pro user confirmed improved legibility on a prototype. Full headset regression testing remains open.
+- Desktop mirror: adjustable width (Ctrl+Alt+Up/Down), filtered desktop text and Windows pointer shapes with updated bounds after resolution changes. Windows mirror build, math tests and local synthetic GPU probes passed. A Vision Pro user confirmed improved legibility and tested the fix for the desktop disappearing on head turns. Full headset regression testing remains open.
 
 ## 2.0.7 (released 2026-12-18)
 

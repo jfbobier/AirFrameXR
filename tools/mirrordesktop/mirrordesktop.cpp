@@ -484,9 +484,9 @@ int main(int argc, char** argv) {
                 const Screen hintScreen = hint.card(screen);
                 if (hint.open != wasOpen) L("the controls hint %s", hint.open ? "opens" : "closes");
                 // the picture
-                float ndc[16], extra[10]; for (float& f : ndc) f = NAN; for (float& f : extra) f = NAN; extra[0] = cu; extra[1] = cv;
+                float ndc[16], depth[8], extra[10]; for (float& f : ndc) f = NAN; for (float& f : extra) f = NAN; extra[0] = cu; extra[1] = cv;
                 bool any = false;
-                for (int e = 0; e < 2; e++) if (corners(screen, toEye(views[e]), ndc + e * 8)) any = true; else for (int k = 0; k < 8; k++) ndc[e * 8 + k] = NAN;
+                for (int e = 0; e < 2; e++) if (corners(screen, toEye(views[e]), ndc + e * 8, depth + e * 4)) any = true; else for (int k = 0; k < 8; k++) ndc[e * 8 + k] = NAN;
                 if (aimOk) {
                     const V3 end = hit ? beam.endpoint(screen, yielded, u, v)
                         : hintHit ? screenPoint(targetCard, hu, hv) : add(o, mul(d, 3.f));
@@ -495,7 +495,7 @@ int main(int argc, char** argv) {
                 { float hn[16]; for (int e = 0; e < 2; e++) if (!corners(hintScreen, toEye(views[e]), hn + e * 8)) for (int k = 0; k < 8; k++) hn[e * 8 + k] = NAN;
                   mirror.SetHint(hn, hint.xbox, hint.open); }
                 const double r0 = qpcMs();
-                ID3D11Texture2D* tex = mirror.Render(ndc, extra, clear, err, 256, !synthetic && (!hit || yielded));
+                ID3D11Texture2D* tex = mirror.Render(ndc, extra, clear, err, 256, !synthetic && (!hit || yielded), depth);
                 renderSumMs += qpcMs() - r0;
                 { char cs[200]; if (mirror.TakeCaptureStatus(cs, sizeof cs)) g_w.log(aflog::Warn, "%s", cs); }   // the capture never delivered a picture (desktop.cpp)
                 for (int e = 0; e < 2 && tex; e++) {
