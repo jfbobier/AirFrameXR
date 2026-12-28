@@ -217,7 +217,10 @@ int main(int argc, char** argv) {
         mirror.SetTestImage(img.data()); mouse = false;
     } else if (!mirror.Init(err, 256)) { L("desktop capture unavailable: %s", err); return 2; }
     L("capturing the desktop %dx%d%s", mirror.DesktopW(), mirror.DesktopH(), mirror.Hdr() ? " (HDR, converted to SDR)" : "");
-    const float aspect = (float)mirror.DesktopH() / (float)mirror.DesktopW();
+    const std::string ini = pkgDir + "/config/desktop-mirror.ini";
+    int degrees = std::clamp((int)GetPrivateProfileIntA("Mirror", "Width", 85, ini.c_str()), 55, 105);
+    int prevZoom = 0;
+    float aspect = (float)mirror.DesktopH() / (float)mirror.DesktopW();
 
     XrGraphicsBindingD3D11KHR gb{ XR_TYPE_GRAPHICS_BINDING_D3D11_KHR }; gb.device = dev;
     XrSessionCreateInfo sci{ XR_TYPE_SESSION_CREATE_INFO }; sci.next = &gb; sci.systemId = sys;
@@ -319,7 +322,29 @@ int main(int argc, char** argv) {
                 float grip[2]; bool gripNew = false;   // a grip on either controller puts the screen in front of the user again (a firm squeeze, once)
                 for (int h = 0; h < 2; h++) { grip[h] = flt(aSqueeze, h); const bool d = gripDown(grip[h], gripWas[h]); if (d && !gripWas[h]) { gripNew = true; event("recentre", h ? "right grip" : "left grip", aflog::Info); } gripWas[h] = d; }
                 if (gripNew) replace = true;
-                if (!haveScreen || replace) { screen = placeFacing(facingYaw(headYaw(hq)), hp, aspect); haveScreen = true; replace = false; }
+                if (!synthetic) {
+                    RECT old = g_mon;
+                    findPrimaryMonitor();
+                    if (!EqualRect(&old, &g_mon)) {
+                        aspect = float(g_mon.bottom - g_mon.top) / std::max<LONG>(1, g_mon.right - g_mon.left);
+                        L("Monitor change: %ld x %ld", g_mon.right - g_mon.left, g_mon.bottom - g_mon.top);
+                        replace = true;
+                    }
+                }
+                auto down = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+                int zoom = down(VK_CONTROL) && down(VK_MENU) ? int(down(VK_UP)) - int(down(VK_DOWN)) : 0;
+                if (zoom && zoom != prevZoom) {
+                    degrees = std::clamp(degrees + 5 * zoom, 55, 105);
+                    WritePrivateProfileStringA("Mirror", "Width", std::to_string(degrees).c_str(), ini.c_str());
+                    replace = true;
+                }
+                prevZoom = zoom;
+                if (!haveScreen || replace) {
+                    screen = placeFacing(facingYaw(headYaw(hq)), hp, aspect, (float)degrees);
+                    L("desktop width setting %d degrees, pointer bounds %ld x %ld", degrees, g_mon.right - g_mon.left, g_mon.bottom - g_mon.top);
+                    haveScreen = true;
+                    replace = false;
+                }
                 HintInput hintInput = gripNew ? HintInput::Vr : HintInput::Idle;
                 {   // a press of the trigger on the other controller takes the beam over (that press does not click)
                     const int other = 1 - activeHand; XrSpaceLocation ol;
@@ -441,8 +466,8 @@ int main(int argc, char** argv) {
                     if (hit && std::fabs(stickY) > 0.5f && GetTickCount64() - lastWheel > (ULONGLONG)(220 - 100 * std::fabs(stickY))) { hintInput = HintInput::Vr; event("wheel", stickY > 0 ? "up" : "down"); if (mouse) wheel(stickY > 0 ? 1 : -1); lastWheel = GetTickCount64(); }
                 }
 
-                // the pointer the user sees is the dot of the picture (the desktop capture does not carry the cursor): when the beam is not on the screen (no controller, or it points elsewhere)
-                // the dot is the real Windows cursor, so a physical mouse is always visible
+                // the pointer is drawn by the shader (the desktop capture does not carry the cursor): when the beam is not on the screen (no controller, or it points elsewhere)
+                // use the Windows cursor position, so a physical mouse is always visible
                 if (cu < 0) {
                     POINT rc2;
                     if (GetCursorPos(&rc2)) {
@@ -459,9 +484,9 @@ int main(int argc, char** argv) {
                 const Screen hintScreen = hint.card(screen);
                 if (hint.open != wasOpen) L("the controls hint %s", hint.open ? "opens" : "closes");
                 // the picture
-                float ndc[16], extra[10]; for (float& f : ndc) f = NAN; for (float& f : extra) f = NAN; extra[0] = cu; extra[1] = cv;
+                float ndc[16], depth[8], extra[10]; for (float& f : ndc) f = NAN; for (float& f : extra) f = NAN; extra[0] = cu; extra[1] = cv;
                 bool any = false;
-                for (int e = 0; e < 2; e++) if (corners(screen, toEye(views[e]), ndc + e * 8)) any = true; else for (int k = 0; k < 8; k++) ndc[e * 8 + k] = NAN;
+                for (int e = 0; e < 2; e++) if (corners(screen, toEye(views[e]), ndc + e * 8, depth + e * 4)) any = true; else for (int k = 0; k < 8; k++) ndc[e * 8 + k] = NAN;
                 if (aimOk) {
                     const V3 end = hit ? beam.endpoint(screen, yielded, u, v)
                         : hintHit ? screenPoint(targetCard, hu, hv) : add(o, mul(d, 3.f));
@@ -470,7 +495,7 @@ int main(int argc, char** argv) {
                 { float hn[16]; for (int e = 0; e < 2; e++) if (!corners(hintScreen, toEye(views[e]), hn + e * 8)) for (int k = 0; k < 8; k++) hn[e * 8 + k] = NAN;
                   mirror.SetHint(hn, hint.xbox, hint.open); }
                 const double r0 = qpcMs();
-                ID3D11Texture2D* tex = mirror.Render(ndc, extra, clear, err, 256);
+                ID3D11Texture2D* tex = mirror.Render(ndc, extra, clear, err, 256, !synthetic && (!hit || yielded), depth);
                 renderSumMs += qpcMs() - r0;
                 { char cs[200]; if (mirror.TakeCaptureStatus(cs, sizeof cs)) g_w.log(aflog::Warn, "%s", cs); }   // the capture never delivered a picture (desktop.cpp)
                 for (int e = 0; e < 2 && tex; e++) {

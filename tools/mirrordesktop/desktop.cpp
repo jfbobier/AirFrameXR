@@ -19,10 +19,12 @@ cbuffer CB : register(b0) {
     float4 cursor;   // xy: uv over the desktop (negative: none), zw: desktop size in pixels
     float4 mode;     // x: 1 = HDR (scRGB), y: SDR white level (scRGB units of the desktop's white), z: 1 = draw the laser, w: eye image height in pixels
     float4 laser;    // the pointing beam in this eye's NDC: x0 y0 x1 y1
-    float4 hintq;    // x: 1 = the quad is the controls hint (drawn from `help`), y: rim width in eye pixels (0 = off)
+    float4 hintq;    // x: controls hint, y: rim width, zw: cursor hotspot in atlas pixels (negative z for laser dot)
+    float4 depth;    // signed clip W for each corner, zero for the NDC-only probe and hint
 };
 Texture2D desk : register(t0);
 Texture2D help : register(t1);
+Texture2D pointerAtlas : register(t2);
 SamplerState smp : register(s0);
 struct VSOut { float4 pos : SV_Position; float2 ndc : TEXCOORD0; };
 // the whole eye: the screen is found per pixel (a perspective-correct mapping), so a screen seen at an angle is not warped
@@ -34,6 +36,17 @@ float3 srgb(float3 c) { return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1.0 /
 // the point of the unit square that the eye sees at NDC position q, from the four corners (the projective map of the square onto them, inverted)
 float2 ScreenUV(float2 q) {
     float2 A = c01.xy, B = c01.zw, D = c23.xy, C = c23.zw;
+    if (any(depth != 0)) {
+        // Solve X(u,v) - q.x * W(u,v) = Y(u,v) - q.y * W(u,v) = 0.
+        // No division by corner depth, even when one corner lies exactly on the eye plane.
+        float2 origin = A - q * depth.x;
+        float2 dx = B - q * depth.y - origin, dy = D - q * depth.z - origin;
+        float det = dx.x * dy.y - dx.y * dy.x;
+        if (abs(det) < 1e-7) return float2(-2, -2);
+        float2 uv = float2(origin.y * dy.x - origin.x * dy.y, origin.x * dx.y - origin.y * dx.x) / det;
+        float w = depth.x + dot(uv, depth.yz - depth.xx);
+        return w >= 0.01 ? uv : float2(-2, -2);
+    }
     float2 s = A - B + C - D, d1 = B - C, d2 = D - C;
     float den = d1.x * d2.y - d2.x * d1.y;
     float g = (s.x * d2.y - d2.x * s.y) / den, h = (d1.x * s.y - s.x * d1.y) / den;
@@ -67,15 +80,22 @@ float4 PS(VSOut i) : SV_Target {
     if (outside && (hintq.y == 0 || any(abs(uv - 0.5) > 1.0) || any(abs(centre - 0.5) > limit))) discard;
     if (outside) return float4(0, 0, 0, 1);
     if (hintq.x > 0.5) return float4(help.Sample(smp, uv).rgb, 1);
-    float3 c = desk.Sample(smp, uv).rgb;
+    float3 c = desk.SampleGrad(smp, uv, du, dv).rgb;
     if (mode.x > 0.5) {
         c = max(c, 0) / mode.y;                                        // the desktop's SDR white becomes 1
         c = c < 0.9 ? c : 0.9 + 0.1 * tanh((c - 0.9) / 0.1);          // HDR highlights roll off instead of clipping
         c = srgb(c);
     }
-    if (cursor.x >= 0) {
-        // the dot is the same size to the eye whatever the desktop's resolution: 8 px core and 6 px ring on a 1080-line desktop (twice the old size: the Windows pointer
-        // is not in the duplicated image, so this dot is the pointer the user sees), more on a bigger one
+    if (cursor.x >= 0 && hintq.z >= 0) {
+        // Windows cursor over black/white encodes transparency and XOR masks.
+        float2 pt = (uv - cursor.xy) * cursor.zw / max(0.65, cursor.z / 3840.0) + hintq.zw;
+        if (all(pt >= 0) && all(pt < 64)) {
+            float2 at = clamp(pt, 0.5, 63.5) / float2(128,64);
+            float3 black = pointerAtlas.SampleLevel(smp, at, 0).rgb;
+            float3 white = pointerAtlas.SampleLevel(smp, at + float2(0.5,0), 0).rgb;
+            c = lerp(black, white, c);
+        }
+    } else if (cursor.x >= 0) {
         float sc = 2.0 * max(1.0, cursor.w / 1080.0);
         float r = length((uv - cursor.xy) * cursor.zw);
         if (r < 4.0 * sc) c = float3(1, 1, 1); else if (r < 7.0 * sc) c = float3(0, 0, 0);
@@ -182,6 +202,60 @@ struct DesktopMirror::Impl {
     // Each input device has a badge and an expanded panel. Only the selected texture is drawn.
     ComPtr<ID3D11ShaderResourceView> helpSrv[2][2];
     float hintNdc[16]; bool xboxHint = false, hintOpen = false;
+    // Cache the Windows pointer by handle. Only a shape change needs GDI and a texture upload.
+    HCURSOR lastShape = nullptr;
+    float hotX = 0, hotY = 0;
+    ComPtr<ID3D11ShaderResourceView> pointerView;
+    bool updatePointer(HCURSOR shape) {
+        if (!shape) return false;
+        if (shape == lastShape && pointerView) return true;
+        ICONINFO icon{};
+        if (!GetIconInfo(shape, &icon)) return false;
+        BITMAP bm{};
+        GetObjectW(icon.hbmMask, sizeof(bm), &bm);
+        int height = icon.hbmColor ? bm.bmHeight : bm.bmHeight / 2;
+        if (icon.hbmColor) DeleteObject(icon.hbmColor);
+        if (icon.hbmMask) DeleteObject(icon.hbmMask);
+        if (!bm.bmWidth || !height) return false;
+        BITMAPINFO bi{};
+        bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bi.bmiHeader.biWidth = 128;
+        bi.bmiHeader.biHeight = -64;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        void* pixels = nullptr;
+        HDC dc = CreateCompatibleDC(nullptr);
+        if (!dc) return false;
+        HBITMAP dib = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &pixels, nullptr, 0);
+        if (!dib) {
+            DeleteDC(dc);
+            return false;
+        }
+        auto prev = SelectObject(dc, dib);
+        bool ok = prev && PatBlt(dc, 0, 0, 64, 64, BLACKNESS) && PatBlt(dc, 64, 0, 64, 64, WHITENESS);
+        ok = ok && DrawIconEx(dc, 0, 0, shape, 64, 64, 0, nullptr, DI_NORMAL) && DrawIconEx(dc, 64, 0, shape, 64, 64, 0, nullptr, DI_NORMAL);
+        GdiFlush();
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = 128;
+        td.Height = 64;
+        td.MipLevels = td.ArraySize = td.SampleDesc.Count = 1;
+        td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.Usage = D3D11_USAGE_IMMUTABLE;
+        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA init{pixels, 128 * 4, 0};
+        ComPtr<ID3D11Texture2D> tex;
+        ComPtr<ID3D11ShaderResourceView> view;
+        ok = ok && SUCCEEDED(dev->CreateTexture2D(&td, &init, &tex)) && SUCCEEDED(dev->CreateShaderResourceView(tex.Get(), nullptr, &view));
+        SelectObject(dc, prev);
+        DeleteObject(dib);
+        DeleteDC(dc);
+        if (!ok) return false;
+        pointerView = view;
+        lastShape = shape;
+        hotX = (icon.xHotspot + 0.5f) * 64.f / bm.bmWidth;
+        hotY = (icon.yHotspot + 0.5f) * 64.f / height;
+        return true;
+    }
     bool BuildHelp() {
         static const HelpLine vr[] = {
             { L"Trigger", L"Click or hold to drag" },
@@ -277,8 +351,9 @@ struct DesktopMirror::Impl {
 
     bool testMode = false, sameAdapter = false;
     bool InitGpu(char* err, int errlen) {
-        D3D11_TEXTURE2D_DESC td{}; td.Width = dw; td.Height = dh; td.MipLevels = 1; td.ArraySize = 1; td.Format = dfmt; td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT; td.CPUAccessFlags = 0; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_TEXTURE2D_DESC td{}; td.Width = dw; td.Height = dh; td.MipLevels = 0; td.ArraySize = 1; td.Format = dfmt; td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT; td.CPUAccessFlags = 0; td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+        td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
         if (FAILED(dev->CreateTexture2D(&td, nullptr, &src)) || FAILED(dev->CreateShaderResourceView(src.Get(), nullptr, &srcSrv))) { seterr(err, errlen, "desktop texture"); return false; }
         D3D11_TEXTURE2D_DESC tt{}; tt.Width = tw; tt.Height = th; tt.MipLevels = 1; tt.ArraySize = 1; tt.Format = tfmt; tt.SampleDesc.Count = 1;
         tt.Usage = D3D11_USAGE_DEFAULT; tt.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
@@ -290,9 +365,9 @@ struct DesktopMirror::Impl {
         }
         dev->CreateVertexShader(vb->GetBufferPointer(), vb->GetBufferSize(), nullptr, &vs);
         dev->CreatePixelShader(pb->GetBufferPointer(), pb->GetBufferSize(), nullptr, &ps);
-        D3D11_BUFFER_DESC bd{}; bd.ByteWidth = 96; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        D3D11_BUFFER_DESC bd{}; bd.ByteWidth = 112; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         dev->CreateBuffer(&bd, nullptr, &cb);
-        D3D11_SAMPLER_DESC sd{}; sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR; sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        D3D11_SAMPLER_DESC sd{}; sd.Filter = D3D11_FILTER_ANISOTROPIC; sd.MaxAnisotropy = 4; sd.MaxLOD = D3D11_FLOAT32_MAX; sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
         dev->CreateSamplerState(&sd, &smp);
         D3D11_RASTERIZER_DESC rd{}; rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
         dev->CreateRasterizerState(&rd, &rs);
@@ -325,13 +400,13 @@ struct DesktopMirror::Impl {
                     staging.Reset(); char e[8];
                     if ((!sameAdapter && FAILED(capDev->CreateTexture2D(&sd, nullptr, &staging))) || !InitGpu(e, 8)) { dup->ReleaseFrame(); dup.Reset(); return; }
                 }
-                if (sameAdapter) { ctx->CopyResource(src.Get(), tex.Get()); have = true; }   // GPU to GPU
+                if (sameAdapter) { ctx->CopySubresourceRegion(src.Get(), 0, 0, 0, 0, tex.Get(), 0, nullptr); ctx->GenerateMips(srcSrv.Get()); have = true; }   // GPU to GPU
                 else {
                     capCtx->CopyResource(staging.Get(), tex.Get());
                     D3D11_MAPPED_SUBRESOURCE m;
                     if (SUCCEEDED(capCtx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &m))) {
                         ctx->UpdateSubresource(src.Get(), 0, nullptr, m.pData, m.RowPitch, 0);
-                        capCtx->Unmap(staging.Get(), 0);
+                        capCtx->Unmap(staging.Get(), 0); ctx->GenerateMips(srcSrv.Get());
                         have = true;
                     }
                 }
@@ -340,7 +415,7 @@ struct DesktopMirror::Impl {
         dup->ReleaseFrame();
     }
 
-    ID3D11Texture2D* Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen) {
+    ID3D11Texture2D* Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen, bool usePointer, const float* depth) {
         Capture();
         const float clear[4] = { ((clearRgb >> 16) & 0xFF) / 255.f, ((clearRgb >> 8) & 0xFF) / 255.f, (clearRgb & 0xFF) / 255.f, 1.f };
         ctx->ClearRenderTargetView(rtv.Get(), clear);
@@ -350,6 +425,9 @@ struct DesktopMirror::Impl {
             if (++noPicFrames == 270) { snprintf(status, sizeof status, "desktop capture: no picture after 3 s (waits that timed out %d, access lost %d, updates without a present %d, pictures taken %d)", nTimeout, nLost, nNoPresent, nFrames); statusPending = true; }
             return target.Get();
         }
+        CURSORINFO ci{sizeof(CURSORINFO)};
+        const bool native = usePointer && cursor[0] >= 0 && GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) && updatePointer(ci.hCursor);
+        ctx->PSSetShaderResources(2, 1, pointerView.GetAddressOf());
         ctx->OMSetRenderTargets(1, rtv.GetAddressOf(), nullptr);
         ctx->RSSetState(rs.Get());
         ctx->VSSetShader(vs.Get(), nullptr, 0); ctx->PSSetShader(ps.Get(), nullptr, 0);
@@ -368,7 +446,8 @@ struct DesktopMirror::Impl {
             const float* lz = cursor + 2 + eye * 4;   // the beam of this eye (NaN: none)
             f[14] = std::isnan(lz[0]) ? 0.f : 1.f; f[15] = (float)th;
             memcpy(f + 16, lz, 4 * sizeof(float)); if (f[14] == 0.f) f[16] = f[17] = f[18] = f[19] = 0.f;
-            f[20] = 0.f; f[21] = rim; f[22] = f[23] = 0.f;
+            if (depth) memcpy(f + 24, depth + eye * 4, 4 * sizeof(float)); else memset(f + 24, 0, 4 * sizeof(float));
+            f[20] = 0.f; f[21] = rim; f[22] = native ? hotX : -1.f; f[23] = hotY;
             ctx->Unmap(cb.Get(), 0);
             D3D11_VIEWPORT vp{ eye * tw / 2.f, 0.f, tw / 2.f, (float)th, 0.f, 1.f };
             ctx->RSSetViewports(1, &vp);
@@ -379,13 +458,14 @@ struct DesktopMirror::Impl {
                 float* g = (float*)m.pData; memcpy(g, hc, 8 * sizeof(float));
                 g[8] = -1.f; g[9] = -1.f; g[10] = (float)dw; g[11] = (float)dh; g[12] = 0.f; g[13] = 1.f; g[14] = std::isnan(lz[0]) ? 0.f : 1.f; g[15] = (float)th;
                 memcpy(g + 16, lz, 4 * sizeof(float)); if (g[14] == 0.f) g[16] = g[17] = g[18] = g[19] = 0.f;
+                memset(g + 24, 0, 4 * sizeof(float));
                 g[20] = 1.f; g[21] = rim; g[22] = g[23] = 0.f;
                 ctx->Unmap(cb.Get(), 0);
                 ctx->PSSetShaderResources(1, 1, card.GetAddressOf());
                 ctx->Draw(4, 0);
             }
         }
-        ID3D11ShaderResourceView* none[2] = { nullptr, nullptr }; ctx->PSSetShaderResources(0, 2, none);
+        ID3D11ShaderResourceView* none[3] = {}; ctx->PSSetShaderResources(0, 3, none);
         return target.Get();
     }
 };
@@ -399,7 +479,7 @@ bool DesktopMirror::InitForTest(int w, int h, bool hdr, float sdrWhite, char* er
     return I->InitGpu(err, errlen);
 }
 void DesktopMirror::SetTestImage(const void* pixels) {
-    I->ctx->UpdateSubresource(I->src.Get(), 0, nullptr, pixels, I->dw * (I->hdr ? 8 : 4), 0);
+    I->ctx->UpdateSubresource(I->src.Get(), 0, nullptr, pixels, I->dw * (I->hdr ? 8 : 4), 0); I->ctx->GenerateMips(I->srcSrv.Get());
     I->have = true;
 }
 int DesktopMirror::DesktopW() const { return I->dw; }
@@ -411,4 +491,4 @@ void DesktopMirror::SetHint(const float ndc[16], bool xbox, bool open) {
     I->hintOpen = open;
 }
 bool DesktopMirror::Hdr() const { return I->hdr; }
-ID3D11Texture2D* DesktopMirror::Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen) { return I->Render(ndc, cursor, clearRgb, err, errlen); }
+ID3D11Texture2D* DesktopMirror::Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen, bool usePointer, const float* depth) { return I->Render(ndc, cursor, clearRgb, err, errlen, usePointer, depth); }

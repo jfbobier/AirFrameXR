@@ -2,7 +2,7 @@
 // Capture: DXGI desktop duplication of the primary output on the adapter that owns it (a laptop's display is often on the other GPU), through the
 // CPU into a texture of the encoder's device: one path for same-adapter and cross-adapter. SDR (BGRA8) and HDR (scRGB FP16) desktops; HDR is
 // converted to SDR in the shader (Windows' SDR white level as 1.0, a soft knee above, sRGB encode). The cursor is not in the duplicated image: the
-// shader draws a dot at the pointer.
+// shader draws the Windows pointer for a mouse and a dot for the laser or as a fallback.
 #pragma once
 #include <d3d11.h>
 #include <cstdint>
@@ -20,8 +20,9 @@ public:
     int DesktopW() const; int DesktopH() const; bool Hdr() const;
     // Takes the newest desktop image (the previous one when nothing changed), clears the target to `clearRgb` (0xRRGGBB) and draws the screen quad
     // into each eye's half: ndc = left eye TL TR BL BR then right eye (x, y pairs; NaN x = that eye does not see the screen);
+    // With depth supplied, the pairs are clip-space X,Y and depth holds W for each corner.
     // cursor = (u, v) over the desktop, or negative for none. Returns the target texture (owned here), nullptr on failure.
-    ID3D11Texture2D* Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen);
+    ID3D11Texture2D* Render(const float ndc[16], const float cursor[10], uint32_t clearRgb, char* err, int errlen, bool usePointer = false, const float* depth = nullptr);
     // The VR or Xbox card under the screen, with the same corner layout as Render. Open shows the commands, closed shows the badge.
     void SetHint(const float ndc[16], bool xbox, bool open);
     // A line about the capture when no picture arrived within 3 s (copied to `out`, true once), else false.

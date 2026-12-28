@@ -31,27 +31,34 @@ static V3 facingYaw(float yaw) { return { -std::sin(yaw), 0.f, -std::cos(yaw) };
 static bool gripDown(float grip, bool was) { return grip > (was ? 0.3f : 0.7f); }
 
 // In front of the head in the horizontal direction `f` (a screen does not tilt with the head), a desktop-shaped rectangle facing the user.
-static Screen placeFacing(V3 f, V3 hp, float aspect) {
+static Screen placeFacing(V3 f, V3 hp, float aspect, float degrees = kFovDeg) {
     f.y = 0; f = dot(f, f) < 1e-4f ? V3{ 0, 0, -1 } : norm(f);
     const V3 up{ 0, 1, 0 };
-    float width = 2.f * kDistM * std::tan(rad(kFovDeg) / 2.f), height = width * aspect;
-    const float maxH = 2.f * kDistM * std::tan(rad(kMaxTallDeg) / 2.f);
+    float width = 2.f * kDistM * std::tan(rad(degrees) / 2.f), height = width * aspect;
+    // Grow the portrait height limit with zoom, leaving room above and below the screen.
+    const float maxH = 2.f * kDistM * std::tan(rad(std::min(80.f, degrees * kMaxTallDeg / kFovDeg)) / 2.f);
     if (height > maxH) { height = maxH; width = height / aspect; }
     return { add(add(hp, mul(f, kDistM)), V3{ 0, -0.05f, 0 }), norm(cross(f, up)), up, mul(f, -1.f), width, height };
 }
 // The head's own direction (what the old continuous placement used): in front of the user wherever they look.
 static Screen place(Q hq, V3 hp, float aspect) { return placeFacing(rotate(hq, { 0, 0, -1 }), hp, aspect); }
-// NDC of a point in one eye (x right, y up, -1..1 across the view's field of view); false when it is at or behind the eye.
-static bool ndcOf(const Eye& v, V3 p, float nearZ, float out[2]) {
-    const V3 c = rotate(conj(v.q), sub(p, v.p));
-    if (c.z > nearZ) return false;
-    out[0] = (c.x / -c.z - v.tl) / (v.tr - v.tl) * 2.f - 1.f; out[1] = (c.y / -c.z - v.td) / (v.tu - v.td) * 2.f - 1.f;
-    return true;
-}
-static bool corners(const Screen& s, const Eye& v, float out[8]) {
+// With depth supplied, keep homogeneous X,Y,W through a head turn. A far corner
+// may cross the eye plane while the user is looking straight at the near edge.
+static bool corners(const Screen& s, const Eye& v, float out[8], float* depth = nullptr) {
     const float hw = s.width / 2, hh = s.height / 2; const float xy[4][2] = { { -hw, hh }, { hw, hh }, { -hw, -hh }, { hw, -hh } };   // TL TR BL BR
-    for (int i = 0; i < 4; i++) if (!ndcOf(v, add(add(s.center, mul(s.right, xy[i][0])), mul(s.up, xy[i][1])), -0.01f, out + i * 2)) return false;
-    return true;
+    bool visible = false;
+    for (int i = 0; i < 4; i++) {
+        const V3 point = add(add(s.center, mul(s.right, xy[i][0])), mul(s.up, xy[i][1]));
+        const V3 c = rotate(conj(v.q), sub(point, v.p));
+        const float w = -c.z;
+        if (!depth && w < 0.01f) return false;
+        if (depth) depth[i] = w;
+        visible |= w >= 0.01f;
+        out[2*i] = (2.f * c.x - (v.tr + v.tl) * w) / (v.tr - v.tl);
+        out[2*i+1] = (2.f * c.y - (v.tu + v.td) * w) / (v.tu - v.td);
+        if (!depth) { out[2*i] /= w; out[2*i+1] /= w; }
+    }
+    return visible;
 }
 // The beam's two ends in one eye, clipped a hand's width in front of the eye (the controller is below and often beside the view).
 static bool segment(const Eye& v, V3 a, V3 b, float out[4]) {

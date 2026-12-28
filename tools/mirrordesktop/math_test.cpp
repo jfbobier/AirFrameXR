@@ -16,7 +16,13 @@ int main() {
     check(near(s.center.z, -1.5f) && near(s.center.x, 0) && near(s.center.y, 1.45f), "placed 1.5 m ahead, 5 cm below the eyes");
     check(near(s.width, 2 * 1.5f * std::tan(rad(28.25f))) && near(s.height, s.width * 9.f / 16.f) && s.width > 1.55f, "56.5 degrees wide (30 % more than before), the desktop's shape");
     check(near(s.normal.z, 1.f), "faces the user");
-    // a tall desktop is limited to 40 degrees high
+    for (float degrees : { 55.f, 85.f, 105.f }) {
+        Screen wide = placeFacing({0,0,-1}, {0,0,0}, 9.f / 16.f, degrees);
+        check(near(wide.width, 3.f * std::tan(rad(degrees / 2))), "requested landscape width");
+        check(near(wide.height / wide.width, 9.f / 16.f), "zoom preserves aspect");
+        check(rayHit(wide, {0,0,0}, norm(screenPoint(wide, .8f, .2f)), u_, v_) && near(u_, .8f) && near(v_, .2f), "zoom keeps the hit target under the pointer");
+    }
+    // A tall desktop keeps its aspect ratio.
     Screen t = place(ID, { 0, 1.5f, 0 }, 1920.f / 1080.f);
     check(near(t.height, 2 * 1.5f * std::tan(rad(26.f))) && near(t.width / t.height, 1080.f / 1920.f, 1e-2f), "a portrait desktop is capped at 52 degrees high, not stretched");
     // the head looking straight up or down keeps the world forward; the head's pitch never tilts the screen
@@ -42,6 +48,16 @@ int main() {
     float n[8];
     check(corners(s, eye(ID, { 0, 1.5f, 0 }), n) && n[0] < 0 && n[2] > 0 && n[1] > n[5] && near(n[0], -n[2], 1e-3f), "the corners are inside the eye's view, top above bottom");
     check(!corners(s, eye(yaw(180), { 0, 1.5f, 0 }), n), "behind the eye: no corners");
+    // At 90 degrees wide, the opposite edge crosses the eye at a 45 degree turn.
+    Screen large = placeFacing({0,0,-1}, {0,1.5f,0}, 9.f / 16.f, 90.f);
+    for (float angle : {-60.f, -45.f, 45.f, 60.f}) {
+        float clip[8], depth[4];
+        check(corners(large, eye(yaw(angle), {0,1.5f,0}), clip, depth), "partial desktop remains visible");
+        check(std::min(depth[0], depth[1]) < 1e-5f && std::max(depth[0], depth[1]) > 1.f, "far edge reaches or passes eye plane");
+        for (float value : clip) check(std::isfinite(value), "finite clip coordinate");
+    }
+    float behind[4], backXY[8];
+    check(!corners(large, eye(yaw(180), {0,1.5f,0}), backXY, behind), "fully behind the eye stays hidden");
     // a head turn moves the screen the other way in the view
     float m[8]; corners(s, eye(yaw(10), { 0, 1.5f, 0 }), m);
     check(m[0] > n[0], "turning the head left moves the screen to the right in the view");
