@@ -152,6 +152,7 @@ in `tools/builder.local` makes `tools/builder.sh` use WSL interop and `cp` inste
 not quote). `harness/run.py setup` and `build` work as on a builder; anything that needs an NVIDIA GPU or the interactive session does not
 (the CUDA toolkit is needed for `build neural`, while `package` can use the checked-in FP8 pair). First used 2026-12-02 on the laptop: setup, `vdxr`, `client`,
 `host`, `shim`, `probe`, `mirrordesktop`, `gui` and `nvenc` built from the `refactor` branch with Visual Studio 2026's tools.
+As a second profile next to another builder: `tools/builder.laptop.local` (`AIRFRAMEXR_BUILDER=local`, not committed) and `AIRFRAMEXR_PROFILE=laptop tools/builder.sh ...`. OpenComposite's two DLLs (`third_party/opencomposite/`) were built there on 2026-12-31 from the fork with Visual Studio Build Tools 2026 (`cmake -G "Visual Studio 18 2026" -A x64|Win32 -DOC_VERSION=airframexr-<short sha> "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"`, target `OCOVR`; in PowerShell the version number must be quoted).
 
 ## Rules (keep them)
 - Tests never change the machine's OpenXR runtime registration: apps get the runtime through a process-local

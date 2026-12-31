@@ -5,18 +5,20 @@ Project:   OpenComposite for AirFrameXR, https://github.com/jfbobier/airframexr-
 License:   GNU General Public License, version 3 or later: docs\licenses\OpenComposite-LICENSE.txt
            (it also contains Valve's OpenVR headers, MIT/BSD: docs\licenses\OpenComposite-OpenVR-headers-LICENSE.txt,
             inih, BSD: docs\licenses\OpenComposite-inih-LICENSE.txt, and the OpenXR SDK, Apache-2.0)
-Version:   693b670fc9f936d9c7891d912a2cd5fd66e9a983
-           (release v1.0, "OpenComposite for AirFrameXR 1.0", 2026-11-28; the DLLs print the revision airframexr-693b670 at start):
+Version:   be6687fdc5bf845868e8d8db990926736fba7bb9
+           (release v1.1, 2026-12-31; the DLLs print the revision airframexr-be6687f at start):
            upstream openxr at cff07db, its pending merge requests !185 !186 !188 !189 !190 !191 !192 and !114 (bounded),
-           and AirFrameXR's fixes (D3D11/D3D12 float formats and flipped bounds, background OpenVR clients, the D3D adapter)
-Binaries:  built by AirFrameXR from that commit (Visual Studio 2022, Release, whole-program optimisation, target OCOVR), as published on
-           https://github.com/jfbobier/airframexr-opencomposite/releases/tag/v1.0
-           vrclient.dll        sha256 23ee03f405cc3a93765bfbe8b2a86fca4497a72d097a3c361bd9e1c39469eaf6
-           vrclient_x64.dll    sha256 e26d5fc6236ae1b2875e002e87fde834d65b265a898dd297cb67df2bd2826206
+           AirFrameXR's v1.0 fixes (D3D11/D3D12 float formats and flipped bounds, background OpenVR clients, the D3D adapter),
+           and the compatibility work since: display refresh and frame timing from OpenXR, haptics, hand and binding metadata, overlay feedback,
+           a deferred provisional D3D11 wait, exact side-by-side eye regions on D3D11, the ATL dependency limited to D3D10
+Binaries:  built by AirFrameXR from that commit (Visual Studio Build Tools 2026 (MSVC v145), Release, whole-program optimisation, target OCOVR), as published on
+           https://github.com/jfbobier/airframexr-opencomposite/releases/tag/v1.1
+           vrclient.dll        sha256 f321319e4bec71f28a8a8beb090a0a17a06280d0f5c26781b6cd244124c51b9b
+           vrclient_x64.dll    sha256 dc43d901f7df1c4a3cb2cd98db17b2e658598d2c1d500b033770f9c1e2c82f20
 
-Corresponding source (GPL-3.0 section 6): OpenOVR-693b670fc9f936d9c7891d912a2cd5fd66e9a983.tar.gz in this folder: that commit with the OpenXR SDK and glm submodules it
-pins (the release's airframexr-opencomposite-1.0-source.tar.gz, renamed), also at https://github.com/jfbobier/airframexr-opencomposite
-           sha256 dbaf214621ffb323c8d2660293690f5850a74e4635fba35f50326b370e84c0ca
+Corresponding source (GPL-3.0 section 6): OpenOVR-be6687fdc5bf845868e8d8db990926736fba7bb9.tar.gz in this folder: that commit with the OpenXR SDK and glm submodules it
+pins (the release's airframexr-opencomposite-1.1-source.tar.gz, renamed), also at https://github.com/jfbobier/airframexr-opencomposite
+           sha256 39b16b406a5b2c614d1e3d9d493e00a5eec3ccd7e320d715d839f598ce575f7a
 
 AirFrameXR does not link to these DLLs. It copies nothing into a game: the launcher's OpenVR line only points the system-wide
 OpenVR runtime path (%LOCALAPPDATA%\openvr\openvrpaths.vrpath) at this folder, or back at SteamVR. OpenVR games then load these DLLs, which translate
