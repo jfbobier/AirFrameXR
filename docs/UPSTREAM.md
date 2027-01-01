@@ -80,3 +80,10 @@ The probe headers and generated loader headers both reported 1.1.65. A test app 
 extensions and created and destroyed an instance with D3D11, cube and cylinder extensions enabled. No graphics session was started.
 
 The owner waived the NVIDIA A/B in step 3 for this update only. No headset or frame pacing measurements were taken.
+
+## Upstream `e063d15` in AirFrameXR 2.1.1
+
+On 2026-12-31 the fork merged [upstream `e063d15`](https://github.com/mbucchia/VirtualDesktop-OpenXR/commit/e063d154ec6d1673e5537a2ef96985780f3f391b)
+(`772d4c6`), the last upstream commit on top of `3678df0`. It moves `VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT` from `createInfo.usage`
+to `createInfo.flags` in `vulkan_interop.cpp`, so a Vulkan app that asks for a mutable-format swapchain gets it. It only touches Vulkan
+interop; AirFrameXR's D3D11 path is unchanged. Not run with a Vulkan game (built, not tested).
